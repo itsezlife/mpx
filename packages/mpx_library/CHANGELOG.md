@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `FakeMediaLibrary` lends each original as a file of its own and deletes
+  it on release, as a platform's copy goes: a host that reads a lent file
+  after its release fails in tests as it does on a device.
 - `MediaSaver` saves photos, videos and files to the gallery
   (`gallery(album:)`), Downloads (`downloads(subfolder:)`) or a place the
   user picks (`ask()`), a batch as one `SaveJob` with one progress, a
