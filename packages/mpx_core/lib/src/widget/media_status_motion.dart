@@ -165,19 +165,21 @@ final class MediaStatusMotion {
     if (_target.progress == null && _target.arc) _spinning += dt;
     _startDegrees = (_startDegrees + 360 * _ratio(dt, turn)) % 360;
     final smoothing = style.smoothing;
+    if (_shown == _easeTo) return;
+    _eased += dt;
     if (smoothing.constant case final constant?) {
+      // From the arc shown at the change, by the time since it: closing a
+      // share of what is left each frame would compound, and run faster
+      // the higher the frame rate.
       final share =
-          1 - constant.inMicroseconds / (constant + dt).inMicroseconds;
-      _shown += (_easeTo - _shown) * share;
+          1 - constant.inMicroseconds / (constant + _eased).inMicroseconds;
+      _shown = _easeFrom + (_easeTo - _easeFrom) * share;
       if ((_easeTo - _shown).abs() < 0.001) _shown = _easeTo;
-    } else if (_shown != _easeTo) {
-      _eased += dt;
-      if (_eased >= _easeLength) {
-        _shown = _easeTo;
-      } else {
-        final t = smoothing.curve.transform(_ratio(_eased, _easeLength));
-        _shown = _easeFrom + (_easeTo - _easeFrom) * t;
-      }
+    } else if (_eased >= _easeLength) {
+      _shown = _easeTo;
+    } else {
+      final t = smoothing.curve.transform(_ratio(_eased, _easeLength));
+      _shown = _easeFrom + (_easeTo - _easeFrom) * t;
     }
   }
 

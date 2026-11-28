@@ -321,47 +321,56 @@ void main() {
   });
 
   group('a download not measured yet', () {
-    test("a GIF's arc stands at nothing, a video spins", () {
+    test('no media cell spins: an unmeasured download or upload stands at '
+        'its least sweep and turns, the arc it grows from', () {
       const waiting = AssetLoadState(
         stage: AssetStage.none,
         transfer: AssetTransfer.waiting(),
       );
-      expect(
-        waiting.status(look: MediaProgressLook.measured),
-        const MediaStatus(icon: MediaStatusIcon.cancel, arc: true, progress: 0),
+      const measuredZero = MediaStatus(
+        icon: MediaStatusIcon.cancel,
+        arc: true,
+        progress: 0,
       );
-      expect(waiting.status().progress, isNull, reason: 'the spinner');
+      expect(waiting.status(), measuredZero);
       expect(
-        MediaProgressLook.stockFor(
-          const MediaDescriptor(key: _key, kind: MediaKind.animatedImage),
+        const AssetLoadState(
+          stage: AssetStage.none,
+          transfer: AssetTransfer.sending(0),
+        ).status(),
+        const MediaStatus(
+          icon: MediaStatusIcon.cancel,
+          arc: true,
+          progress: 0,
+          upload: true,
         ),
-        MediaProgressLook.measured,
       );
       expect(
-        MediaProgressLook.stockFor(
-          const MediaDescriptor(
-            key: _key,
-            kind: MediaKind.video,
-            silentLoop: true,
-          ),
-        ),
-        MediaProgressLook.measured,
-        reason: 'a GIF sent as video',
+        waiting.status(look: MediaProgressLook.spinner).progress,
+        isNull,
+        reason: 'a host that asks for the spinner still gets it',
       );
-      expect(
-        MediaProgressLook.stockFor(
-          const MediaDescriptor(key: _key, kind: MediaKind.video),
-        ),
-        MediaProgressLook.spinner,
-      );
+      for (final media in const [
+        MediaDescriptor(key: _key, kind: MediaKind.animatedImage),
+        MediaDescriptor(key: _key, kind: MediaKind.video, silentLoop: true),
+        MediaDescriptor(key: _key, kind: MediaKind.video),
+        MediaDescriptor(key: _key, kind: MediaKind.still),
+        null,
+      ]) {
+        expect(
+          MediaProgressLook.stockFor(media),
+          MediaProgressLook.measured,
+          reason: '$media',
+        );
+      }
     });
 
     MediaProgressLook lookShown(WidgetTester tester) => tester
         .widget<MediaStatusControl>(find.byType(MediaStatusControl))
         .progressLook;
 
-    testWidgets("an arc over a GIF clip is its measured arc; a video's "
-        'spins; a skin chooses per kind', (tester) async {
+    testWidgets('an arc over a GIF clip or a video is its measured arc; a '
+        'skin chooses per kind', (tester) async {
       await tester.pumpWidget(
         host(
           const AssetView(
@@ -387,7 +396,7 @@ void main() {
         const MediaDescriptor(key: _key, kind: MediaKind.video),
       );
       await tester.pump();
-      expect(lookShown(tester), MediaProgressLook.spinner);
+      expect(lookShown(tester), MediaProgressLook.measured);
 
       await tester.pumpWidget(
         host(
@@ -396,10 +405,10 @@ void main() {
             preset: _preset,
             status: MediaStatusMode.arc(12),
           ),
-          skin: AssetViewSkin(progress: (media) => MediaProgressLook.measured),
+          skin: AssetViewSkin(progress: (media) => MediaProgressLook.spinner),
         ),
       );
-      expect(lookShown(tester), MediaProgressLook.measured);
+      expect(lookShown(tester), MediaProgressLook.spinner);
     });
   });
 

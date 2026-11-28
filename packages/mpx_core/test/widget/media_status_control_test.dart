@@ -152,7 +152,8 @@ void main() {
       expect(style.discColorDark, Colors.black.withValues(alpha: 0.6));
       expect(style.arcStrokeAt(50), 2.25);
       expect(style.arcStrokeAt(32), 1.6);
-      expect(style.arcInset, 2.5);
+      // The centreline: half the 50 pt disc less 2.5 and half the 2.25 line.
+      expect(25 - style.arcInset, 21.375);
       expect(style.minSweepDegrees, closeTo(9.72, 0.01));
       expect(style.spinPeriod, _ms(1500));
       expect(style.smoothing.durationFor(0.1), _ms(200));
@@ -285,6 +286,20 @@ void main() {
         ..retarget(const MediaStatus.progress(1))
         ..advance(_ms(350));
       expect(m.shownProgress, closeTo(0.5, 1e-9));
+    });
+
+    test(r'$Desktop closes it by the time since the change, not per frame: '
+        'half at 350 ms and three quarters at 1050 ms at 60 Hz too', () {
+      final m = motion(const MediaStatus.progress(0), MediaStatusStyle.$Desktop)
+        ..retarget(const MediaStatus.progress(1));
+      for (var i = 0; i < 21; i++) {
+        m.advance(const Duration(microseconds: 16667));
+      }
+      expect(m.shownProgress, closeTo(0.5, 0.01));
+      for (var i = 0; i < 42; i++) {
+        m.advance(const Duration(microseconds: 16667));
+      }
+      expect(m.shownProgress, closeTo(0.75, 0.01));
     });
 
     test('the arc is never shorter than the minimum sweep', () {

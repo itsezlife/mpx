@@ -39,7 +39,7 @@ class MediaStatusControl extends StatefulWidget {
        playAction = false,
        onPlay = null,
        arcOnly = false,
-       progressLook = MediaProgressLook.spinner;
+       progressLook = MediaProgressLook.measured;
 
   /// Shows the download of [binding] (`MediaStatus.forTransfer`): cancel and
   /// an arc while it downloads, download while it waits for the user or
@@ -55,7 +55,7 @@ class MediaStatusControl extends StatefulWidget {
     this.playAction = false,
     this.onPlay,
     this.arcOnly = false,
-    this.progressLook = MediaProgressLook.spinner,
+    this.progressLook = MediaProgressLook.measured,
     this.compact = false,
     this.diameter,
     this.style,

@@ -8,11 +8,11 @@ import 'package:mpx_core/src/identity/media_descriptor.dart';
 import 'package:mpx_core/src/widget/media_badge_style.dart';
 import 'package:mpx_core/src/widget/media_loading_style.dart';
 
-/// The small label over media: its [duration] (or "GIF" when [gif]) and,
-/// while it downloads, "received / total" ([transfer]), and "sent / total"
-/// while it uploads; the total alone
-/// while it waits for the user. Two rows when both show; nothing when
-/// neither does.
+/// The small label over media: its [duration] (or "GIF" when [gif]), or,
+/// while bytes move ([transfer]), "received / total" or "sent / total" in
+/// its place (under it for a download where the format keeps the time);
+/// the total under the time while it waits for the user. Nothing when
+/// neither shows. A narrow cell says what the format's narrow rules say.
 ///
 /// [MediaBadge.binding] reads all of it from a binding: the descriptor's
 /// duration and kind, the transfer, and the playback position, so a clip
@@ -20,7 +20,8 @@ import 'package:mpx_core/src/widget/media_loading_style.dart';
 /// (`MediaDescriptor.isGif`) reads "GIF" and any other content has no
 /// first row. The style is the platform's
 /// (`MediaLoadingStyleScope`) unless [style] is given; [width] is the
-/// media's, below `MediaSizeFormat.narrowBelow` a download reads "NN%".
+/// media's: below `MediaSizeFormat.narrowBelow` the badge follows the
+/// format's narrow rules (a percent, the time, or nothing).
 class MediaBadge extends StatefulWidget {
   /// A badge of the given facts.
   const MediaBadge({
@@ -77,32 +78,57 @@ class MediaBadge extends StatefulWidget {
   }) {
     final format = style.sizeFormat;
     final narrow = width < format.narrowBelow;
+    final time = gif
+        ? strings.gif
+        : switch (duration) {
+            final duration? => MediaSizeFormat.duration(duration),
+            null => null,
+          };
+    // The bytes moving, and whether they are an upload's.
+    final (moved, total, upload) = switch (transfer) {
+      AssetTransfer$Sending(:final sent, :final total) => (sent, total, true),
+      AssetTransfer$Receiving(:final received, :final total) => (
+        received,
+        total,
+        false,
+      ),
+      AssetTransfer$Waiting(:final total) => (0, total, false),
+      _ => (null, null, false),
+    };
+    final shownMoved = switch (moved) {
+      0 when format.sizeAfterFirstByte => null,
+      _ => moved,
+    };
+    if (narrow) {
+      final says = shownMoved == null
+          ? format.narrowIdle
+          : upload
+          ? format.narrowUpload
+          : format.narrowDownload;
+      return switch ((says, shownMoved, total)) {
+        (MediaNarrowBadge.nothing, _, _) => const [],
+        (MediaNarrowBadge.percent, final moved?, final total?) => [
+          format.percent(moved, total),
+        ],
+        (MediaNarrowBadge.percent || MediaNarrowBadge.time, _, _) => [?time],
+      };
+    }
+    if (shownMoved case final moved?) {
+      return [
+        if (!upload && format.timeWhileDownloading) ?time,
+        format.progress(moved, total, strings),
+      ];
+    }
     final size = switch (transfer) {
-      // An upload of the content counts the bytes sent the same way.
-      AssetTransfer$Receiving(received: final moved, :final total) ||
-      AssetTransfer$Sending(sent: final moved, :final total) =>
-        narrow && total != null
-            ? format.percent(moved, total)
-            : format.progress(moved, total, strings),
-      AssetTransfer$Waiting(:final total?) =>
-        narrow ? format.percent(0, total) : format.progress(0, total, strings),
       // A download that stopped short shows the bytes it left.
       AssetTransfer$AwaitingUser(:final received, :final total?)
           when received > 0 =>
-        narrow
-            ? format.percent(received, total)
-            : format.progress(received, total, strings),
+        format.progress(received, total, strings),
       AssetTransfer$AwaitingUser(:final total?) ||
       AssetTransfer$Failed(:final total?) => format.size(total, strings),
       _ => null,
     };
-    return [
-      if (gif)
-        strings.gif
-      else if (duration != null)
-        MediaSizeFormat.duration(duration),
-      ?size,
-    ];
+    return [?time, ?size];
   }
 
   @override

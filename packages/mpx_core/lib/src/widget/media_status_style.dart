@@ -17,8 +17,10 @@ final class MediaArcSmoothing {
     this.forwardOnly = false,
   }) : constant = null;
 
-  /// Closes `1 − constant / (constant + dt)` of the gap each frame of `dt`:
-  /// fast for a large gap, never overshooting.
+  /// Moves from the arc shown at a change towards the new progress by
+  /// `1 − constant / (constant + t)` of the step, `t` the time since the
+  /// change: half of it after [constant], three quarters after three times
+  /// it, never overshooting, at any frame rate.
   const MediaArcSmoothing.asymptotic(Duration this.constant)
     : duration = null,
       curve = Curves.linear,
@@ -352,7 +354,8 @@ final class MediaStatusStyle {
   );
 
   /// iOS: a 50 pt disc of black at 0.45 (0.6 under a dark
-  /// theme) with a white arc of `max(1.6, 2.25 · d / 50)` inset 2.5, at
+  /// theme) with a white arc of `max(1.6, 2.25 · d / 50)` whose centreline
+  /// lies 2.5 plus half the line inside the disc (3.625 at 50 pt), at
   /// least about 10°, the whole arc turning once per 1.5 s; a new progress
   /// moves linearly over 0.2 s plus up to 0.45 s for a step above a
   /// quarter. The disc scales from a dot and fades in 200 ms; icons scale
@@ -370,7 +373,7 @@ final class MediaStatusStyle {
     iconColor: Color(0xFFFFFFFF),
     arcStroke: 2.25,
     minArcStroke: 1.6,
-    arcInset: 2.5,
+    arcInset: 3.625,
     minSweepDegrees: 0.027 * 360,
     spinPeriod: Duration(milliseconds: 1500),
     spinStartDegrees: -90,
