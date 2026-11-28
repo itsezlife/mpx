@@ -755,4 +755,58 @@ void main() {
       expect(producer.attempts, hasLength(1));
     });
   });
+
+  testWidgets('a second view of a key, mounted in a subtree of its own while '
+      'a first one shows it, starts the content again without marking the '
+      "first view's status during that subtree's build", (tester) async {
+    late StateSetter showSecond;
+    var second = false;
+    await tester.pumpWidget(
+      host(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AssetView(
+              content: _key,
+              preset: _preset,
+              status: MediaStatusMode.control(),
+              badge: true,
+            ),
+            StatefulBuilder(
+              builder: (context, setState) {
+                showSecond = setState;
+                // A layout builder builds its subtree in a build scope of its
+                // own, as a cell sized by its layout does.
+                return LayoutBuilder(
+                  builder: (context, constraints) => second
+                      ? const AssetView(
+                          content: _key,
+                          preset: _preset,
+                          status: MediaStatusMode.control(),
+                          badge: true,
+                        )
+                      : const SizedBox.shrink(),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+    producer.last
+      ..describe(_photo)
+      ..cancelled();
+    await tester.pump();
+    // The next attempt learns the descriptor at once, inside the attach the
+    // second view makes while its subtree builds.
+    producer.onProduce = (attempt) => attempt.describe(_clip);
+
+    showSecond(() => second = true);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(producer.attempts, hasLength(2));
+    await tester.pump();
+    expect(find.byType(AssetStatusOverlay), findsNWidgets(2));
+  });
 }

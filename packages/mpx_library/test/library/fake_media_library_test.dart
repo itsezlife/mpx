@@ -161,6 +161,23 @@ void main() {
     await localLease.release();
   });
 
+  test("a released lease's file is gone, and two leases of one asset are "
+      'two files', () async {
+    final library = FakeMediaLibrary(assets: 1);
+    addTearDown(library.dispose);
+    final id = FakeMediaLibrary.assetAt(0).id;
+
+    final first = await library.original(id);
+    final second = await library.original(id);
+    expect(first.path, isNot(second.path));
+
+    await first.release();
+    expect(File(first.path).existsSync(), isFalse);
+    expect(File(second.path).existsSync(), isTrue);
+    await second.release();
+    expect(File(second.path).existsSync(), isFalse);
+  });
+
   test('a cancelled download fails and lends nothing', () async {
     final slow = FakeMediaLibrary(
       assets: 1,

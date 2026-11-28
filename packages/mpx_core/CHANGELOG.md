@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A surface mounting in a build (a second view of a content, a cell sized
+  by its layout) no longer fails that build: the attach that starts the
+  content's attempt may learn its descriptor at once, and the other
+  surfaces of the content now hear it after the frame instead of being
+  marked dirty while the subtree builds.
 - `TrackedTransfers.readBytes(key)`: the whole content's bytes, for a
   keeper that lends no file (the web).
 - An animation that arrives over a first frame the view already shows (its

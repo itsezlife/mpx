@@ -2076,6 +2076,29 @@ final class _EntryBinding extends AssetBindingBase {
   /// Called by the scope when the entry's descriptor became known.
   void descriptorChanged() => signal();
 
+  // Waiting for the end of the frame to tell the listeners.
+  bool _signalPending = false;
+
+  /// Tells the listeners, after the frame when one is building: a sibling
+  /// surface that mounts in a build attaches to the same entry, and its
+  /// attach may start an attempt that answers at once (the descriptor
+  /// known, a memory hit). This binding's surfaces are elsewhere in the
+  /// tree, outside the subtree building, and marking them then fails the
+  /// build. Told after the frame, they rebuild in the next one.
+  @override
+  void signal() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      return super.signal();
+    }
+    if (_signalPending) return;
+    _signalPending = true;
+    scheduler.addPostFrameCallback((_) {
+      _signalPending = false;
+      super.signal();
+    });
+  }
+
   // Whether a byte report was heard in the frame under way, and whether one
   // waits for the next frame.
   bool _bytesHeard = false;
