@@ -11,23 +11,23 @@ import 'package:mpx_core/src/pipeline/auto_download.dart';
 import 'package:mpx_core/src/widget/asset_cache_provider.dart';
 import 'package:mpx_core/src/widget/media_status.dart';
 
-/// What a download's arc shows while its measure is not known yet (no byte
-/// has arrived, or no total).
+/// What a transfer's arc shows while its measure is not known yet (no byte
+/// has moved, or no total).
 enum MediaProgressLook {
-  /// The measured arc, from nothing: the GIF cell, whose arc
-  /// stands at its least sweep and turns until the bytes come.
+  /// The measured arc, from nothing: it stands at its least sweep and turns
+  /// until the bytes come, then grows from there with no jump.
   measured,
 
-  /// The indeterminate spinner: a video's loading.
+  /// The indeterminate spinner, which no media cell uses by default; a host
+  /// chooses it per kind through the skin (`AssetViewSkin.progress`).
   spinner;
 
-  /// The stock choice for [media]: a GIF (an animated image, or a GIF sent
-  /// as a silent video loop) keeps its measured arc; anything else spins.
-  static MediaProgressLook stockFor(MediaDescriptor? media) =>
-      media != null &&
-          (media.kind == MediaKind.animatedImage || media.silentLoop)
-      ? measured
-      : spinner;
+  /// The stock choice for [media]: the measured arc, for every kind. A
+  /// media cell's control waits as the least sweep of its progress arc,
+  /// turning at the arc's own pace, on every platform; a spinner there
+  /// would turn at another pace and sweep, and jump when the first bytes
+  /// are counted.
+  static MediaProgressLook stockFor(MediaDescriptor? media) => measured;
 }
 
 /// Where one piece of media is in its loading, as a value: the best stage it
@@ -84,11 +84,11 @@ final class AssetLoadState {
   bool get shown => stage.index >= AssetStage.firstFrame.index;
 
   /// What the stock status control shows for it; with [look]
-  /// [MediaProgressLook.measured], a download not measured yet shows its arc
-  /// at nothing rather than the spinner.
+  /// [MediaProgressLook.measured] (the default), a transfer not measured
+  /// yet shows its arc at nothing rather than the spinner.
   MediaStatus status({
     bool playAction = false,
-    MediaProgressLook look = MediaProgressLook.spinner,
+    MediaProgressLook look = MediaProgressLook.measured,
   }) {
     final status = MediaStatus.forTransfer(
       transfer,
@@ -96,7 +96,7 @@ final class AssetLoadState {
       playAction: playAction,
     );
     return look == MediaProgressLook.measured &&
-            transfer.isActive &&
+            (transfer.isActive || transfer is AssetTransfer$Sending) &&
             status.arc &&
             status.progress == null
         ? MediaStatus(
