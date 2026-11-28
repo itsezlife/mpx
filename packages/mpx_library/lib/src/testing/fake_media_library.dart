@@ -18,7 +18,9 @@ import 'package:mpx_library/src/library/media_library.dart';
 /// The all-media album (`LibraryAlbumId('all')`) holds every asset, newest
 /// first; [addAlbum] adds others over the same assets. Thumbnails are
 /// stand-in bytes that name the asset and the size; originals are small
-/// files in a temporary directory that [dispose] deletes.
+/// files in a temporary directory, one per lease, each deleted when its
+/// lease is released (as a platform's copy is; the contract allows it) and
+/// the rest by [dispose].
 final class FakeMediaLibrary implements MediaLibrary {
   /// Creates a library of [assets] generated assets ([assetAt]) with
   /// [access]; [requestAccess] turns `notDetermined` into [grantOnRequest].
@@ -81,6 +83,7 @@ final class FakeMediaLibrary implements MediaLibrary {
   final StreamController<LibraryChange> _changes =
       StreamController<LibraryChange>.broadcast();
   Directory? _directory;
+  int _leasesLent = 0;
 
   /// How many times [requestAccess] was called.
   int requestAccessCalls = 0;
@@ -274,9 +277,15 @@ final class FakeMediaLibrary implements MediaLibrary {
       'mpx_library_fake',
     );
     final name = base64Url.encode(utf8.encode(asset.value));
-    final file = File('${directory.path}/$name.bin')..writeAsBytesSync(bytes);
+    final file = File('${directory.path}/$name-${_leasesLent++}.bin')
+      ..writeAsBytesSync(bytes);
     openLeases++;
-    return _FakeLease(file.path, _assets[asset]?.mimeType, () => openLeases--);
+    return _FakeLease(file.path, _assets[asset]?.mimeType, () {
+      openLeases--;
+      // The lent file goes with its lease: a host that reads it after
+      // the release fails here as it would on a device.
+      if (file.existsSync()) file.deleteSync();
+    });
   }
 
   @override
