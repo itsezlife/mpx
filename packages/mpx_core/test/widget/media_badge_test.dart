@@ -3,16 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 
-const _received = 1258291;
+// 1.24 MB: 1.2 rounded or cut down.
+const _received = 1300234;
 const _total = 4718592;
 
 void main() {
   group('MediaSizeFormat', () {
-    test(r'$IOS writes one unit: 1.2 / 4.5 MB', () {
-      expect(MediaSizeFormat.$IOS.progress(_received, _total), '1.2 / 4.5 MB');
-    });
-
-    test(r'$Android writes each unit', () {
+    test(r'$Android writes each unit, rounded', () {
       expect(
         MediaSizeFormat.$Android.progress(_received, _total),
         '1.2 MB / 4.5 MB',
@@ -21,16 +18,36 @@ void main() {
         MediaSizeFormat.$Android.progress(300 * 1024, _total),
         '300.0 KB / 4.5 MB',
       );
+      // 1.25 MB rounds up.
+      expect(MediaSizeFormat.$Android.size(1310720 + 1), '1.3 MB');
     });
 
-    test(r'$Desktop writes tenths of a megabyte', () {
+    test(r'$IOS writes each unit, its tenths cut down', () {
       expect(
-        MediaSizeFormat.$Desktop.progress(100 * 1024, 300 * 1024),
-        '0.1 / 0.3 MB',
+        MediaSizeFormat.$IOS.progress(_received, _total),
+        '1.2 MB / 4.5 MB',
+      );
+      expect(MediaSizeFormat.$IOS.size(1310720 + 1), '1.2 MB');
+    });
+
+    test(r"$Desktop writes one unit, the total's: tenths of a megabyte cut "
+        'down, whole kilobytes, bytes', () {
+      expect(
+        MediaSizeFormat.$Desktop.progress(_received, _total),
+        '1.2 / 4.5 MB',
+      );
+      expect(
+        MediaSizeFormat.$Desktop.progress(100 * 1024, 300 * 1024 + 900),
+        '100 / 300 KB',
+      );
+      expect(MediaSizeFormat.$Desktop.progress(10, 900), '10 / 900 B');
+      expect(
+        MediaSizeFormat.$Desktop.progress(1310720 + 1, _total * 300),
+        '1.2 / 1350.0 MB',
       );
     });
 
-    test('sizes round to tenths and pick their unit', () {
+    test('sizes pick their unit', () {
       const format = MediaSizeFormat.$Android;
       expect(format.size(830), '830 B');
       expect(format.size(12800), '12.5 KB');
@@ -39,11 +56,12 @@ void main() {
       expect(format.size(1101005), '1.1 MB');
     });
 
-    test('the narrow form is a floored percent', () {
-      expect(MediaSizeFormat.$Android.percent(_received, _total), '26%');
-      expect(MediaSizeFormat.$Android.percent(10, 0), '0%');
+    test(r'the narrow form is a floored percent, $Android pads it to two '
+        'digits', () {
+      expect(MediaSizeFormat.$Android.percent(_received, _total), '27%');
+      expect(MediaSizeFormat.$Android.percent(0, _total), ' 0%');
+      expect(MediaSizeFormat.$IOS.percent(0, _total), '0%');
       expect(MediaSizeFormat.$Android.narrowBelow, 120);
-      expect(MediaSizeFormat.$Desktop.narrowBelow, 0);
     });
 
     test('durations are m:ss and h:mm:ss', () {
@@ -58,10 +76,11 @@ void main() {
   });
 
   group('MediaBadge rows', () {
-    const style = MediaBadgeStyle.$IOS;
     const strings = MediaBadgeStrings();
+    const time = Duration(seconds: 13);
 
-    List<String> rows({
+    List<String> rows(
+      MediaBadgeStyle style, {
       Duration? duration,
       bool gif = false,
       AssetTransfer transfer = AssetTransfer.none,
@@ -75,30 +94,92 @@ void main() {
       width: width,
     );
 
-    test('a duration alone', () {
-      expect(rows(duration: const Duration(seconds: 13)), ['0:13']);
+    const android = MediaBadgeStyle.$Android;
+    const ios = MediaBadgeStyle.$IOS;
+    const desktop = MediaBadgeStyle.$Desktop;
+    const sending = AssetTransfer.sending(_received, _total);
+    const receiving = AssetTransfer.receiving(_received, _total);
+
+    test('a duration alone; GIF for an animated image', () {
+      for (final style in [android, ios, desktop]) {
+        expect(rows(style, duration: time), ['0:13']);
+        expect(rows(style, gif: true), ['GIF']);
+        expect(rows(style), isEmpty);
+      }
     });
 
-    test('GIF for an animated image with no duration', () {
-      expect(rows(gif: true), ['GIF']);
+    test('an upload: its bytes in the time\'s place, one row', () {
+      expect(rows(android, duration: time, transfer: sending), [
+        '1.2 MB / 4.5 MB',
+      ]);
+      expect(rows(ios, duration: time, transfer: sending), ['1.2 MB / 4.5 MB']);
+      expect(rows(desktop, duration: time, transfer: sending), [
+        '1.2 / 4.5 MB',
+      ]);
+      for (final style in [android, ios, desktop]) {
+        expect(rows(style, transfer: AssetTransfer.sent), isEmpty);
+        expect(rows(style, duration: time, transfer: AssetTransfer.sent), [
+          '0:13',
+        ]);
+      }
     });
 
-    test('two rows while receiving: time over size', () {
+    test(r'$Android shows no bytes before the first one moved: no "0%", no '
+        '"0 B / ..."', () {
+      const unstarted = AssetTransfer.sending(0, _total);
+      expect(rows(android, duration: time, transfer: unstarted), ['0:13']);
+      expect(rows(android, transfer: unstarted, width: 80), isEmpty);
       expect(
-        rows(
-          duration: const Duration(seconds: 13),
-          transfer: const AssetTransfer.receiving(_received, _total),
-        ),
-        ['0:13', '1.2 / 4.5 MB'],
+        rows(android, transfer: const AssetTransfer.waiting(_total), width: 80),
+        isEmpty,
       );
+      expect(rows(ios, transfer: unstarted), ['0 B / 4.5 MB']);
+    });
+
+    test('a download: Android and desktop write its bytes in the time\'s '
+        'place, iOS under it', () {
+      expect(rows(android, duration: time, transfer: receiving), [
+        '1.2 MB / 4.5 MB',
+      ]);
+      expect(rows(desktop, duration: time, transfer: receiving), [
+        '1.2 / 4.5 MB',
+      ]);
+      expect(rows(ios, duration: time, transfer: receiving), [
+        '0:13',
+        '1.2 MB / 4.5 MB',
+      ]);
+    });
+
+    test('a narrow cell: Android a percent and never the time; iOS the '
+        'time while it uploads and a percent while it downloads; desktop '
+        'nothing', () {
+      expect(rows(android, duration: time, transfer: sending, width: 80), [
+        '27%',
+      ]);
+      expect(rows(android, duration: time, transfer: receiving, width: 80), [
+        '27%',
+      ]);
+      expect(rows(android, duration: time, width: 80), isEmpty);
+      expect(rows(ios, duration: time, transfer: sending, width: 80), ['0:13']);
+      expect(rows(ios, duration: time, transfer: receiving, width: 80), [
+        '27%',
+      ]);
+      expect(rows(ios, duration: time, width: 80), ['0:13']);
+      for (final transfer in [AssetTransfer.none, sending, receiving]) {
+        expect(
+          rows(desktop, duration: time, transfer: transfer, width: 80),
+          isEmpty,
+        );
+      }
     });
 
     test('the total while it waits for the user or failed', () {
-      expect(rows(transfer: const AssetTransfer.awaitingUser(_total)), [
+      expect(rows(ios, transfer: const AssetTransfer.awaitingUser(_total)), [
         '4.5 MB',
       ]);
       expect(
         rows(
+          ios,
           transfer: const AssetTransfer.failed(
             AssetFailureKind.transient,
             10,
@@ -109,45 +190,20 @@ void main() {
       );
     });
 
-    test('sent / total while an upload sends; nothing once sent', () {
-      expect(rows(transfer: const AssetTransfer.sending(_received, _total)), [
-        '1.2 / 4.5 MB',
-      ]);
-      expect(
-        rows(
-          transfer: const AssetTransfer.sending(_received, _total),
-          width: 80,
-        ),
-        ['26%'],
-      );
-      expect(rows(transfer: AssetTransfer.sent), isEmpty);
-    });
-
-    test('a percent when narrow', () {
-      expect(
-        rows(
-          transfer: const AssetTransfer.receiving(_received, _total),
-          width: 80,
-        ),
-        ['26%'],
-      );
-    });
-
     test('a download that stopped short shows the bytes it left', () {
       expect(
-        rows(transfer: const AssetTransfer.awaitingUser(_total, _received)),
-        ['1.2 / 4.5 MB'],
+        rows(
+          ios,
+          transfer: const AssetTransfer.awaitingUser(_total, _received),
+        ),
+        ['1.2 MB / 4.5 MB'],
       );
-    });
-
-    test('nothing for cached content without a duration', () {
-      expect(rows(), isEmpty);
     });
 
     test('a host string replaces the label', () {
       expect(
         MediaBadge.rowsOf(
-          style: style,
+          style: ios,
           strings: const MediaBadgeStrings(gif: 'Gif', megabytes: 'Mo'),
           gif: true,
           transfer: const AssetTransfer.awaitingUser(_total),
@@ -203,7 +259,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('0:13'), findsOneWidget);
-      expect(find.text('1.2 / 4.5 MB'), findsOneWidget);
+      expect(find.text('1.2 MB / 4.5 MB'), findsOneWidget);
     });
 
     // What the first row says per kind of content: a video its duration, a
@@ -466,6 +522,19 @@ void main() {
 
   test('pins each platform style', () {
     expect(MediaBadgeStyle.$Android.offset, const Offset(4, 4));
+    // 16.5 high around a 12 line of 1.25: 0.75 above and below, 6 aside.
+    expect(
+      MediaBadgeStyle.$Android.padding,
+      const EdgeInsets.symmetric(horizontal: 6, vertical: 0.75),
+    );
+    expect(MediaBadgeStyle.$Android.fade, const Duration(milliseconds: 160));
+    // 18 high around an 11 line of 1.27: 2 above and below, 7 aside.
+    expect(
+      MediaBadgeStyle.$IOS.padding,
+      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    );
+    // A pill whatever its height.
+    expect(MediaBadgeStyle.$Desktop.radius, greaterThanOrEqualTo(100));
     expect(MediaBadgeStyle.$Android.background, const Color(0x66000000));
     expect(MediaBadgeStyle.$Android.textStyle.fontSize, 12);
     expect(MediaBadgeStyle.$IOS.offset, const Offset(6, 6));

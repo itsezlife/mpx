@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- A media cell's status control no longer spins while its transfer is not
+  measured yet: `MediaProgressLook.stockFor` is the measured arc for every
+  kind, and `AssetLoadState.status` and `MediaStatusControl.binding`
+  default to it, so a waiting download or upload is the arc at its least
+  sweep turning at its own pace, and the first bytes grow it with no jump.
+  A host that wants the spinner asks for it through
+  `AssetViewSkin.progress`. Existing code that expected a video's waiting
+  status to have no progress now sees 0.
+- The desktop arc's asymptotic ease runs from the value at the change by
+  the time since it (half the step after 350 ms at any frame rate); it
+  used to close a share of the gap per frame. The iOS arc's centreline
+  sits half its line further in (`arcInset` 3.625).
+- The media badge follows each platform's rules (`MediaSizeFormat`):
+  moving bytes replace the time (an iOS download goes under it); Android
+  shows no size before the first byte and pads a narrow percent to two
+  digits (" 0%"); iOS writes each unit with its tenths cut down
+  ("1.2 MB / 4.5 MB") and keeps the time of a narrow cell that uploads;
+  desktop writes one unit up to megabytes ("100 / 300 KB",
+  "1.2 / 4.5 MB") and shows no badge on a narrow cell. New fields:
+  `truncates`, `pairUpToMegabytes`, `percentDigits`, `sizeAfterFirstByte`,
+  `timeWhileDownloading`, and `narrowIdle` / `narrowUpload` /
+  `narrowDownload` (`MediaNarrowBadge`). `MediaSizePairForm
+  .tenthsOfMegabyte` is gone (desktop is `sharedUnit` with
+  `pairUpToMegabytes`). A badge used to stack the time over the bytes.
+- Badge boxes: Android 6 aside and 0.75 above and below (16.5 high),
+  fading over 160 ms; iOS 7 aside; desktop a pill.
+
 - A surface mounting in a build (a second view of a content, a cell sized
   by its layout) no longer fails that build: the attach that starts the
   content's attempt may learn its descriptor at once, and the other
