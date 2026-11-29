@@ -351,6 +351,7 @@ class _StatusPainter extends CustomPainter {
       diameter,
       style,
       arc: motion.arc,
+      arcOpacity: motion.arcOpacity,
       disc: discColor,
       opacity: opacity,
       discScale: discScale,

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `MediaStatusStyle.checkArcFade`: an upload's arc fades out as its cross
+  turns into the check, instead of dropping as the change starts. Android
+  holds it to a quarter of the 360 ms change and fades it out by the half;
+  desktop fades it linearly over the change, now 350 ms
+  (`checkDuration`); iOS keeps dropping it. `MediaStatusPainting.paint`
+  takes the arc's own `arcOpacity`.
+- A status control that comes with a progress shows that arc from its
+  first frame; before, it eased down to nothing on its first tick.
 - `AssetPipeline.warmPreview` knows a descriptor and decodes its raster
   preview ahead of any surface, so the first attach of its content draws
   the preview in the frame it first paints. A host with its own picture of

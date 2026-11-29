@@ -34,6 +34,9 @@ final class MediaStatusMotion {
       _shownIcon = initial.icon,
       _arcShown = initial.arc,
       _shown = initial.progress ?? 0,
+      // Already there: a control that comes with a progress shows it, and
+      // does not ease from nothing.
+      _easeTo = initial.progress ?? 0,
       _startDegrees = style.spinStartDegrees;
 
   /// The style the motion follows.
@@ -47,10 +50,13 @@ final class MediaStatusMotion {
   MediaStatusIcon _shownIcon;
   double _morph = 1;
   bool _arcShown;
+  // The arc is shown while an upload's cancel turns into the check, fading
+  // as the style's `checkArcFade` says; it goes once faded out.
+  bool _arcLeaving = false;
   // The determinate arc: shown progress, the ease under way.
   double _shown;
   double _easeFrom = 0;
-  double _easeTo = 0;
+  double _easeTo;
   Duration _eased = Duration.zero;
   Duration _easeLength = Duration.zero;
   double _startDegrees;
@@ -100,7 +106,13 @@ final class MediaStatusMotion {
         _easeTo = _shown;
         _eased = _easeLength = Duration.zero;
       }
-      if (!status.arc) _arcShown = false;
+      if (status.arc) {
+        _arcLeaving = false;
+      } else if (_arcShown && _fadesArcIntoCheck) {
+        _arcLeaving = true;
+      } else {
+        _arcShown = _arcLeaving = false;
+      }
     }
     final progress = status.progress;
     if (status.arc && progress != null) {
@@ -124,11 +136,33 @@ final class MediaStatusMotion {
     _easeLength = smoothing.durationFor((next - _shown).abs());
   }
 
+  // Whether the morph under way is an upload's cancel turning into the
+  // check under a style that fades the arc through it, rather than dropping
+  // it as the morph starts.
+  bool get _fadesArcIntoCheck =>
+      style.checkArcFade != null &&
+      _from == MediaStatusIcon.cancel &&
+      _to == MediaStatusIcon.check &&
+      _morph < 1;
+
+  /// How much of the arc shows, 0 to 1: below 1 only while it fades out as
+  /// an upload's cancel turns into the check (`MediaStatusStyle
+  /// .checkArcFade`).
+  double get arcOpacity {
+    final fade = style.checkArcFade;
+    if (!_arcLeaving || fade == null) return 1;
+    final (start, end) = fade;
+    if (_morph <= start) return 1;
+    if (_morph >= end || end <= start) return 0;
+    return 1 - (_morph - start) / (end - start);
+  }
+
   /// Steps the motion by [dt], the time since the last frame.
   void advance(Duration dt) {
     if (dt <= Duration.zero) return;
     _advanceVisibility(dt);
     _advanceMorph(dt);
+    if (_arcLeaving && arcOpacity <= 0) _arcShown = _arcLeaving = false;
     if (_arcShown) _advanceArc(dt);
   }
 
@@ -147,6 +181,7 @@ final class MediaStatusMotion {
       _from = _to = _shownIcon = _target.icon;
       _morph = 1;
       _arcShown = _target.arc;
+      _arcLeaving = false;
     }
   }
 

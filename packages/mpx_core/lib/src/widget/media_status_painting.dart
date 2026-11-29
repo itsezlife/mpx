@@ -88,8 +88,9 @@ abstract final class MediaStatusPainting {
   }
 
   /// Draws the disc of [style] around [center], [diameter] across (scaled
-  /// by [discScale]), and [arc] over it, at [opacity]. [disc] replaces the
-  /// style's disc colour (its dark one, a hovered one).
+  /// by [discScale]), and [arc] over it, at [opacity] (the arc at
+  /// [arcOpacity] of that, as it fades out). [disc] replaces the style's
+  /// disc colour (its dark one, a hovered one).
   static void paint(
     Canvas canvas,
     Offset center,
@@ -99,6 +100,7 @@ abstract final class MediaStatusPainting {
     Color? disc,
     double opacity = 1,
     double discScale = 1,
+    double arcOpacity = 1,
   }) {
     canvas.drawCircle(
       center,
@@ -115,7 +117,7 @@ abstract final class MediaStatusPainting {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = style.arcStrokeAt(diameter)
-        ..color = faded(style.arcColor, opacity),
+        ..color = faded(style.arcColor, opacity * arcOpacity),
     );
   }
 
