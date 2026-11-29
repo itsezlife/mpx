@@ -14,8 +14,9 @@ import 'package:mpx_player/src/native/player_messages.g.dart';
 /// Register it with `DecoderRegistry.registerFallback(MediaKind.video, ...)`.
 /// It draws stills only: every content request ends at
 /// `AssetStage.firstFrame`, which the pipeline makes final for the entry,
-/// and the pipeline stores that frame as the content's derived preview, so
-/// the platform draws each clip once. The central viewer page and the feed's
+/// and the pipeline stores that frame as the content's derived preview (a
+/// stand-in, not the still): a clip whose still the cache evicted is drawn
+/// again when it is attached again. The central viewer page and the feed's
 /// pager play such a clip through the platform player as before.
 ///
 /// - **Reading.** A ranged resource is read through the bytes cache's native

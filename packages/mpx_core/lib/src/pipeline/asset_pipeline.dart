@@ -133,11 +133,11 @@ final class AssetPipelineError implements Exception {
 ///   holds it) and decoded by the kind's fallback
 ///   (`DecoderRegistry.registerFallback`), once per attempt. A fallback that
 ///   draws only a still ends the entry at `AssetStage.firstFrame`, final for
-///   its spec, and the still becomes the content's derived preview. Content
-///   that moves and already has a stored derived preview is not handed to
-///   the fallback again: its still was drawn once, and the preview stands for
-///   it. A still always is (an SVG the image codecs report as unsupported,
-///   drawn by a vector fallback): no preview stands for its own picture.
+///   its spec, and the still becomes the content's derived preview. Every
+///   attempt that needs the still hands the content to the fallback, also
+///   when a derived preview is stored: the preview is a blurred stand-in of
+///   a few dozen pixels, never the still, so an entry the budget evicted
+///   draws its still again when it is attached again.
 /// - **Downloads.** Content the fetcher reports missing
 ///   (`ContentFetcher.needsDownload`) is announced from the start of the
 ///   attempt (`AssetProgress.waiting`), and the bytes of its transfer are
@@ -569,12 +569,12 @@ final class _Job implements AssetTask {
         final store = pipeline._previewStore;
         if (store == null) return;
         if (previews.take(key) case final image?) {
-          _hasPreview = _derivedPreview = true;
+          _hasPreview = true;
           _advancePreview(image);
           return;
         }
         if (store.peek(key) case final png?) {
-          _hasPreview = _derivedPreview = true;
+          _hasPreview = true;
           _landPreview(previews.decode(key, png, pipeline._previewBlur));
           return;
         }
@@ -583,7 +583,7 @@ final class _Job implements AssetTask {
           store.read(key).then((png) {
             _readingStore = false;
             if (png == null || _cancelled) return null;
-            _hasPreview = _derivedPreview = true;
+            _hasPreview = true;
             return previews.decode(key, png, pipeline._previewBlur);
           }),
         );
@@ -631,10 +631,6 @@ final class _Job implements AssetTask {
 
   // Whether the content has a preview: the descriptor's, or a stored one.
   bool _hasPreview = false;
-
-  // Whether the preview is one this or an earlier process derived (from the
-  // store or the decoded previews), not one the descriptor carries.
-  bool _derivedPreview = false;
 
   // Whether the store is still asked for one.
   bool _readingStore = false;
@@ -761,9 +757,6 @@ final class _Job implements AssetTask {
   bool fallBack(_Work work) {
     final known = descriptor;
     if (_ended || work.isFallback || known == null) return false;
-    // A stored preview stands for the still a fallback draws of content that
-    // moves (paid for once), never for a still's own picture.
-    if (_derivedPreview && known.kind != MediaKind.still) return false;
     final fallback = pipeline._decoders.fallbackFor(known.kind);
     if (fallback == null) return false;
     final retry = _content = _Work(this, FetchPart.content, fallback)

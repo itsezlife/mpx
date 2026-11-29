@@ -80,9 +80,12 @@ final class FakeDecode implements AssetTask {
   // [last] ends the decode before reporting, as a real decoder is done
   // before the consumer reacts to its last stage.
   FakeAssetPaintable _advance(AssetStage stage, {bool last = false}) {
+    // A still-only fallback draws a still of moving content, as a platform
+    // still does: not animated, in the still tier.
+    final animated = request.descriptor.animated && !_decoder.firstFrameOnly;
     final paintable = FakeAssetPaintable(
       label: '${request.descriptor.key}@${request.part.name}.${stage.name}',
-      isAnimated: request.descriptor.animated,
+      isAnimated: animated,
     );
     paintables.add(paintable);
     if (last) _settle();
@@ -90,7 +93,7 @@ final class FakeDecode implements AssetTask {
       stage,
       paintable,
       bytes: request.spec.estimatedBytes,
-      tier: request.descriptor.animated ? AssetTier.animated : AssetTier.still,
+      tier: animated ? AssetTier.animated : AssetTier.still,
     );
     return paintable;
   }

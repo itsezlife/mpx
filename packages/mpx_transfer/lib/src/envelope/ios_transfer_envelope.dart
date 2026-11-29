@@ -103,6 +103,20 @@ final class IosTransferEnvelope implements TransferEnvelope {
   @override
   Future<Set<String>> live() async => (await _attach()).live;
 
+  // The background task needs no notification, and the system shows a
+  // continued-processing task's title and progress itself: the app's
+  // notification permission plays no part in a transfer.
+  @override
+  Future<TransferNotificationAccess> notificationAccess() async =>
+      TransferNotificationAccess.notRequired;
+
+  @override
+  Future<TransferNotificationAccess> requestNotificationAccess() async =>
+      TransferNotificationAccess.notRequired;
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
   @override
   Future<TransferEnvelopeStart> start(
     TransferEnvelopeProgress progress,

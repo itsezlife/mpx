@@ -345,7 +345,8 @@ and "cancel all"; the envelope ends when its jobs drain.
 | Android: the `JobService` for user-initiated jobs, the `dataSync` service and the shared notification. The plugin manifest declares these components and no permissions | The Android permissions `system` needs (listed in the README) and the Play Console declaration |
 | iOS: task registration at launch, progress pushed every second, `beginBackgroundTask`, the `submitAt` policy | The task identifier in `BGTaskSchedulerPermittedIdentifiers` |
 | Catching an OS refusal (a security exception, a scheduler refusal) and running the job `inProcess` with one debug warning | Notification and Live Activity strings and icon through `TransferEnvelopeConfig`, already localised |
-| Progress mirrored from the engine; nothing is counted natively | `POST_NOTIFICATIONS` on Android 13+ to show the notification |
+| Progress mirrored from the engine; nothing is counted natively | `POST_NOTIFICATIONS` on Android 13+ to show the notification, and when to ask for it |
+| The notification access and its one prompt (`TransferEnvelope.notificationAccess`, `requestNotificationAccess`, `openNotificationSettings`; iOS answers `notRequired`), never asked for by the package itself (amended 2026-11-29) | What to say after a refusal, and how often to ask again |
 | | Routing of notification taps, which arrive with the job's `TransferId` |
 
 Without a `TransferEnvelopeConfig`, `system` degrades to `inProcess` with one

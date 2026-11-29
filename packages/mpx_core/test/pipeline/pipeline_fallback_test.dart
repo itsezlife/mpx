@@ -184,8 +184,8 @@ void main() {
       expect(binding.lastError, isA<DecodeFailure>());
     });
 
-    test('a content with a stored derived preview skips the fallback: the '
-        'still was paid for once', () async {
+    test('a clip with a stored derived preview still reaches the fallback: '
+        'the preview is a stand-in, not the still', () async {
       final store = FakePreviewStore()..write(_Harness.clip.key, await _png());
       final harness = _Harness(previews: store);
       addTearDown(harness.dispose);
@@ -195,9 +195,50 @@ void main() {
 
       harness.primary.decodes.single.fail(const DecodeFailure.unsupported());
       await harness.settle();
+      harness.fallback.decodes.single.complete();
 
-      expect(harness.fallback.decodes, isEmpty);
-      expect(binding.readiness.stage, AssetStage.preview);
+      expect(
+        binding.readiness,
+        const AssetReadiness(AssetStage.firstFrame, isFinal: true),
+      );
+      expect(binding.lastError, isNull);
+    });
+
+    test('a clip evicted after its fallback still draws the still again on '
+        'the next attach, not only its derived preview', () async {
+      final store = FakePreviewStore();
+      final harness = _Harness(previews: store);
+      addTearDown(harness.dispose);
+      final first = harness.attach();
+      await harness.settle();
+      harness.primary.decodes.single.fail(const DecodeFailure.unsupported());
+      await harness.settle();
+      harness.fallback.decodes.single.complete();
+      await _until(() => store.writes.isNotEmpty);
+      expect(store.writes, hasLength(1), reason: 'the still derived a preview');
+      first.detach();
+      // The budget drops the still while nothing shows it.
+      harness.scope.clearAll();
+
+      final again = harness.attach();
+      await _untilPreview(again);
+      await _until(() => harness.primary.decodes.length == 2);
+      harness.primary.decodes.last.fail(const DecodeFailure.unsupported());
+      await harness.settle();
+
+      expect(
+        harness.fallback.decodes,
+        hasLength(2),
+        reason: 'the still is drawn again by the fallback',
+      );
+      harness.fallback.decodes.last.complete();
+      expect(
+        again.readiness,
+        const AssetReadiness(AssetStage.firstFrame, isFinal: true),
+        reason: 'the still comes back over the blurred preview',
+      );
+      expect(again.lastError, isNull);
+      expect(store.writes, hasLength(1), reason: 'derived once per process');
     });
 
     test('a still is handed to its fallback even with a stored derived '
@@ -241,6 +282,12 @@ void main() {
       expect(binding.readiness.stage, AssetStage.full);
     });
   });
+}
+
+Future<void> _until(bool Function() done) async {
+  for (var i = 0; i < 400 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }
 
 Future<void> _untilPreview(AssetBinding binding) async {

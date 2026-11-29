@@ -15,13 +15,16 @@ import io.flutter.plugin.common.PluginRegistry
  * The transfer engine runs in Dart; this side only holds the process up,
  * shows the shared notification and reports what the system and the user
  * did to it. Notification taps reach it through the launch activity's
- * intents.
+ * intents, and the notification permission's prompt
+ * ([EnvelopeNotificationAccess]) answers through the activity's permission
+ * results.
  */
 class MpxTransferPlugin :
     FlutterPlugin,
     ActivityAware,
     MethodChannel.MethodCallHandler,
-    PluginRegistry.NewIntentListener {
+    PluginRegistry.NewIntentListener,
+    PluginRegistry.RequestPermissionsResultListener {
     companion object {
         /** The channel the Dart side's `AndroidTransferEnvelope` talks on. */
         const val CHANNEL = "dev.mpx.transfer/envelope"
@@ -30,9 +33,11 @@ class MpxTransferPlugin :
     private var channel: MethodChannel? = null
     private var activity: ActivityPluginBinding? = null
     private var attached = false
+    private var access: EnvelopeNotificationAccess? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         EnvelopeHost.init(binding.applicationContext)
+        access = EnvelopeNotificationAccess(binding.applicationContext)
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
@@ -60,7 +65,28 @@ class MpxTransferPlugin :
                     ),
                 )
             }
-            "start" -> EnvelopeHost.start(contentOf(call)) { result.success(it) }
+            // A started envelope says whether its notification shows.
+            "start" -> EnvelopeHost.start(contentOf(call)) { answer ->
+                val shows = access?.accessOf(activity?.activity)
+                result.success(
+                    if (answer.containsKey("handle") && shows != null) {
+                        answer + ("notifications" to shows)
+                    } else {
+                        answer
+                    },
+                )
+            }
+            "notificationAccess" -> result.success(
+                mapOf("access" to (access?.accessOf(activity?.activity) ?: "blocked")),
+            )
+            "requestNotificationAccess" -> {
+                val access = access ?: return result.success(mapOf("access" to "blocked"))
+                access.request(activity?.activity) { result.success(it) }
+            }
+            "openNotificationSettings" -> {
+                access?.openSettings(activity?.activity)
+                result.success(null)
+            }
             "adopt" -> {
                 EnvelopeHost.adopt(call.argument<String>("handle") ?: "", contentOf(call))
                 result.success(null)
@@ -94,6 +120,7 @@ class MpxTransferPlugin :
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activity = binding
         binding.addOnNewIntentListener(this)
+        binding.addRequestPermissionsResultListener(this)
         takeTap(binding.activity.intent)
     }
 
@@ -104,8 +131,17 @@ class MpxTransferPlugin :
 
     override fun onDetachedFromActivity() {
         activity?.removeOnNewIntentListener(this)
+        activity?.removeRequestPermissionsResultListener(this)
         activity = null
+        // A prompt no activity can answer any more answers what it left.
+        access?.detached()
     }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ): Boolean = access?.onResult(activity?.activity, requestCode) ?: false
 
     override fun onNewIntent(intent: Intent): Boolean = takeTap(intent)
 

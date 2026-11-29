@@ -4,6 +4,19 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- `TransferEnvelope.notificationAccess`, `requestNotificationAccess` and
+  `openNotificationSettings`, with `TransferNotificationAccess` (`granted`,
+  `askable`, `blocked`, `notRequired`): a host reads and asks for the
+  permission the envelope's notification needs on Android 13 and later,
+  and opens the settings after a refusal for good. The plugin still never
+  asks by itself. Before, a host had no way to ask from Dart, and an
+  envelope that started without the permission showed nothing in the
+  drawer. iOS answers `notRequired`. `FakeTransferEnvelope` takes `access`
+  and `answerToRequest` and counts `prompts` and `settingsOpened`; an
+  implementation of `TransferEnvelope` gains the three members.
+- `EnvelopeOp.notificationAccess`: the access read or asked for (info),
+  and an envelope that started with its notification hidden (warning,
+  `at: start`).
 - A publish job item reads `AssetTransfer.waitingToSend` from its job's
   start until its first bytes go out: before its preparation, through it,
   queued, and in the moment its upload ids are journaled before its

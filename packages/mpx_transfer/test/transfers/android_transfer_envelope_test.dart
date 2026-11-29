@@ -21,6 +21,8 @@ final class _FakeNative {
   List<String> live = [];
   Map<String, Object?> startAnswer = {'handle': 'android-1', 'kind': 'uidt'};
   PlatformException? startError;
+  Map<String, Object?> accessAnswer = {'access': 'askable'};
+  Map<String, Object?> requestAnswer = {'access': 'granted', 'prompted': true};
 
   List<String> get methods => [for (final call in calls) call.method];
 
@@ -36,6 +38,10 @@ final class _FakeNative {
       case 'start':
         if (startError case final error?) throw error;
         return startAnswer;
+      case 'notificationAccess':
+        return accessAnswer;
+      case 'requestNotificationAccess':
+        return requestAnswer;
     }
     return null;
   }
@@ -375,6 +381,88 @@ void main() {
     test('an empty ring merges nothing', () async {
       await envelope.live();
       expect(recorder.whereOp(EnvelopeOp.nativeMerged), isEmpty);
+    });
+  });
+
+  group('notification access', () {
+    test('is read without a prompt and reported', () async {
+      expect(
+        await envelope.notificationAccess(),
+        TransferNotificationAccess.askable,
+      );
+      expect(native.methods, ['notificationAccess']);
+      expect(
+        recorder.whereOp(EnvelopeOp.notificationAccess).single,
+        isMpxEvent(level: MpxEventLevel.info, fields: {'access': 'askable'}),
+      );
+    });
+
+    test('a request answers the access the prompt left', () async {
+      expect(
+        await envelope.requestNotificationAccess(),
+        TransferNotificationAccess.granted,
+      );
+      expect(native.methods, ['requestNotificationAccess']);
+      expect(
+        recorder.whereOp(EnvelopeOp.notificationAccess).single.fields,
+        {'access': 'granted', 'asked': true},
+      );
+    });
+
+    test('an answer it does not know reads blocked', () async {
+      native.accessAnswer = {'access': 'later'};
+      expect(
+        await envelope.notificationAccess(),
+        TransferNotificationAccess.blocked,
+      );
+    });
+
+    test('without the plugin there is nothing to ask for', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, null);
+      expect(
+        await envelope.requestNotificationAccess(),
+        TransferNotificationAccess.notRequired,
+      );
+    });
+
+    test('opening the settings is one call', () async {
+      await envelope.openNotificationSettings();
+      expect(native.methods, ['openNotificationSettings']);
+    });
+
+    test('an envelope that starts with its notification hidden is '
+        'reported', () async {
+      native.startAnswer = {
+        'handle': 'android-1',
+        'kind': 'uidt',
+        'notifications': 'askable',
+      };
+      final h = await open();
+      h.addUpload(total: 100 * _mib);
+      await pumpEventQueue();
+
+      expect(
+        recorder.whereOp(EnvelopeOp.notificationAccess).single,
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          fields: {'access': 'askable', 'at': 'start'},
+        ),
+      );
+      expect(recorder.whereOp(EnvelopeOp.started), hasLength(1));
+    });
+
+    test('one that starts with it shown reports nothing more', () async {
+      native.startAnswer = {
+        'handle': 'android-1',
+        'kind': 'uidt',
+        'notifications': 'granted',
+      };
+      final h = await open();
+      h.addUpload(total: 100 * _mib);
+      await pumpEventQueue();
+
+      expect(recorder.whereOp(EnvelopeOp.notificationAccess), isEmpty);
     });
   });
 }

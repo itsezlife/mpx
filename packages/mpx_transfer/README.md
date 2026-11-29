@@ -208,6 +208,29 @@ transfers adds them to its own `AndroidManifest.xml`:
 </manifest>
 ```
 
+On Android 13 and later the notification shows only once the user granted
+the notification permission, which the plugin never asks for by itself.
+The host asks when its policy says, through the envelope:
+
+```dart
+final envelope = AndroidTransferEnvelope();
+switch (await envelope.notificationAccess()) {
+  case TransferNotificationAccess.askable:
+    await envelope.requestNotificationAccess(); // the system's prompt
+  case TransferNotificationAccess.blocked:
+    // refused for good: the host explains, then
+    await envelope.openNotificationSettings();
+  case TransferNotificationAccess.granted ||
+      TransferNotificationAccess.notRequired:
+    break;
+}
+```
+
+An envelope that starts without it still holds the process, with its
+notification hidden (`envelope` `notificationAccess`, `at: start`). On iOS
+the access is `notRequired`: the system shows a continued-processing task
+itself.
+
 Without them the platform refuses the envelope; the plugin catches the
 refusal (`envelope` `refused`, then `degraded`) and the jobs run in
 process. An app published on Google Play that targets Android 14 or later
