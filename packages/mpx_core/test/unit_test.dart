@@ -78,6 +78,7 @@ import 'preparation/fake_media_preparation_test.dart'
     as fake_media_preparation_test;
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
+import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
@@ -176,6 +177,7 @@ void main() {
   group('frame_slot_allocator_test', frame_slot_allocator_test.main);
   group('list_frame_page_memory_test', list_frame_page_memory_test.main);
   group('pixel_upload_test', pixel_upload_test.main);
+  group('asset_picture_preset_test', asset_picture_preset_test.main);
   group('asset_presets_test', asset_presets_test.main);
   group(
     'fake_frame_texture_host_contract_test',

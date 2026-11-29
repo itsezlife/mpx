@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:meta/meta.dart';
+import 'package:mpx_core/src/asset/asset_fit.dart';
 import 'package:mpx_core/src/asset/asset_profile.dart';
 import 'package:mpx_core/src/asset/asset_spec.dart';
 
@@ -170,6 +171,89 @@ abstract final class AssetPresets {
       _ => onRung,
     };
     return AssetPreset(size: size, spec: spec, profile: profile);
+  }
+
+  /// A picture of [pictureSize] shown in a box of [size] logical pixels, of
+  /// any proportion, decoded at [devicePixelRatio] only as large as the box
+  /// draws it, and used as [profile] says.
+  ///
+  /// The decode keeps the picture's proportion and is the smallest that
+  /// fills the box the way `AssetProfile.fit` draws it: covering the box
+  /// for `AssetFit.cover` (the picture cut on the axis that overflows),
+  /// fitted inside it for `AssetFit.contain`. Each side then goes up to its
+  /// rung (see [AssetPresets]), so the decode is never smaller than what
+  /// the box shows and at most about a quarter larger on a side, and a box
+  /// that wavers by a pixel asks for the same spec. A picture no larger
+  /// than that is asked for at its own size: a decoder never scales up.
+  ///
+  /// This is the recipe for a list cell of a picture: a photo of 1280 px
+  /// shown in a 431 px album tile decodes about 512 px, a seventh of the
+  /// pixels of the photo, and a long list keeps that many times more of
+  /// them decoded within one budget. [maxPixelExtent] caps the decode's
+  /// longer side, as [media]'s does. Without [pictureSize] (or with an
+  /// empty one) the box itself is decoded, on its rung.
+  static AssetPreset picture({
+    required Size size,
+    required double devicePixelRatio,
+    required AssetProfile profile,
+    Size? pictureSize,
+    int? maxPixelExtent,
+  }) {
+    final box = AssetSpec.atDensity(
+      logicalWidth: size.width,
+      logicalHeight: size.height,
+      devicePixelRatio: devicePixelRatio,
+    );
+    final spec = switch (pictureSize) {
+      final picture? when !picture.isEmpty => _pictureIn(
+        box,
+        picture,
+        profile.fit,
+      ),
+      _ => _onRung(box),
+    };
+    return AssetPreset(
+      size: size,
+      spec: _capped(spec, maxPixelExtent),
+      profile: profile,
+    );
+  }
+
+  // The decode of [picture] that draws [box] as [fit] does, on its rungs, or
+  // the picture's own size when that is no larger.
+  static AssetSpec _pictureIn(AssetSpec box, Size picture, AssetFit fit) {
+    final widthScale = box.pixelWidth / picture.width;
+    final heightScale = box.pixelHeight / picture.height;
+    final scale = switch (fit) {
+      AssetFit.cover => math.max(widthScale, heightScale),
+      AssetFit.contain => math.min(widthScale, heightScale),
+    };
+    final own = AssetSpec(
+      pixelWidth: math.max(1, picture.width.round()),
+      pixelHeight: math.max(1, picture.height.round()),
+    );
+    if (scale >= 1) return own;
+    final onRung = _onRung(
+      AssetSpec(
+        pixelWidth: math.max(1, (picture.width * scale).ceil()),
+        pixelHeight: math.max(1, (picture.height * scale).ceil()),
+      ),
+    );
+    // A rung past the picture's own side asks for no more than the picture.
+    return onRung.pixelWidth >= own.pixelWidth &&
+            onRung.pixelHeight >= own.pixelHeight
+        ? own
+        : onRung;
+  }
+
+  // [spec] with its longer side held to [cap], the shorter scaled with it.
+  static AssetSpec _capped(AssetSpec spec, int? cap) {
+    final longer = math.max(spec.pixelWidth, spec.pixelHeight);
+    if (cap == null || longer <= cap) return spec;
+    return AssetSpec(
+      pixelWidth: math.max(1, (spec.pixelWidth * cap / longer).round()),
+      pixelHeight: math.max(1, (spec.pixelHeight * cap / longer).round()),
+    );
   }
 
   // [spec] with each side rounded up to the ladder's next rung. Each side on
