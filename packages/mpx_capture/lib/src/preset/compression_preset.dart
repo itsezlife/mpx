@@ -126,7 +126,10 @@ final class CompressionPlan {
   /// The audio channel count.
   final int audioChannels;
 
-  /// Whether the source is remuxed as it is instead of re-encoded.
+  /// Whether the source is remuxed instead of re-encoded: its samples go
+  /// as they are, its metadata does not (a remux, like a re-encode, keeps
+  /// only what plays it, such as the orientation, and is dated at the
+  /// compression).
   final bool passthrough;
 
   @override
