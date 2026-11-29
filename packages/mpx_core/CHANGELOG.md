@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `AssetPipeline.warmPreview` knows a descriptor and decodes its raster
+  preview ahead of any surface, so the first attach of its content draws
+  the preview in the frame it first paints. A host with its own picture of
+  content it is about to show (an outgoing item's thumbnail) calls it
+  before the surface goes in; without it the first frames drew nothing.
 - `MediaStatusIcon.check`: a check with no action and no label, for an
   item whose upload finished while the rest of its message sends. An
   upload's cross turns into it over `MediaStatusStyle.checkDuration`

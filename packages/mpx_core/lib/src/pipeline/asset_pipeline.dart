@@ -214,6 +214,27 @@ final class AssetPipeline implements AssetProducer {
   @override
   void know(MediaDescriptor descriptor) => _directory.add(descriptor);
 
+  /// Knows [descriptor] and decodes its raster preview now, ahead of any
+  /// surface, so the first attach of its content, at any spec, draws the
+  /// preview inside `produce`: in the frame the surface first paints.
+  /// Completes once the preview is decoded, or did not decode, or at once
+  /// for a descriptor without a raster preview.
+  ///
+  /// For a host that has its own picture of content it is about to show
+  /// (an outgoing item's thumbnail, read before its row goes in): without
+  /// it the first frames draw nothing while the preview decodes.
+  Future<void> warmPreview(MediaDescriptor descriptor) async {
+    know(descriptor);
+    if (_disposed) return;
+    if (descriptor.preview case MediaPreview$Raster(:final encoded)) {
+      (await _previews.decode(
+        descriptor.key,
+        encoded,
+        _previewBlur,
+      ))?.dispose();
+    }
+  }
+
   /// Cancels every attempt and forgets every descriptor. Idempotent. The
   /// fetcher, the decoders and the resolver stay the host's to dispose.
   void dispose() {
