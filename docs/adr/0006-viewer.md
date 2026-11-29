@@ -533,3 +533,22 @@ bottom edge they reach: the strip of the group shown
 (`ViewerChrome.stripGroupOf`) and the video's bar, over the navigation bar's
 scrim, while the controls show on an open viewer; 0 while they hide, open or
 close. The host reports it to its own notice layer; mpx knows no notice.
+
+## Amendment 2026-11-29 (later): a count not known yet
+
+A viewer over a whole conversation opens at once on the item tapped, before
+the host knows where that item stands in the conversation's list; its
+neighbours arrive first, from what lies near, and the list's count later.
+The counter read the gallery's `count` as the total, so it showed the
+neighbours found so far as "3 of 7", then jumped. The reference hides the
+counter while it is still finding the item, and shows it once it knows.
+
+- `ViewerChrome.showsCounter(index)` says whether the "N of M" counter shows
+  over the item at an index; a host answers false while its count is not
+  known. Null keeps the old rule: it shows for a gallery of more than one.
+  `ViewerChrome.counterShownAt(index, count)` is the one rule the bar, the
+  caption's top and the video settings' top read.
+- A gallery that learns its count, or neighbours around the item shown, while
+  the viewer still opens moves the index as any late anchor does: the morph
+  goes on from where it was (its frames are fixed at the open), so the item
+  shown neither jumps nor opens again.

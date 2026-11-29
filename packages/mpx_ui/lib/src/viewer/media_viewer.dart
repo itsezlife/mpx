@@ -1680,7 +1680,10 @@ class MediaViewerState extends State<MediaViewer>
                     settingsTop:
                         MediaQuery.paddingOf(context).top +
                         _policy.chrome.topBarHeight +
-                        (widget.source.count > 1
+                        ((widget.chrome ?? const ViewerChrome()).counterShownAt(
+                              _index,
+                              widget.source.count,
+                            )
                             ? _policy.chrome.counterGap +
                                   _policy.chrome.counterHeight
                             : 0) +
