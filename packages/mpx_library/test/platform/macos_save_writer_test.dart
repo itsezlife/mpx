@@ -182,13 +182,12 @@ void main() {
     });
   });
 
-  SaveItem photo(_Mac desk, {String name = 'photo.jpg', DateTime? createdAt}) =>
+  SaveItem photo(_Mac desk, {String name = 'photo.jpg', String? source}) =>
       SaveItem.file(
-        desk.source(),
+        source ?? desk.source(),
         name: name,
         mimeType: 'image/jpeg',
         kind: SaveItemKind.photo,
-        createdAt: createdAt,
       );
 
   test('a gallery batch is one Photos block, reported for macOS', () async {
@@ -261,14 +260,20 @@ void main() {
       );
     });
 
-    test('the modification time is the item\'s creation date', () async {
+    test('a copy in Downloads is dated by the save, not as its '
+        'source', () async {
       final desk = _Mac();
-      final createdAt = DateTime(2024, 3, 9, 10, 30);
+      final source = desk.source();
+      File(source).setLastModifiedSync(DateTime(2024, 3, 9, 10, 30));
+      final before = DateTime.now().subtract(const Duration(minutes: 1));
       await desk.saver.save([
-        photo(desk, createdAt: createdAt),
+        photo(desk, source: source),
       ], const SaveDestination.downloads()).results;
 
-      expect(File(desk.downloads('photo.jpg')).lastModifiedSync(), createdAt);
+      expect(
+        File(desk.downloads('photo.jpg')).lastModifiedSync().isAfter(before),
+        isTrue,
+      );
     });
 
     test('a GIF animation is written as is', () async {

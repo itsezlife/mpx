@@ -1,6 +1,7 @@
 package dev.mpx.library
 
 import android.os.Build
+import android.provider.MediaStore
 
 /**
  * One item the Dart side asks the native saver to begin (`saveBegin`; the
@@ -13,7 +14,6 @@ internal data class SaveStart(
     val name: String,
     val mime: String,
     val kind: String,
-    val createdAtMs: Long?,
     val path: String?,
     val bytes: ByteArray?,
     val move: Boolean,
@@ -25,7 +25,6 @@ internal data class SaveStart(
             name = args["name"] as? String ?: throw SaveError("failed"),
             mime = args["mime"] as? String ?: throw SaveError("failed"),
             kind = args["kind"] as? String ?: throw SaveError("failed"),
-            createdAtMs = (args["createdAtMs"] as? Number)?.toLong(),
             path = args["path"] as? String,
             bytes = args["bytes"] as? ByteArray,
             move = args["move"] == true,
@@ -42,10 +41,24 @@ internal sealed interface SavePlace {
 
     /**
      * API 29 and later: a MediaStore row in [collection] under
-     * [relativePath], inserted pending; [dateTaken] is written for images and
-     * video only (the downloads collection keeps none).
+     * [relativePath], inserted pending.
      */
-    data class Row(val collection: Collection, val relativePath: String, val dateTaken: Long?) : SavePlace
+    data class Row(val collection: Collection, val relativePath: String) : SavePlace {
+        /**
+         * The columns the row is inserted with, for the file [name] of [mime].
+         *
+         * No date: the store dates the row at the save (`DATE_ADDED`,
+         * `DATE_MODIFIED`), and its scan takes `DATE_TAKEN` from the file's
+         * own metadata when it has any. A date written here would file the
+         * copy among older items in the gallery instead of with the newest.
+         */
+        fun insertValues(name: String, mime: String): Map<String, Any> = buildMap {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+    }
 
     /**
      * API 28 and below: a file in the public [directory] (in [folder] when
@@ -82,11 +95,7 @@ internal sealed interface SavePlace {
                 Collection.DOWNLOADS -> DOWNLOADS
             }
             if (sdk < Build.VERSION_CODES.Q) return PublicFile(directory, folder, scan = true)
-            return Row(
-                collection,
-                if (folder == null) directory else "$directory/$folder",
-                dateTaken = start.createdAtMs.takeIf { collection != Collection.DOWNLOADS },
-            )
+            return Row(collection, if (folder == null) directory else "$directory/$folder")
         }
     }
 }

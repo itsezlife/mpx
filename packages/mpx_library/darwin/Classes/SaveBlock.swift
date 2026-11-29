@@ -13,7 +13,6 @@ struct SaveEntry {
   let mime: String
   /// `photo`, `video`, `animation` or `file`: the kind to file it as.
   let kind: String
-  let created: Date?
   /// Whether the source may be consumed; the Dart side never sets it for a
   /// cache file.
   let move: Bool
@@ -29,9 +28,6 @@ struct SaveEntry {
     self.name = name
     self.mime = mime
     self.kind = kind
-    created = (map["createdMs"] as? NSNumber).map {
-      Date(timeIntervalSince1970: $0.doubleValue / 1000)
-    }
     move = map["move"] as? Bool ?? false
   }
 
@@ -145,8 +141,10 @@ enum SaveBlock {
   /// the block whole or not at all.
   ///
   /// Each asset is created from the item's file (`addResource(with:fileURL:)`),
-  /// with the item's name, its type from the MIME type (a cache file has no
-  /// telling extension), and the item's creation date. A GIF animation is a
+  /// with the item's name and its type from the MIME type (a cache file has
+  /// no telling extension). No creation date is set: Photos dates the asset
+  /// from the file's own metadata, else at the save, so the copy is filed
+  /// with the newest items rather than beside the original. A GIF animation is a
   /// photo resource, which Photos keeps animated; a video one is a video.
   /// The source is moved only when the Dart side allows it, never for a
   /// cache file: a move consumes the source and fails for a file held open
@@ -185,7 +183,6 @@ enum SaveBlock {
           options.shouldMoveFile = entry.move
           request.addResource(
             with: entry.isVideo ? .video : .photo, fileURL: entry.url, options: options)
-          if let date = entry.created { request.creationDate = date }
           if let placeholder = request.placeholderForCreatedAsset {
             placeholders.append(placeholder)
           }

@@ -14,8 +14,8 @@ import 'package:mpx_library/src/save/save_writer.dart';
 /// ([SaveBlockRequestCodec] / [SaveBlockAnswerCodec] are the wire).
 ///
 /// - `gallery`: one Photos change block for the whole batch, so one prompt
-///   and one atomic result; each asset gets the item's name, type and
-///   creation date. A GIF animation is saved as an animated image, a video
+///   and one atomic result; each asset gets the item's name and type, and
+///   Photos dates it. A GIF animation is saved as an animated image, a video
 ///   one as a video. A named album is added in the same block, or skipped
 ///   under limited access, which cannot fetch or make one.
 /// - `downloads` (iOS): the app's Documents, in the host's sub-folder, which
@@ -100,7 +100,6 @@ final class AppleSaveWriter extends SaveWriter$Block {
                 name: write.item.name,
                 mimeType: write.item.mimeType,
                 kind: write.kind,
-                createdAt: write.item.createdAt,
                 move: write.move,
               ),
           ],

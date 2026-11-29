@@ -304,30 +304,15 @@ void main() {
   group('file', () {
     setUp(RecordingDiagnostics.install);
 
-    test('the modification time is the item\'s creation date', () async {
+    test('a copy is dated by the save, not as its source, so it is listed '
+        'with the newest files', () async {
       final desk = _Desk(DesktopPlatform.linux);
-      final createdAt = DateTime(2024, 5, 17, 10, 30, 12);
-      final results = await desk.saver.save([
-        SaveItem.file(
-          desk.source(),
-          name: 'a.jpg',
-          mimeType: 'image/jpeg',
-          kind: SaveItemKind.photo,
-          createdAt: createdAt,
-        ),
-      ], const SaveDestination.gallery()).results;
-
-      final saved = results.single as SaveResult$Saved;
-      expect(File(saved.platformRef!).lastModifiedSync(), createdAt);
-    });
-
-    test('without a creation date the file keeps the time of the '
-        'save', () async {
-      final desk = _Desk(DesktopPlatform.linux);
+      final source = desk.source();
+      File(source).setLastModifiedSync(DateTime(2024, 5, 17, 10, 30, 12));
       final before = DateTime.now().subtract(const Duration(minutes: 1));
       final results = await desk.saver.save([
         SaveItem.file(
-          desk.source(),
+          source,
           name: 'a.jpg',
           mimeType: 'image/jpeg',
           kind: SaveItemKind.photo,

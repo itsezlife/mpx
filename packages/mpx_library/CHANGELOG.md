@@ -25,6 +25,11 @@
 - `SaveAccess`, apart from `LibraryAccess`: `access` reads it,
   `requestAccess` asks ahead, a batch asks once by itself. Apple's add-only
   access compiles under `MPX_LIBRARY_SAVE`.
+- A saved copy is dated by the save, so it is listed with the newest items
+  and not beside the original. `SaveItem` and `SaveRequest` no longer take
+  a `createdAt`: Android writes no `DATE_TAKEN`, Photos gets no creation
+  date and desktop files keep the time they were written. A copy into iOS
+  Documents no longer keeps its source's dates.
 - `PlatformMediaSaver` saves on Android, iOS, macOS, Windows, Linux and the
   web; the README lists where each destination lands and what a host
   declares.

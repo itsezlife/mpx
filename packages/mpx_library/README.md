@@ -161,11 +161,19 @@ the web), `cancelled`, or `failed` with `accessDenied`, `noSpace`,
 needs read and write access on iOS and macOS (see Permissions); the
 Android album is a sub-folder and needs nothing.
 
+A saved copy is dated by the save on every platform, so the gallery or
+the folder lists it with the newest items, not beside the original: the
+saver writes no date of its own (no `DATE_TAKEN` on Android, no creation
+date on Apple, no file time on desktop). Where the platform reads a date
+from the file itself (EXIF, a video's creation time), it uses that one.
+A copy into iOS Documents is dated at the save rather than keeping its
+source's dates.
+
 Saving on Android: from API 29 a save is a MediaStore row inserted pending
 (`IS_PENDING`), so other apps see nothing until every byte is in.
 `gallery(album:)` is the images (photos, GIFs) under `Pictures/<album>` or
-the video (videos, video animations) under `Movies/<album>`, with
-`createdAt` as `DATE_TAKEN`; `downloads(subfolder:)` is the downloads under
+the video (videos, video animations) under `Movies/<album>`;
+`downloads(subfolder:)` is the downloads under
 `Download/<subfolder>`. The store renames a taken name and the result is
 `renamed`. On API 28 and below the file is written hidden in the public
 Pictures, Movies or Download directory, renamed into place (`name(1)` to
@@ -178,8 +186,8 @@ ref is the content URI.
 
 Saving on iOS: a batch is one native call and one atomic result.
 `gallery(album:)` is one Photos change block for the whole batch, so one
-prompt; each asset gets the item's name, its type from the MIME type and
-`createdAt` as its creation date. A GIF animation saves as an animated
+prompt; each asset gets the item's name and its type from the MIME type.
+A GIF animation saves as an animated
 image, a video animation as a video. A named album is found or made in
 the same block; under limited access, which cannot reach albums, the
 assets are saved without it. `downloads(subfolder:)` copies into the app's
@@ -199,8 +207,7 @@ path.
 Saving on macOS: the gallery is Photos, one change block per batch as on iOS.
 Downloads and `ask` are files written from Dart, item by item, with
 progress and a cancel inside a copy: `~/Downloads/<subfolder>`, where a
-taken name gets ` (1)` and `createdAt` becomes the modification time, and
-the system save panel, one per item, a dismissed one cancelling the rest of
+taken name gets ` (1)`, and the system save panel, one per item, a dismissed one cancelling the rest of
 the batch. An animation sent there is written as the file it is.
 
 Saving on Windows and Linux: there is no gallery, so a save is a file in a
@@ -214,8 +221,7 @@ set). A taken name gets ` (1)`, ` (2)`, … before its extension. The bytes go
 into a hidden `.<name>.part` beside the name and are renamed over it at the
 end, so the name never holds part of a file; a cancel or any failure
 removes both. The copy streams on a worker isolate with progress and
-cancel; `createdAt` becomes the file's modification time. Nothing to
-declare: no access is asked.
+cancel. Nothing to declare: no access is asked.
 
 On the web every save is a download: `gallery` and `downloads` hand each
 item to the browser (`<a download>`; the browser decides whether to ask

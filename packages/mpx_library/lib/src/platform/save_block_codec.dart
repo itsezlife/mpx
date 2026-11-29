@@ -14,8 +14,8 @@
 ///
 /// An entry: `path` (the file to save from), `name` (the saved file's
 /// name), `mime`, `kind` (`photo`, `video`, `animation` or `file`, the kind
-/// to file it as), `createdMs` (optional, ms since the epoch, UTC) and
-/// `move` (whether the source may be consumed; never for a cache file).
+/// to file it as) and `move` (whether the source may be consumed; never for
+/// a cache file). An entry carries no date: Photos dates the asset itself.
 ///
 /// ## Answer
 ///
@@ -54,7 +54,6 @@ abstract final class _Key {
   static const String name = 'name';
   static const String mime = 'mime';
   static const String kind = 'kind';
-  static const String createdMs = 'createdMs';
   static const String move = 'move';
   static const String outcome = 'outcome';
   static const String items = 'items';
@@ -99,7 +98,6 @@ final class SaveBlockEntry {
     required this.mimeType,
     required this.kind,
     required this.move,
-    this.createdAt,
   });
 
   /// The file to save from.
@@ -114,9 +112,6 @@ final class SaveBlockEntry {
   /// What to file it as.
   final SaveItemKind kind;
 
-  /// When it was made, written as the asset's creation date.
-  final DateTime? createdAt;
-
   /// Whether the source may be consumed.
   final bool move;
 
@@ -127,11 +122,10 @@ final class SaveBlockEntry {
       other.name == name &&
       other.mimeType == mimeType &&
       other.kind == kind &&
-      other.createdAt == createdAt &&
       other.move == move;
 
   @override
-  int get hashCode => Object.hash(path, name, mimeType, kind, createdAt, move);
+  int get hashCode => Object.hash(path, name, mimeType, kind, move);
 }
 
 /// [SaveBlockRequest] ↔ the `saveBlock` arguments (see the library's format).
@@ -170,7 +164,6 @@ final class _RequestEncoder
           _Key.name: entry.name,
           _Key.mime: entry.mimeType,
           _Key.kind: entry.kind.name,
-          _Key.createdMs: ?entry.createdAt?.millisecondsSinceEpoch,
           _Key.move: entry.move,
         },
     ],
@@ -202,14 +195,6 @@ final class _RequestDecoder
           kind:
               SaveItemKind.values.asNameMap()[_Read.string(entry, _Key.kind)] ??
               (throw const FormatException(_Key.kind)),
-          createdAt: switch (entry[_Key.createdMs]) {
-            null => null,
-            final int ms => DateTime.fromMillisecondsSinceEpoch(
-              ms,
-              isUtc: true,
-            ),
-            _ => throw const FormatException(_Key.createdMs),
-          },
           move: _Read.boolean(entry, _Key.move),
         ),
     ],

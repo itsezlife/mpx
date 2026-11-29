@@ -36,7 +36,6 @@ final class SaveItem {
     required this.name,
     required this.mimeType,
     required this.kind,
-    this.createdAt,
     this.move = false,
   }) : lease = null,
        bytes = null;
@@ -52,7 +51,6 @@ final class SaveItem {
     required this.name,
     required this.mimeType,
     required this.kind,
-    this.createdAt,
     this.move = false,
   }) : path = lease.path,
        bytes = null;
@@ -63,7 +61,6 @@ final class SaveItem {
     required this.name,
     required this.mimeType,
     required this.kind,
-    this.createdAt,
   }) : path = null,
        lease = null,
        move = false;
@@ -88,11 +85,6 @@ final class SaveItem {
 
   /// What the item is.
   final SaveItemKind kind;
-
-  /// When the content was made, written where the platform keeps a date
-  /// (Android `DATE_TAKEN`, the asset's creation date on Apple, the file
-  /// modification time on desktop).
-  final DateTime? createdAt;
 
   /// Whether the host lets the saver move the file instead of copying it.
   /// Honoured for [SaveItem.file] only.
