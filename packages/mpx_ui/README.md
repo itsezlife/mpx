@@ -125,8 +125,11 @@ where the viewer left it.
 - `FeedPagerView`: the page shown plays with sound, its neighbours keep
   prepared players, a swipe takes one over
 - `ViewerOrigin`: thumbnails in any list become the viewer's origins
-- `MediaViewer`: photos and videos open from and close to their origin;
-  dismiss drag, zoom and paging per `ViewerPolicy.$Android`, `$IOS` or
+- `MediaViewer`: photos and videos open from and close to their origin
+  (a morph, or a cross-fade with a copy of the origin), cut to the
+  origin's clip; the surface behind zooms with it (`ViewerBackdropZoom`, the
+  whole surface or its content under the bars); dismiss drag, zoom and
+  paging per `ViewerPolicy.$Android`, `$IOS` or
   `$Desktop` (an in-app overlay with keyboard, wheel, trackpad, side strips
   and step zoom)
 - `GalleryPager`: one gesture owner decides once, from the down point,

@@ -552,3 +552,52 @@ counter while it is still finding the item, and shows it once it knows.
   the viewer still opens moves the index as any late anchor does: the morph
   goes on from where it was (its frames are fixed at the open), so the item
   shown neither jumps nor opens again.
+
+## Amendment 2026-11-30: the clip, the iOS cross-fade, a backdrop of its own
+
+Three gaps between the flight and the reference clients remained after the
+flight was corrected frame by frame (the live landing, the corners, the
+curve).
+
+- **The clip runs edge by edge.** Android cuts the flying picture by the
+  list's clip at the cell (the visible band under the header and above the
+  composer) and runs each cut to zero with the flight, so what shows is
+  `lerp(cell ∩ band, fitted, p)`. Ours ran the clip from the band to the
+  screen, and the picture showed over the bars for most of the flight. The
+  morph and the reveal now lerp the clipped rectangles (`_Frame.shown`). A
+  cell wholly under a bar starts hidden and comes out of the bar's edge. The
+  host passes the band as `GalleryOrigin.clip`. That end is read again on
+  every frame, so a zoomed band is followed.
+- **`ViewerOpenStyle.crossFade` is the iOS flight.** The reference animates
+  three layers in one window. The window's centre runs 0.21 s and its size
+  0.25 s on the platform's "spring" timing, which at those durations is the
+  cubic (0.38, 0.7, 0.125, 1), not a spring. The layers are:
+  - a snapshot of the cell, corners kept and stretched with the window. It
+    sits in the chat above the list but under the navigation bar and the
+    input panel, so the bars cover it, and under the gallery's background;
+  - the gallery's picture, square, aspect-filled and clipped to the window
+    (a crop reveal), over everything;
+  - on the close, a second snapshot in the gallery, over the background.
+  The fades are ease-in-ease-out: the picture in over 0.1 s, the snapshot
+  out over 0.25 s; closing, the picture and the gallery copy out in 0.08 s
+  and the chat copy in over 0.025 s; the background 0.15 s in and 0.1 s out,
+  linear. A video's timing differs (`ViewerCrossFade.video`). Ours draws the
+  copies from the viewer's picture at the origin's size, under the origin's
+  corners. The chat copy is cut to `GalleryOrigin.clip`, which stands in for
+  the bars that cover the reference's.
+- **The backdrop can run on its own.** iOS scales the chat's history node
+  (the list under the bars, about its centre, not the bars) to 0.94 on a
+  spring of mass 5, stiffness 900 and damping 180, squeezed into 0.45 s. It
+  scales back the same way from the close, after the gallery is gone, and
+  follows a dismiss drag over 150 pt. `ViewerBackdropMotion` holds those
+  values, `ViewerBackdropScale` (the scope's notifier) runs them, and
+  `ViewerBackdropLayer` says which zoom scales: `surface` for Android's whole
+  screen at 1.1, `content` for iOS's list. The platform does not publish its
+  settling time; `ViewerSettlingSpringCurve` reads it as within a thousandth
+  of rest.
+
+Kept against the reference: iOS reads the cell's frame once, at the close's
+start, while the chat is still at 0.94. Its flight lands where the cell was,
+and the cell grows back under it. Ours keeps the live landing on every
+platform. Not modelled: a bubble video that hands its own player to the
+flight on the close (it flies the player instead of fading it).

@@ -13,7 +13,17 @@ double _scaleBehind(WidgetTester tester) {
     ),
   );
   if (transforms.isEmpty) return 1;
-  return transforms.first.transform.getMaxScaleOnAxis();
+  // The x axis: a scale below 1 leaves z at 1, the largest.
+  return transforms.first.transform.storage[0];
+}
+
+double _scaleOf(WidgetTester tester, Key key) {
+  final transforms = tester.widgetList<Transform>(
+    find.ancestor(of: find.byKey(key), matching: find.byType(Transform)),
+  );
+  if (transforms.isEmpty) return 1;
+  // The x axis: a scale below 1 leaves z at 1, the largest.
+  return transforms.first.transform.storage[0];
 }
 
 void main() {
@@ -96,6 +106,51 @@ void main() {
     expect(seen[2], greaterThan(1));
     await tester.pump(const Duration(milliseconds: 60));
     expect(_scaleBehind(tester), 1);
+  });
+
+  group('the layer the policy scales', () {
+    testWidgets('Android scales the whole surface; its content in it is not '
+        'scaled again', (tester) async {
+      final harness = ViewerHarness();
+      await harness.pump(tester, backdropScope: true);
+      expect(_scaleBehind(tester), closeTo(1.1, 1e-6));
+      expect(_scaleOf(tester, ViewerHarness.contentKey), 1);
+    });
+
+    testWidgets('iOS shrinks the content to 0.94 and leaves the surface\'s '
+        'bars at 1; the close\'s run back to 1 goes on after the viewer is '
+        'gone', (tester) async {
+      final harness = ViewerHarness();
+      await harness.pump(
+        tester,
+        policy: ViewerPolicy.$IOS,
+        backdropScope: true,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(_scaleOf(tester, ViewerHarness.contentKey), closeTo(0.94, 1e-6));
+      expect(_scaleBehind(tester), 1);
+
+      harness.state(tester).close().ignore();
+      await tester.pump();
+      for (var i = 0; i < 16; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(harness.closed, 1);
+      // The route goes as the flight lands, 0.45 s before the content is
+      // back at 1.
+      harness.viewerShown.value = false;
+      await tester.pump();
+      final settling = _scaleOf(tester, ViewerHarness.contentKey);
+      expect(settling, inExclusiveRange(0.94, 1));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        _scaleOf(tester, ViewerHarness.contentKey),
+        inExclusiveRange(settling, 1),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(_scaleOf(tester, ViewerHarness.contentKey), closeTo(1, 1e-6));
+      expect(_scaleBehind(tester), 1);
+    });
   });
 
   group('the overlays on the surface', () {
