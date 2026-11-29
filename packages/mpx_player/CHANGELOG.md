@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `PlatformStillDecoder` is asked again for a clip whose still the cache
+  evicted (the pipeline no longer lets the derived preview stand for it),
+  so its cell draws the still again instead of only the blurred preview.
 - `PlayerSource`, `PlayerSourceKind` and `PlayerSourcesOf` move from
   `native.dart` to `mpx_player.dart`, so web code can name a source without
   importing the native reader (`dart:ffi`). A host that read them from

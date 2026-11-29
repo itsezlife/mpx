@@ -199,9 +199,12 @@ player package provides a platform still extractor (`PlatformStillDecoder`)
 that the host registers; it reads through the bytes cache's native reader
 or a cached file, never bytes in memory. A fallback that draws only a still
 ends the entry at its first frame, final for the spec
-(`AssetProgress.bestReached`). Its frame becomes a derived preview, and
-content with a stored derived preview is not handed to the extractor
-again, so the cost is paid once per item.
+(`AssetProgress.bestReached`). Its frame becomes a derived preview. Every
+attempt that needs the still runs the extractor again, also when a derived
+preview is stored: the preview is a blurred stand-in of a few dozen
+pixels, not the still, so a clip whose still the budget evicted came back
+only as its blur before (amended 2026-11-29). The cost is one extraction
+per attach after an eviction.
 
 ## Why
 

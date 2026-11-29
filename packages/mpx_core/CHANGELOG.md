@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A clip the kind's decoder cannot read reaches its fallback on every
+  attempt, also when its derived preview is stored. Before, a stored
+  preview stood for the still: once the budget evicted a clip's platform
+  still, or after a restart, its cell showed the blurred preview for good.
+  `FakeDecoder(firstFrameOnly: true)` now draws stills (not animated, still
+  tier), as a still-only fallback does.
 - `AssetPipeline.warmPreview` knows a descriptor and decodes its raster
   preview ahead of any surface, so the first attach of its content draws
   the preview in the frame it first paints. A host with its own picture of
