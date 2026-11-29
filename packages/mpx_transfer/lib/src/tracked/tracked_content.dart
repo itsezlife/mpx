@@ -27,7 +27,8 @@ import 'package:mpx_transfer/src/transfers.dart';
 ///   job's start; a cancel drops it from its job as an uploading item's
 ///   does. Once they all completed it is sent until
 ///   its job published and aliased its server keys, then none, the local
-///   picture kept. An item no longer in its job (removed, its job cancelled
+///   picture kept. An item whose upload the reuse table answered has no
+///   upload of its own and reads sent the same way, from its job's start. An item no longer in its job (removed, its job cancelled
 ///   or dropped after its retention) reads none.
 ///
 /// While the key has an upload that does not read none, the upload is the
@@ -97,6 +98,11 @@ final class TrackedContent implements TrackedTransfers {
     MediaKey key,
   ) => _publish?.itemsBeforeUpload(key).firstOrNull;
 
+  /// The newest item with local key [key] whose upload was reused, in a
+  /// job not yet published; null when there is none.
+  ({PublishJobId job, String itemId})? _reusedOf(MediaKey key) =>
+      _publish?.itemsReused(key).firstOrNull;
+
   /// What [key]'s surfaces show now, and the job it comes from: an upload
   /// under way, else the download, else a published item's upload (none).
   _Seen _see(MediaKey key) {
@@ -114,6 +120,19 @@ final class TrackedContent implements TrackedTransfers {
           jobId: item.job,
           itemId: item.itemId,
           state: 'beforeUpload',
+        );
+      }
+      // An item whose upload the reuse table answered is uploaded from its
+      // job's start, with no upload to read: it reads sent until its job
+      // publishes, as an uploaded item does. Without this it read none, so
+      // an album item sent before showed no check while its album waited
+      // for the rest and for the publish.
+      if (_reusedOf(key) case final item?) {
+        return (
+          value: AssetTransfer.sent,
+          jobId: item.job,
+          itemId: item.itemId,
+          state: 'reused',
         );
       }
     }
@@ -176,6 +195,11 @@ final class TrackedContent implements TrackedTransfers {
       return;
     }
     if (_beforeUploadOf(key) case final item?) {
+      _publish?.removeItem(item.job, item.itemId, by: CancelledBy.cell);
+      return;
+    }
+    // A reused item reads sent: its cancel drops it, as a sent item's does.
+    if (_reusedOf(key) case final item?) {
       _publish?.removeItem(item.job, item.itemId, by: CancelledBy.cell);
       return;
     }

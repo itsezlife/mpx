@@ -261,6 +261,19 @@ final class PublishJobs {
     return items;
   }
 
+  /// The items of running jobs, not yet aliased, whose local key is [key]
+  /// and whose upload the reuse table answered: uploaded without an upload
+  /// of their own, so no upload reads them. The newest job first.
+  List<({PublishJobId job, String itemId})> itemsReused(MediaKey key) => [
+    for (final record in _journal.records.toList().reversed)
+      if (record.isRunning && !record.isAliased)
+        for (final PublishItemRecord(:item, :progress) in record.items)
+          if (progress case ItemProgress$Uploaded(
+            reused: true,
+          ) when item.key == key)
+            (job: record.id, itemId: item.itemId),
+  ];
+
   /// See [PublishJob.watch].
   Stream<PublishJobSnapshot> watch(PublishJobId id) => Stream.multi((sink) {
     final record = _journal.record(id);
