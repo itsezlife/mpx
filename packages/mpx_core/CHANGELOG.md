@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- `AssetPipeline.warmPreview` knows a descriptor and decodes its raster
+  preview ahead of any surface, so the first attach of its content draws
+  the preview in the frame it first paints. A host with its own picture of
+  content it is about to show (an outgoing item's thumbnail) calls it
+  before the surface goes in; without it the first frames drew nothing.
+- `MediaStatusIcon.check`: a check with no action and no label, for an
+  item whose upload finished while the rest of its message sends. An
+  upload's cross turns into it over `MediaStatusStyle.checkDuration`
+  (Android 360 ms; null takes `morphDuration`), its ring gone; a switch
+  over `MediaStatusIcon` gains a case.
+- `AssetTransfer.waitingToSend`: an upload accepted and not started (queued
+  behind others, or its file still being made), an `AssetTransfer$Waiting`
+  whose `upload` is set. Its surfaces show it over the content's local
+  picture as the ring at its least sweep with an upload's cancel ("Cancel
+  upload"), and a burst of cancels forwards one, as for `sending`. Before,
+  a queued upload read `waiting`, a download's wait, which a surface hides
+  once its picture is final: every queued item of a sending message lost
+  its cross as soon as its local picture landed. `AssetTransfer.isSending`
+  is true for both upload states; `waitingToSend.isActive` is false, as
+  for `sending`. A tracked implementation that read `waiting` for a queued
+  upload reads `waitingToSend` now.
 - The asset cache reports its memory: `AssetCacheOp` events of category
   `assets` (`budgets` when made and set, `evicted` with the tier, bytes,
   reason and the tier after it, `redecoded` for content made again after

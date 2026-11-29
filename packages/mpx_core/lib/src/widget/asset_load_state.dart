@@ -96,7 +96,7 @@ final class AssetLoadState {
       playAction: playAction,
     );
     return look == MediaProgressLook.measured &&
-            (transfer.isActive || transfer is AssetTransfer$Sending) &&
+            (transfer.isActive || transfer.isSending) &&
             status.arc &&
             status.progress == null
         ? MediaStatus(

@@ -373,7 +373,8 @@ class _ViewerPageStatusState extends State<ViewerPageStatus> {
         binding.cancelDownload();
       case MediaStatusIcon.none ||
           MediaStatusIcon.play ||
-          MediaStatusIcon.pause:
+          MediaStatusIcon.pause ||
+          MediaStatusIcon.check:
         break;
     }
   }

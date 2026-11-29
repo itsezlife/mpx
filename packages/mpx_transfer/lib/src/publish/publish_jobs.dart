@@ -217,9 +217,10 @@ final class PublishJobs {
   }
 
   /// The items of running jobs whose local key is [key] and whose uploads
-  /// are not made yet: waiting for their preparation, being prepared, or
-  /// prepared with their uploads still to queue. The newest job first, each
-  /// with its size when known (the prepared file's, else the source's).
+  /// are not made yet: waiting for their preparation, being prepared,
+  /// prepared with their uploads still to queue, or journaled as uploading
+  /// before their file's upload is queued. The newest job first, each with
+  /// its size when known (the prepared file's, else the source's).
   List<({PublishJobId job, String itemId, int? size})> itemsBeforeUpload(
     MediaKey key,
   ) {
@@ -238,6 +239,13 @@ final class PublishJobs {
           case (ItemProgress$Waiting(), PublishSource$Prepare(:final input)):
             size = input.byteSize;
           case (ItemProgress$Waiting(), PublishSource$Prepared(:final media)):
+            size = media.byteSize;
+          // The item's upload ids are journaled before its uploads are
+          // queued: in between, the item has no upload to read. Without this
+          // it read none for that moment, and its ring went out between its
+          // wait for preparation and its queued upload.
+          case (ItemProgress$Uploading(:final file, :final media), _)
+              when _host.recordOf(file) == null:
             size = media.byteSize;
           case (
             ItemProgress$Uploading() ||

@@ -4,6 +4,10 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- A publish job item reads `AssetTransfer.waitingToSend` from its job's
+  start until its first bytes go out: before its preparation, through it,
+  queued, and in the moment its upload ids are journaled before its
+  upload is queued, where it read `none` and its ring went out.
 - Transfer jobs with one `TransferState`, a `TransferId`, the host's tag
   and a durability (`inProcess`, or `system` inside the platform's OS
   envelope); `watch(filter)`, `pause`, `resume`, `retry(id, source:)`,

@@ -1628,10 +1628,10 @@ final class _Content {
   // that still finds it missing fetches it plainly, from the bytes it left.
   bool _trackedLocal = false;
 
-  // An upload's cancel was forwarded and the upload still sends: its owner
-  // is deciding, so the taps that follow go nowhere. Without this a burst
-  // of taps on the cross sends a cancel each until the value leaves
-  // sending. Cleared when it does.
+  // An upload's cancel was forwarded and the upload still waits to send or
+  // sends: its owner is deciding, so the taps that follow go nowhere.
+  // Without this a burst of taps on the cross sends a cancel each until the
+  // value leaves the upload. Cleared when it does.
   bool _uploadCancelForwarded = false;
 
   /// Whether the content's transfer is a tracked job's.
@@ -1671,7 +1671,7 @@ final class _Content {
     // The seam's implementation reports the mapping (`BindingOp.mapped`):
     // it knows the job and its state, the binding only the value.
     _trackedValue = value;
-    if (value is! AssetTransfer$Sending) _uploadCancelForwarded = false;
+    if (!value.isSending) _uploadCancelForwarded = false;
     switch (value) {
       case AssetTransfer$Waiting() ||
           AssetTransfer$Receiving() ||
@@ -1731,7 +1731,7 @@ final class _Content {
   /// upload's is its owner's to decide, asked once while it sends.
   void cancelTracked() {
     final value = _trackedValue;
-    final upload = value is AssetTransfer$Sending;
+    final upload = value.isSending;
     if (!upload && !value.isActive) return;
     if (upload) {
       if (_uploadCancelForwarded) return;
@@ -1759,8 +1759,10 @@ final class _Content {
   /// unless the rest of its streamed content failed (the control's retry).
   AssetTransfer transferFor(_Entry entry) {
     if (!entry.isFinal) return _transfer;
-    // An upload's source is final content: its surface shows the upload.
-    if (_transfer case AssetTransfer$Sending() || AssetTransfer$Sent()) {
+    // An upload's source is final content: its surface shows the upload,
+    // from its wait to send to its end. Without the wait an item queued
+    // behind others showed its cross only until its local picture landed.
+    if (_transfer.isSending || _transfer is AssetTransfer$Sent) {
       return _transfer;
     }
     return _transfer is AssetTransfer$Failed && _streamFailure != null
@@ -1844,7 +1846,7 @@ final class _Content {
           when mark.received > received &&
               (total == null || mark.total == null || mark.total == total) =>
         AssetTransfer.receiving(mark.received, total ?? mark.total),
-      AssetTransfer$Waiting() => AssetTransfer.receiving(
+      AssetTransfer$Waiting(upload: false) => AssetTransfer.receiving(
         mark.received,
         mark.total,
       ),
@@ -1869,7 +1871,10 @@ final class _Content {
     final size = _descriptor?.byteSize;
     if (size == null || transfer.total != null) return transfer;
     return switch (transfer) {
-      AssetTransfer$Waiting() => AssetTransfer.waiting(size),
+      AssetTransfer$Waiting(:final upload) =>
+        upload
+            ? AssetTransfer.waitingToSend(size)
+            : AssetTransfer.waiting(size),
       AssetTransfer$Receiving(:final received) => AssetTransfer.receiving(
         received,
         size,

@@ -19,6 +19,11 @@ enum MediaStatusIcon {
 
   /// Two bars: a tap pauses.
   pause,
+
+  /// A check: an item's upload finished while the rest of its message still
+  /// sends. It has no action; a host shows it in place of the upload's
+  /// cross, which turns into it.
+  check,
 }
 
 /// What a status control shows: an [icon] on a disc, and an arc of
@@ -66,6 +71,7 @@ final class MediaStatus {
   /// | none | below the first frame | none |
   /// | none | first frame or more | play when [playAction], else none |
   /// | waiting | any | cancel, an arc turning without progress |
+  /// | waiting to send | any | an upload's cancel, an arc turning without progress |
   /// | receiving | any | cancel, an arc of the bytes received (turning when no total is known) |
   /// | awaiting the user | below the first frame | download |
   /// | failed | any | download (the retry) |
@@ -76,7 +82,10 @@ final class MediaStatus {
     AssetStage stage, {
     bool playAction = false,
   }) => switch (transfer) {
-    AssetTransfer$Waiting() => const MediaStatus.progress(null),
+    AssetTransfer$Waiting(:final upload) => MediaStatus.progress(
+      null,
+      upload: upload,
+    ),
     AssetTransfer$Receiving(:final fraction) => MediaStatus.progress(fraction),
     AssetTransfer$AwaitingUser()
         when stage.index < AssetStage.firstFrame.index =>
@@ -168,6 +177,7 @@ final class MediaStatusStrings {
     MediaStatusIcon.cancel => status.upload ? cancelUpload : cancel,
     MediaStatusIcon.play => play,
     MediaStatusIcon.pause => pause,
+    MediaStatusIcon.check => null,
     MediaStatusIcon.none => status.arc ? loading : null,
   };
 

@@ -240,7 +240,7 @@ class _MediaStatusControlState extends State<MediaStatusControl>
         binding.cancelDownload();
       case MediaStatusIcon.play || MediaStatusIcon.pause:
         widget.onPlay?.call();
-      case MediaStatusIcon.none:
+      case MediaStatusIcon.none || MediaStatusIcon.check:
         break;
     }
   }
@@ -421,6 +421,16 @@ class _StatusPainter extends CustomPainter {
         canvas
           ..drawRect(Rect.fromLTWH(-half * 0.8, -half, bar, size), fill)
           ..drawRect(Rect.fromLTWH(half * 0.8 - bar, -half, bar, size), fill);
+      case MediaStatusIcon.check:
+        // The short stroke down to the left of centre, the long one up to
+        // the right.
+        canvas.drawPath(
+          Path()
+            ..moveTo(-half, 0)
+            ..lineTo(-half * 0.3, half * 0.7)
+            ..lineTo(half, -half * 0.6),
+          line,
+        );
       case MediaStatusIcon.none:
         break;
     }

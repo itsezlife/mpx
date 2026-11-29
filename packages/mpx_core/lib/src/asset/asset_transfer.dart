@@ -3,8 +3,8 @@ import 'package:mpx_core/src/asset/asset_producer.dart';
 
 /// The transfer of an entry's content as a surface shows it: nothing to
 /// show, waiting for the first byte, receiving bytes, waiting for the user,
-/// failed, or, for content that is the source of an upload, sending bytes
-/// and sent.
+/// failed, or, for content that is the source of an upload, waiting to
+/// send, sending bytes and sent.
 ///
 /// One value per entry, shared by every binding of it, so a list cell, a
 /// feed tile and a viewer page of the same content agree. Read it through
@@ -21,6 +21,13 @@ sealed class AssetTransfer {
   /// The content is known to be missing and is about to download; no byte
   /// has arrived. [total] is the size when known.
   const factory AssetTransfer.waiting([int? total]) = AssetTransfer$Waiting;
+
+  /// An upload whose source is this content is accepted and has not started:
+  /// queued behind others, or its file still being made. [total] is the size
+  /// when known. Only a tracked transfer reports it
+  /// (`TrackedTransfers.watch`).
+  const factory AssetTransfer.waitingToSend([int? total]) =
+      AssetTransfer$Waiting.toSend;
 
   /// [received] bytes of [total] (null when unknown) have arrived.
   const factory AssetTransfer.receiving(int received, [int? total]) =
@@ -64,9 +71,15 @@ sealed class AssetTransfer {
   double? get fraction => null;
 
   /// Whether a download is on its way or about to be: [AssetTransfer$Waiting]
-  /// or [AssetTransfer$Receiving]. An upload ([AssetTransfer$Sending]) is not
-  /// a download, and reads false.
+  /// or [AssetTransfer$Receiving]. An upload ([AssetTransfer$Sending], or a
+  /// wait to send) is not a download, and reads false.
   bool get isActive => false;
+
+  /// Whether an upload whose source is this content is on its way or about
+  /// to be: [AssetTransfer.waitingToSend] or [AssetTransfer$Sending]. Its
+  /// surfaces show it over the content, which is local, and their cancel is
+  /// the upload's.
+  bool get isSending => false;
 }
 
 /// [AssetTransfer.none].
@@ -77,26 +90,41 @@ final class AssetTransfer$None extends AssetTransfer {
   String toString() => 'AssetTransfer.none';
 }
 
-/// [AssetTransfer.waiting].
+/// [AssetTransfer.waiting] and [AssetTransfer.waitingToSend]: nothing has
+/// moved yet, either way.
 final class AssetTransfer$Waiting extends AssetTransfer {
   /// See [AssetTransfer.waiting].
-  const AssetTransfer$Waiting([this.total]);
+  const AssetTransfer$Waiting([this.total]) : upload = false;
+
+  /// See [AssetTransfer.waitingToSend].
+  const AssetTransfer$Waiting.toSend([this.total]) : upload = true;
 
   @override
   final int? total;
 
+  /// Whether the wait is an upload's: the content is local and is to be
+  /// sent, rather than missing and to be received.
+  final bool upload;
+
   @override
-  bool get isActive => true;
+  bool get isActive => !upload;
+
+  @override
+  bool get isSending => upload;
 
   @override
   bool operator ==(Object other) =>
-      other is AssetTransfer$Waiting && other.total == total;
+      other is AssetTransfer$Waiting &&
+      other.total == total &&
+      other.upload == upload;
 
   @override
-  int get hashCode => Object.hash(AssetTransfer$Waiting, total);
+  int get hashCode => Object.hash(AssetTransfer$Waiting, total, upload);
 
   @override
-  String toString() => 'AssetTransfer.waiting($total)';
+  String toString() => upload
+      ? 'AssetTransfer.waitingToSend($total)'
+      : 'AssetTransfer.waiting($total)';
 }
 
 /// [AssetTransfer.receiving].
@@ -197,6 +225,9 @@ final class AssetTransfer$Sending extends AssetTransfer {
 
   @override
   double? get fraction => _fraction(sent, total);
+
+  @override
+  bool get isSending => true;
 
   @override
   bool operator ==(Object other) =>

@@ -42,6 +42,24 @@ void main() {
       );
     });
 
+    test("waiting to send is an upload's cancel over an arc turning without "
+        'progress, over the picture too; its label says so', () {
+      for (final stage in [below, shown]) {
+        expect(
+          MediaStatus.forTransfer(const AssetTransfer.waitingToSend(9), stage),
+          const MediaStatus.progress(null, upload: true),
+        );
+      }
+      expect(
+        const MediaStatusStrings().labelOf(
+          MediaStatus.forTransfer(const AssetTransfer.waitingToSend(), shown),
+        ),
+        'Cancel upload',
+      );
+      expect(const AssetTransfer.waitingToSend().isActive, isFalse);
+      expect(const AssetTransfer.waitingToSend().isSending, isTrue);
+    });
+
     test('receiving is cancel over the bytes, turning without a total', () {
       expect(
         MediaStatus.forTransfer(const AssetTransfer.receiving(1, 4), shown),
@@ -139,6 +157,7 @@ void main() {
       expect(style.downloadCancelPhases, (0.5, 0.2, 0.3));
       expect(style.playPauseDuration, _ms(300));
       expect(style.morphDuration, _ms(220));
+      expect(style.checkDuration, _ms(360));
       expect(style.disappearDuration, _ms(220));
       expect(style.appearance, MediaStatusAppearance.scale);
     });
@@ -228,6 +247,53 @@ void main() {
       expect(m.morph, lessThan(1));
       m.advance(_ms(1));
       expect(m.morph, 1);
+    });
+
+    test(r"$Android an upload's cross turns into the check in 360 ms, its "
+        'ring gone; the check goes as any control does', () {
+      final m =
+          motion(
+              const MediaStatus.progress(1, upload: true),
+              MediaStatusStyle.$Android,
+            )
+            ..retarget(const MediaStatus.icon(MediaStatusIcon.check))
+            ..advance(_ms(180));
+      expect(m.arc, isNull);
+      expect(
+        [for (final layer in m.icons) layer.icon],
+        [MediaStatusIcon.cancel, MediaStatusIcon.check],
+      );
+      m.advance(_ms(179));
+      expect(m.morph, lessThan(1));
+      m.advance(_ms(1));
+      expect(m.morph, 1);
+      expect(m.icons.single.icon, MediaStatusIcon.check);
+
+      m
+        ..retarget(MediaStatus.none)
+        ..advance(_ms(110));
+      expect(m.visibility, closeTo(0.5, 1e-9));
+      expect(m.icons.single.icon, MediaStatusIcon.check);
+      m.advance(_ms(110));
+      expect(m.visibility, 0);
+    });
+
+    test(r'$IOS and $Desktop turn the cross into the check as any icon', () {
+      for (final style in [MediaStatusStyle.$IOS, MediaStatusStyle.$Desktop]) {
+        final m = motion(const MediaStatus.progress(1, upload: true), style)
+          ..retarget(const MediaStatus.icon(MediaStatusIcon.check))
+          ..advance(style.morphDuration);
+        expect(m.morph, 1);
+      }
+    });
+
+    test('the check has no label and is no button', () {
+      expect(
+        const MediaStatusStrings().labelOf(
+          const MediaStatus.icon(MediaStatusIcon.check),
+        ),
+        isNull,
+      );
     });
 
     test(r'$IOS and $Desktop scale and fade in 200 ms', () {

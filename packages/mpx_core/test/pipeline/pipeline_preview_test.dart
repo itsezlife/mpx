@@ -112,6 +112,40 @@ void main() {
     expect(larger.readiness, const AssetReadiness(AssetStage.preview));
   });
 
+  test(
+    'a preview warmed ahead of any surface is drawn in the first attach '
+    "frame: the host's own picture, before the content's row shows",
+    () async {
+      final item = _withPreview(1, png, thumbnail: false);
+      final harness = PipelineHarness(known: const [], autoFetch: false);
+      addTearDown(harness.dispose);
+
+      await harness.pipeline.warmPreview(item);
+      final binding = harness.attach(item);
+
+      expect(binding.readiness, const AssetReadiness(AssetStage.preview));
+    },
+  );
+
+  test('warming a descriptor without a raster preview only knows it', () async {
+    const item = MediaDescriptor(
+      key: MediaKey.remote('photo-2'),
+      kind: MediaKind.still,
+    );
+    final harness = PipelineHarness(known: const [], autoFetch: false);
+    addTearDown(harness.dispose);
+
+    await harness.pipeline.warmPreview(item);
+    final binding = harness.attach(item);
+    await harness.settle();
+
+    expect(binding.readiness.stage, AssetStage.none);
+    expect(
+      harness.fetcher.fetchesOf(item.key, FetchPart.content),
+      hasLength(1),
+    );
+  });
+
   test('a preview that does not decode is ignored, as a failed thumbnail '
       'is', () async {
     final item = _withPreview(1, Uint8List.fromList([1, 2, 3]));
