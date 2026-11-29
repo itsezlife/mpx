@@ -486,3 +486,50 @@ Read against the platform viewers:
   the target and shrinks the old item, with no item between it grows
   (`ViewerStripLayout.between`). Decoding stays at one size.
 
+
+## Amendment 2026-11-29: a gallery that changes, and the strip of a group
+
+A host's gallery may be a whole conversation's media, loaded in windows
+around the item opened. Its index space moves while the viewer is open: it
+learns of items before the one shown, drops some, or opens on the item alone
+and learns where it stands once its first window arrives. The viewer kept its
+index on every change, so the picture changed under the reader. The
+reference clients keep the item and move the index.
+
+- **Items carry the host's id.** `GalleryItem.id` is the host's identity of
+  the item, unique in its gallery. The media key cannot be it: one picture
+  can be in a conversation twice.
+- **The viewer follows the item shown.** After each notification of the
+  source, when the item at its index no longer has the id it showed, the
+  viewer asks `GallerySource.indexOf(id)` and stands on the item there: its
+  index, the index it opened on, the pages' state, the prepared players, the
+  origin pictures and the surface's hidden and covered items all move by the
+  difference, and the pager rests on the new page without a settle and
+  without `onPageChanged` (`GalleryPagerController.rebase`). The bridge is
+  told the old indexes shown, then the new ones hidden, so a bridge keyed by
+  index and one that maps indexes to its own ids both end right. A late
+  anchor is the same move: a source that opened on one item reports it at
+  its place in the whole gallery. `onIndexChanged` and the controller hear
+  the new index.
+- **An item the gallery dropped is not looked for.** The viewer stays; the
+  host decides (it may close the viewer). A gallery whose items carry no id
+  keeps its indexes, as before.
+- **The strip shows a group.** `ViewerChrome.groupOf(index)` gives the run of
+  the gallery the item shown belongs to (`GalleryGroup`: start, length),
+  such as one message's pictures; the strip shows that run only, numbered by
+  gallery index, and shows nothing for an item in no group or a group of one.
+  Without it the whole gallery is one group, as before. Paged into another
+  group, the strip comes in anew.
+
+`GallerySource` gains `indexOf`, so a host's own source implements it; one
+that never moves its items answers by a lookup, or null.
+
+### How far the bottom controls reach
+
+A host that shows notices over the viewer must keep them above its bottom
+controls, as the reference's viewer offsets its notices by its bottom
+layout. `ViewerController.bottomBar` says how far up from the screen's
+bottom edge they reach: the strip of the group shown
+(`ViewerChrome.stripGroupOf`) and the video's bar, over the navigation bar's
+scrim, while the controls show on an open viewer; 0 while they hide, open or
+close. The host reports it to its own notice layer; mpx knows no notice.

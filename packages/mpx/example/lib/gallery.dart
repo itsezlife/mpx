@@ -24,6 +24,12 @@ final class ListGallery extends ChangeNotifier implements GallerySource {
 
   @override
   void loadAround(int index) {}
+
+  @override
+  int? indexOf(Object id) {
+    final index = items.indexWhere((item) => item.id == id);
+    return index < 0 ? null : index;
+  }
 }
 
 /// The bytes cache's file lease as the viewer's file handle.

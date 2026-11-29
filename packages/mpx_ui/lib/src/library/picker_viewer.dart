@@ -59,9 +59,16 @@ final class LibraryGallerySource extends ChangeNotifier
   /// The asset at [index], or null while its page loads.
   LibraryAsset? assetAt(int index) => _items.assetAt(index);
 
-  /// The index of the item [key] (a capture's or a library key) among the
-  /// captures and the pages read, or null.
-  int? indexOf(MediaKey key) => _items.indexOf(key);
+  /// The index of the item whose key is [id] (a capture's or a library
+  /// key) among the captures and the pages read, or null.
+  ///
+  /// The items carry no [GalleryItem.id]: the viewer keeps its index as
+  /// captures arrive, and the picker follows its items by key itself.
+  @override
+  int? indexOf(Object id) => switch (id) {
+    final MediaKey key => _items.indexOf(key),
+    _ => null,
+  };
 
   @override
   GalleryItem? itemAt(int index) {

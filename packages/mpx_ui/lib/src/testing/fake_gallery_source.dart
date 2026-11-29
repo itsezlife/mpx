@@ -27,6 +27,14 @@ final class FakeGallerySource extends ChangeNotifier implements GallerySource {
   @override
   void loadAround(int index) => requests.add(index);
 
+  @override
+  int? indexOf(Object id) {
+    for (final index in _loaded) {
+      if (_items[index].id == id) return index;
+    }
+    return null;
+  }
+
   /// Puts [item] at [index], loaded, moving the items from there one on (a
   /// host that learned of an item before them), and tells the listeners.
   void insert(int index, GalleryItem item) {
@@ -36,6 +44,32 @@ final class FakeGallerySource extends ChangeNotifier implements GallerySource {
       ..clear()
       ..addAll(moved)
       ..add(index);
+    notifyListeners();
+  }
+
+  /// Drops the item at [index], moving the items after it one back, and
+  /// tells the listeners.
+  void removeAt(int index) {
+    _items.removeAt(index);
+    final moved = {
+      for (final at in _loaded)
+        if (at != index) at > index ? at - 1 : at,
+    };
+    _loaded
+      ..clear()
+      ..addAll(moved);
+    notifyListeners();
+  }
+
+  /// Puts [items] in place of every item, all loaded (a host that opened on
+  /// one item and learned the whole gallery), and tells the listeners.
+  void replace(List<GalleryItem> items) {
+    _items
+      ..clear()
+      ..addAll(items);
+    _loaded
+      ..clear()
+      ..addAll([for (var i = 0; i < items.length; i++) i]);
     notifyListeners();
   }
 

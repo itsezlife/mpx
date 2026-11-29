@@ -58,6 +58,16 @@ final class ViewerController extends ChangeNotifier {
   /// The lease of the video on screen, or null.
   PlayerLease? get videoLease => _viewer?.videoLease;
 
+  /// How far up from the screen's bottom edge the viewer's bottom controls
+  /// reach now: the thumbnail strip and the video's bar, with the navigation
+  /// bar's scrim under them, while the controls show; 0 while they hide,
+  /// while the viewer opens or closes, and while no viewer is attached.
+  ///
+  /// For a host that shows notices over the viewer: a notice stands above
+  /// this, so it never covers the controls.
+  ValueListenable<double> get bottomBar => _bottomBar;
+  final ValueNotifier<double> _bottomBar = ValueNotifier(0);
+
   /// True from the start of a dismiss drag until it closes the viewer or
   /// springs back.
   ValueListenable<bool> get dismissing => _dismissing;
@@ -82,7 +92,21 @@ final class ViewerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _dismissing.dispose();
+    _bottomBar.dispose();
     super.dispose();
+  }
+
+  // Told after the frame when it changes during one, as [_changed] is.
+  void _setBottomBar(double extent) {
+    if (_disposed || _bottomBar.value == extent) return;
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      _bottomBar.value = extent;
+      return;
+    }
+    binding.addPostFrameCallback((_) {
+      if (!_disposed) _bottomBar.value = extent;
+    });
   }
 
   void _attach(MediaViewerState viewer) {
@@ -97,6 +121,7 @@ final class ViewerController extends ChangeNotifier {
   void _detach(MediaViewerState viewer) {
     if (!identical(_viewer, viewer)) return;
     _viewer = null;
+    _setBottomBar(0);
     _changed();
   }
 
@@ -374,6 +399,15 @@ class MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
   late int _index = widget.initialIndex;
 
+  // The index the viewer opened on, moved with the gallery's items
+  // ([_relocate]).
+  late int _initialIndex = widget.initialIndex;
+
+  // The id of the item shown ([GalleryItem.id]), the viewer finds it by when
+  // the gallery moves its items; null for items without one. Read in
+  // initState, before the gallery can change.
+  Object? _shownId;
+
   // The item the viewer opened on, by its content: indexes move when the
   // source learns of items before it. Null until the source has loaded it.
   late MediaKey? _opened = widget.source.itemAt(widget.initialIndex)?.key;
@@ -531,8 +565,10 @@ class MediaViewerState extends State<MediaViewer>
     _speeds.beginViewer();
     _controls.addListener(_notifyController);
     _controls.addListener(_syncSystemBars);
+    _controls.addListener(_syncBottomBar);
     _settingsOpen.addListener(_syncHold);
     widget.controller?._attach(this);
+    _shownId = widget.source.itemAt(_index)?.id;
     widget.source.addListener(_onSource);
     widget.source.loadAround(_index);
   }
@@ -571,6 +607,7 @@ class MediaViewerState extends State<MediaViewer>
     _closeRequested = true;
     _syncSystemBars();
     _controls.removeListener(_syncSystemBars);
+    _controls.removeListener(_syncBottomBar);
     _settingsOpen.removeListener(_syncHold);
     _releaseTransitionHold();
     _spaceHold?.cancel();
@@ -659,6 +696,26 @@ class MediaViewerState extends State<MediaViewer>
 
   void _notifyController() => widget.controller?._changed();
 
+  // How far up the bottom controls reach ([ViewerController.bottomBar]):
+  // the strip and the video's bar, over the navigation bar's scrim, while
+  // the controls show on an open viewer.
+  void _syncBottomBar() {
+    final controller = widget.controller;
+    if (controller == null || !mounted) return;
+    controller._setBottomBar(_bottomBarExtent);
+  }
+
+  double get _bottomBarExtent {
+    if (_phase != _Phase.open || !_controls.value) return 0;
+    final strip =
+        widget.chrome?.stripGroupOf(_index, widget.source.count) == null
+        ? 0.0
+        : _policy.chrome.stripHeight;
+    final video = _session == null ? 0.0 : ViewerVideoControls.barHeight;
+    if (strip + video == 0) return 0;
+    return MediaQuery.paddingOf(context).bottom + strip + video;
+  }
+
   void _pageTo(int index, {bool animate = true}) {
     if (index < 0 || index >= widget.source.count) return;
     if (animate) {
@@ -672,10 +729,86 @@ class MediaViewerState extends State<MediaViewer>
 
   void _onSource() {
     if (!mounted) return;
-    _opened ??= widget.source.itemAt(widget.initialIndex)?.key;
+    _relocate();
+    _opened ??= widget.source.itemAt(_initialIndex)?.key;
     _syncVideo();
     _syncNeighbours();
     setState(() {});
+  }
+
+  // --- Gallery changes ------------------------------------------------------
+
+  // Whether the pager lands on a page because the items moved under it: no
+  // page change of the reader's, so nothing is hidden, shown or told.
+  bool _relocating = false;
+
+  // The gallery told of a change: when the item shown is no longer at its
+  // index, the viewer finds it by its id and stands on it where it is now,
+  // as if it never moved. Without this a gallery that learns of items
+  // before the one shown (a page of older ones, a late anchor) would swap
+  // the picture under the reader. An item the gallery dropped is not
+  // looked for: the viewer stays, and the host decides (it may close).
+  void _relocate() {
+    final source = widget.source;
+    final id = _shownId;
+    if (id == null) {
+      _shownId = source.itemAt(_index)?.id;
+      return;
+    }
+    if (source.itemAt(_index)?.id == id) return;
+    final moved = source.indexOf(id);
+    if (moved == null || moved == _index) return;
+    _shiftBy(moved - _index);
+  }
+
+  // Moves every index the viewer holds by [delta]: the page, the one it
+  // opened on, the pages' state, the players, the origin pictures, and the
+  // surface's hidden and covered items. The surface hears its indexes again,
+  // all the old ones shown before the new ones are hidden, so a bridge that
+  // keeps indexes and one that maps them to its own ids both end right.
+  void _shiftBy(int delta) {
+    final bridge = widget.bridge;
+    final hidden = [..._hidden];
+    final covered = _covered;
+    for (final index in hidden) {
+      bridge?.setHidden(index, hidden: false);
+    }
+    if (covered != null) bridge?.setCovered(covered, covered: false);
+    _hidden
+      ..clear()
+      ..addAll([for (final index in hidden) index + delta]);
+    for (final index in _hidden) {
+      bridge?.setHidden(index, hidden: true);
+    }
+    if (covered != null) {
+      _covered = covered + delta;
+      bridge?.setCovered(covered + delta, covered: true);
+    }
+    void shift<T>(Map<int, T> byIndex) {
+      final moved = {
+        for (final MapEntry(:key, :value) in byIndex.entries)
+          key + delta: value,
+      };
+      byIndex
+        ..clear()
+        ..addAll(moved);
+    }
+
+    shift(_pageKeys);
+    shift(_neighbours);
+    shift(_originFrames);
+    shift(_frameKeys);
+    if (_sessionIndex case final index?) _sessionIndex = index + delta;
+    _index += delta;
+    _initialIndex += delta;
+    _relocating = true;
+    try {
+      _pages.rebase(_index);
+    } finally {
+      _relocating = false;
+    }
+    _notifyController();
+    widget.onIndexChanged?.call(_index);
   }
 
   // --- Video ----------------------------------------------------------------
@@ -729,7 +862,7 @@ class MediaViewerState extends State<MediaViewer>
       widget.videoStartOf?.call(index, item) ??
       switch (_video.start) {
         ViewerVideoStart.origin =>
-          (index == widget.initialIndex
+          (index == _initialIndex
                   ? widget.bridge?.originOf(index)?.position
                   : null) ??
               _cache?.playbackPosition(item.key, _loopSpec),
@@ -1273,8 +1406,8 @@ class MediaViewerState extends State<MediaViewer>
     final from = _drawnRect(_index).shift(Offset(0, _drag));
     final startBackground = backgroundOpacity;
     final bridge = widget.bridge;
-    if (bridge != null && _index != widget.initialIndex) {
-      _hide(widget.initialIndex, hidden: false);
+    if (bridge != null && _index != _initialIndex) {
+      _hide(_initialIndex, hidden: false);
       await bridge.reveal(_index);
       if (!mounted) return;
       _hide(_index, hidden: true);
@@ -1472,13 +1605,18 @@ class MediaViewerState extends State<MediaViewer>
   // a route with no text style of its own shows the framework's warning
   // underline.
   @override
-  Widget build(BuildContext context) => MpxTextRoot.wrap(
-    context,
-    DefaultTextStyle.merge(
-      style: widget.tokens.subtitle,
-      child: _build(context),
-    ),
-  );
+  Widget build(BuildContext context) {
+    // A build follows every change of the page, the phase and the player:
+    // the extent the bottom controls reach is told after it.
+    _syncBottomBar();
+    return MpxTextRoot.wrap(
+      context,
+      DefaultTextStyle.merge(
+        style: widget.tokens.subtitle,
+        child: _build(context),
+      ),
+    );
+  }
 
   // The chrome and the controls come in with the morph (alpha 0 to 1 over the
   // open): faded by how far the morph is, and no touch while it runs.
@@ -1703,8 +1841,10 @@ class MediaViewerState extends State<MediaViewer>
         onDismissUpdate: _dragEvents.onUpdate,
         onDismissEnd: _dragEvents.onEnd,
         onPageChanged: (index) {
+          if (_relocating) return;
           final previous = _index;
           setState(() => _index = index);
+          _shownId = widget.source.itemAt(index)?.id;
           // The surface hides the cell of the item the viewer shows, as the
           // overlays over it fade: paged on, the cell of the item left shows
           // again and the new one is empty, so a drag to close shows the
