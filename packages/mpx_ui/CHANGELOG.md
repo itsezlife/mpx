@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The viewer's open and close flight reads the origin again on every frame,
+  so it lands on the cell where the surface draws it now: a surface zoomed
+  behind the viewer (`ViewerBackdropZoom`) settles back as the viewer closes,
+  and a flight aimed at where the cell was as the close began landed beside
+  it, larger, and the cell jumped in under it.
+- `ViewerPolicy.flightCorners` (`ViewerFlightCorners`): the Android preset
+  draws each of the picture's corners at the scale the picture flies at, so
+  they stay round for most of the open and come back early on the close; the
+  other presets interpolate them on screen, as before.
+- The Android preset's flight runs on `ViewerAccelerateDecelerateCurve` (half
+  a cosine wave), the platform's default interpolator, instead of
+  `Curves.easeInOut`.
 - `ViewerChrome.showsCounter`: a gallery that does not know its count yet
   (it opened on the item alone and is still finding its place in a larger
   list) hides the "N of M" counter until it does. Without it the counter

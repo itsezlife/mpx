@@ -1327,11 +1327,7 @@ class MediaViewerState extends State<MediaViewer>
     _cover(_index);
     _from = origin == null
         ? _Frame(fitted, opacity: 0)
-        : _Frame(
-            _shownIn(origin, fitted),
-            radius: origin.radius,
-            clip: origin.clip,
-          );
+        : _atOrigin(origin, fitted);
     _to = _Frame(fitted);
     _transition
       ..duration = _policy.openDuration
@@ -1423,11 +1419,7 @@ class MediaViewerState extends State<MediaViewer>
       _from = _Frame(from);
       _fadeOut = origin == null;
       if (origin != null) {
-        _to = _Frame(
-          _shownIn(origin, from),
-          radius: origin.radius,
-          clip: origin.clip,
-        );
+        _to = _atOrigin(origin, from);
         _transition.duration = policy.closeDuration;
       } else if (_drag != 0 || policy.plainCloseSlides) {
         // The origin is gone: the picture leaves the way it was dragged
@@ -1555,6 +1547,56 @@ class MediaViewerState extends State<MediaViewer>
       width: width,
       height: height,
     );
+  }
+
+  // The flight's end at [origin]: the picture as the surface shows it, its
+  // corners and the clip around it. [picture] has the picture's proportion.
+  static _Frame _atOrigin(GalleryOrigin origin, Rect picture) {
+    final shown = _shownIn(origin, picture);
+    // Covering the box, the whole picture overflows it on one side.
+    final whole = origin.fit == BoxFit.cover && !picture.isEmpty
+        ? math.max(shown.width, shown.height * picture.width / picture.height)
+        : shown.width;
+    return _Frame(
+      shown,
+      radius: origin.radius,
+      clip: origin.clip,
+      pictureWidth: whole,
+      atOrigin: true,
+    );
+  }
+
+  // The flight's ends on this frame. The origin's end is read again from the
+  // bridge: the surface under the viewer moves while it flies (it zooms back
+  // as the viewer closes, a list settles), and an end read once as the
+  // flight began lands beside the cell, a size and a place off, and the cell
+  // jumps in under it. An origin gone meanwhile keeps the last place read.
+  (_Frame, _Frame) _liveEnds(_Frame from, _Frame to) {
+    if (!from.atOrigin && !to.atOrigin) return (from, to);
+    final origin = widget.bridge?.originOf(_index);
+    if (origin == null) return (from, to);
+    return from.atOrigin
+        ? (_atOrigin(origin, to.rect), to)
+        : (from, _atOrigin(origin, from.rect));
+  }
+
+  // Each corner on this frame. Scaled with the picture, a corner is a radius
+  // of the picture's own, drawn at the scale it flies at: 1 at the origin,
+  // the fitted (or zoomed) picture's width over the origin's picture at the
+  // viewer's end.
+  BorderRadius _cornersAt(_Frame from, _Frame to, double t) {
+    final corners = BorderRadius.lerp(from.radius, to.radius, t)!;
+    if (_policy.flightCorners == ViewerFlightCorners.interpolated) {
+      return corners;
+    }
+    final origin = switch ((from.atOrigin, to.atOrigin)) {
+      (true, _) => from,
+      (_, true) => to,
+      _ => null,
+    };
+    if (origin == null || origin.pictureWidth <= 0) return corners;
+    final width = from.pictureWidth + (to.pictureWidth - from.pictureWidth) * t;
+    return corners * (width / origin.pictureWidth);
   }
 
   // The picture where the origin shows it: its box for a surface that covers
@@ -1960,15 +2002,14 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   Widget _morph() {
-    final from = _from;
-    final to = _to;
-    final item = widget.source.itemAt(_index);
-    if (from == null || to == null || item == null) {
+    final (start, end, item) = (_from, _to, widget.source.itemAt(_index));
+    if (start == null || end == null || item == null) {
       return const SizedBox.shrink();
     }
+    final (from, to) = _liveEnds(start, end);
     final t = _transitionT;
     final rect = Rect.lerp(from.rect, to.rect, t)!;
-    final radius = BorderRadius.lerp(from.radius, to.radius, t)!;
+    final radius = _cornersAt(from, to, t);
     final opacity = from.opacity + (to.opacity - from.opacity) * t;
     final screen = Offset.zero & _size;
     final clip = Rect.lerp(from.clip ?? screen, to.clip ?? screen, t)!;
@@ -2360,12 +2401,25 @@ final class _Frame {
     this.radius = BorderRadius.zero,
     this.clip,
     this.opacity = 1,
-  });
+    double? pictureWidth,
+    this.atOrigin = false,
+  }) : _pictureWidth = pictureWidth;
 
+  /// The window the picture shows through.
   final Rect rect;
   final BorderRadius radius;
   final Rect? clip;
   final double opacity;
+
+  /// Whether this end is the origin's, read again on every frame: the
+  /// surface under the viewer moves (it zooms back as the viewer closes).
+  final bool atOrigin;
+
+  final double? _pictureWidth;
+
+  /// The width of the whole picture at this end: wider than [rect] where
+  /// the origin crops it.
+  double get pictureWidth => _pictureWidth ?? rect.width;
 }
 
 // Clips to [clip], given in the viewer's coordinates, for a child placed at

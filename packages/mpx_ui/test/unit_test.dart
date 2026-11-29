@@ -37,6 +37,7 @@ import 'viewer/viewer_change_test.dart' as viewer_change_test;
 import 'viewer/viewer_chrome_test.dart' as viewer_chrome_test;
 import 'viewer/viewer_desktop_input_test.dart' as viewer_desktop_input_test;
 import 'viewer/viewer_desktop_policy_test.dart' as viewer_desktop_policy_test;
+import 'viewer/viewer_flight_test.dart' as viewer_flight_test;
 import 'viewer/viewer_gallery_changes_test.dart' as viewer_gallery_changes_test;
 import 'viewer/viewer_gestures_test.dart' as viewer_gestures_test;
 import 'viewer/viewer_ios_policy_test.dart' as viewer_ios_policy_test;
@@ -79,6 +80,7 @@ void main() {
   group('viewer_chrome_test', viewer_chrome_test.main);
   group('viewer_desktop_input_test', viewer_desktop_input_test.main);
   group('viewer_desktop_policy_test', viewer_desktop_policy_test.main);
+  group('viewer_flight_test', viewer_flight_test.main);
   group('viewer_gallery_changes_test', viewer_gallery_changes_test.main);
   group('viewer_gestures_test', viewer_gestures_test.main);
   group('viewer_ios_policy_test', viewer_ios_policy_test.main);

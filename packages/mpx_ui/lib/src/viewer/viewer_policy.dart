@@ -207,6 +207,22 @@ enum ViewerOpenStyle {
   appear,
 }
 
+/// How the picture's corners go between the origin's and square through
+/// the open and close flights.
+enum ViewerFlightCorners {
+  /// Each corner runs from the origin's radius to square at the flight's
+  /// pace, as drawn on the screen.
+  interpolated,
+
+  /// Each corner runs from the origin's radius to square at the flight's
+  /// pace, but as a radius of the picture's own, drawn at the scale the
+  /// picture flies at: the scale runs from the picture as the origin shows
+  /// it (1) to the picture fitted (or zoomed), so a picture that grows keeps
+  /// its corners round for most of the open and loses them late, and one
+  /// that shrinks onto its origin gets them back early (the Android policy).
+  scaledWithPicture,
+}
+
 /// How far a picture zooms in.
 enum ViewerZoomRule {
   /// Up to `ViewerPolicy.maxZoom` times the fitted size.
@@ -882,6 +898,20 @@ final class ViewerSpringCurve extends Curve {
   }
 }
 
+/// Accelerates from rest and decelerates to rest along half a cosine wave:
+/// `(cos((t + 1)π) + 1) / 2`.
+///
+/// It is not [Curves.easeInOut]: that cubic Bézier starts and ends slower
+/// and runs faster through the middle, so a flight timed on it leaves the
+/// cell late and lands on it late, a few pixels off on every frame.
+final class ViewerAccelerateDecelerateCurve extends Curve {
+  /// Creates the curve.
+  const ViewerAccelerateDecelerateCurve();
+
+  @override
+  double transformInternal(double t) => math.cos((t + 1) * math.pi) / 2 + 0.5;
+}
+
 /// The gesture, transition and timing rules of the fullscreen viewer, as pure
 /// values: no platform reads. One viewer structure runs any policy, so a host
 /// may pick the feel of one platform on another.
@@ -928,6 +958,7 @@ final class ViewerPolicy {
     this.zoomBounce = false,
     this.loading = ViewerLoadingRules.$Android,
     this.backgroundFadeDuration,
+    this.flightCorners = ViewerFlightCorners.interpolated,
     this.dismissVelocity,
     this.backgroundFadeDistance,
     this.backgroundClickCloses = false,
@@ -964,8 +995,11 @@ final class ViewerPolicy {
     openDuration: Duration(milliseconds: 200),
     // No interpolator is set, so the platform's default
     // accelerate-then-decelerate applies.
-    openCurve: Curves.easeInOut,
+    openCurve: ViewerAccelerateDecelerateCurve(),
     closeDuration: Duration(milliseconds: 200),
+    // The flying picture's corners are drawn in its own coordinates, which
+    // scale with it.
+    flightCorners: ViewerFlightCorners.scaledWithPicture,
     backdropScale: 0.1,
     dismissDrag: true,
     dismissSlop: 30,
@@ -1172,6 +1206,10 @@ final class ViewerPolicy {
 
   /// How the picture gets from its origin to its place and back.
   final ViewerOpenStyle openStyle;
+
+  /// How the picture's corners run between the origin's and square in the
+  /// open and close flights.
+  final ViewerFlightCorners flightCorners;
 
   /// How long the picture takes from its origin to full size.
   final Duration openDuration;
@@ -1443,6 +1481,7 @@ final class ViewerPolicy {
     Curve? openCurve,
     Duration? closeDuration,
     Duration? backgroundFadeDuration,
+    ViewerFlightCorners? flightCorners,
     double? backdropScale,
     bool? dismissDrag,
     double? dismissSlop,
@@ -1489,6 +1528,7 @@ final class ViewerPolicy {
     closeDuration: closeDuration ?? this.closeDuration,
     backgroundFadeDuration:
         backgroundFadeDuration ?? this.backgroundFadeDuration,
+    flightCorners: flightCorners ?? this.flightCorners,
     backdropScale: backdropScale ?? this.backdropScale,
     dismissDrag: dismissDrag ?? this.dismissDrag,
     dismissSlop: dismissSlop ?? this.dismissSlop,
