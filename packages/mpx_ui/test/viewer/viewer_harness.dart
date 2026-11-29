@@ -101,6 +101,7 @@ final class ViewerHarness {
     bool backdropScope = false,
     Future<void> Function(int index, GalleryItem item)? onOpenElsewhere,
     ValueChanged<int>? onIndexChanged,
+    OriginBridge? bridge,
   }) async {
     tester.view.physicalSize = viewerSize;
     tester.view.devicePixelRatio = 1;
@@ -126,7 +127,7 @@ final class ViewerHarness {
             MediaViewer(
               source: source,
               initialIndex: 0,
-              bridge: bridge,
+              bridge: bridge ?? this.bridge,
               policy: policy,
               scope: scope,
               onClosed: () => closed++,
