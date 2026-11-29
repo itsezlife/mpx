@@ -15,7 +15,6 @@ final class SaveRequest {
     required this.name,
     required this.mimeType,
     required this.kind,
-    this.createdAt,
   });
 
   /// The content, as `TrackedTransfers` knows it.
@@ -31,27 +30,14 @@ final class SaveRequest {
   /// What the item is.
   final SaveItemKind kind;
 
-  /// When the content was made, written where the platform keeps a date.
-  final DateTime? createdAt;
-
   /// The item to save once [lease] lends the content's file.
-  SaveItem leased(ContentFileLease lease) => SaveItem.leased(
-    lease,
-    name: name,
-    mimeType: mimeType,
-    kind: kind,
-    createdAt: createdAt,
-  );
+  SaveItem leased(ContentFileLease lease) =>
+      SaveItem.leased(lease, name: name, mimeType: mimeType, kind: kind);
 
   /// The item to save from [bytes], the content as a keeper that lends no
   /// file (the web) holds it.
-  SaveItem inMemory(Uint8List bytes) => SaveItem.bytes(
-    bytes,
-    name: name,
-    mimeType: mimeType,
-    kind: kind,
-    createdAt: createdAt,
-  );
+  SaveItem inMemory(Uint8List bytes) =>
+      SaveItem.bytes(bytes, name: name, mimeType: mimeType, kind: kind);
 
   // The name is user content: kept out of strings logs may hold.
   @override

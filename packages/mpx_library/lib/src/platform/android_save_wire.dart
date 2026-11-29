@@ -32,7 +32,6 @@ final class AndroidSaveStart {
     required this.mimeType,
     required this.kind,
     this.folder,
-    this.createdAt,
     this.path,
     this.bytes,
     this.move = false,
@@ -57,9 +56,6 @@ final class AndroidSaveStart {
   /// What to file it as, after the shared routing.
   final SaveItemKind kind;
 
-  /// Written as `DATE_TAKEN` (the file's modification time below API 29).
-  final DateTime? createdAt;
-
   /// The source file; null for [bytes].
   final String? path;
 
@@ -77,7 +73,6 @@ final class AndroidSaveStart {
       other.name == name &&
       other.mimeType == mimeType &&
       other.kind == kind &&
-      other.createdAt == createdAt &&
       other.path == path &&
       listEquals(other.bytes, bytes) &&
       other.move == move;
@@ -89,7 +84,6 @@ final class AndroidSaveStart {
     name,
     mimeType,
     kind,
-    createdAt,
     path,
     bytes?.length,
     move,
@@ -183,7 +177,6 @@ final class AndroidSaveStep$Done extends AndroidSaveStep {
 /// | `name` | string |
 /// | `mime` | string |
 /// | `kind` | `photo`, `video`, `animation` or `file` |
-/// | `createdAtMs` | optional int: milliseconds since the epoch, UTC |
 /// | `path` | string, or absent with `bytes` |
 /// | `bytes` | byte list, or absent with `path` |
 /// | `move` | bool |
@@ -240,7 +233,6 @@ abstract final class _Key {
   static const String name = 'name';
   static const String mime = 'mime';
   static const String kind = 'kind';
-  static const String createdAtMs = 'createdAtMs';
   static const String path = 'path';
   static const String bytes = 'bytes';
   static const String move = 'move';
@@ -262,7 +254,6 @@ final class _StartEncoder
     _Key.name: input.name,
     _Key.mime: input.mimeType,
     _Key.kind: input.kind.name,
-    _Key.createdAtMs: ?input.createdAt?.millisecondsSinceEpoch,
     _Key.path: ?input.path,
     _Key.bytes: ?input.bytes,
     _Key.move: input.move,
@@ -278,7 +269,6 @@ final class _StartDecoder
     final kind = SaveItemKind.values
         .asNameMap()[_Read.string(input, _Key.kind)];
     if (kind == null) throw const FormatException(_Key.kind);
-    final createdAtMs = _Read.optional<int>(input, _Key.createdAtMs);
     final path = _Read.optional<String>(input, _Key.path);
     final bytes = _Read.optional<Uint8List>(input, _Key.bytes);
     if ((path == null) == (bytes == null)) {
@@ -290,9 +280,6 @@ final class _StartDecoder
       name: _Read.string(input, _Key.name),
       mimeType: _Read.string(input, _Key.mime),
       kind: kind,
-      createdAt: createdAtMs == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(createdAtMs, isUtc: true),
       path: path,
       bytes: bytes,
       move: _Read.required<bool>(input, _Key.move),

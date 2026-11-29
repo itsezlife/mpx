@@ -11,9 +11,8 @@ import 'package:mpx_library/src/save/save_writer.dart';
 /// - `downloads` and `ask`: files the Dart side writes item by item through
 ///   [files] (a [DesktopSaveWriter] of [DesktopPlatform.macos]), with
 ///   progress and a cancel inside a copy, which a block has neither of:
-///   `~/Downloads/<subfolder>` (a taken name becomes `name (1)`,
-///   `createdAt` the modification time), and the system save panel, one per
-///   item.
+///   `~/Downloads/<subfolder>` (a taken name becomes `name (1)`), and the
+///   system save panel, one per item.
 final class MacosSaveWriter extends SaveWriter$ByDestination {
   /// The writer over [methods]. [folders] defaults to the home's
   /// (`MacosHomeFolders`), [pickLocation] to the system save panel.

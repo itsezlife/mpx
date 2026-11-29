@@ -47,12 +47,15 @@
             } else {
               try files.copyItem(at: entry.url, to: target)
               placed.append((target, nil))
+              // A copy keeps its source's dates, and a cache file's are when
+              // it was downloaded: the copy is dated at the save, so the file
+              // browser lists it with the newest. A file system that refuses
+              // leaves the file saved.
+              let now = Date()
+              try? files.setAttributes(
+                [.creationDate: now, .modificationDate: now], ofItemAtPath: target.path)
             }
             current = nil
-            if let date = entry.created {
-              try? files.setAttributes(
-                [.creationDate: date, .modificationDate: date], ofItemAtPath: target.path)
-            }
             items.append(["ref": target.path, "renamed": renamed])
           }
           done(SaveAnswer.saved(items))

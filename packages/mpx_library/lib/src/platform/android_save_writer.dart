@@ -90,7 +90,6 @@ final class AndroidSaveWriter extends SaveWriter$PerItem {
       name: item.name,
       mimeType: item.mimeType,
       kind: write.kind,
-      createdAt: item.createdAt,
       path: item.path,
       bytes: item.bytes,
       move: write.move,

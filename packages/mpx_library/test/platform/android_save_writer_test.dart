@@ -122,12 +122,11 @@ void main() {
     messenger.setMockMethodCallHandler(_methods, null);
   });
 
-  SaveItem photo(int index, {DateTime? createdAt}) => SaveItem.file(
+  SaveItem photo(int index) => SaveItem.file(
     '/host/photo-$index.jpg',
     name: 'photo-$index.jpg',
     mimeType: 'image/jpeg',
     kind: SaveItemKind.photo,
-    createdAt: createdAt,
   );
 
   MediaSaver saver() => _androidSaver();
@@ -165,9 +164,8 @@ void main() {
   });
 
   test('begins each item with what the native side files it by', () async {
-    final createdAt = DateTime.utc(2026, 5, 4, 3, 2, 1);
     final results = await saver().save([
-      photo(0, createdAt: createdAt),
+      photo(0),
       const SaveItem.file(
         '/host/clip.mp4',
         name: 'clip.mp4',
@@ -179,13 +177,12 @@ void main() {
 
     expect(results, everyElement(isA<SaveResult$Saved>()));
     expect(native.started, [
-      AndroidSaveStart(
+      const AndroidSaveStart(
         destination: 'gallery',
         folder: 'Album',
         name: 'photo-0.jpg',
         mimeType: 'image/jpeg',
         kind: SaveItemKind.photo,
-        createdAt: createdAt,
         path: '/host/photo-0.jpg',
       ),
       // A file sent to the gallery goes as what its MIME type says.
@@ -351,7 +348,6 @@ void main() {
         name: 'a.bin',
         mimeType: 'application/octet-stream',
         kind: SaveItemKind.file,
-        createdAt: DateTime.utc(2026),
         bytes: Uint8List.fromList([7]),
       );
       expect(start.decode(start.encode(value)), value);
@@ -361,7 +357,6 @@ void main() {
         'name': 'a.bin',
         'mime': 'application/octet-stream',
         'kind': 'file',
-        'createdAtMs': DateTime.utc(2026).millisecondsSinceEpoch,
         'bytes': [7],
         'move': false,
       });

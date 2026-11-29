@@ -141,8 +141,8 @@ abstract final class DesktopSaveNames {
 /// stops it between chunks. A cancel or any failure (a file system error,
 /// a crashed worker) removes the part file and the claim. A
 /// host file given with `move` is renamed into place when the volume
-/// allows, else copied and then removed. `createdAt` becomes the file's
-/// modification time. There is no access to ask for.
+/// allows, else copied and then removed. A copy is written afresh, so it is
+/// dated at the save, not as its source. There is no access to ask for.
 final class DesktopSaveWriter extends SaveWriter$PerItem {
   /// The writer of [os]. [folders] defaults to the system's for [os],
   /// [pickLocation] (the path for a suggested name, null when dismissed) to
@@ -218,9 +218,6 @@ final class DesktopSaveWriter extends SaveWriter$PerItem {
         if (place.claimed) await _discard(target);
         await _discard(place.path);
       }
-    }
-    if (write.item.createdAt case final createdAt?) {
-      await _stamp(place.path, createdAt);
     }
     return SaveResult.saved(place.path, renamed: place.renamed);
   }
@@ -386,17 +383,6 @@ final class DesktopSaveWriter extends SaveWriter$PerItem {
       // Nothing was left.
     } on FileSystemException catch (error, stackTrace) {
       _report(error, stackTrace, 'while removing a partial saved file');
-    }
-  }
-
-  /// Sets [path]'s modification time to [createdAt]. A file system that
-  /// refuses it leaves the item saved: the date is a courtesy, the bytes
-  /// are the save.
-  static Future<void> _stamp(String path, DateTime createdAt) async {
-    try {
-      await File(path).setLastModified(createdAt);
-    } on FileSystemException catch (error, stackTrace) {
-      _report(error, stackTrace, 'while dating a saved file');
     }
   }
 

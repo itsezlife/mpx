@@ -232,11 +232,14 @@ private class MediaStoreRow(
             SavePlace.Collection.DOWNLOADS -> MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         }
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, start.mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, place.relativePath)
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-            place.dateTaken?.let { put(MediaStore.MediaColumns.DATE_TAKEN, it) }
+            for ((column, value) in place.insertValues(name, start.mime)) {
+                when (value) {
+                    is String -> put(column, value)
+                    is Int -> put(column, value)
+                    is Long -> put(column, value)
+                    else -> error("no column type for $column")
+                }
+            }
         }
         uri = resolver.insert(collection, values) ?: throw SaveError("insertFailed")
         output = try {
@@ -286,7 +289,6 @@ private class PublicFile(
         val free = LegacyNames.free(name) { File(directory, it).exists() } ?: throw SaveError("nameTaken")
         val file = File(directory, free)
         if (!partial.renameTo(file)) throw SaveError("failed")
-        start.createdAtMs?.let { file.setLastModified(it) }
         val ref = if (scan) scanned(file) else null
         return Published((ref ?: Uri.fromFile(file)).toString(), renamed = free != name)
     }

@@ -146,22 +146,19 @@ void main() {
     int index, {
     SaveItemKind kind = SaveItemKind.photo,
     String mimeType = 'image/jpeg',
-    DateTime? createdAt,
     bool move = false,
   }) => SaveItem.file(
     '/host/item-$index',
     name: 'item-$index',
     mimeType: mimeType,
     kind: kind,
-    createdAt: createdAt,
     move: move,
   );
 
   test('a batch is one native block, its entries in order', () async {
-    final createdAt = DateTime.utc(2026, 11, 28, 12);
     var released = 0;
     final results = await PlatformMediaSaver(methods: _methods).save([
-      item(0, createdAt: createdAt, move: true),
+      item(0, move: true),
       SaveItem.leased(
         ContentFileLease(path: '/cache/1', onRelease: () async => released++),
         name: 'loop.gif',
@@ -192,7 +189,6 @@ void main() {
       SaveItemKind.video,
     ]);
     expect(block.entries.map((e) => e.move), [true, false, false]);
-    expect(block.entries.first.createdAt, createdAt);
     expect(block.entries.first.name, 'item-0');
     expect(block.entries[1].mimeType, 'image/gif');
   });
@@ -381,7 +377,6 @@ void main() {
         name: 'memory.jpg',
         mimeType: 'image/jpeg',
         kind: SaveItemKind.photo,
-        createdAt: DateTime.utc(2026),
       ),
       item(1),
     ], const SaveDestination.gallery()).results;
@@ -394,7 +389,6 @@ void main() {
     expect(apple.contents.single.first, [1, 2, 3]);
     expect(entry.path.split(Platform.pathSeparator).last, 'memory.jpg');
     expect(entry.name, 'memory.jpg');
-    expect(entry.createdAt, DateTime.utc(2026));
     expect(entry.move, isFalse);
     expect(File(entry.path).existsSync(), isFalse, reason: 'removed after');
     expect(apple.blocks.single.entries[1].path, '/host/item-1');
@@ -429,20 +423,29 @@ void main() {
   test('the wire round-trips and names a bad field', () {
     const requests = SaveBlockRequestCodec();
     const answers = SaveBlockAnswerCodec();
-    final request = SaveBlockRequest(
-      destination: const SaveDestination.downloads(subfolder: 'Saved'),
+    const request = SaveBlockRequest(
+      destination: SaveDestination.downloads(subfolder: 'Saved'),
       entries: [
         SaveBlockEntry(
           path: '/a',
           name: 'a.mp4',
           mimeType: 'video/mp4',
           kind: SaveItemKind.video,
-          createdAt: DateTime.utc(2026),
           move: true,
         ),
       ],
     );
     expect(requests.decode(requests.encode(request)), request);
+    // No date crosses: Photos dates the asset itself.
+    expect(requests.encode(request)['entries'], [
+      {
+        'path': '/a',
+        'name': 'a.mp4',
+        'mime': 'video/mp4',
+        'kind': 'video',
+        'move': true,
+      },
+    ]);
     const answer = SaveBlockAnswer$Saved([
       SaveBlockSaved('x', renamed: true),
     ], fallback: SaveBlockFallback.noFileSharing);

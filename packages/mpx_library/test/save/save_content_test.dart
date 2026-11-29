@@ -330,18 +330,16 @@ void main() {
     expect(diagnostics.whereOp(SaveOp.downloadStarted), isEmpty);
   });
 
-  test('the request names, files and dates the item; no event carries '
+  test('the request names and files the item; no event carries '
       'its name or path', () async {
     transfers.setFile(_a, '/secret/cache/a');
     final saver = FakeMediaSaver(transfers: transfers);
-    final created = DateTime.utc(2026);
     await saver.saveContent([
-      SaveRequest(
+      const SaveRequest(
         _a,
         name: 'secret.pdf',
         mimeType: 'application/pdf',
         kind: SaveItemKind.file,
-        createdAt: created,
       ),
     ], const SaveDestination.downloads()).results;
 
@@ -349,7 +347,6 @@ void main() {
     expect(item.name, 'secret.pdf');
     expect(item.mimeType, 'application/pdf');
     expect(item.kind, SaveItemKind.file);
-    expect(item.createdAt, created);
     expect(saver.contentBatches.single.requests.single.key, _a);
     for (final event in diagnostics.whereCategory('save')) {
       for (final value in event.fields.values) {

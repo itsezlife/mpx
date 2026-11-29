@@ -1,5 +1,6 @@
 package dev.mpx.library
 
+import android.provider.MediaStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -12,27 +13,48 @@ class SavePlaceTest {
         kind: String = "photo",
         mime: String = "image/jpeg",
         folder: String? = null,
-        createdAtMs: Long? = null,
     ) = SaveStart(
         destination = destination,
         folder = folder,
         name = "a.jpg",
         mime = mime,
         kind = kind,
-        createdAtMs = createdAtMs,
         path = "/host/a.jpg",
         bytes = null,
         move = false,
     )
 
     @Test
+    fun aGalleryRowIsDatedByTheSaveNotByTheItem() {
+        // The store dates the row itself: DATE_ADDED and DATE_MODIFIED at the
+        // insert, DATE_TAKEN from the file's own metadata when it has any.
+        val wire = mapOf(
+            "destination" to "gallery",
+            "name" to "a.jpg",
+            "mime" to "image/jpeg",
+            "kind" to "photo",
+            "path" to "/host/a.jpg",
+        )
+        val row = SavePlace.of(SaveStart.of(wire), sdk = 29) as SavePlace.Row
+        assertEquals(
+            mapOf(
+                MediaStore.MediaColumns.DISPLAY_NAME to "a.jpg",
+                MediaStore.MediaColumns.MIME_TYPE to "image/jpeg",
+                MediaStore.MediaColumns.RELATIVE_PATH to "Pictures",
+                MediaStore.MediaColumns.IS_PENDING to 1,
+            ),
+            row.insertValues("a.jpg", "image/jpeg"),
+        )
+    }
+
+    @Test
     fun theGalleryIsAPendingImagesOrVideoRowFrom29() {
         assertEquals(
-            SavePlace.Row(SavePlace.Collection.IMAGES, "Pictures/Album", dateTaken = 5L),
-            SavePlace.of(start(folder = "Album", createdAtMs = 5L), sdk = 29),
+            SavePlace.Row(SavePlace.Collection.IMAGES, "Pictures/Album"),
+            SavePlace.of(start(folder = "Album"), sdk = 29),
         )
         assertEquals(
-            SavePlace.Row(SavePlace.Collection.VIDEO, "Movies", dateTaken = null),
+            SavePlace.Row(SavePlace.Collection.VIDEO, "Movies"),
             SavePlace.of(start(kind = "video", mime = "video/mp4"), sdk = 34),
         )
     }
@@ -54,10 +76,10 @@ class SavePlaceTest {
     }
 
     @Test
-    fun downloadsAreADownloadsRowWithNoDateTaken() {
+    fun downloadsAreADownloadsRow() {
         assertEquals(
-            SavePlace.Row(SavePlace.Collection.DOWNLOADS, "Download/Host", dateTaken = null),
-            SavePlace.of(start(destination = "downloads", folder = "Host", createdAtMs = 5L), 29),
+            SavePlace.Row(SavePlace.Collection.DOWNLOADS, "Download/Host"),
+            SavePlace.of(start(destination = "downloads", folder = "Host"), 29),
         )
     }
 
