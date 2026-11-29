@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- The flight is cut to the origin's clip edge by edge: what shows runs from
+  the part of the cell inside `GalleryOrigin.clip` (a list's visible band,
+  under its header and above its composer) to the fitted picture. Before, the
+  clip ran from that band to the screen, so the picture showed over the
+  header and the composer for most of the flight.
+- `ViewerOpenStyle.crossFade`, the iOS preset's flight: a copy of the origin
+  as the surface shows it (its picture at its size, with its corners,
+  stretched to the window) cross-fades with the square picture, timed per
+  layer by `ViewerCrossFade` (`ViewerPolicy.crossFade`,
+  `ViewerVideoRules.crossFade`). The copy flies under the background, cut to
+  the origin's clip. `ViewerOpenStyle.reveal` stays for hosts that chose it.
+- `ViewerPolicy.closeBackgroundFadeDuration`: the iOS background goes in
+  0.1 s on the close.
+- The backdrop scale can run on its own (`ViewerPolicy.backdropMotion`,
+  `ViewerBackdropMotion`, `ViewerSettlingSpringCurve`) and outlast the
+  flight. `ViewerBackdropScope.maybeOf` returns a `ViewerBackdropScale`
+  (still a `ValueNotifier<double>`) that settles after the viewer is gone.
+  `ViewerBackdropZoom.layer` and `ViewerPolicy.backdropLayer` pick what
+  scales: the whole surface (Android, 1.1) or its content under the bars
+  (iOS, 0.94 on a 0.45 s spring). A library viewer never scales a content
+  layer.
 - The viewer's open and close flight reads the origin again on every frame,
   so it lands on the cell where the surface draws it now: a surface zoomed
   behind the viewer (`ViewerBackdropZoom`) settles back as the viewer closes,

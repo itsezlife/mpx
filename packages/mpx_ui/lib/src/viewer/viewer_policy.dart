@@ -205,6 +205,16 @@ enum ViewerOpenStyle {
   /// No transition: the viewer is there at once, as an overlay over the app
   /// window (the desktop policy).
   appear,
+
+  /// A cross-fade between two layers that fly together in one window
+  /// (the iOS policy, timed by `ViewerPolicy.crossFade`): a copy of the
+  /// origin as the surface shows it (its picture at its size, with its
+  /// corners, stretched to the window) and the viewer's square picture,
+  /// revealed from the window's crop. The copy flies under the background,
+  /// cut to the origin's clip as the surface's bars would cut it; on the
+  /// close a second copy flies over the background, under the picture.
+  /// Without an origin the viewer opens and closes as [morph] does.
+  crossFade,
 }
 
 /// How the picture's corners go between the origin's and square through
@@ -741,7 +751,12 @@ final class ViewerVideoRules {
     this.originReturn = ViewerOriginReturn.atPlayer,
     this.loopOpen = ViewerLoopOpen.continues,
     this.prepareNeighbours = true,
+    this.crossFade,
   });
+
+  /// The cross-fade's timing for a video under [ViewerOpenStyle.crossFade];
+  /// null for the policy's (`ViewerPolicy.crossFade`).
+  final ViewerCrossFade? crossFade;
 
   /// Where the player starts as the viewer opens on a video with sound.
   final ViewerVideoStart start;
@@ -856,6 +871,7 @@ final class ViewerVideoRules {
     ViewerHoldSpeed? hold,
     Size? seekPreviewBox,
     bool? prepareNeighbours,
+    ViewerCrossFade? crossFade,
   }) => ViewerVideoRules(
     start: start ?? this.start,
     originReturn: originReturn ?? this.originReturn,
@@ -876,7 +892,232 @@ final class ViewerVideoRules {
     hold: hold ?? this.hold,
     seekPreviewBox: seekPreviewBox ?? this.seekPreviewBox,
     prepareNeighbours: prepareNeighbours ?? this.prepareNeighbours,
+    crossFade: crossFade ?? this.crossFade,
   );
+}
+
+/// The timing of a [ViewerOpenStyle.crossFade] flight: how its window moves
+/// and grows, and how each layer fades, opening and closing.
+///
+/// The window's centre runs over [centreDuration] (closing,
+/// [closeCentreDuration]) and its size over [sizeDuration], both on
+/// [curve]; the flight lasts the policy's open or close duration. Fades run
+/// on [fadeCurve] from the flight's start. The layers:
+///
+/// - the picture: the viewer's own, square, cropped by the window; it fades
+///   in over [pictureIn] and out over [pictureOut];
+/// - the surface copy: the origin's look, under the background and cut to
+///   the origin's clip; it fades out over [surfaceCopyOut] on the open and in
+///   over [surfaceCopyIn] on the close;
+/// - the viewer copy: the same look over the background, under the picture;
+///   it fades in over [viewerCopyIn] on the open (none when null) and out
+///   over [viewerCopyOut] on the close (none when null).
+@immutable
+final class ViewerCrossFade {
+  /// Creates the timing.
+  const ViewerCrossFade({
+    required this.centreDuration,
+    required this.sizeDuration,
+    required this.pictureIn,
+    required this.surfaceCopyOut,
+    required this.pictureOut,
+    required this.surfaceCopyIn,
+    this.closeCentreDuration,
+    this.viewerCopyIn,
+    this.viewerCopyOut,
+    this.curve = moveCurve,
+    this.fadeCurve = Curves.easeInOut,
+  });
+
+  /// The iOS photo: the centre in 0.21 s and the size in 0.25 s opening,
+  /// both in 0.25 s closing; the picture in over 0.1 s, the surface copy
+  /// out over 0.25 s; closing, the picture and the viewer copy out in
+  /// 0.08 s and the surface copy in over 0.025 s.
+  static const ViewerCrossFade photo = ViewerCrossFade(
+    centreDuration: Duration(milliseconds: 210),
+    closeCentreDuration: Duration(milliseconds: 250),
+    sizeDuration: Duration(milliseconds: 250),
+    pictureIn: Duration(milliseconds: 100),
+    surfaceCopyOut: Duration(milliseconds: 250),
+    pictureOut: Duration(milliseconds: 80),
+    viewerCopyOut: Duration(milliseconds: 80),
+    surfaceCopyIn: Duration(milliseconds: 25),
+  );
+
+  /// The iOS video: the window in 0.25 s both ways; opening, the picture in
+  /// over 0.1 s, a viewer copy in over 0.2 s and the surface copy out over
+  /// 0.25 s; closing, the picture out in 0.2 s, the viewer copy in 0.18 s,
+  /// the surface copy in over 0.1 s.
+  static const ViewerCrossFade video = ViewerCrossFade(
+    centreDuration: Duration(milliseconds: 250),
+    sizeDuration: Duration(milliseconds: 250),
+    pictureIn: Duration(milliseconds: 100),
+    viewerCopyIn: Duration(milliseconds: 200),
+    surfaceCopyOut: Duration(milliseconds: 250),
+    pictureOut: Duration(milliseconds: 200),
+    viewerCopyOut: Duration(milliseconds: 180),
+    surfaceCopyIn: Duration(milliseconds: 100),
+  );
+
+  /// The curve the iOS layers move on at these durations: a cubic Bézier
+  /// that starts fast and lands soft. The platform's "spring" timing name
+  /// stands for it at any duration other than its two real springs.
+  static const Curve moveCurve = Cubic(0.38, 0.7, 0.125, 1);
+
+  /// How long the window's centre takes to move, opening.
+  final Duration centreDuration;
+
+  /// How long the window's centre takes to move, closing; null for
+  /// [centreDuration].
+  final Duration? closeCentreDuration;
+
+  /// How long the window's size takes to change.
+  final Duration sizeDuration;
+
+  /// The curve the window moves and grows on.
+  final Curve curve;
+
+  /// The curve every fade runs on.
+  final Curve fadeCurve;
+
+  /// How long the picture takes to fade in as the viewer opens.
+  final Duration pictureIn;
+
+  /// How long the surface copy takes to fade out as the viewer opens.
+  final Duration surfaceCopyOut;
+
+  /// How long the viewer copy takes to fade in as the viewer opens; null
+  /// when there is none.
+  final Duration? viewerCopyIn;
+
+  /// How long the picture takes to fade out as the viewer closes.
+  final Duration pictureOut;
+
+  /// How long the surface copy takes to fade in as the viewer closes.
+  final Duration surfaceCopyIn;
+
+  /// How long the viewer copy takes to fade out as the viewer closes; null
+  /// when there is none.
+  final Duration? viewerCopyOut;
+}
+
+/// Which surfaces a viewer's backdrop scale draws at it
+/// (`ViewerBackdropZoom.layer`).
+enum ViewerBackdropLayer {
+  /// The whole surface the viewer opened over, bars and all (the Android
+  /// policy).
+  surface,
+
+  /// The scrolling content alone, under the surface's fixed bars, which
+  /// stay as they are (the iOS policy, whose chat list shrinks behind its
+  /// header and composer).
+  content,
+}
+
+/// How the backdrop scale moves when it runs on its own rather than with
+/// the flight (`ViewerPolicy.backdropMotion`).
+@immutable
+final class ViewerBackdropMotion {
+  /// Creates the motion.
+  const ViewerBackdropMotion({
+    required this.duration,
+    required this.curve,
+    required this.dragDistance,
+  });
+
+  /// How long the scale takes to its end, from wherever it is: as the
+  /// viewer opens, as it closes (the scale settles after the viewer is
+  /// gone) and as a dismiss drag springs back.
+  final Duration duration;
+
+  /// The curve it runs on.
+  final Curve curve;
+
+  /// How far a dismiss drag pulls the picture before the scale is back at
+  /// 1; it follows the drag at once.
+  final double dragDistance;
+}
+
+/// A spring from rest at 0 to rest at 1 ([mass], [stiffness], [damping]),
+/// run over the time it takes to settle within a thousandth of its rest
+/// and squeezed into the curve's duration, as the platform runs a spring
+/// animation given a duration.
+///
+/// The time to settle is the platform's own estimate there, which it does
+/// not publish; a thousandth is the reading here.
+final class ViewerSettlingSpringCurve extends Curve {
+  /// Creates the curve.
+  const ViewerSettlingSpringCurve({
+    required this.mass,
+    required this.stiffness,
+    required this.damping,
+  });
+
+  /// The spring's mass.
+  final double mass;
+
+  /// The spring's stiffness.
+  final double stiffness;
+
+  /// The spring's damping.
+  final double damping;
+
+  static const double _tolerance = 1e-3;
+
+  double get _omega => math.sqrt(stiffness / mass);
+
+  double get _zeta => damping / (2 * math.sqrt(stiffness * mass));
+
+  // Where the spring is at [time], from rest at 0 towards 1.
+  double _at(double time) {
+    final omega = _omega;
+    final zeta = _zeta;
+    if (zeta < 1) {
+      final wd = omega * math.sqrt(1 - zeta * zeta);
+      final decay = math.exp(-zeta * omega * time);
+      return 1 -
+          decay *
+              (math.cos(wd * time) + zeta * omega / wd * math.sin(wd * time));
+    }
+    if (zeta == 1) return 1 - (1 + omega * time) * math.exp(-omega * time);
+    final root = omega * math.sqrt(zeta * zeta - 1);
+    final slow = -zeta * omega + root;
+    final fast = -zeta * omega - root;
+    return 1 -
+        (fast * math.exp(slow * time) - slow * math.exp(fast * time)) /
+            (fast - slow);
+  }
+
+  // The time after which the spring stays within [_tolerance] of 1: its
+  // slowest envelope's.
+  double get _settle {
+    final omega = _omega;
+    final zeta = _zeta;
+    if (zeta < 1) {
+      final amplitude = 1 / math.sqrt(1 - zeta * zeta);
+      return math.log(amplitude / _tolerance) / (zeta * omega);
+    }
+    if (zeta == 1) {
+      // (1 + ωt)e^(-ωt) = tolerance, by Newton from a point past the knee.
+      var t = 10 / omega;
+      for (var i = 0; i < 30; i++) {
+        final value = (1 + omega * t) * math.exp(-omega * t) - _tolerance;
+        final slope = -omega * omega * t * math.exp(-omega * t);
+        t -= value / slope;
+      }
+      return t;
+    }
+    final root = omega * math.sqrt(zeta * zeta - 1);
+    final slow = -zeta * omega + root;
+    final fast = -zeta * omega - root;
+    return math.log(fast / ((fast - slow) * _tolerance)) / -slow;
+  }
+
+  @override
+  double transformInternal(double t) {
+    final settle = _settle;
+    return _at(t * settle) / _at(settle);
+  }
 }
 
 /// A critically damped spring as a curve: it starts fast and settles
@@ -959,6 +1200,10 @@ final class ViewerPolicy {
     this.loading = ViewerLoadingRules.$Android,
     this.backgroundFadeDuration,
     this.flightCorners = ViewerFlightCorners.interpolated,
+    this.crossFade = ViewerCrossFade.photo,
+    this.closeBackgroundFadeDuration,
+    this.backdropLayer = ViewerBackdropLayer.surface,
+    this.backdropMotion,
     this.dismissVelocity,
     this.backgroundFadeDistance,
     this.backgroundClickCloses = false,
@@ -1053,8 +1298,12 @@ final class ViewerPolicy {
     taps: GalleryTapRules.$Android,
   );
 
-  /// The iOS defaults: the picture is revealed from its origin's crop on a
-  /// 0.25 s spring while the background fades in over 0.15 s; a drag either
+  /// The iOS defaults: the picture flies from its origin in a cross-fade
+  /// with a copy of the origin ([ViewerCrossFade.photo], a video
+  /// [ViewerCrossFade.video]) while the background fades in over 0.15 s,
+  /// and out over 0.1 s on the close; the chat's list behind shrinks to
+  /// 0.94 on its own spring over 0.45 s and grows back the same way, the
+  /// header and composer left as they are; a drag either
   /// way closes it past a quarter of the height or faster than 1 pt/ms,
   /// with the background gone after 80 pt; zoom reaches 3x or the zoom that
   /// fills the screen, double tap goes all the way, a pinch follows the
@@ -1065,13 +1314,22 @@ final class ViewerPolicy {
   /// right 60% plays 1x faster; videos up to 30 s loop; a 160 x 90 seek
   /// preview.
   static const ViewerPolicy $IOS = ViewerPolicy(
-    openStyle: ViewerOpenStyle.reveal,
+    openStyle: ViewerOpenStyle.crossFade,
     openDuration: Duration(milliseconds: 250),
+    // The curve of a flight without an origin.
     openCurve: ViewerSpringCurve(),
     closeDuration: Duration(milliseconds: 250),
     backgroundFadeDuration: Duration(milliseconds: 150),
-    // The surface behind slides as a pushed screen there; it is not scaled.
-    backdropScale: 0,
+    closeBackgroundFadeDuration: Duration(milliseconds: 100),
+    // The list's content under the bars, about its centre, on a spring of
+    // its own that outlasts the flight; a drag rolls it back over 150 pt.
+    backdropScale: -0.06,
+    backdropLayer: ViewerBackdropLayer.content,
+    backdropMotion: ViewerBackdropMotion(
+      duration: Duration(milliseconds: 450),
+      curve: ViewerSettlingSpringCurve(mass: 5, stiffness: 900, damping: 180),
+      dragDistance: 150,
+    ),
     dismissDrag: true,
     // The platform's pan slop, the vertical axis winning.
     dismissSlop: 10,
@@ -1129,6 +1387,7 @@ final class ViewerPolicy {
       ),
       doubleTapZooms: false,
       seekPreviewBox: Size(160, 90),
+      crossFade: ViewerCrossFade.video,
     ),
     chrome: ViewerChromeMetrics.ios,
     loading: ViewerLoadingRules.$IOS,
@@ -1224,10 +1483,29 @@ final class ViewerPolicy {
   /// open transition; null to follow it.
   final Duration? backgroundFadeDuration;
 
+  /// How long the background takes to fade out from where it is as the
+  /// viewer closes, linearly, when it does not follow the close; null to
+  /// follow it.
+  final Duration? closeBackgroundFadeDuration;
+
+  /// The timing of a [ViewerOpenStyle.crossFade] flight for a photo or a
+  /// GIF; a video's is `ViewerVideoRules.crossFade` when it has one.
+  final ViewerCrossFade crossFade;
+
+  /// Which surfaces behind the viewer [backdropScale] draws at it.
+  final ViewerBackdropLayer backdropLayer;
+
+  /// How the backdrop scale moves when it has a motion of its own: to its
+  /// end over the motion's duration as the viewer opens and closes,
+  /// outlasting the flight, and with a dismiss drag at once; null to
+  /// follow the flight and the drag over half the viewer's height.
+  final ViewerBackdropMotion? backdropMotion;
+
   /// How much larger the surface behind is drawn while the viewer is open:
   /// it grows from 1 to 1 + this as the viewer opens, and shrinks back to 1
   /// as a dismiss drag pulls the picture half the height away
-  /// (`MediaViewer.onBackdropScale`). 0 for no scaling.
+  /// (`MediaViewer.onBackdropScale`), or as [backdropMotion] says. 0 for no
+  /// scaling; below 0 it is drawn smaller.
   final double backdropScale;
 
   /// Whether a vertical drag dismisses at all.
@@ -1481,8 +1759,12 @@ final class ViewerPolicy {
     Curve? openCurve,
     Duration? closeDuration,
     Duration? backgroundFadeDuration,
+    Duration? closeBackgroundFadeDuration,
     ViewerFlightCorners? flightCorners,
+    ViewerCrossFade? crossFade,
     double? backdropScale,
+    ViewerBackdropLayer? backdropLayer,
+    ViewerBackdropMotion? backdropMotion,
     bool? dismissDrag,
     double? dismissSlop,
     double? dismissRatio,
@@ -1528,8 +1810,13 @@ final class ViewerPolicy {
     closeDuration: closeDuration ?? this.closeDuration,
     backgroundFadeDuration:
         backgroundFadeDuration ?? this.backgroundFadeDuration,
+    closeBackgroundFadeDuration:
+        closeBackgroundFadeDuration ?? this.closeBackgroundFadeDuration,
     flightCorners: flightCorners ?? this.flightCorners,
+    crossFade: crossFade ?? this.crossFade,
     backdropScale: backdropScale ?? this.backdropScale,
+    backdropLayer: backdropLayer ?? this.backdropLayer,
+    backdropMotion: backdropMotion ?? this.backdropMotion,
     dismissDrag: dismissDrag ?? this.dismissDrag,
     dismissSlop: dismissSlop ?? this.dismissSlop,
     dismissRatio: dismissRatio ?? this.dismissRatio,

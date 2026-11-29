@@ -69,6 +69,45 @@ void main() {
       expect(video.seekPreviewBox, const Size(160, 90));
     });
 
+    test('the flight: a cross-fade of the cell copy and the picture, '
+        'the background out in 0.1 s on the close, the list behind shrunk '
+        'to 0.94 on its own 0.45 s spring', () {
+      expect(_ios.openStyle, ViewerOpenStyle.crossFade);
+      expect(_ios.crossFade, ViewerCrossFade.photo);
+      expect(_ios.video.crossFade, ViewerCrossFade.video);
+      expect(
+        _ios.closeBackgroundFadeDuration,
+        const Duration(milliseconds: 100),
+      );
+      expect(_ios.backdropScale, closeTo(-0.06, 1e-12));
+      expect(_ios.backdropLayer, ViewerBackdropLayer.content);
+      final motion = _ios.backdropMotion!;
+      expect(motion.duration, const Duration(milliseconds: 450));
+      expect(motion.dragDistance, 150);
+      // Overdamped, from rest: it never passes its end.
+      final curve = motion.curve;
+      expect(curve.transform(0), 0);
+      expect(curve.transform(1), 1);
+      var last = 0.0;
+      for (var t = 0.05; t < 1; t += 0.05) {
+        expect(curve.transform(t), inInclusiveRange(last, 1));
+        last = curve.transform(t);
+      }
+    });
+
+    test('an underdamped settling spring overshoots and still ends at 1', () {
+      const curve = ViewerSettlingSpringCurve(
+        mass: 1,
+        stiffness: 100,
+        damping: 4,
+      );
+      expect(curve.transform(1), 1);
+      final peak = [
+        for (var t = 0.0; t <= 1; t += 0.01) curve.transform(t),
+      ].reduce((a, b) => a > b ? a : b);
+      expect(peak, greaterThan(1));
+    });
+
     test('the spring curve settles without overshoot', () {
       const curve = ViewerSpringCurve();
       expect(curve.transform(0), 0);
@@ -84,7 +123,7 @@ void main() {
   });
 
   group('photos', () {
-    testWidgets('the picture is revealed from the origin crop; the '
+    testWidgets('the picture flies from the origin in a cross-fade; the '
         'background is in after 150 ms', (tester) async {
       final harness = ViewerHarness();
       await harness.pump(tester, policy: _ios, open: false);

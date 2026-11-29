@@ -500,11 +500,24 @@ class MediaViewerState extends State<MediaViewer>
   double get backgroundOpacity => switch (_phase) {
     _Phase.opening => _openingBackground,
     _Phase.open => _policy.backgroundOpacityAt(_drag, _size.width),
-    _Phase.closing => _closeFromBackground * (1 - _transitionT),
+    _Phase.closing => _closeFromBackground * (1 - _closingBackground),
     _Phase.closed => 0,
   };
 
   double get _transitionT => _policy.openCurve.transform(_transition.value);
+
+  // How far the transition is, in microseconds: a cross-fade's layers each
+  // run their own time from its start.
+  double get _elapsedUs =>
+      _transition.value * (_transition.duration?.inMicroseconds ?? 0);
+
+  // How far the background has faded out on the close: over its own
+  // duration, linearly, when the policy has one; else with the close.
+  double get _closingBackground {
+    final fade = _policy.closeBackgroundFadeDuration;
+    if (fade == null || fade == Duration.zero) return _transitionT;
+    return math.min(1, _elapsedUs / fade.inMicroseconds);
+  }
 
   // The background fades in over its own duration when the policy has one,
   // linearly; else it follows the open transition.
@@ -581,7 +594,7 @@ class MediaViewerState extends State<MediaViewer>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _resolvePolicy();
-    _backdropScale = ViewerBackdropScope.maybeOf(context);
+    _scopeScale = ViewerBackdropScope.maybeOf(context);
     if (_started) return;
     _started = true;
     _controls.value = _isVideo(_index)
@@ -620,9 +633,14 @@ class MediaViewerState extends State<MediaViewer>
       widget.bridge?.setHidden(index, hidden: false);
     }
     // A viewer gone without its close leaves the surfaces behind as they
-    // were; after the frame, as they may rebuild with it.
-    if (_backdropReport case final report?) {
+    // were; after the frame, as they may rebuild with it. A shared scale a
+    // close set running settles on its own.
+    if (widget.onBackdropScale case final report?) {
+      _$ownScale?.dispose();
       SchedulerBinding.instance.addPostFrameCallback((_) => report(1));
+    } else if (_scopeScale case final scale?
+        when _policy.backdropMotion == null || _phase != _Phase.closed) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => scale.value = 1);
     }
     if (_covered case final index?) {
       widget.bridge?.setCovered(index, covered: false);
@@ -1329,6 +1347,7 @@ class MediaViewerState extends State<MediaViewer>
         ? _Frame(fitted, opacity: 0)
         : _atOrigin(origin, fitted);
     _to = _Frame(fitted);
+    _runBackdrop(_backdropOpen);
     _transition
       ..duration = _policy.openDuration
       ..forward(from: 0).whenComplete(() {
@@ -1440,6 +1459,7 @@ class MediaViewerState extends State<MediaViewer>
       }
     });
     _notifyController();
+    _runBackdrop(1);
     await _transition.forward(from: 0);
     if (!mounted) return;
     _releaseTransitionHold();
@@ -1466,7 +1486,7 @@ class MediaViewerState extends State<MediaViewer>
       // against an upward drag.
       final drag = _policy.dismissDownOnly && offset < 0 ? 0.0 : offset;
       setState(() => _drag = drag);
-      _reportBackdrop();
+      _reportBackdrop(dragged: true);
     },
     onEnd: (offset, velocity) {
       widget.controller?._dismissing.value = false;
@@ -1477,6 +1497,7 @@ class MediaViewerState extends State<MediaViewer>
       } else {
         _springFrom = offset;
         _springBack.forward(from: 0);
+        _runBackdrop(_backdropOpen);
         // The controls come back with the spring when the policy says so.
         if (_policy.controlsReturnOnSpringBack) _controls.value = true;
       }
@@ -1496,18 +1517,37 @@ class MediaViewerState extends State<MediaViewer>
     _reportBackdrop();
   }
 
-  // The host's own report, else the scope's shared scale.
-  ValueNotifier<double>? _backdropScale;
-  ValueChanged<double>? get _backdropReport =>
-      widget.onBackdropScale ??
-      switch (_backdropScale) {
-        final scale? => (value) => scale.value = value,
-        null => null,
-      };
+  // The scope's shared scale, read from the dependencies.
+  ViewerBackdropScale? _scopeScale;
+  // A scale of the viewer's own for a host that takes the reports itself:
+  // it ticks with the viewer, so a motion of its own stops with it.
+  ViewerBackdropScale? _$ownScale;
 
-  void _reportBackdrop() {
-    final report = _backdropReport;
-    if (report == null || _size.height <= 0) return;
+  // The host's own report, else the scope's shared scale.
+  ViewerBackdropScale? get _backdrop {
+    if (widget.onBackdropScale == null) return _scopeScale;
+    return _$ownScale ??= ViewerBackdropScale(vsync: this)
+      ..addListener(() => widget.onBackdropScale?.call(_$ownScale!.value));
+  }
+
+  // The scale at rest while the viewer is open, the drag aside.
+  double get _backdropOpen => 1 + _policy.backdropScale;
+
+  // The scale with the flight and the drag, on every frame of either; a
+  // policy whose scale runs on its own sets it here only from a dismiss
+  // drag's move ([dragged]): a frame of the flight or the spring back
+  // would stop its run.
+  void _reportBackdrop({bool dragged = false}) {
+    final scale = _backdrop;
+    if (scale == null || _size.height <= 0) return;
+    scale.layer = _policy.backdropLayer;
+    final motion = _policy.backdropMotion;
+    if (motion != null) {
+      if (!dragged || _phase != _Phase.open) return;
+      final pulled = math.min(1, _drag.abs() / motion.dragDistance);
+      scale.value = 1 + _policy.backdropScale * (1 - pulled);
+      return;
+    }
     final opened = switch (_phase) {
       _Phase.opening => _transitionT,
       _Phase.open => 1.0,
@@ -1515,7 +1555,19 @@ class MediaViewerState extends State<MediaViewer>
       _Phase.closed => 0.0,
     };
     final pulled = math.min(1, _drag.abs() / (_size.height / 2));
-    report(1 + _policy.backdropScale * opened * (1 - pulled));
+    scale.value = 1 + _policy.backdropScale * opened * (1 - pulled);
+  }
+
+  // Runs the scale to [target] on its own, when the policy moves it so: as
+  // the viewer opens, closes and springs back from a drag. The close's run
+  // outlasts the flight, and the scope's scale goes on after the viewer.
+  void _runBackdrop(double target) {
+    final motion = _policy.backdropMotion;
+    final scale = _backdrop;
+    if (motion == null || scale == null) return;
+    scale
+      ..layer = _policy.backdropLayer
+      ..animateTo(target, duration: motion.duration, curve: motion.curve);
   }
 
   // --- Layout ---------------------------------------------------------------
@@ -1689,7 +1741,11 @@ class MediaViewerState extends State<MediaViewer>
         child: Stack(
           fit: StackFit.expand,
           children: [
+            // A cross-fade's copy of the origin flies under the background,
+            // as the surface's own copy does.
+            if (_crossFade() case final fade?) _surfaceCopy(fade),
             IgnorePointer(
+              key: const ValueKey('mpx-viewer-background'),
               child: ColoredBox(
                 color: background.withValues(
                   alpha: background.a * backgroundOpacity.clamp(0.0, 1.0),
@@ -2001,7 +2057,132 @@ class MediaViewerState extends State<MediaViewer>
     return Stack(fit: StackFit.expand, children: [page, status()]);
   }
 
+  // --- Cross-fade -------------------------------------------------------------
+
+  // This frame of a cross-fade flight, or null when the flight is no
+  // cross-fade: another style, no origin at either end, or a close that
+  // fades out with nothing to land on.
+  _CrossFadeFrame? _crossFade() {
+    if (_policy.openStyle != ViewerOpenStyle.crossFade) return null;
+    final opening = _phase == _Phase.opening;
+    if (!opening && _phase != _Phase.closing) return null;
+    final (start, end, item) = (_from, _to, widget.source.itemAt(_index));
+    if (start == null || end == null || item == null) return null;
+    if (!start.atOrigin && !end.atOrigin) return null;
+    final (from, to) = _liveEnds(start, end);
+    final timing = item.kind == GalleryMediaKind.video
+        ? _video.crossFade ?? _policy.crossFade
+        : _policy.crossFade;
+    final elapsed = _elapsedUs;
+    double on(Curve curve, Duration? over) {
+      if (over == null || over <= Duration.zero) return 1;
+      return curve.transform(math.min(1, elapsed / over.inMicroseconds));
+    }
+
+    double fade(Duration? over) => on(timing.fadeCurve, over);
+    final centre = on(
+      timing.curve,
+      opening
+          ? timing.centreDuration
+          : timing.closeCentreDuration ?? timing.centreDuration,
+    );
+    final size = on(timing.curve, timing.sizeDuration);
+    final viewerCopy = opening ? timing.viewerCopyIn : timing.viewerCopyOut;
+    return _CrossFadeFrame(
+      item: item,
+      origin: from.atOrigin ? from : to,
+      window: Rect.fromCenter(
+        center: Offset.lerp(from.rect.center, to.rect.center, centre)!,
+        width: from.rect.width + (to.rect.width - from.rect.width) * size,
+        height: from.rect.height + (to.rect.height - from.rect.height) * size,
+      ),
+      picture: opening ? fade(timing.pictureIn) : 1 - fade(timing.pictureOut),
+      surfaceCopy: opening
+          ? 1 - fade(timing.surfaceCopyOut)
+          : fade(timing.surfaceCopyIn),
+      viewerCopy: viewerCopy == null
+          ? null
+          : opening
+          ? fade(viewerCopy)
+          : 1 - fade(viewerCopy),
+    );
+  }
+
+  // The origin as the surface shows it, the stand-in for the surface's own
+  // snapshot: its picture at the origin's size with the origin's corners,
+  // stretched to [window] (both axes on their own, as a snapshot scales).
+  Widget _originCopy(_CrossFadeFrame fade) => FittedBox(
+    fit: BoxFit.fill,
+    child: SizedBox.fromSize(
+      size: _boxOf(fade.origin.rect.size),
+      child: ClipRRect(
+        borderRadius: fade.origin.radius,
+        child: _picture(
+          _index,
+          fade.item,
+          _fittedRect(_index, null).size,
+          BoxFit.cover,
+        ),
+      ),
+    ),
+  );
+
+  // The copy under the background: cut to the origin's clip, as the
+  // surface's bars over it would cut the surface's own.
+  Widget _surfaceCopy(_CrossFadeFrame fade) {
+    final window = fade.window;
+    return Positioned.fromRect(
+      key: const ValueKey('mpx-viewer-surface-copy'),
+      rect: window,
+      child: IgnorePointer(
+        child: ClipRect(
+          clipper: _GlobalClip(
+            fade.origin.clip ?? Offset.zero & _size,
+            window.topLeft,
+          ),
+          child: Opacity(
+            opacity: fade.surfaceCopy.clamp(0.0, 1.0),
+            child: _originCopy(fade),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Over the background: the viewer's copy of the origin when the timing
+  // has one, under the square picture the window crops.
+  Widget _crossFadeMorph(_CrossFadeFrame fade) {
+    final window = fade.window;
+    final fitted = _fittedRect(_index, null).size;
+    final viewerCopy = fade.viewerCopy;
+    return Stack(
+      children: [
+        if (viewerCopy != null)
+          Positioned.fromRect(
+            key: const ValueKey('mpx-viewer-copy'),
+            rect: window,
+            child: Opacity(
+              opacity: viewerCopy.clamp(0.0, 1.0),
+              child: _originCopy(fade),
+            ),
+          ),
+        Positioned.fromRect(
+          key: const ValueKey('mpx-viewer-morph'),
+          rect: window,
+          child: Opacity(
+            opacity: fade.picture.clamp(0.0, 1.0),
+            child: ClipRRect(
+              borderRadius: BorderRadius.zero,
+              child: _morphPicture(fade.item, fitted, BoxFit.cover),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _morph() {
+    if (_crossFade() case final fade?) return _crossFadeMorph(fade);
     final (start, end, item) = (_from, _to, widget.source.itemAt(_index));
     if (start == null || end == null || item == null) {
       return const SizedBox.shrink();
@@ -2011,8 +2192,13 @@ class MediaViewerState extends State<MediaViewer>
     final rect = Rect.lerp(from.rect, to.rect, t)!;
     final radius = _cornersAt(from, to, t);
     final opacity = from.opacity + (to.opacity - from.opacity) * t;
-    final screen = Offset.zero & _size;
-    final clip = Rect.lerp(from.clip ?? screen, to.clip ?? screen, t)!;
+    // What shows of each end runs to the other's on the flight's pace,
+    // edge by edge: the part of the cell inside the list's visible band
+    // grows into the whole picture, and a cell half under the surface's
+    // header comes out from under it. A clip that ran from the band to the
+    // screen instead cut the picture early and let it go late, drawn over
+    // the header and the composer for most of the flight.
+    final clip = Rect.lerp(from.shown, to.shown, t)!;
     final fitted = _fittedRect(_index, null).size;
     // Morphing to an origin crops the picture as the surface does; a picture
     // that fades or slides keeps its whole frame.
@@ -2393,6 +2579,28 @@ final class _OriginFrame extends AssetPaintable {
   void dispose() => _image.dispose();
 }
 
+/// One frame of a cross-fade flight: the window every layer flies in, the
+/// origin's end (its look the copies show), and each layer's opacity; the
+/// viewer copy's null when the timing has none this way.
+@immutable
+final class _CrossFadeFrame {
+  const _CrossFadeFrame({
+    required this.item,
+    required this.origin,
+    required this.window,
+    required this.picture,
+    required this.surfaceCopy,
+    required this.viewerCopy,
+  });
+
+  final GalleryItem item;
+  final _Frame origin;
+  final Rect window;
+  final double picture;
+  final double surfaceCopy;
+  final double? viewerCopy;
+}
+
 /// One end of a morph.
 @immutable
 final class _Frame {
@@ -2420,10 +2628,24 @@ final class _Frame {
   /// The width of the whole picture at this end: wider than [rect] where
   /// the origin crops it.
   double get pictureWidth => _pictureWidth ?? rect.width;
+
+  /// What shows of [rect] through [clip], edge by edge. Left inverted when
+  /// none of it shows (a cell wholly under the surface's header), so each
+  /// edge still runs from where it is: the far edge from the cell's, the
+  /// near one from the clip's.
+  Rect get shown => switch (clip) {
+    final clip? => Rect.fromLTRB(
+      math.max(rect.left, clip.left),
+      math.max(rect.top, clip.top),
+      math.min(rect.right, clip.right),
+      math.min(rect.bottom, clip.bottom),
+    ),
+    null => rect,
+  };
 }
 
 // Clips to [clip], given in the viewer's coordinates, for a child placed at
-// [origin].
+// [origin]. An inverted clip lets nothing through.
 final class _GlobalClip extends CustomClipper<Rect> {
   const _GlobalClip(this.clip, this.origin);
 
@@ -2431,7 +2653,12 @@ final class _GlobalClip extends CustomClipper<Rect> {
   final Offset origin;
 
   @override
-  Rect getClip(Size size) => clip.shift(-origin);
+  Rect getClip(Size size) => Rect.fromLTRB(
+    clip.left,
+    clip.top,
+    math.max(clip.left, clip.right),
+    math.max(clip.top, clip.bottom),
+  ).shift(-origin);
 
   @override
   bool shouldReclip(_GlobalClip oldClipper) =>

@@ -104,6 +104,32 @@ void main() {
     });
   });
 
+  group('the surface behind', () {
+    // The policy of the viewer the picker opens under [policy].
+    Future<ViewerPolicy> open(WidgetTester tester, ViewerPolicy policy) async {
+      final h = PickerHarness();
+      await h.pump(tester, viewerSlot: true, viewerPolicy: policy);
+      await _open(tester, 2);
+      return tester.state<MediaViewerState>(find.byType(MediaViewer)).policy;
+    }
+
+    testWidgets('Android zooms the sheet the picker is in', (tester) async {
+      final policy = await open(tester, ViewerPolicy.$Android);
+      expect(policy.backdropScale, 0.1);
+      expect(policy.backdropLayer, ViewerBackdropLayer.surface);
+      await _close(tester);
+    });
+
+    testWidgets('iOS shrinks no list behind the sheet: its content layer is '
+        "a chat's history, which a library viewer does not scale", (
+      tester,
+    ) async {
+      final policy = await open(tester, ViewerPolicy.$IOS);
+      expect(policy.backdropScale, 0);
+      await _close(tester);
+    });
+  });
+
   testWidgets("the opened cell's check and marks fade out under the viewer, "
       'the others stay; they fade back only once the close has landed', (
     tester,
