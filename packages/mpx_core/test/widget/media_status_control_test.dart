@@ -158,6 +158,7 @@ void main() {
       expect(style.playPauseDuration, _ms(300));
       expect(style.morphDuration, _ms(220));
       expect(style.checkDuration, _ms(360));
+      expect(style.checkArcFade, (0.25, 0.5));
       expect(style.disappearDuration, _ms(220));
       expect(style.appearance, MediaStatusAppearance.scale);
     });
@@ -278,13 +279,65 @@ void main() {
       expect(m.visibility, 0);
     });
 
-    test(r'$IOS and $Desktop turn the cross into the check as any icon', () {
-      for (final style in [MediaStatusStyle.$IOS, MediaStatusStyle.$Desktop]) {
-        final m = motion(const MediaStatus.progress(1, upload: true), style)
-          ..retarget(const MediaStatus.icon(MediaStatusIcon.check))
-          ..advance(style.morphDuration);
-        expect(m.morph, 1);
-      }
+    test(r"$Android holds an upload's ring through the first quarter of the "
+        'change to the check and fades it out by the half', () {
+      final m = motion(
+        const MediaStatus.progress(1, upload: true),
+        MediaStatusStyle.$Android,
+      )..retarget(const MediaStatus.icon(MediaStatusIcon.check));
+      expect(m.arc, isNotNull);
+      expect(m.arcOpacity, 1);
+      m.advance(_ms(90));
+      expect(m.arc, isNotNull);
+      expect(m.arcOpacity, closeTo(1, 1e-9));
+      m.advance(_ms(45));
+      expect(m.arc, isNotNull, reason: 'the ring fades, it does not drop');
+      expect(m.arcOpacity, closeTo(0.5, 1e-9));
+      // A full ring: the upload's bytes are all out.
+      expect(m.arc!.sweepDegrees, 360);
+      m.advance(_ms(45));
+      expect(m.arc, isNull);
+      expect(m.arcOpacity, 1);
+    });
+
+    test(r'$Desktop turns the cross into the check over 350 ms while the '
+        'ring fades with it, linearly', () {
+      final m = motion(
+        const MediaStatus.progress(1, upload: true),
+        MediaStatusStyle.$Desktop,
+      )..retarget(const MediaStatus.icon(MediaStatusIcon.check));
+      m.advance(_ms(175));
+      expect(m.arc, isNotNull);
+      expect(m.arcOpacity, closeTo(0.5, 1e-9));
+      expect(m.morph, closeTo(0.5, 1e-9));
+      m.advance(_ms(174));
+      expect(m.arc, isNotNull);
+      m.advance(_ms(1));
+      expect(m.morph, 1);
+      expect(m.arc, isNull);
+    });
+
+    test(r'$IOS turns the cross into the check as any icon, the ring gone at '
+        'once', () {
+      const style = MediaStatusStyle.$IOS;
+      final m = motion(const MediaStatus.progress(1, upload: true), style)
+        ..retarget(const MediaStatus.icon(MediaStatusIcon.check));
+      expect(m.arc, isNull);
+      m.advance(style.morphDuration);
+      expect(m.morph, 1);
+    });
+
+    test('a check sent back to the cross keeps its ring at full', () {
+      final m =
+          motion(
+              const MediaStatus.progress(1, upload: true),
+              MediaStatusStyle.$Android,
+            )
+            ..retarget(const MediaStatus.icon(MediaStatusIcon.check))
+            ..advance(_ms(135))
+            ..retarget(const MediaStatus.progress(1, upload: true));
+      expect(m.arc, isNotNull);
+      expect(m.arcOpacity, 1);
     });
 
     test('the check has no label and is no button', () {

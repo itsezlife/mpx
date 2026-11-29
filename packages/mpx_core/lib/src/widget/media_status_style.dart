@@ -211,6 +211,7 @@ final class MediaStatusStyle {
     this.hoverDuration = Duration.zero,
     this.downloadCancelPhases = const (0.5, 0.2, 0.3),
     this.checkDuration,
+    this.checkArcFade,
     this.roundBufferingDelay = const Duration(milliseconds: 500),
   });
 
@@ -297,6 +298,16 @@ final class MediaStatusStyle {
   /// An upload's cancel to the check and back; null takes [morphDuration].
   final Duration? checkDuration;
 
+  /// How the progress arc leaves as an upload's cancel turns into the
+  /// check: the shares of the change ([checkDuration]) at which it starts
+  /// to fade and is gone, linearly in between; null drops it as the change
+  /// starts.
+  ///
+  /// The arc keeps its sweep and its turn while it fades (a finished
+  /// upload's arc is full). Sent back to the cancel before it is gone, it
+  /// shows at full again.
+  final (double, double)? checkArcFade;
+
   /// The shares of [downloadCancelDuration] a [MediaIconMorph.phased] morph
   /// spends shrinking the old icon, pausing, and growing the new one; they
   /// add up to 1.
@@ -318,7 +329,8 @@ final class MediaStatusStyle {
   /// arc inset 4 dp, at least 4°, turning once per 2.5 s from 112°; a new
   /// progress eases in over 200 ms, decelerating, forward only. Download
   /// turns into cancel in 400 ms (0.5 / 0.2 / 0.3), play and pause in
-  /// 300 ms, an upload's cancel into the check in 360 ms, other icons in
+  /// 300 ms, an upload's cancel into the check in 360 ms (its arc held to
+  /// a quarter of it and gone by the half), other icons in
   /// 220 ms; the control scales in and out in
   /// 220 ms. A compact control is 24 dp at (8, 8).
   static const MediaStatusStyle $Android = MediaStatusStyle(
@@ -355,6 +367,7 @@ final class MediaStatusStyle {
     playPauseDuration: Duration(milliseconds: 300),
     downloadCancelDuration: Duration(milliseconds: 400),
     checkDuration: Duration(milliseconds: 360),
+    checkArcFade: (0.25, 0.5),
     iconSize: 0.3,
     iconStroke: 2,
   );
@@ -409,7 +422,8 @@ final class MediaStatusStyle {
   /// a hovering pointer, over 200 ms) with a 3 px white arc inset 3, at
   /// least 1°, its start turning once per 3 s; a new progress closes on the
   /// arc asymptotically. The control fades in and out over 350 ms; icons
-  /// scale and fade in 200 ms.
+  /// scale and fade in 200 ms, but an upload's cancel turns into the check
+  /// over 350 ms while its arc fades out with it.
   static const MediaStatusStyle $Desktop = MediaStatusStyle(
     diameter: 44,
     compactDiameter: 44,
@@ -440,6 +454,8 @@ final class MediaStatusStyle {
     morphDuration: Duration(milliseconds: 200),
     playPauseDuration: Duration(milliseconds: 200),
     downloadCancelDuration: Duration(milliseconds: 200),
+    checkDuration: Duration(milliseconds: 350),
+    checkArcFade: (0, 1),
     iconSize: 0.3,
     iconStroke: 2,
   );
@@ -474,6 +490,7 @@ final class MediaStatusStyle {
     Duration? downloadCancelDuration,
     (double, double, double)? downloadCancelPhases,
     Duration? checkDuration,
+    (double, double)? checkArcFade,
     double? iconSize,
     double? iconStroke,
   }) => MediaStatusStyle(
@@ -506,6 +523,7 @@ final class MediaStatusStyle {
         downloadCancelDuration ?? this.downloadCancelDuration,
     downloadCancelPhases: downloadCancelPhases ?? this.downloadCancelPhases,
     checkDuration: checkDuration ?? this.checkDuration,
+    checkArcFade: checkArcFade ?? this.checkArcFade,
     iconSize: iconSize ?? this.iconSize,
     iconStroke: iconStroke ?? this.iconStroke,
   );
@@ -541,6 +559,7 @@ final class MediaStatusStyle {
       other.downloadCancelDuration == downloadCancelDuration &&
       other.downloadCancelPhases == downloadCancelPhases &&
       other.checkDuration == checkDuration &&
+      other.checkArcFade == checkArcFade &&
       other.iconSize == iconSize &&
       other.iconStroke == iconStroke;
 
@@ -574,6 +593,7 @@ final class MediaStatusStyle {
     downloadCancelDuration,
     downloadCancelPhases,
     checkDuration,
+    checkArcFade,
     iconSize,
     iconStroke,
   ]);
