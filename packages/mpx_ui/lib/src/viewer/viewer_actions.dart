@@ -182,6 +182,22 @@ final class ViewerChrome {
   /// the strip's one group.
   final GalleryGroup? Function(int index)? groupOf;
 
+  /// The run of a gallery of [count] items the strip shows while the item
+  /// at [index] shows: its group ([groupOf], else the whole gallery), or
+  /// null when no strip shows (no [thumbnails], or a run of one).
+  GalleryGroup? stripGroupOf(int index, int count) {
+    if (!thumbnails) return null;
+    final group = switch (groupOf) {
+      final groupOf? => groupOf(index),
+      null when count > 0 => GalleryGroup(start: 0, length: count),
+      null => null,
+    };
+    return switch (group) {
+      final group? when group.length > 1 => group,
+      _ => null,
+    };
+  }
+
   /// The back button's icon; a plain arrow when null.
   final Widget? backIcon;
 

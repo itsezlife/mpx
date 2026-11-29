@@ -58,6 +58,16 @@ final class ViewerController extends ChangeNotifier {
   /// The lease of the video on screen, or null.
   PlayerLease? get videoLease => _viewer?.videoLease;
 
+  /// How far up from the screen's bottom edge the viewer's bottom controls
+  /// reach now: the thumbnail strip and the video's bar, with the navigation
+  /// bar's scrim under them, while the controls show; 0 while they hide,
+  /// while the viewer opens or closes, and while no viewer is attached.
+  ///
+  /// For a host that shows notices over the viewer: a notice stands above
+  /// this, so it never covers the controls.
+  ValueListenable<double> get bottomBar => _bottomBar;
+  final ValueNotifier<double> _bottomBar = ValueNotifier(0);
+
   /// True from the start of a dismiss drag until it closes the viewer or
   /// springs back.
   ValueListenable<bool> get dismissing => _dismissing;
@@ -82,7 +92,21 @@ final class ViewerController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _dismissing.dispose();
+    _bottomBar.dispose();
     super.dispose();
+  }
+
+  // Told after the frame when it changes during one, as [_changed] is.
+  void _setBottomBar(double extent) {
+    if (_disposed || _bottomBar.value == extent) return;
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      _bottomBar.value = extent;
+      return;
+    }
+    binding.addPostFrameCallback((_) {
+      if (!_disposed) _bottomBar.value = extent;
+    });
   }
 
   void _attach(MediaViewerState viewer) {
@@ -97,6 +121,7 @@ final class ViewerController extends ChangeNotifier {
   void _detach(MediaViewerState viewer) {
     if (!identical(_viewer, viewer)) return;
     _viewer = null;
+    _setBottomBar(0);
     _changed();
   }
 
@@ -540,6 +565,7 @@ class MediaViewerState extends State<MediaViewer>
     _speeds.beginViewer();
     _controls.addListener(_notifyController);
     _controls.addListener(_syncSystemBars);
+    _controls.addListener(_syncBottomBar);
     _settingsOpen.addListener(_syncHold);
     widget.controller?._attach(this);
     _shownId = widget.source.itemAt(_index)?.id;
@@ -581,6 +607,7 @@ class MediaViewerState extends State<MediaViewer>
     _closeRequested = true;
     _syncSystemBars();
     _controls.removeListener(_syncSystemBars);
+    _controls.removeListener(_syncBottomBar);
     _settingsOpen.removeListener(_syncHold);
     _releaseTransitionHold();
     _spaceHold?.cancel();
@@ -668,6 +695,26 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _notifyController() => widget.controller?._changed();
+
+  // How far up the bottom controls reach ([ViewerController.bottomBar]):
+  // the strip and the video's bar, over the navigation bar's scrim, while
+  // the controls show on an open viewer.
+  void _syncBottomBar() {
+    final controller = widget.controller;
+    if (controller == null || !mounted) return;
+    controller._setBottomBar(_bottomBarExtent);
+  }
+
+  double get _bottomBarExtent {
+    if (_phase != _Phase.open || !_controls.value) return 0;
+    final strip =
+        widget.chrome?.stripGroupOf(_index, widget.source.count) == null
+        ? 0.0
+        : _policy.chrome.stripHeight;
+    final video = _session == null ? 0.0 : ViewerVideoControls.barHeight;
+    if (strip + video == 0) return 0;
+    return MediaQuery.paddingOf(context).bottom + strip + video;
+  }
 
   void _pageTo(int index, {bool animate = true}) {
     if (index < 0 || index >= widget.source.count) return;
@@ -1558,13 +1605,18 @@ class MediaViewerState extends State<MediaViewer>
   // a route with no text style of its own shows the framework's warning
   // underline.
   @override
-  Widget build(BuildContext context) => MpxTextRoot.wrap(
-    context,
-    DefaultTextStyle.merge(
-      style: widget.tokens.subtitle,
-      child: _build(context),
-    ),
-  );
+  Widget build(BuildContext context) {
+    // A build follows every change of the page, the phase and the player:
+    // the extent the bottom controls reach is told after it.
+    _syncBottomBar();
+    return MpxTextRoot.wrap(
+      context,
+      DefaultTextStyle.merge(
+        style: widget.tokens.subtitle,
+        child: _build(context),
+      ),
+    );
+  }
 
   // The chrome and the controls come in with the morph (alpha 0 to 1 over the
   // open): faded by how far the morph is, and no touch while it runs.

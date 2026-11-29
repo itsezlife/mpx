@@ -148,19 +148,8 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
 
   // The run of the gallery the strip shows: the group of the item shown, or
   // the whole gallery; none without thumbnails, or for a run of one.
-  GalleryGroup? get _stripGroup {
-    if (!widget.chrome.thumbnails) return null;
-    final count = widget.source.count;
-    final group = switch (widget.chrome.groupOf) {
-      final groupOf? => groupOf(widget.index),
-      null when count > 0 => GalleryGroup(start: 0, length: count),
-      null => null,
-    };
-    return switch (group) {
-      final group? when group.length > 1 => group,
-      _ => null,
-    };
-  }
+  GalleryGroup? get _stripGroup =>
+      widget.chrome.stripGroupOf(widget.index, widget.source.count);
 
   List<ViewerAction> _actions(GalleryItem item) =>
       widget.chrome.actions?.call(widget.index, item) ?? const [];

@@ -523,3 +523,13 @@ reference clients keep the item and move the index.
 
 `GallerySource` gains `indexOf`, so a host's own source implements it; one
 that never moves its items answers by a lookup, or null.
+
+### How far the bottom controls reach
+
+A host that shows notices over the viewer must keep them above its bottom
+controls, as the reference's viewer offsets its notices by its bottom
+layout. `ViewerController.bottomBar` says how far up from the screen's
+bottom edge they reach: the strip of the group shown
+(`ViewerChrome.stripGroupOf`) and the video's bar, over the navigation bar's
+scrim, while the controls show on an open viewer; 0 while they hide, open or
+close. The host reports it to its own notice layer; mpx knows no notice.

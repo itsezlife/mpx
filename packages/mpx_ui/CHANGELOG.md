@@ -13,6 +13,9 @@
   (`ViewerChrome.groupOf`, `GalleryGroup`): the pictures of one message in a
   gallery of a whole conversation; no strip for an item alone.
   `ViewerThumbnailStrip.group` does the same for a strip used on its own.
+- `ViewerController.bottomBar`: how far up the viewer's bottom controls (the
+  strip, the video's bar) reach while they show, for a host that keeps its
+  notices above them; `ViewerChrome.stripGroupOf` says which strip shows.
 - `mpx_ui.dart` compiles for the web: `LibraryPlayerSources` no longer
   imports the player's `native.dart` (and through it `dart:ffi`).
 - The viewer's player starts with sound: a player a list left muted (volume 0,
