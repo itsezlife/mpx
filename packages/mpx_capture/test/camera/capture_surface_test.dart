@@ -619,6 +619,58 @@ void main() {
     expect(opened, 1);
   });
 
+  testWidgets('a host that counts its selection gives the counter its '
+      'numbers, asked again on each selection change; it shows while there '
+      'are kept shots', (tester) async {
+    final kept = ValueNotifier(<CameraShot>[]);
+    addTearDown(kept.dispose);
+    final selection = ValueNotifier((photos: 0, videos: 0));
+    addTearDown(selection.dispose);
+    final session = await tester.runAsync(() => sessions.open());
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: CameraCaptureSurface(
+          session: session!,
+          labels: const CaptureSurfaceLabels(
+            close: 'Close',
+            shutter: 'Shutter',
+            switchCamera: 'Switch camera',
+            flash: 'Flash',
+            shotsCount: _count,
+          ),
+          outputDirectory: directory.path,
+          onCaptured: shots.add,
+          onClose: () {},
+          shots: kept,
+          shotSelection: selection,
+          counted: () => selection.value,
+        ),
+      ),
+    );
+    final counter = find.byKey(const ValueKey('mpx-capture-counter'));
+    String text() => tester
+        .widget<Text>(find.descendant(of: counter, matching: find.byType(Text)))
+        .data!;
+    selection.value = (photos: 1, videos: 0);
+    await tester.pump();
+    expect(counter, findsNothing, reason: 'no kept shot yet');
+
+    await tester.tap(shutter());
+    await settle(tester);
+    kept.value = [...shots];
+    await tester.pump();
+    expect(text(), '1/0', reason: "the host's count, not the shot list");
+
+    // A pick of the host's (an album video) changes no kept shot.
+    selection.value = (photos: 1, videos: 1);
+    await tester.pump();
+    expect(text(), '1/1');
+    selection.value = (photos: 0, videos: 0);
+    await tester.pump();
+    expect(text(), '0/0', reason: 'shown while shots are kept');
+  });
+
   testWidgets('a kept shot\'s strip cell: 80 square 6 apart, the picture '
       '(a recording\'s first frame), its duration, the selection number; a '
       'tap toggles it', (tester) async {
@@ -1322,6 +1374,131 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.byType(CameraCaptureSurface), findsNothing);
+  });
+
+  group('the exit, asked as the route pops', () {
+    const slot = Rect.fromLTWH(10, 300, 90, 90);
+    const screen = Rect.fromLTWH(0, 0, 400, 800);
+    final preview = find.byType(CameraPreview);
+
+    // The surface grown from [slot], shown; [exit] answers its pops.
+    Future<({BuildContext home, Future<void> shown})> showFrom(
+      WidgetTester tester,
+      CaptureSurfaceExit Function()? exit,
+    ) async {
+      tester.view
+        ..physicalSize = screen.size
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final session = await tester.runAsync(
+        () => sessions.open(frameRateCap: 30),
+      );
+      late BuildContext home;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Navigator(
+            onGenerateRoute: (_) => PageRouteBuilder<void>(
+              pageBuilder: (context, _, _) {
+                home = context;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+      final shown = CameraCaptureSurface.show(
+        home,
+        session: session!,
+        labels: _labels,
+        outputDirectory: directory.path,
+        onCaptured: shots.add,
+        from: slot,
+        exit: exit,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await settle(tester);
+      expect(tester.getRect(preview), screen);
+      return (home: home, shown: shown);
+    }
+
+    testWidgets('the send exits per platform: a cut on Android, a slide on '
+        'iOS', (tester) async {
+      expect(CaptureSurfacePolicy.$Android.sendExit, CaptureSurfaceExit.cut);
+      expect(CaptureSurfacePolicy.$IOS.sendExit, CaptureSurfaceExit.slideDown);
+    });
+
+    testWidgets('a cut is gone in the frame of the pop, with no morph back '
+        'into the slot; the show completes', (tester) async {
+      var asked = 0;
+      final (:home, :shown) = await showFrom(tester, () {
+        asked++;
+        return CaptureSurfaceExit.cut;
+      });
+      var done = false;
+      shown.then((_) => done = true).ignore();
+      Navigator.of(home).pop();
+      await tester.pump();
+      expect(asked, 1);
+      expect(preview, findsNothing);
+      await tester.pump();
+      expect(find.byType(CameraCaptureSurface), findsNothing);
+      await tester.pump();
+      expect(done, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a slide takes the whole page down off the screen over '
+        '200 ms on an ease-in-out curve, the preview at the whole screen and '
+        'the controls shown throughout', (tester) async {
+      final (:home, :shown) = await showFrom(
+        tester,
+        () => CaptureSurfaceExit.slideDown,
+      );
+      final controls = find.byKey(const ValueKey('mpx-capture-controls'));
+      double opacity() => tester
+          .widget<Opacity>(
+            find.byKey(const ValueKey('mpx-capture-controls-fade')),
+          )
+          .opacity;
+      Navigator.of(home).pop();
+      await tester.pump();
+      for (final ms in [0, 50, 100, 150]) {
+        if (ms > 0) await tester.pump(const Duration(milliseconds: 50));
+        final down = Curves.easeInOut.transform(ms / 200) * screen.height;
+        expect(
+          tester.getRect(preview).top,
+          closeTo(down, 0.5),
+          reason: '$ms ms',
+        );
+        expect(tester.getSize(preview), screen.size, reason: '$ms ms');
+        expect(tester.getRect(controls).top, closeTo(down, 0.5));
+        expect(opacity(), 1, reason: '$ms ms');
+      }
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump();
+      expect(find.byType(CameraCaptureSurface), findsNothing);
+    });
+
+    for (final (name, exit) in [
+      ('without an answer', null),
+      ('answered morph', () => CaptureSurfaceExit.morph),
+    ]) {
+      testWidgets('$name, a pop morphs back into the slot as the close '
+          'button does', (tester) async {
+        final (:home, :shown) = await showFrom(tester, exit);
+        Navigator.of(home).pop();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 110));
+        final p = 1 - Curves.ease.transform(0.5);
+        final rect = tester.getRect(preview);
+        expect(rect.width, closeTo(Rect.lerp(slot, screen, p)!.width, 0.5));
+        expect(find.byKey(const ValueKey('mpx-capture-slide')), findsNothing);
+        await tester.pumpAndSettle();
+        expect(find.byType(CameraCaptureSurface), findsNothing);
+      });
+    }
   });
 }
 

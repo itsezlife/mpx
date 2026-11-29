@@ -157,6 +157,7 @@ class CameraCaptureSurface extends StatefulWidget {
     this.gallery,
     this.galleryOrder,
     this.onGalleryToggle,
+    this.counted,
     super.key,
   });
 
@@ -166,6 +167,16 @@ class CameraCaptureSurface extends StatefulWidget {
   /// [onCaptured] runs for each shot; the route pops on close. With [from]
   /// (the camera slot's rectangle, global) it expands from there over
   /// [transition] (350 ms), else it fades in.
+  ///
+  /// [exit] is asked as the route pops, whoever pops it, and answers how
+  /// the page leaves. A close by the user morphs back
+  /// ([CaptureSurfaceExit.morph], also when [exit] is null). A host that
+  /// closes it because its shots were sent answers the policy's
+  /// [CaptureSurfacePolicy.sendExit], so the page does not shrink back into
+  /// its slot as if the user had backed out.
+  ///
+  /// [counted] gives the shots counter its numbers; see
+  /// [CameraCaptureSurface.counted].
   static Future<void> show(
     BuildContext context, {
     required CameraSession session,
@@ -189,6 +200,8 @@ class CameraCaptureSurface extends StatefulWidget {
     CaptureStripGallery? gallery,
     int? Function(MediaKey key)? galleryOrder,
     ValueChanged<MediaKey>? onGalleryToggle,
+    ({int photos, int videos}) Function()? counted,
+    CaptureSurfaceExit Function()? exit,
     Duration transition = const Duration(milliseconds: 350),
     Duration closeTransition = const Duration(milliseconds: 220),
   }) async {
@@ -203,11 +216,15 @@ class CameraCaptureSurface extends StatefulWidget {
       // The preview grows from the slot to the screen over [transition] on
       // an ease curve (back over [closeTransition], the same curve in
       // time), and the controls, laid out at the whole screen, fade with it.
-      final route = PageRouteBuilder<void>(
+      late final _CaptureSurfaceRoute route;
+      route = _CaptureSurfaceRoute(
+        exitOf: exit,
         transitionDuration: transition,
         reverseTransitionDuration: closeTransition,
         pageBuilder: (context, animation, _) {
-          final progress = _EasedInTime(animation);
+          // Leaving other than by the morph, the preview stays at the whole
+          // screen and the controls stay shown: the page goes as one.
+          final progress = _HeldOnExit(_EasedInTime(animation), route);
           final surface = CameraCaptureSurface(
             session: session,
             labels: labels,
@@ -233,6 +250,7 @@ class CameraCaptureSurface extends StatefulWidget {
             gallery: gallery,
             galleryOrder: galleryOrder,
             onGalleryToggle: onGalleryToggle,
+            counted: counted,
           );
           return switch (assets) {
             final scope? => AssetCacheProvider(scope: scope, child: surface),
@@ -240,6 +258,25 @@ class CameraCaptureSurface extends StatefulWidget {
           };
         },
         transitionsBuilder: (context, animation, _, child) {
+          switch (route.leaving) {
+            // Its one frame on the way out draws nothing.
+            case CaptureSurfaceExit.cut:
+              return const SizedBox.shrink(key: ValueKey('mpx-capture-cut'));
+            case CaptureSurfaceExit.slideDown:
+              return SlideTransition(
+                key: const ValueKey('mpx-capture-slide'),
+                position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+                    .animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeInOut,
+                      ),
+                    ),
+                child: child,
+              );
+            case CaptureSurfaceExit.morph || null:
+              break;
+          }
           if (from != null) return child;
           return FadeTransition(
             opacity: CurvedAnimation(
@@ -343,9 +380,15 @@ class CameraCaptureSurface extends StatefulWidget {
   /// selection.
   final ValueChanged<CameraShot>? onShotToggle;
 
-  /// Tells the strip that [shotOrder]'s and [galleryOrder]'s answers
-  /// changed (the host's selection).
+  /// Tells the strip and the counter that [shotOrder]'s, [galleryOrder]'s
+  /// and [counted]'s answers changed (the host's selection).
   final Listenable? shotSelection;
+
+  /// The shots counter's numbers: the photos and the videos of the host's
+  /// selection, its shots and its album picks alike, asked again on each
+  /// [shotSelection] change. Null counts the kept [shots] instead. The
+  /// counter shows while there are kept shots, whatever the count.
+  final ({int photos, int videos}) Function()? counted;
 
   /// The host's album the strip lists after the shots, each item with its
   /// check; the strip lists only the shots when null.
@@ -700,6 +743,15 @@ class _CameraCaptureSurfaceState extends State<CameraCaptureSurface>
       widget.labels.shotsCount != null &&
       _shotList.isNotEmpty;
 
+  // The counter's numbers: the host's selection when it counts, else the
+  // kept shots.
+  ({int photos, int videos}) _counted() =>
+      widget.counted?.call() ??
+      (
+        photos: _shotList.where((s) => !s.isVideo).length,
+        videos: _shotList.where((s) => s.isVideo).length,
+      );
+
   void _onShots() {
     if (!mounted) return;
     setState(() {});
@@ -981,15 +1033,21 @@ class _CameraCaptureSurfaceState extends State<CameraCaptureSurface>
               bottom: MediaQuery.paddingOf(context).bottom + 129 + 96,
               height: 38,
               child: Center(
-                child: _ShotsCounter(
-                  key: const ValueKey('mpx-capture-counter'),
-                  text: widget.labels.shotsCount!(
-                    _shotList.where((s) => !s.isVideo).length,
-                    _shotList.where((s) => s.isVideo).length,
-                  ),
-                  onTap: () {
-                    if (!_busy && !_value.isRecording)
-                      widget.onShotsTap?.call();
+                // Rebuilt by the host's selection too: a pick from the
+                // strip changes the count, not the kept shots.
+                child: ListenableBuilder(
+                  listenable: widget.shotSelection ?? const _Never(),
+                  builder: (context, _) {
+                    final (:photos, :videos) = _counted();
+                    return _ShotsCounter(
+                      key: const ValueKey('mpx-capture-counter'),
+                      text: widget.labels.shotsCount!(photos, videos),
+                      onTap: () {
+                        if (!_busy && !_value.isRecording) {
+                          widget.onShotsTap?.call();
+                        }
+                      },
+                    );
                   },
                 ),
               ),
@@ -2523,6 +2581,82 @@ class _EasedInTime extends Animation<double>
       _ => Curves.ease.transform(t),
     };
   }
+}
+
+// The surface's route: on a pop it asks the host how to leave, once, and
+// keeps the answer for the transition to draw. A morph runs the route's
+// own reverse (its curve, [reverseTransitionDuration]); a cut ends at
+// once; a slide runs 200 ms of its own. The answer is read at the pop
+// rather than given ahead: the host knows why the page goes only as it
+// goes (a send pops every surface over its sheet).
+class _CaptureSurfaceRoute extends PageRouteBuilder<void> {
+  _CaptureSurfaceRoute({
+    required this.exitOf,
+    required super.pageBuilder,
+    required super.transitionsBuilder,
+    required super.transitionDuration,
+    required super.reverseTransitionDuration,
+  });
+
+  final CaptureSurfaceExit Function()? exitOf;
+
+  static const Duration _slide = Duration(milliseconds: 200);
+
+  /// How the page leaves, once its route popped; null while it shows.
+  CaptureSurfaceExit? get leaving => _leaving;
+  CaptureSurfaceExit? _leaving;
+
+  @override
+  Simulation? createSimulation({required bool forward}) {
+    if (forward) return null;
+    final exit = _leaving = exitOf?.call() ?? CaptureSurfaceExit.morph;
+    return switch (exit) {
+      CaptureSurfaceExit.morph => null,
+      CaptureSurfaceExit.cut => _BackOver(from: 0, time: Duration.zero),
+      CaptureSurfaceExit.slideDown => _BackOver(
+        from: controller?.value ?? 1,
+        time: _slide,
+      ),
+    };
+  }
+}
+
+// From [from] down to 0 in [time], evenly; the transition curves it.
+class _BackOver extends Simulation {
+  _BackOver({required this.from, required Duration time})
+    : _seconds = time.inMicroseconds / Duration.microsecondsPerSecond;
+
+  final double from;
+  final double _seconds;
+
+  @override
+  double x(double time) =>
+      _seconds <= 0 ? 0 : from * (1 - (time / _seconds).clamp(0.0, 1.0));
+
+  @override
+  double dx(double time) =>
+      _seconds <= 0 || time >= _seconds ? 0 : -from / _seconds;
+
+  @override
+  bool isDone(double time) => time >= _seconds;
+}
+
+// The page's expansion, held at the whole screen while it leaves other
+// than by the morph: a cut or a slide moves the page, not the preview.
+class _HeldOnExit extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _HeldOnExit(this.parent, this.route);
+
+  @override
+  final Animation<double> parent;
+
+  final _CaptureSurfaceRoute route;
+
+  @override
+  double get value => switch (route.leaving) {
+    CaptureSurfaceExit.cut || CaptureSurfaceExit.slideDown => 1,
+    CaptureSurfaceExit.morph || null => parent.value,
+  };
 }
 
 class _FocusRing extends CustomPainter {
