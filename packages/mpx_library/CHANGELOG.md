@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `pickFiles` on Android no longer runs out of memory on a pick of several
+  large files. It went through `file_selector`, which reads each picked
+  file whole and sends its bytes over the channel; the plugin now picks
+  the documents itself and copies each into its cache as a stream on its
+  pool, answering paths only. A document that cannot be read, or that
+  resolves into the app's own data folder, is left out of the answer.
 - `FakeMediaLibrary` lends each original as a file of its own and deletes
   it on release, as a platform's copy goes: a host that reads a lent file
   after its release fails in tests as it does on a device.

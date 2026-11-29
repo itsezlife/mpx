@@ -23,7 +23,8 @@ import java.util.concurrent.Executors
 
 /**
  * Native side of mpx_library on Android: the MediaStore library, the save
- * access and the saver ([NativeSaver]) on one method channel, the library's events (access,
+ * access, the saver ([NativeSaver]), the system camera ([SystemCameraIntake]) and the
+ * document pick ([DocumentPickIntake]) on one method channel, the library's events (access,
  * changes) on one event channel.
  * Queries run on a small pool; answers go back on the main thread.
  *
@@ -50,6 +51,7 @@ class MpxLibraryPlugin :
     private val saveReplies = mutableListOf<Pair<String, MethodChannel.Result>>()
     private val cancels = ConcurrentHashMap<Int, CancellationSignal>()
     internal var intake: SystemCameraIntake? = null
+    private var documents: DocumentPickIntake? = null
 
     // MediaStore tells no detail and fires in bursts; the Dart side
     // debounces them into one reload.
@@ -85,6 +87,7 @@ class MpxLibraryPlugin :
         binding.addRequestPermissionsResultListener(this)
         saver.attach(binding)
         intake = SystemCameraIntake(binding).also { binding.addActivityResultListener(it) }
+        documents = DocumentPickIntake(binding, pool, main).also { binding.addActivityResultListener(it) }
     }
 
     override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
@@ -96,6 +99,8 @@ class MpxLibraryPlugin :
         activity?.removeRequestPermissionsResultListener(this)
         intake?.let { activity?.removeActivityResultListener(it); it.abandon() }
         intake = null
+        documents?.let { activity?.removeActivityResultListener(it); it.abandon() }
+        documents = null
         saver.detach()
         activity = null
         answerAccess()
@@ -234,6 +239,16 @@ class MpxLibraryPlugin :
             "systemCamera" -> {
                 val camera = intake ?: return result.error("unavailable", "no activity", null)
                 camera.capture(call.argument<String>("kind") ?: "photo", result)
+            }
+            // Picked documents come back as copies in the cache, never as
+            // bytes over the channel.
+            "pickDocuments" -> {
+                val pick = documents ?: return result.error("unavailable", "no activity", null)
+                pick.pick(
+                    call.argument<Boolean>("multiple") ?: true,
+                    call.argument<List<String>>("mimeTypes") ?: emptyList(),
+                    result,
+                )
             }
             else -> result.notImplemented()
         }
