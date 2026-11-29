@@ -83,7 +83,11 @@ final job = saver.saveContent([
   originals; only a cloud-held original needs a download.
 - `FileIntake`: the system file dialog (`pickFiles(filter, multiple)`) and
   the system camera (`captureWithSystemCamera(kind)`), answering
-  `IntakeFile`s with a de-duplication key.
+  `IntakeFile`s with a de-duplication key. A picked file is always a local
+  path, never bytes in memory: Android copies each picked document into
+  the plugin's cache as a stream, off the main thread; iOS imports it into
+  the app's own folder; the desktops answer the chosen paths; the web
+  answers the `File` handle.
 - `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
   nested enters counted, a 500 ms watchdog, files only, a size ceiling;
   the pointer's position local to the region while hovering and at the
