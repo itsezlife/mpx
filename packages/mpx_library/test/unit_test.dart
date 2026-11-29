@@ -17,6 +17,7 @@ import 'intake/native_file_intake_test.dart' as native_file_intake_test;
 import 'library/fake_media_library_contract_test.dart'
     as fake_media_library_contract_test;
 import 'library/fake_media_library_test.dart' as fake_media_library_test;
+import 'open/platform_file_opener_test.dart' as platform_file_opener_test;
 import 'platform/android_save_writer_test.dart' as android_save_writer_test;
 import 'platform/apple_save_writer_test.dart' as apple_save_writer_test;
 import 'platform/desktop_save_writer_test.dart' as desktop_save_writer_test;
@@ -45,6 +46,7 @@ void main() {
     fake_media_library_contract_test.main,
   );
   group('fake_media_library_test', fake_media_library_test.main);
+  group('platform_file_opener_test', platform_file_opener_test.main);
   group('android_save_writer_test', android_save_writer_test.main);
   group('apple_save_writer_test', apple_save_writer_test.main);
   group('desktop_save_writer_test', desktop_save_writer_test.main);

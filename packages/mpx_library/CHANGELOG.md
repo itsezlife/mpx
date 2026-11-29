@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `FileOpener` opens a local file with what the system has for it (the
+  type's app on Android, macOS, Windows and Linux; a Quick Look preview on
+  iOS) and shows a saved file in the file manager (`reveal`, desktops).
+  `PlatformFileOpener.create()` gives the platform's; `FakeFileOpener` is
+  in `testing.dart`. Events under category `open` (`FileOpenOp`).
 - `pickFiles` on Android no longer runs out of memory on a pick of several
   large files. It went through `file_selector`, which reads each picked
   file whole and sends its bytes over the channel; the plugin now picks
