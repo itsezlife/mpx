@@ -144,6 +144,21 @@ native AAC, which stays LGPL.
   down to the step, sides rounded to even, bitrate the lower of the step's
   and the source's, and an H.264 source with neither size nor bitrate to
   change is remuxed. kbps are 1000 bits. Sends are H.264 only; no HEVC in v1.
+- A compressed video, re-encoded or remuxed, carries nothing of where, when
+  or on what the source was shot (no location, capture date, make or
+  model); it keeps its orientation and, on Android, the capture frame rate.
+  Android keeps an allowlist in the muxer's metadata hook
+  (`CompressionMetadata`), since Transformer copies every `©xyz`, XMP and
+  `mdta` entry it reads; Apple's passthrough export gets a metadata list of
+  the remux date alone, because left alone it copies the source's location
+  and date, and an empty list does not stop that. This matches the Android
+  reference, whose `MP4Builder` writes only `mvhd` (dated `new Date()`) and
+  the tracks for a re-encode and for a remux (`readAndWriteTracks`) alike,
+  and the iOS reference, whose compressed send always re-encodes
+  (`MediaEditorVideoExport`, no metadata). What goes as it is (no preset, a
+  file, a still the policy keeps) keeps its metadata, as all three
+  reference clients send a file as it is. Supersedes the earlier rule that
+  a remux keeps its dates.
 - Apple writers set `shouldOptimizeForNetworkUse` (index at the front);
   Android compression uses Media3's default muxer, round video the
   platform `MediaMuxer`, both non-fragmented. Every v1 writer changes the

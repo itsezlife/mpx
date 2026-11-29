@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A compressed video no longer carries its source's location or device.
+  On Android, Transformer copied the source's container metadata into
+  the output: the `©xyz` location, XMP and every QuickTime key a camera
+  wrote (location, make, model, software), so a video sent from a phone
+  told its recipients where it was shot. The output now keeps only its
+  orientation and capture frame rate, and a remux follows the same rule
+  as a re-encode: it is dated at the compression too, where before it kept
+  the source's dates. On iOS and macOS a remux (the export session) copied
+  the source's location and capture date; it now writes the remux date
+  only. A re-encode there never carried either. Stills are unchanged: a
+  re-encoded still carries no EXIF, and one the policy keeps keeps it.
 - A video re-encoded on Android no longer carries its source's capture
   dates (the `mvhd` creation time, a QuickTime creation date): the output
   is stamped at the encode, as the iOS and macOS writers already did.
