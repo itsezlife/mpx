@@ -1,7 +1,6 @@
 import 'dart:ui';
 
-import 'package:listen/listen.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/asset/asset_binding.dart';
 import 'package:mpx_core/src/asset/asset_paintable.dart';
 import 'package:mpx_core/src/asset/asset_playback.dart';

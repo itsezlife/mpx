@@ -1,4 +1,4 @@
-import 'package:listen/listen.dart';
+import 'package:flutter/foundation.dart';
 
 /// Tells a fetch that nobody wants its result any more.
 ///
@@ -15,8 +15,7 @@ final class CancellationToken {
 
   /// Cancels the token and runs the callbacks registered so far, once.
   /// Further calls do nothing. A callback that throws is reported to
-  /// [Listenable.onError]; whether the others still run is up to that handler
-  /// (the host sets one that does not rethrow).
+  /// [FlutterError.reportError] and the others still run.
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;
@@ -34,7 +33,16 @@ final class CancellationToken {
     try {
       callback();
     } on Object catch (error, stackTrace) {
-      Listenable.onError(error, stackTrace, ErrorContext.listener);
+      // Reported as a callback run by cancel() is (ChangeNotifier reports a
+      // throwing listener and carries on), so a late callback is no louder.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_core',
+          context: ErrorDescription('while running a cancellation callback'),
+        ),
+      );
     }
   }
 }
