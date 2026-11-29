@@ -4,6 +4,13 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- `PublishItemSnapshot.sent`: the media an item is sent as (its
+  preparation's output, or the media the host prepared), from when it is
+  known until the item is uploaded, after a restart too. A host that keeps
+  the file of its own sent item (to save the compressed picture, as the
+  message was sent, rather than the original the user picked) reads it from
+  there. Before, the prepared file was known only inside the job, and a save
+  of one's own item read the original, with its capture date.
 - `TransferEnvelope.notificationAccess`, `requestNotificationAccess` and
   `openNotificationSettings`, with `TransferNotificationAccess` (`granted`,
   `askable`, `blocked`, `notRequired`): a host reads and asks for the
