@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:mpx_core/src/asset/asset_binding.dart';
 import 'package:mpx_core/src/asset/asset_binding_base.dart';
 import 'package:mpx_core/src/asset/asset_cache_budgets.dart';
+import 'package:mpx_core/src/asset/asset_cache_usage.dart';
 import 'package:mpx_core/src/asset/asset_paintable.dart';
 import 'package:mpx_core/src/asset/asset_playback.dart';
 import 'package:mpx_core/src/asset/asset_preload.dart';
@@ -16,6 +17,7 @@ import 'package:mpx_core/src/asset/asset_spec.dart';
 import 'package:mpx_core/src/asset/asset_transfer.dart';
 import 'package:mpx_core/src/asset/clear_placeholder.dart';
 import 'package:mpx_core/src/asset/outline_paintable.dart';
+import 'package:mpx_core/src/diagnostics/asset_cache_op.dart';
 import 'package:mpx_core/src/diagnostics/binding_op.dart';
 import 'package:mpx_core/src/diagnostics/mpx_diagnostics.dart';
 import 'package:mpx_core/src/diagnostics/mpx_event.dart';
@@ -186,6 +188,7 @@ final class AssetCacheScope {
     _clock.addLayerListener(_onLayers);
     _preloadsPaused = _layersPausePreloads();
     autoDownload.changes.addListener(_onAutoDownloadChanged);
+    _reportBudgets();
   }
 
   /// Which missing content downloads by itself; [AutoDownloadPolicy.always]
@@ -478,7 +481,7 @@ final class AssetCacheScope {
 
   // The idle textures go with the unpinned entries; what is on screen stays.
   void _onMemoryPressure() {
-    clearAll();
+    _clearUnpinned(_Eviction.pressure);
     if (!_disposed) textures?.releaseIdle();
   }
 
@@ -490,8 +493,61 @@ final class AssetCacheScope {
   AssetCacheBudgets get budgets => _budgets;
   set budgets(AssetCacheBudgets value) {
     _budgets = value;
+    _reportBudgets();
     _trim();
   }
+
+  void _reportBudgets() => MpxDiagnostics.current.emit(
+    MpxEventLevel.info,
+    AssetCacheOp.budgets,
+    fields: () => {
+      'stillBudget': _budgets.stillBytes,
+      'animatedBudget': _budgets.animatedBytes,
+    },
+  );
+
+  /// What each tier holds now, and what it has evicted and made again since
+  /// the scope was made: the figures a device run reads to tell whether the
+  /// budgets hold a surface's content. Events of the same facts go through
+  /// `MpxDiagnostics.current` (`AssetCacheOp`).
+  AssetCacheUsage get usage {
+    AssetTierUsage tierUsage(AssetTier tier) {
+      var unpinned = 0;
+      for (final entry in _unpinned[tier]!) {
+        unpinned += entry.bytes;
+      }
+      return AssetTierUsage(
+        budget: _budgets.of(tier),
+        bytes: _bytes[tier]!,
+        unpinnedBytes: unpinned,
+        entries: _entries.values
+            .where((entry) => entry.tier == tier && entry.paintable != null)
+            .length,
+        evictions: _evictions[tier]!,
+        redecodes: _redecodes[tier]!,
+      );
+    }
+
+    return AssetCacheUsage(
+      still: tierUsage(AssetTier.still),
+      animated: tierUsage(AssetTier.animated),
+    );
+  }
+
+  // Evictions and re-decodes per tier since the scope was made.
+  final Map<AssetTier, int> _evictions = {
+    for (final tier in AssetTier.values) tier: 0,
+  };
+  final Map<AssetTier, int> _redecodes = {
+    for (final tier in AssetTier.values) tier: 0,
+  };
+
+  // The identities of the entries last evicted with a picture worth keeping,
+  // oldest first, and the tier each was in: an entry made again for one is
+  // a re-decode. Bounded, so a long session forgets the oldest.
+  final LinkedHashMap<(MediaKey, AssetSpec), AssetTier> _evicted =
+      LinkedHashMap();
+  static const int _evictedRemembered = 4096;
 
   /// Holds every binding of the scope but the foreground ones and those of
   /// the content in [except] until the hold is released; see "Background
@@ -798,6 +854,7 @@ final class AssetCacheScope {
 
   _Entry _entryFor(MediaKey key, AssetSpec spec) =>
       _entries.putIfAbsent((key, spec), () {
+        _remade((key, spec));
         final content = _contentOf(key);
         final created = _Entry(this, content, spec);
         content.entries.add(created);
@@ -856,10 +913,14 @@ final class AssetCacheScope {
   /// entries stay: eviction never touches a live binding. This is also what
   /// the memory-pressure signal does. Baked atlas pages are not the cache's
   /// to drop; their source applies its own retention and pressure rules.
-  void clearAll() {
+  void clearAll() => _clearUnpinned(_Eviction.clear);
+
+  void _clearUnpinned(_Eviction reason) {
     if (_disposed) return;
     for (final tier in AssetTier.values) {
-      List<_Entry>.of(_unpinned[tier]!).forEach(_evict);
+      for (final entry in List<_Entry>.of(_unpinned[tier]!)) {
+        _evict(entry, reason: reason);
+      }
     }
   }
 
@@ -1072,12 +1133,18 @@ final class AssetCacheScope {
       final unpinned = _unpinned[tier]!;
       final budget = _budgets.of(tier);
       while (_bytes[tier]! > budget && unpinned.isNotEmpty) {
-        _evict(unpinned.first);
+        _evict(unpinned.first, reason: _Eviction.budget);
       }
     }
   }
 
-  void _evict(_Entry entry) {
+  // Drops [entry]. A [reason] says the cache gave back a picture worth
+  // keeping (the budget, pressure, a clear): it is reported, counted and
+  // remembered, so the entry made again for it is known as a re-decode.
+  void _evict(_Entry entry, {_Eviction? reason}) {
+    if (reason != null && entry.paintable != null) {
+      _reportEviction(entry, reason);
+    }
     _unpinned[entry.tier]!.remove(entry);
     if (identical(_entries[(entry.key, entry.spec)], entry)) {
       _entries.remove((entry.key, entry.spec));
@@ -1100,6 +1167,47 @@ final class AssetCacheScope {
       ..bytes = 0;
   }
 
+  void _reportEviction(_Entry entry, _Eviction reason) {
+    final tier = entry.tier;
+    _evictions[tier] = _evictions[tier]! + 1;
+    final id = (entry.key, entry.spec);
+    _evicted
+      ..remove(id)
+      ..[id] = tier;
+    if (_evicted.length > _evictedRemembered)
+      _evicted.remove(_evicted.keys.first);
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.debug,
+      AssetCacheOp.evicted,
+      mediaKey: entry.key,
+      fields: () => {
+        'tier': tier.name,
+        'bytes': entry.bytes,
+        'reason': reason.name,
+        // The tier as it is left: this entry's bytes gone.
+        'tierBytes': _bytes[tier]! - entry.bytes,
+        'budget': _budgets.of(tier),
+      },
+    );
+  }
+
+  // [id] was evicted before and is made again.
+  void _remade((MediaKey, AssetSpec) id) {
+    final tier = _evicted.remove(id);
+    if (tier == null) return;
+    _redecodes[tier] = _redecodes[tier]! + 1;
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.debug,
+      AssetCacheOp.redecoded,
+      mediaKey: id.$1,
+      fields: () => {
+        'tier': tier.name,
+        'pixelWidth': id.$2.pixelWidth,
+        'pixelHeight': id.$2.pixelHeight,
+      },
+    );
+  }
+
   void _detached(_EntryBinding binding) {
     final entry = binding.entry;
     entry.bindings.remove(binding);
@@ -1119,6 +1227,19 @@ final class AssetCacheScope {
 }
 
 // --- Internals --------------------------------------------------------------
+
+// Why the cache gave back a picture worth keeping; its name is the
+// `reason` field of `AssetCacheOp.evicted`.
+enum _Eviction {
+  // The tier's budget: the least recently shown entry nobody shows.
+  budget,
+
+  // The memory-pressure signal.
+  pressure,
+
+  // The host's clearAll.
+  clear,
+}
 
 final class _Entry {
   _Entry(this.scope, this.content, this.spec);
