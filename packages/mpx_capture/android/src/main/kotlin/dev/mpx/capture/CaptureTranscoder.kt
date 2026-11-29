@@ -198,13 +198,10 @@ class CaptureTranscoder(
 
     // A streamable file reserves a fixed 400 KB at its head for the index,
     // more than a short clip weighs; the index goes at the end instead, which
-    // a player reads with one range request. A re-encode drops the source's
-    // capture dates (CompressionMetadata).
+    // a player reads with one range request. The output keeps nothing of
+    // where, when or on what the source was shot (CompressionMetadata).
     private fun muxerFor(request: CompressionRequest) =
-        when (val metadata = CompressionMetadata.forOutput(request.passthrough)) {
-            null -> InAppMp4Muxer.Factory()
-            else -> InAppMp4Muxer.Factory(metadata)
-        }
+        InAppMp4Muxer.Factory(CompressionMetadata.provider)
             .setVideoDurationUs(request.durationUs)
             .setAttemptStreamableOutputEnabled(false)
 

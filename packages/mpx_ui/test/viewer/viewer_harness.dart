@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -113,6 +114,7 @@ final class ViewerHarness {
         clock.dispose();
         source.dispose();
         players?.dispose();
+        viewerShown.dispose();
       });
     }
     _pumped = true;
@@ -124,6 +126,7 @@ final class ViewerHarness {
           hostTextStyle ?? unthemedTextStyle,
           _behind(
             backdropScope,
+            viewerShown,
             MediaViewer(
               source: source,
               initialIndex: 0,
@@ -159,14 +162,37 @@ final class ViewerHarness {
   /// tests.
   static const Key behindKey = ValueKey('harness-behind');
 
-  static Widget _behind(bool scoped, Widget viewer) => !scoped
+  /// The surface's scrolling content, its own zoom inside [behindKey]'s.
+  static const Key contentKey = ValueKey('harness-content');
+
+  /// Whether the viewer is in the tree under a backdrop scope: off, it is
+  /// gone as a popped route is, the scope and the surface staying.
+  final ValueNotifier<bool> viewerShown = ValueNotifier(true);
+
+  static Widget _behind(
+    bool scoped,
+    ValueListenable<bool> shown,
+    Widget viewer,
+  ) => !scoped
       ? viewer
       : ViewerBackdropScope(
           child: Stack(
             fit: StackFit.expand,
             children: [
-              const ViewerBackdropZoom(child: SizedBox.expand(key: behindKey)),
-              viewer,
+              const ViewerBackdropZoom(
+                child: SizedBox.expand(
+                  key: behindKey,
+                  child: ViewerBackdropZoom(
+                    layer: ViewerBackdropLayer.content,
+                    child: SizedBox.expand(key: contentKey),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: shown,
+                builder: (context, shown, _) =>
+                    shown ? viewer : const SizedBox.shrink(),
+              ),
             ],
           ),
         );

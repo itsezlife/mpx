@@ -357,6 +357,15 @@ final class CompressionJob {
     export.outputURL = request.output
     export.outputFileType = .mp4
     export.shouldOptimizeForNetworkUse = true
+    // A remux is a new file sent to other people, as a re-encode is: it
+    // says nothing of where or when the source was shot. Left alone, the
+    // session copies the source's items (the place, the capture date, the
+    // device) into the output. An empty list does not stop it; a list of
+    // our own replaces them, so the output is dated at the remux and holds
+    // nothing else. The filter drops a place or a person if any comes
+    // through another way. Orientation is the track's transform, and stays.
+    export.metadata = [Self.remuxDate()]
+    export.metadataItemFilter = .forSharing()
     self.export = export
     startTimer()
     export.exportAsynchronously { [weak self] in
@@ -371,6 +380,13 @@ final class CompressionJob {
         }
       }
     }
+  }
+
+  private static func remuxDate() -> AVMetadataItem {
+    let item = AVMutableMetadataItem()
+    item.identifier = .commonIdentifierCreationDate
+    item.value = ISO8601DateFormatter().string(from: Date()) as NSString
+    return item
   }
 
   // MARK: - Reports

@@ -292,6 +292,11 @@ abstract final class PickerViewer {
       // off downwards.
       dismissDrag: overCamera ? false : null,
       plainCloseSlides: overCamera ? true : null,
+      // A content layer is a chat's history under its bars; a library
+      // viewer over a sheet leaves it as it is, scaling nothing.
+      backdropScale: resolved.backdropLayer == ViewerBackdropLayer.content
+          ? 0
+          : null,
       video: switch (video) {
         final adjust? => adjust(videoRules(resolved.video)),
         null => videoRules(resolved.video),

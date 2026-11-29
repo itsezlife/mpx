@@ -72,6 +72,12 @@ final class PickerHarness {
   int cameraLongPresses = 0;
   final List<CameraSlotSignals> signals = [];
 
+  // The picker under a viewer policy of its own, when one is given.
+  static Widget _viewerPolicy(ViewerPolicy? policy, Widget picker) =>
+      policy == null
+      ? picker
+      : ViewerPolicyScope(policy: (_) => policy, child: picker);
+
   Future<void> pump(
     WidgetTester tester, {
     LibraryGridPolicy policy = LibraryGridPolicy.$Android,
@@ -93,6 +99,7 @@ final class PickerHarness {
     bool opensFirstCapture = true,
     VoidCallback? onViewerClosed,
     Key? pickerKey,
+    ViewerPolicy? viewerPolicy,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -125,48 +132,51 @@ final class PickerHarness {
             child: unthemedHost(
               Navigator(
                 onGenerateRoute: (_) => PageRouteBuilder<void>(
-                  pageBuilder: (context, _, _) => LibraryPicker(
-                    library: library,
-                    selection: picker ?? selection,
-                    labels: gridLabels,
-                    stateLabels: stateLabels,
-                    policy: policy,
-                    mediaAllowed: mediaAllowed,
-                    notAllowedText: 'Media is not allowed here',
-                    cameraDenied: cameraDenied,
-                    onCamera: () => cameras++,
-                    onCameraTap: () => cameraTaps++,
-                    onCameraLongPress: () => cameraLongPresses++,
-                    onRefused: (key, reason) => refusals.add((key, reason)),
-                    controller: controller,
-                    lookup: lookup,
-                    gridBuilder: gridBuilder,
-                    key: pickerKey,
-                    captures: captures,
-                    opensFirstCapture: opensFirstCapture,
-                    onViewerClosed: onViewerClosed,
-                    cameraSlotBuilder: cameraSlot
-                        ? (context, value) {
-                            signals.add(value.value);
-                            value.addListener(() => signals.add(value.value));
-                            return const SizedBox.expand(
-                              key: ValueKey('camera'),
-                            );
-                          }
-                        : null,
-                    onReorder: reorder ? selection.move : null,
-                    viewerTitle: viewerTitle,
-                    viewerBottomSlotHoldsKeyboard: slotHoldsKeyboard,
-                    onRemoved: onRemoved,
-                    viewerBottomBuilder: viewerSlot
-                        ? (context, item) {
-                            slotItems.add(item);
-                            return const SizedBox(
-                              key: ValueKey('slot'),
-                              height: 60,
-                            );
-                          }
-                        : null,
+                  pageBuilder: (context, _, _) => _viewerPolicy(
+                    viewerPolicy,
+                    LibraryPicker(
+                      library: library,
+                      selection: picker ?? selection,
+                      labels: gridLabels,
+                      stateLabels: stateLabels,
+                      policy: policy,
+                      mediaAllowed: mediaAllowed,
+                      notAllowedText: 'Media is not allowed here',
+                      cameraDenied: cameraDenied,
+                      onCamera: () => cameras++,
+                      onCameraTap: () => cameraTaps++,
+                      onCameraLongPress: () => cameraLongPresses++,
+                      onRefused: (key, reason) => refusals.add((key, reason)),
+                      controller: controller,
+                      lookup: lookup,
+                      gridBuilder: gridBuilder,
+                      key: pickerKey,
+                      captures: captures,
+                      opensFirstCapture: opensFirstCapture,
+                      onViewerClosed: onViewerClosed,
+                      cameraSlotBuilder: cameraSlot
+                          ? (context, value) {
+                              signals.add(value.value);
+                              value.addListener(() => signals.add(value.value));
+                              return const SizedBox.expand(
+                                key: ValueKey('camera'),
+                              );
+                            }
+                          : null,
+                      onReorder: reorder ? selection.move : null,
+                      viewerTitle: viewerTitle,
+                      viewerBottomSlotHoldsKeyboard: slotHoldsKeyboard,
+                      onRemoved: onRemoved,
+                      viewerBottomBuilder: viewerSlot
+                          ? (context, item) {
+                              slotItems.add(item);
+                              return const SizedBox(
+                                key: ValueKey('slot'),
+                                height: 60,
+                              );
+                            }
+                          : null,
+                    ),
                   ),
                 ),
               ),
