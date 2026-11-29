@@ -153,9 +153,10 @@ final class AndroidTransferEnvelope implements TransferEnvelope {
     }
   }
 
-  // The access [method] answers. A platform without the plugin cannot post
-  // the notification either: blocked. [asked] is whether the call may
-  // prompt; the answer says whether it did.
+  // The access [method] answers. Without the plugin no envelope starts
+  // (its start is refused `platform`), so there is nothing to ask for:
+  // notRequired. [asked] is whether the call may prompt; the answer says
+  // whether it did.
   Future<TransferNotificationAccess> _access(
     String method, {
     required bool asked,
@@ -164,7 +165,7 @@ final class AndroidTransferEnvelope implements TransferEnvelope {
     try {
       answer = await _send<Map<Object?, Object?>>(method, const {});
     } on MissingPluginException {
-      return TransferNotificationAccess.blocked;
+      return TransferNotificationAccess.notRequired;
     } on PlatformException catch (error, stackTrace) {
       _reportFailed(method, error, stackTrace);
       return TransferNotificationAccess.blocked;

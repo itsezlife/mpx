@@ -417,6 +417,15 @@ void main() {
       );
     });
 
+    test('without the plugin there is nothing to ask for', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_channel, null);
+      expect(
+        await envelope.requestNotificationAccess(),
+        TransferNotificationAccess.notRequired,
+      );
+    });
+
     test('opening the settings is one call', () async {
       await envelope.openNotificationSettings();
       expect(native.methods, ['openNotificationSettings']);
