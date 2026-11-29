@@ -17,6 +17,11 @@ First release: transfer jobs for mpx on one `Transfers` facade.
 - `EnvelopeOp.notificationAccess`: the access read or asked for (info),
   and an envelope that started with its notification hidden (warning,
   `at: start`).
+- A publish job item whose upload the reuse table answered reads
+  `AssetTransfer.sent` until its job publishes and aliases its keys, as an
+  uploaded item does, and `cancel(key)` drops it from its job. Before, it
+  had no upload to read and read `none`: an album item sent before showed
+  no check while its album waited for its other items and its publish.
 - A publish job item reads `AssetTransfer.waitingToSend` from its job's
   start until its first bytes go out: before its preparation, through it,
   queued, and in the moment its upload ids are journaled before its
