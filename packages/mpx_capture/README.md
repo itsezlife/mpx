@@ -188,9 +188,13 @@ streams from.
 H.264 High with a keyframe every second, AAC audio, MP4 out. The output
 bitrate never exceeds the source's, and the frame is never scaled up. An
 H.264 source that would not change is remuxed instead of re-encoded
-(`CaptureOutput.reencoded` is false). A re-encoded file is dated at the
-encode and carries none of the source's capture dates; a remux keeps
-them. A re-encoded still carries no EXIF.
+(`CaptureOutput.reencoded` is false). A compressed file, re-encoded or
+remuxed, is dated at the compression and carries nothing of where, when
+or on what the source was shot: no location, no capture date, no device
+make or model. It keeps its orientation, and on Android its capture frame
+rate. A re-encoded still carries no EXIF. What goes as it is (a video with
+no preset, a file, a still the policy keeps) keeps its metadata, location
+included.
 
 ## Output and progress
 
