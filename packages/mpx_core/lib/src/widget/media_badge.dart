@@ -92,7 +92,7 @@ class MediaBadge extends StatefulWidget {
         total,
         false,
       ),
-      AssetTransfer$Waiting(:final total) => (0, total, false),
+      AssetTransfer$Waiting(:final total, :final upload) => (0, total, upload),
       _ => (null, null, false),
     };
     final shownMoved = switch (moved) {

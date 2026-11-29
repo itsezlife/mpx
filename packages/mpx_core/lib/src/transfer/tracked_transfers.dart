@@ -30,7 +30,8 @@ enum TransferOrigin {
 ///
 /// | Job | [watch] |
 /// | --- | --- |
-/// | Accepted, not started | `AssetTransfer.waiting` |
+/// | Download accepted, not started | `AssetTransfer.waiting` |
+/// | Upload accepted, not started (queued, or its file still being made) | `AssetTransfer.waitingToSend` |
 /// | Downloading | `AssetTransfer.receiving` |
 /// | Uploading | `AssetTransfer.sending` |
 /// | Paused by the system or for the network | the last `receiving` or `sending`, held |

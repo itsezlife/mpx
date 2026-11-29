@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `AssetTransfer.waitingToSend`: an upload accepted and not started (queued
+  behind others, or its file still being made), an `AssetTransfer$Waiting`
+  whose `upload` is set. Its surfaces show it over the content's local
+  picture as the ring at its least sweep with an upload's cancel ("Cancel
+  upload"), and a burst of cancels forwards one, as for `sending`. Before,
+  a queued upload read `waiting`, a download's wait, which a surface hides
+  once its picture is final: every queued item of a sending message lost
+  its cross as soon as its local picture landed. `AssetTransfer.isSending`
+  is true for both upload states; `waitingToSend.isActive` is false, as
+  for `sending`. A tracked implementation that read `waiting` for a queued
+  upload reads `waitingToSend` now.
 - The asset cache reports its memory: `AssetCacheOp` events of category
   `assets` (`budgets` when made and set, `evicted` with the tier, bytes,
   reason and the tier after it, `redecoded` for content made again after

@@ -42,6 +42,24 @@ void main() {
       );
     });
 
+    test("waiting to send is an upload's cancel over an arc turning without "
+        'progress, over the picture too; its label says so', () {
+      for (final stage in [below, shown]) {
+        expect(
+          MediaStatus.forTransfer(const AssetTransfer.waitingToSend(9), stage),
+          const MediaStatus.progress(null, upload: true),
+        );
+      }
+      expect(
+        const MediaStatusStrings().labelOf(
+          MediaStatus.forTransfer(const AssetTransfer.waitingToSend(), shown),
+        ),
+        'Cancel upload',
+      );
+      expect(const AssetTransfer.waitingToSend().isActive, isFalse);
+      expect(const AssetTransfer.waitingToSend().isSending, isTrue);
+    });
+
     test('receiving is cancel over the bytes, turning without a total', () {
       expect(
         MediaStatus.forTransfer(const AssetTransfer.receiving(1, 4), shown),

@@ -222,6 +222,47 @@ void main() {
         expect(binding.transfer, AssetTransfer.none);
         expect(binding.readiness.stage, AssetStage.full);
       });
+
+      test('an upload waiting to send shows over the local picture, final '
+          'for its spec, as an upload whose cancel goes to the job; a flip '
+          'to none and back shows it again', () async {
+        harness.fetcher.missing.remove(_key);
+        final binding = harness.attach();
+        await harness.settle();
+        expect(binding.readiness.isFinal, isTrue);
+
+        harness.transfers.drive(_key, const AssetTransfer.waitingToSend(30));
+        expect(binding.transfer, const AssetTransfer.waitingToSend(30));
+        expect(
+          AssetLoadState.of(binding).status(),
+          const MediaStatus.progress(0, upload: true),
+        );
+        expect(harness.transfers.downloads, isEmpty);
+
+        harness.transfers
+          ..drive(_key, AssetTransfer.none)
+          ..drive(_key, const AssetTransfer.waitingToSend(30));
+        expect(binding.transfer, const AssetTransfer.waitingToSend(30));
+
+        binding.cancelDownload();
+        expect(harness.transfers.cancels, [_key]);
+        // The cancel is the owner's: the value stays until it decides.
+        expect(binding.transfer, const AssetTransfer.waitingToSend(30));
+        expect(binding.readiness.stage, AssetStage.full);
+      });
+
+      test(
+        'a download waiting over final content still shows nothing',
+        () async {
+          harness.fetcher.missing.remove(_key);
+          final binding = harness.attach();
+          await harness.settle();
+
+          harness.transfers.drive(_key, const AssetTransfer.waiting(30));
+
+          expect(binding.transfer, AssetTransfer.none);
+        },
+      );
     },
   );
 
@@ -318,11 +359,33 @@ void main() {
 
       // A new send of the content takes a cancel again.
       harness.transfers
-        ..drive(_key, const AssetTransfer.waiting())
+        ..drive(_key, AssetTransfer.none)
         ..drive(_key, const AssetTransfer.sending(0, 3));
       binding.cancelDownload();
 
       expect(harness.transfers.cancels, [_key, _key]);
+    });
+
+    test('a burst of cancels on an upload waiting to send forwards one, as '
+        'an upload, and the wait handing over to sending does not reopen '
+        'it', () async {
+      final diagnostics = RecordingDiagnostics.install();
+      harness.fetcher.missing.remove(_key);
+      final binding = harness.attach();
+      await harness.settle();
+      harness.transfers.drive(_key, const AssetTransfer.waitingToSend(3));
+
+      for (var tap = 0; tap < 5; tap++) {
+        binding.cancelDownload();
+      }
+      harness.transfers.drive(_key, const AssetTransfer.sending(1, 3));
+      binding.cancelDownload();
+
+      expect(harness.transfers.cancels, [_key]);
+      expect(
+        diagnostics.whereOp(BindingOp.cancelForwarded).single,
+        isMpxEvent(fields: {'direction': 'upload'}),
+      );
     });
 
     test('an untracked download says so, in both kinds of scope', () async {
@@ -368,6 +431,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.tap(find.bySemanticsLabel('Cancel download'));
+      expect(harness.transfers.cancels, [_key]);
+    });
+
+    testWidgets('over its local picture, an upload waiting to send shows '
+        'its cross to cancel the upload', (tester) async {
+      harness.fetcher.missing.remove(_key);
+      await tester.pumpWidget(host(const MediaStatusMode.control()));
+      await tester.pump();
+      harness.transfers.drive(_key, const AssetTransfer.waitingToSend(30));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      await tester.tap(find.bySemanticsLabel('Cancel upload'));
       expect(harness.transfers.cancels, [_key]);
     });
 

@@ -22,9 +22,10 @@ import 'package:mpx_transfer/src/transfers.dart';
 ///   item's uploads (its file, and its thumbnail for a transport that takes
 ///   it apart) read as one value. An item whose uploads are not made yet
 ///   (waiting for its preparation, being prepared, prepared and not queued)
-///   reads waiting, an upload accepted and not started, so every item of a
-///   message on its way shows its ring from the job's start; a cancel drops
-///   it from its job as an uploading item's does. Once they all completed it is sent until
+///   reads waiting to send, an upload accepted and not started, as a queued
+///   one does, so every item of a message on its way shows its ring from the
+///   job's start; a cancel drops it from its job as an uploading item's
+///   does. Once they all completed it is sent until
 ///   its job published and aliased its server keys, then none, the local
 ///   picture kept. An item no longer in its job (removed, its job cancelled
 ///   or dropped after its retention) reads none.
@@ -104,12 +105,12 @@ final class TrackedContent implements TrackedTransfers {
         .where((item) => item.value is! AssetTransfer$None)
         .firstOrNull;
     // An item whose uploads are not made yet (its preparation ahead of it)
-    // is an upload accepted and not started: it waits, as a queued one
-    // does, so every item of a message on its way shows the ring.
+    // is an upload accepted and not started: it waits to send, as a queued
+    // one does, so every item of a message on its way shows the ring.
     if (upload == null) {
       if (_beforeUploadOf(key) case final item?) {
         return (
-          value: AssetTransfer.waiting(item.size),
+          value: AssetTransfer.waitingToSend(item.size),
           jobId: item.job,
           itemId: item.itemId,
           state: 'beforeUpload',
@@ -285,7 +286,8 @@ final class TrackedContent implements TrackedTransfers {
 
   static String _transferName(AssetTransfer transfer) => switch (transfer) {
     AssetTransfer$None() => 'none',
-    AssetTransfer$Waiting() => 'waiting',
+    AssetTransfer$Waiting(upload: false) => 'waiting',
+    AssetTransfer$Waiting(upload: true) => 'waitingToSend',
     AssetTransfer$Receiving() => 'receiving',
     AssetTransfer$AwaitingUser() => 'awaitingUser',
     AssetTransfer$Failed() => 'failed',
@@ -329,7 +331,7 @@ final class _ItemUploads {
   /// | any failed | failed, transient while every failure may be retried |
   /// | any paused by the user, or waiting to resume | awaitingUser |
   /// | all completed | sent, or none once aliased |
-  /// | all queued | waiting |
+  /// | all queued | waiting to send |
   /// | otherwise (running, paused by the system or for the network) | sending, its bytes held while paused |
   late final AssetTransfer value = _value();
 
@@ -377,7 +379,7 @@ final class _ItemUploads {
     }
     if (userPaused) return AssetTransfer.awaitingUser(total, done);
     if (completed) return aliased ? AssetTransfer.none : AssetTransfer.sent;
-    if (queued) return AssetTransfer.waiting(total);
+    if (queued) return AssetTransfer.waitingToSend(total);
     return AssetTransfer.sending(done, total);
   }
 }

@@ -92,7 +92,7 @@ final class FakeTrackedTransfers implements TrackedTransfers {
     final notifier = _values[key];
     if (notifier == null) return;
     switch (notifier.value) {
-      case AssetTransfer$Waiting(:final total):
+      case AssetTransfer$Waiting(:final total, upload: false):
         notifier.value = AssetTransfer.awaitingUser(total);
       case AssetTransfer$Receiving(:final received, :final total):
         notifier.value = AssetTransfer.awaitingUser(total, received);

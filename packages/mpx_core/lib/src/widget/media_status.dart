@@ -66,6 +66,7 @@ final class MediaStatus {
   /// | none | below the first frame | none |
   /// | none | first frame or more | play when [playAction], else none |
   /// | waiting | any | cancel, an arc turning without progress |
+  /// | waiting to send | any | an upload's cancel, an arc turning without progress |
   /// | receiving | any | cancel, an arc of the bytes received (turning when no total is known) |
   /// | awaiting the user | below the first frame | download |
   /// | failed | any | download (the retry) |
@@ -76,7 +77,10 @@ final class MediaStatus {
     AssetStage stage, {
     bool playAction = false,
   }) => switch (transfer) {
-    AssetTransfer$Waiting() => const MediaStatus.progress(null),
+    AssetTransfer$Waiting(:final upload) => MediaStatus.progress(
+      null,
+      upload: upload,
+    ),
     AssetTransfer$Receiving(:final fraction) => MediaStatus.progress(fraction),
     AssetTransfer$AwaitingUser()
         when stage.index < AssetStage.firstFrame.index =>

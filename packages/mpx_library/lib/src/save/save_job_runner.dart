@@ -663,7 +663,7 @@ final class _Job implements SaveJob {
         return arrived.complete(_Arrival.cancelled);
       }
       switch (watched.value) {
-        case AssetTransfer$Waiting():
+        case AssetTransfer$Waiting(upload: false):
           break;
         case AssetTransfer$Receiving(:final fraction):
           _slots[index].downloaded = fraction ?? 0;
@@ -676,6 +676,7 @@ final class _Job implements SaveJob {
         // of it is no download to wait on; the lease tells whether the
         // content is local.
         case AssetTransfer$None() ||
+            AssetTransfer$Waiting(upload: true) ||
             AssetTransfer$Sending() ||
             AssetTransfer$Sent():
           arrived.complete(_Arrival.complete);

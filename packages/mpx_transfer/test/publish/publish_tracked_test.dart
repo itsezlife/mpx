@@ -59,7 +59,10 @@ void main() {
     expect(job.snapshot.state, const PublishJobState.publishing());
 
     expect(seen.first, AssetTransfer.none);
-    expect(seen[1], isA<AssetTransfer$Waiting>());
+    expect(
+      seen[1],
+      isA<AssetTransfer$Waiting>().having((w) => w.upload, 'upload', true),
+    );
     expect(seen.last, AssetTransfer.sent);
     final sending = seen.sublist(2, seen.length - 1);
     expect(sending, isNotEmpty);
@@ -85,39 +88,79 @@ void main() {
     );
   });
 
-  test("an item still to prepare reads waiting from its job's start, as an "
-      'upload accepted and not started: queued behind the others or being '
-      'prepared, never none until it is sent', () async {
+  test(
+    "an item still to prepare reads waiting to send from its job's start, as an "
+    'upload accepted and not started: queued behind the others or being '
+    'prepared, never none until it is sent',
+    () async {
+      final preparation = FakeMediaPreparation();
+      final p = await TrackedHarness.open(preparation: preparation);
+      final key = keyOf('p1');
+      final seen = p.record(key);
+
+      p.transfers.publish(
+        requestOf([
+          itemOf(
+            'p1',
+            PublishSource.prepare(inputOf(10), const PreparationIntent.photo()),
+          ),
+        ], tag: 'chat:1:m2'),
+      );
+      await pumpEventQueue();
+
+      expect(p.valueOf(key), const AssetTransfer.waitingToSend(10));
+      preparation.last.report(0.5);
+      await pumpEventQueue();
+      expect(p.valueOf(key), const AssetTransfer.waitingToSend(10));
+
+      preparation.last.complete();
+      await pumpEventQueue();
+      await p.stepUntil(() => p.valueOf(key) == AssetTransfer.sent);
+
+      expect(seen.first, AssetTransfer.none);
+      expect(seen[1], isA<AssetTransfer$Waiting>());
+      expect(
+        seen.skip(1).whereType<AssetTransfer$None>(),
+        isEmpty,
+        reason: 'no frame without the ring before it is sent',
+      );
+    },
+  );
+
+  test('an item read at any moment from its preparation to its queued '
+      'upload waits to send: its ring never goes out in the hand-over, when '
+      'its upload ids are journaled before its upload is queued', () async {
     final preparation = FakeMediaPreparation();
     final p = await TrackedHarness.open(preparation: preparation);
-    final key = keyOf('p1');
-    final seen = p.record(key);
-
+    final key = keyOf('h1');
     p.transfers.publish(
       requestOf([
         itemOf(
-          'p1',
+          'h1',
           PublishSource.prepare(inputOf(10), const PreparationIntent.photo()),
         ),
-      ], tag: 'chat:1:m2'),
+      ], tag: 'chat:1:m4'),
     );
     await pumpEventQueue();
-
-    expect(p.valueOf(key), isA<AssetTransfer$Waiting>());
-    preparation.last.report(0.5);
-    await pumpEventQueue();
-    expect(p.valueOf(key), isA<AssetTransfer$Waiting>());
+    expect(p.valueOf(key), const AssetTransfer.waitingToSend(10));
 
     preparation.last.complete();
-    await pumpEventQueue();
-    await p.stepUntil(() => p.valueOf(key) == AssetTransfer.sent);
+    // Read live after every microtask, as a watcher told by another item's
+    // change would read it.
+    final read = <AssetTransfer>[];
+    for (var turn = 0; turn < 2000; turn++) {
+      read.add(p.valueOf(key));
+      if (read.last is AssetTransfer$Sending) break;
+      await Future<void>.microtask(() {});
+    }
 
-    expect(seen.first, AssetTransfer.none);
-    expect(seen[1], isA<AssetTransfer$Waiting>());
+    expect(read.whereType<AssetTransfer$None>(), isEmpty, reason: '$read');
+    expect(read.first, isA<AssetTransfer$Waiting>());
     expect(
-      seen.skip(1).whereType<AssetTransfer$None>(),
-      isEmpty,
-      reason: 'no frame without the ring before it is sent',
+      read.whereType<AssetTransfer$Waiting>(),
+      everyElement(
+        isA<AssetTransfer$Waiting>().having((w) => w.upload, 'upload', true),
+      ),
     );
   });
 
@@ -326,7 +369,7 @@ void main() {
         ),
       );
       final transfers = [for (final e in mapped) e.fields['transfer']];
-      expect(transfers.first, 'waiting');
+      expect(transfers.first, 'waitingToSend');
       expect(transfers.skip(1).takeWhile((t) => t == 'sending'), isNotEmpty);
       expect(transfers.sublist(transfers.length - 2), ['sent', 'none']);
       expect(mapped.last.fields['state'], 'completed');
