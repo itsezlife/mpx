@@ -91,6 +91,8 @@ A host with its own wiring takes the fetch adapter alone:
   them on a worker isolate from the socket to the file.
 - Device signals (Android, iOS, macOS): network class, power saving and
   thermal status as `ValueListenable`s.
+- Device memory (Android, iOS, macOS): the memory class, physical memory and
+  low-RAM flag, read once (`DeviceMemory.read`), to scale cache budgets by.
 - Fakes and contract suites in `testing.dart`.
 
 [example/](example/) draws a still, an animated WebP, a Lottie and a video

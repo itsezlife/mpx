@@ -11,6 +11,54 @@ enum AssetTier {
   animated,
 }
 
+/// How one tier's budget follows a device's memory: a [fraction] of it,
+/// never below [floorBytes] nor above [ceilingBytes]
+/// (`AssetCacheBudgets.scaled`).
+///
+/// The floor keeps a small device's lists usable; the ceiling keeps a large
+/// one from holding more decoded pixels than any list scrolls back to.
+@immutable
+final class AssetBudgetScale {
+  /// A scale taking [fraction] of the memory, held between [floorBytes] and
+  /// [ceilingBytes].
+  const AssetBudgetScale({
+    required this.fraction,
+    required this.floorBytes,
+    required this.ceilingBytes,
+  }) : assert(
+         fraction >= 0 && floorBytes >= 0 && ceilingBytes >= floorBytes,
+         'a scale takes a share of memory between a floor and a ceiling '
+         'above it',
+       );
+
+  /// The share of the memory the tier takes.
+  final double fraction;
+
+  /// The least the tier keeps, however little memory there is.
+  final int floorBytes;
+
+  /// The most the tier keeps, however much memory there is.
+  final int ceilingBytes;
+
+  /// The budget of a device with [memoryBytes].
+  int of(int memoryBytes) =>
+      (memoryBytes * fraction).round().clamp(floorBytes, ceilingBytes);
+
+  @override
+  bool operator ==(Object other) =>
+      other is AssetBudgetScale &&
+      other.fraction == fraction &&
+      other.floorBytes == floorBytes &&
+      other.ceilingBytes == ceilingBytes;
+
+  @override
+  int get hashCode => Object.hash(fraction, floorBytes, ceilingBytes);
+
+  @override
+  String toString() =>
+      'AssetBudgetScale($fraction, $floorBytes..$ceilingBytes)';
+}
+
 /// Byte budgets of the unattached entries' cache, one per [AssetTier].
 ///
 /// An entry with a live binding is pinned and counts toward its tier's bytes
@@ -45,6 +93,41 @@ final class AssetCacheBudgets {
          stillBytes >= 0 && animatedBytes >= 0,
          'budgets are not negative',
        );
+
+  /// Budgets scaled to the memory a device gives the app: [still] and
+  /// [animated] each take their fraction of [memoryBytes], between their
+  /// floor and ceiling.
+  ///
+  /// [memoryBytes] is the host's reading of what the platform grants one
+  /// app (a phone's per-app memory class, say), not a measure of what is
+  /// free now: free memory changes by the second and a budget that followed
+  /// it would evict at random. A device that cannot tell (null) gets
+  /// [fallback], the [defaults] unless the host passes its own. A device
+  /// the platform calls short of memory ([lowMemory]) is held to the floors,
+  /// however much it reports.
+  ///
+  /// A fixed budget fits one class of device: what keeps a few screens of a
+  /// list on a phone with a 128 MiB memory class leaves most of a 512 MiB
+  /// one unused, and the list it shows decodes again on every scroll back.
+  factory AssetCacheBudgets.scaled({
+    required int? memoryBytes,
+    required AssetBudgetScale still,
+    required AssetBudgetScale animated,
+    bool lowMemory = false,
+    AssetCacheBudgets fallback = defaults,
+  }) {
+    if (memoryBytes == null) return fallback;
+    if (lowMemory) {
+      return AssetCacheBudgets(
+        stillBytes: still.floorBytes,
+        animatedBytes: animated.floorBytes,
+      );
+    }
+    return AssetCacheBudgets(
+      stillBytes: still.of(memoryBytes),
+      animatedBytes: animated.of(memoryBytes),
+    );
+  }
 
   /// The documented defaults; see the class documentation.
   static const AssetCacheBudgets defaults = AssetCacheBudgets();

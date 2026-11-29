@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `DeviceMemory.read` reads what the platform says about memory once, over
+  `dev.mpx.device_memory`: Android's memory class, total memory and low-RAM
+  flag, the physical memory on iOS and macOS, nothing elsewhere
+  (`DeviceMemory.unknown`). `appBytes` is the memory one app is granted,
+  the input of `AssetCacheBudgets.scaled`.
 - `MpxStack.create(tracked:)` builds the host's `TrackedTransfers` over the
   stack's store, client, fetcher and resolver (`MpxTrackedContext`, with
   teardowns that run before the store closes) and hands it to the scope,
