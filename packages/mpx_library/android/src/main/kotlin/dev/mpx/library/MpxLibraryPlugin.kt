@@ -23,7 +23,7 @@ import java.util.concurrent.Executors
 
 /**
  * Native side of mpx_library on Android: the MediaStore library, the save
- * access, the saver ([NativeSaver]), the system camera ([SystemCameraIntake]) and the
+ * access, the saver ([NativeSaver]), the file opener ([FileOpen]), the system camera ([SystemCameraIntake]) and the
  * document pick ([DocumentPickIntake]) on one method channel, the library's events (access,
  * changes) on one event channel.
  * Queries run on a small pool; answers go back on the main thread.
@@ -41,6 +41,7 @@ class MpxLibraryPlugin :
     private lateinit var library: MediaStoreLibrary
     private lateinit var save: SaveAccess
     private lateinit var saver: NativeSaver
+    private lateinit var opener: FileOpen
     private lateinit var methods: MethodChannel
     private lateinit var events: EventChannel
     private var sink: EventChannel.EventSink? = null
@@ -66,6 +67,7 @@ class MpxLibraryPlugin :
         library = MediaStoreLibrary(context)
         save = SaveAccess(context)
         saver = NativeSaver(context)
+        opener = FileOpen(context)
         methods = MethodChannel(binding.binaryMessenger, "dev.mpx.library/methods")
         methods.setMethodCallHandler(this)
         events = EventChannel(binding.binaryMessenger, "dev.mpx.library/events")
@@ -193,6 +195,7 @@ class MpxLibraryPlugin :
             "saveBegin" -> saver.begin(call.arguments as? Map<*, *> ?: emptyMap<Any, Any>(), result)
             "saveStep" -> saver.step(call.argument<Int>("write") ?: 0, result)
             "saveAbort" -> saver.abort(call.argument<Int>("write") ?: 0, result)
+            "openFile" -> openFile(call, result)
             "openSettings" -> {
                 openSettings()
                 result.success(null)
@@ -251,6 +254,29 @@ class MpxLibraryPlugin :
                 )
             }
             else -> result.notImplemented()
+        }
+    }
+
+    // The named copy is made on the pool; the viewer starts on the main thread.
+    private fun openFile(call: MethodCall, result: MethodChannel.Result) {
+        val path = call.argument<String>("path") ?: ""
+        val name = call.argument<String>("name") ?: ""
+        val mimeType = call.argument<String>("mimeType")
+        pool.execute {
+            val prepared = try {
+                opener.prepare(path, name, mimeType)
+            } catch (error: Exception) {
+                main.post { result.error("failed", error.javaClass.simpleName, null) }
+                return@execute
+            }
+            main.post {
+                if (prepared == null) return@post result.success("missing")
+                try {
+                    result.success(opener.start(activity?.activity, prepared))
+                } catch (error: Exception) {
+                    result.error("failed", error.javaClass.simpleName, null)
+                }
+            }
         }
     }
 

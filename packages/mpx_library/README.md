@@ -231,6 +231,28 @@ file, so a content already cached is read whole into memory and saved as
 bytes with no download, and one not cached is downloaded once first. The
 web needs no access and the host declares nothing.
 
+## Opening files
+
+`PlatformFileOpener.create()` gives a `FileOpener`: `open(path, name:,
+mimeType:)` hands a local file to the system, `reveal(path)` shows a saved
+file in the file manager. The file is copied first under `name` when its own
+name differs (a cache file has none the user knows), a copy per source kept
+for a day.
+
+| Platform | `open` | `reveal` |
+| --- | --- | --- |
+| Android | `ACTION_VIEW` through the plugin's file provider; a type no app takes is tried as plain text, then `noHandler` | `unavailable` |
+| iOS | a Quick Look preview over the app (its share button reaches the other apps and Files) | `unavailable` |
+| macOS | the type's default app (`NSWorkspace`) | selected in the Finder |
+| Windows | `explorer.exe` (the system's "open with" when no app is set) | `explorer.exe /select,` |
+| Linux | `xdg-open` | the file manager's `ShowItems` over D-Bus, else the folder |
+| Web | `unavailable` | `unavailable` |
+
+The host declares nothing. Events: category `open`, op enum `FileOpenOp`
+(`opened`, `openFailed`, `revealed`, `revealFailed`), with the platform,
+the MIME top type and, on a failure, the result and the platform's code;
+never a path or a name.
+
 ## Diagnostics
 
 The saver reports under category `save` through `MpxDiagnostics`, op enum
@@ -354,7 +376,8 @@ A sandboxed macOS host adds to its entitlements:
 transitions, generated assets, added albums, change events, slow cloud-held
 originals), `FakeFileIntake` (scripted picks and captures),
 `FakeDropSource`, `FakeClipboardReader`, `FakeMediaSaver` (a settable
-`SaveAccess`), and the `MediaLibraryContract`, `FileIntakeContract`,
+`SaveAccess`), `FakeFileOpener` (records opens and reveals, a scripted
+result), and the `MediaLibraryContract`, `FileIntakeContract`,
 `DropSourceContract`, `ClipboardReaderContract` and `MediaSaverContract`
 suites every implementation meets. The web routes have
 browser tests: `flutter test --platform chrome test/web`.
