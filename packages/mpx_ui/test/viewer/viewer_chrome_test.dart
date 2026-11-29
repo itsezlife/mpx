@@ -183,6 +183,26 @@ void main() {
     expect(find.byKey(const ValueKey('mpx-viewer-counter')), findsNothing);
   });
 
+  testWidgets('a gallery that does not know its count yet shows no '
+      'counter until it does', (tester) async {
+    final harness = ViewerHarness();
+    var counted = false;
+    final base = chrome();
+    await harness.pump(
+      tester,
+      chrome: ViewerChrome(title: base.title, showsCounter: (index) => counted),
+    );
+    final counter = find.byKey(const ValueKey('mpx-viewer-counter'));
+    expect(counter, findsNothing);
+
+    counted = true;
+    harness.source.replace([
+      for (var i = 0; i < 3; i++) harness.source.itemAt(i)!,
+    ]);
+    await tester.pump();
+    expect(counter, findsOneWidget);
+  });
+
   testWidgets('the chrome fades in with the morph, not after it', (
     tester,
   ) async {

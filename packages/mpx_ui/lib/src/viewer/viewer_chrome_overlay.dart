@@ -174,6 +174,10 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
         if (!action.inBar) action,
     ];
     final stripGroup = _stripGroup;
+    final counter = widget.chrome.counterShownAt(
+      widget.index,
+      widget.source.count,
+    );
     return Stack(
       children: [
         Positioned(
@@ -190,7 +194,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _topBar(context, item, actions, menu, padding.top),
-                if (widget.source.count > 1) _counter(metrics),
+                if (counter) _counter(metrics),
               ],
             ),
           ),
@@ -205,9 +209,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
               top:
                   padding.top +
                   metrics.topBarHeight +
-                  (widget.source.count > 1
-                      ? metrics.counterGap + metrics.counterHeight
-                      : 0),
+                  (counter ? metrics.counterGap + metrics.counterHeight : 0),
               bottom:
                   padding.bottom +
                   widget.bottomInset +

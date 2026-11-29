@@ -118,6 +118,33 @@ void main() {
       expect(harness.bridge.hidden, {40});
     });
 
+    testWidgets('a late anchor while the viewer opens: the morph goes on '
+        'from where it was, not from the start', (tester) async {
+      final harness = ViewerHarness(items: [_item('m')]);
+      await harness.pump(tester, open: false);
+      final open = harness.state(tester).policy.openDuration;
+      await tester.pump(open ~/ 2);
+      // The picture that morphs from the cell to its place.
+      final morph = find.byKey(const ValueKey('mpx-viewer-morph'));
+      final midway = tester.getRect(morph);
+      expect(harness.state(tester).isOpen, isFalse);
+
+      harness.source.replace([
+        for (var i = 0; i < 40; i++) _item('p$i'),
+        _item('m'),
+        _item('n'),
+      ]);
+      await tester.pump();
+
+      expect(harness.state(tester).index, 40);
+      expect(tester.getRect(morph), midway);
+      expect(harness.bridge.hidden, {40});
+
+      // The morph ends when it would have: it did not start again.
+      await tester.pump(open ~/ 2 + const Duration(milliseconds: 1));
+      expect(harness.state(tester).isOpen, isTrue);
+    });
+
     testWidgets('items without ids keep the index: the page shown is the '
         'item there now', (tester) async {
       final harness = ViewerHarness(count: 2);

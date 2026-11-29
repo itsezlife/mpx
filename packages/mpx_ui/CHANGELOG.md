@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `ViewerChrome.showsCounter`: a gallery that does not know its count yet
+  (it opened on the item alone and is still finding its place in a larger
+  list) hides the "N of M" counter until it does. Without it the counter
+  shows for more than one item, as before.
 - The viewer keeps the item it shows when its gallery changes: items carry the
   host's id (`GalleryItem.id`) and the gallery answers where an id is now
   (`GallerySource.indexOf`, which every source now implements). A gallery

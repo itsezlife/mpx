@@ -144,6 +144,7 @@ final class ViewerChrome {
     this.strings = const ViewerStrings(),
     this.thumbnails = false,
     this.groupOf,
+    this.showsCounter,
     this.backIcon,
     this.moreIcon,
     this.settingsIcon,
@@ -197,6 +198,17 @@ final class ViewerChrome {
       _ => null,
     };
   }
+
+  /// Whether the "N of M" counter shows over the item at an index: a gallery
+  /// that does not know its count yet (it is still finding the item's place
+  /// in a larger list) hides it, and shows it once it knows. When null it
+  /// shows whenever the gallery has more than one item.
+  final bool Function(int index)? showsCounter;
+
+  /// Whether the counter shows over the item at [index] of a gallery of
+  /// [count] items: never for one item, else as [showsCounter] says.
+  bool counterShownAt(int index, int count) =>
+      count > 1 && (showsCounter?.call(index) ?? true);
 
   /// The back button's icon; a plain arrow when null.
   final Widget? backIcon;
