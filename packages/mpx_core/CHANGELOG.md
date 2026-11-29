@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Breaking:** change signals are Flutter foundation's; `listen` is no
+  longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
+  mixes in foundation's `ChangeNotifier`), so it goes straight into
+  `ListenableBuilder` and `Listenable.merge`, and a binding written outside
+  the package implements foundation's type. A `CancellationToken` callback
+  that throws is reported to `FlutterError.reportError` and the others still
+  run; before, it went to `package:listen`'s `Listenable.onError`, which a
+  host had to set to keep the other callbacks running.
+
 - A sent upload (`AssetTransfer.sent`: its upload finished or was reused,
   its content not yet published) keeps the upload's cancel over a full
   ring (`MediaStatus.progress(1, upload: true)`) until it reads `none`,

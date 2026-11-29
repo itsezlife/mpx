@@ -221,7 +221,7 @@ sound.
   sound carry across a hand-off. The pool's prepared/active budget comes from a
   policy.
 - Commands on the lease: play, pause, seek, speed, loop, volume.
-- State: one immutable value through a `ValueListenable` (package:listen) with
+- State: one immutable value through a `ValueListenable` (Flutter foundation) with
   phase, buffered ranges, video size and error. The playhead is read per frame.
 - One audio owner app-wide: at most one audible player, system audio focus
   handled inside; the host decides pause or PiP when the audible player leaves

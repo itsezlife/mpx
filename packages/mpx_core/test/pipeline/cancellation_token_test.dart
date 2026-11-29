@@ -1,5 +1,5 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:listen/listen.dart' as listen;
 import 'package:mpx_core/mpx_core.dart';
 
 void main() {
@@ -29,19 +29,16 @@ void main() {
       expect(calls, 1);
     });
 
-    group('with a host error handler that does not rethrow', () {
+    group('reports a throwing callback to FlutterError', () {
       final reported = <Object>[];
-      late listen.ErrorCallback previous;
+      FlutterExceptionHandler? previous;
 
       setUp(() {
         reported.clear();
-        previous = listen.Listenable.onError;
-        listen.Listenable.onError = (error, _, context) {
-          expect(context, listen.ErrorContext.listener);
-          reported.add(error);
-        };
+        previous = FlutterError.onError;
+        FlutterError.onError = (details) => reported.add(details.exception);
       });
-      tearDown(() => listen.Listenable.onError = previous);
+      tearDown(() => FlutterError.onError = previous);
 
       test('a callback that throws does not stop the others', () {
         final token = CancellationToken();
