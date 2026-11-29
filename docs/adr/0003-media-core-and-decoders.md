@@ -12,7 +12,8 @@ decision adds three inputs to the core.
 **Relates to**: 0001, 0002, 0004, 0005, 0009, 0010
 **Amended**: 2026-11-13, identity and package folds (ticket 27);
 2026-11-17, loading stages (ADR 0010);
-2026-11-22, vector images (`mpx_svg`)
+2026-11-22, vector images (`mpx_svg`);
+2026-11-29, memory-scaled budgets and decodes at the cell's size
 
 ## Context
 
@@ -150,6 +151,46 @@ Rejected:
   thumbnail would hold a full picture's pixels.
 - A larger still answering without limit. A thumbnail drawn from a page's
   decode would pin the page's pixels for as long as it shows.
+
+### Budgets by device memory, decodes by the cell
+
+Amended 2026-11-29. With a few hundred media messages, a chat scrolled to
+its end and back decoded every picture again: list cells decoded each
+photo at up to 1280 px (about 5 MiB each) into a fixed 24 MiB still
+budget, so about five survived off screen.
+
+| Rule | Where | Shape |
+| --- | --- | --- |
+| Decode at the cell | `AssetPresets.picture` | A picture in a box of any proportion is decoded only as large as the box draws it (covering a cover box, fitted in a contain box), each side on its rung, never above the picture's own size. A 1280 px photo in a 431 px album tile decodes 512 px |
+| Budgets by memory | `AssetCacheBudgets.scaled`, `AssetBudgetScale` | Each tier takes a fraction of the memory the platform grants the app, between a floor and a ceiling; a low-memory device gets the floors, an unread one a fallback. The fractions are the host's (the chat's preset); the core has none |
+| Reading the device | `mpx`'s `DeviceMemory.read` | Android's memory class, total memory and low-RAM flag; physical memory on iOS and macOS, where the app's share is a 32nd of it (the ratio of an 8 GiB phone's 256 MiB class); nothing on the web and elsewhere |
+| Diagnostics | `AssetCacheOp` (category `assets`), `AssetCacheScope.usage` | Budgets, evictions with their reason, re-decodes of evicted content, and a per-tier snapshot |
+
+The Telegram clients: Android sizes one bitmap LRU at `memoryClass / 7`,
+capped at 30 MB from a class of 192 MB up and 15 MB below (four fifths
+for pictures, one fifth for bitmaps of at most 80 dp, the blurred
+thumbnails among them; Lottie frames apart at 10 MB), counting the
+bitmaps on screen too, and decodes a cell's photo at the cell's dp times
+the density (a power-of-two sample size, then scaled to the width),
+ARGB_8888 from a 192 MB class, RGB_565 below. It does no image prefetch
+of its own: the list binds the next row a frame ahead. iOS has no
+decoded-image budget: the list keeps item nodes within 500 pt beyond each
+edge, and a node draws its photo at its own size. Desktop keeps each
+view's decoded cell image (at its size times the pixel ratio) and its
+media until the view is more than two screens past the visible area. All
+three draw a blurred inline thumbnail at once while the picture decodes.
+
+Rejected:
+
+- The Android figures as they are (30 MB at most, on-screen bitmaps
+  counted): the cap dates from bitmaps in the Java heap; the core's budget
+  counts only what nobody shows, and engine images live outside it.
+- A budget that follows free memory: it changes by the second, and the
+  cache would evict at random. The memory-pressure signal already empties
+  the unpinned entries when the system asks.
+- Keeping the photo's own decode for the cell, so a viewer opens sharp: it
+  costs every off-screen cell five times its pixels. The viewer shows the
+  cell's decode until its own lands.
 
 ### Vector images
 

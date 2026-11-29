@@ -8,8 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'asset/asset_cache_budget_test.dart' as asset_cache_budget_test;
 import 'asset/asset_cache_demand_test.dart' as asset_cache_demand_test;
+import 'asset/asset_cache_diagnostics_test.dart'
+    as asset_cache_diagnostics_test;
 import 'asset/asset_cache_failure_test.dart' as asset_cache_failure_test;
 import 'asset/asset_cache_playback_test.dart' as asset_cache_playback_test;
+import 'asset/asset_cache_scaled_budget_test.dart'
+    as asset_cache_scaled_budget_test;
 import 'asset/asset_cache_scope_test.dart' as asset_cache_scope_test;
 import 'asset/asset_covering_decode_test.dart' as asset_covering_decode_test;
 import 'asset/asset_fit_test.dart' as asset_fit_test;
@@ -78,6 +82,7 @@ import 'preparation/fake_media_preparation_test.dart'
     as fake_media_preparation_test;
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
+import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
@@ -104,8 +109,10 @@ import 'widget/viewport_visibility_test.dart' as viewport_visibility_test;
 void main() {
   group('asset_cache_budget_test', asset_cache_budget_test.main);
   group('asset_cache_demand_test', asset_cache_demand_test.main);
+  group('asset_cache_diagnostics_test', asset_cache_diagnostics_test.main);
   group('asset_cache_failure_test', asset_cache_failure_test.main);
   group('asset_cache_playback_test', asset_cache_playback_test.main);
+  group('asset_cache_scaled_budget_test', asset_cache_scaled_budget_test.main);
   group('asset_cache_scope_test', asset_cache_scope_test.main);
   group('asset_covering_decode_test', asset_covering_decode_test.main);
   group('asset_fit_test', asset_fit_test.main);
@@ -176,6 +183,7 @@ void main() {
   group('frame_slot_allocator_test', frame_slot_allocator_test.main);
   group('list_frame_page_memory_test', list_frame_page_memory_test.main);
   group('pixel_upload_test', pixel_upload_test.main);
+  group('asset_picture_preset_test', asset_picture_preset_test.main);
   group('asset_presets_test', asset_presets_test.main);
   group(
     'fake_frame_texture_host_contract_test',

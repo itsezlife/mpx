@@ -15,6 +15,7 @@ import 'fetch/bytes_cache_fetcher_files_test.dart'
 import 'fetch/bytes_cache_fetcher_test.dart' as bytes_cache_fetcher_test;
 import 'preview/bytes_cache_preview_store_test.dart'
     as bytes_cache_preview_store_test;
+import 'signals/device_memory_test.dart' as device_memory_test;
 import 'signals/device_signals_test.dart' as device_signals_test;
 import 'signals/fake_device_signals_test.dart' as fake_device_signals_test;
 import 'stack/mpx_stack_test.dart' as mpx_stack_test;
@@ -28,6 +29,7 @@ void main() {
     network_auto_download_policy_test.main,
   );
   group('bytes_cache_preview_store_test', bytes_cache_preview_store_test.main);
+  group('device_memory_test', device_memory_test.main);
   group('device_signals_test', device_signals_test.main);
   group('fake_device_signals_test', fake_device_signals_test.main);
   group('mpx_stack_test', mpx_stack_test.main);

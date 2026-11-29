@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- The asset cache reports its memory: `AssetCacheOp` events of category
+  `assets` (`budgets` when made and set, `evicted` with the tier, bytes,
+  reason and the tier after it, `redecoded` for content made again after
+  an eviction) and `AssetCacheScope.usage`, a snapshot per tier of the
+  budget, bytes, pinned and unpinned bytes, entries, evictions and
+  re-decodes.
+- `AssetPresets.picture` decodes a picture only as large as its box draws
+  it: covering a cover box, fitted in a contain box, each side on its rung
+  and never above the picture's own size. A list cell of a 1280 px photo
+  decodes its own few hundred pixels, not the photo.
+- `AssetCacheBudgets.scaled` scales each tier's budget to the memory the
+  device grants the app, by an `AssetBudgetScale` (a fraction between a
+  floor and a ceiling); an unread device gets a fallback, a low-memory one
+  the floors.
 - A media cell's status control no longer spins while its transfer is not
   measured yet: `MediaProgressLook.stockFor` is the measured arc for every
   kind, and `AssetLoadState.status` and `MediaStatusControl.binding`
