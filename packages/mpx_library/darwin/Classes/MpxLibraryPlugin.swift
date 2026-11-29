@@ -7,8 +7,8 @@
 
 /// Native side of mpx_library on iOS and macOS: the PhotoKit library (iOS)
 /// on one method channel, its events (access, changes, downloads) on one
-/// event channel, the system camera (iOS), and the media saver (its access
-/// and one `saveBlock` call per batch).
+/// event channel, the system camera (iOS), the media saver (its access and
+/// one `saveBlock` call per batch), and the file opener (`FileOpen`).
 ///
 /// PhotoKit's library compiles only under the host's `MPX_LIBRARY_PHOTOS`
 /// condition, the system camera under `MPX_LIBRARY_CAMERA` and the save
@@ -89,6 +89,10 @@ public class MpxLibraryPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       ) { access in DispatchQueue.main.async { result(access) } }
     case "saveBlock":
       return SaveBlock.run(args) { answer in DispatchQueue.main.async { result(answer) } }
+    case "openFile":
+      return FileOpen.open(args) { answer in result(answer) }
+    case "revealFile":
+      return result(FileOpen.reveal(args))
     case "openSettings":
       #if os(iOS)
         if let url = URL(string: UIApplication.openSettingsURLString) {

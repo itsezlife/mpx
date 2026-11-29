@@ -11,7 +11,9 @@
 /// per item, asking for its own `SaveAccess` (add-only on Apple);
 /// `PlatformMediaSaver` is the platform's. `saveContent` saves contents by
 /// key, downloading those not local through `mpx_core`'s
-/// `TrackedTransfers`.
+/// `TrackedTransfers`. `FileOpener` opens a local file with what the system
+/// has for it and shows a saved file in the file manager;
+/// `PlatformFileOpener` gives the platform's.
 ///
 /// Fakes and contract suites are in `testing.dart`.
 library;
@@ -29,7 +31,9 @@ export 'src/library/library_asset.dart';
 export 'src/library/library_change.dart';
 export 'src/library/library_page.dart';
 export 'src/library/media_library.dart';
+export 'src/open/file_opener.dart';
 export 'src/platform/library_wire.dart';
+export 'src/platform/platform_file_opener.dart';
 export 'src/platform/platform_media_library.dart';
 export 'src/platform/platform_media_saver.dart';
 export 'src/save/media_saver.dart';
