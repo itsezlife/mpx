@@ -69,6 +69,18 @@ class GalleryPagerController extends ChangeNotifier {
     pager._jumpTo(page);
   }
 
+  /// Puts the pager on [page] at once because its pages moved under it (a
+  /// gallery learned of items before the one shown): no settle, no
+  /// [GalleryPager.onPageChanged], since the reader did not change page.
+  /// The page is not clamped to the count the pager has now; the pager
+  /// clamps once it builds with the new count.
+  void rebase(int page) {
+    assert(page >= 0, 'a page index is never negative');
+    _pager?._rebase(page);
+    _setPage(page);
+    _position.value = page.toDouble();
+  }
+
   /// Slides to the next page, if any.
   Future<void> nextPage() => animateTo(_page + 1);
 
@@ -291,6 +303,15 @@ class _GalleryPagerState extends State<GalleryPager>
       duration: time,
       curve: curve ?? widget.physics.settleCurve,
     );
+  }
+
+  void _rebase(int page) {
+    _settle.stop();
+    _settled?.complete();
+    _settled = null;
+    _phase = GalleryDragPhase.idle;
+    _zoomedDrag = false;
+    if (mounted) setState(() {});
   }
 
   void _jumpTo(int page) {

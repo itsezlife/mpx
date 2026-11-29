@@ -100,6 +100,7 @@ final class ViewerHarness {
     void Function(int index, GalleryItem item, Duration position)? onVideoLeft,
     bool backdropScope = false,
     Future<void> Function(int index, GalleryItem item)? onOpenElsewhere,
+    ValueChanged<int>? onIndexChanged,
   }) async {
     tester.view.physicalSize = viewerSize;
     tester.view.devicePixelRatio = 1;
@@ -140,6 +141,7 @@ final class ViewerHarness {
               videoStartOf: videoStartOf,
               onVideoLeft: onVideoLeft,
               onOpenElsewhere: onOpenElsewhere,
+              onIndexChanged: onIndexChanged,
             ),
           ),
         ),

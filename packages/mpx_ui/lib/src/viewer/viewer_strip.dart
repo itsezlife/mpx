@@ -158,6 +158,9 @@ abstract final class ViewerStripLayout {
 /// - A tap on a thumbnail shows its item; a drag along the strip scrubs
 ///   through the items, which change as the finger crosses them, and lets the
 ///   focus settle on the one it stops at.
+/// - With a [group] it shows that run of the gallery only (the pictures of
+///   one message in a gallery of a whole conversation); indexes in and out
+///   stay the gallery's.
 class ViewerThumbnailStrip extends StatefulWidget {
   /// Creates a strip over [source], on [index].
   const ViewerThumbnailStrip({
@@ -169,6 +172,7 @@ class ViewerThumbnailStrip extends StatefulWidget {
     required this.onSelect,
     this.position,
     this.scope,
+    this.group,
     super.key,
   });
 
@@ -195,6 +199,10 @@ class ViewerThumbnailStrip extends StatefulWidget {
 
   /// The cache the thumbnails attach to.
   final AssetCacheScope? scope;
+
+  /// The run of the gallery the strip shows, holding [index]; the whole
+  /// gallery when null.
+  final GalleryGroup? group;
 
   @override
   State<ViewerThumbnailStrip> createState() => _ViewerThumbnailStripState();
@@ -224,11 +232,18 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   bool _scrubbing = false;
   double _lastPosition = 0;
 
+  // The strip lays its items out from 0: the group's first is its 0.
+  int get _start => widget.group?.start ?? 0;
+  int get _count => widget.group?.length ?? widget.source.count;
+  int get _local => widget.index - _start;
+  double get _pagerPosition =>
+      (widget.position?.value ?? widget.index.toDouble()) - _start;
+
   @override
   void initState() {
     super.initState();
-    _focus = widget.index.toDouble();
-    _lastPosition = widget.position?.value ?? widget.index.toDouble();
+    _focus = _local.toDouble();
+    _lastPosition = _pagerPosition;
     _move = AnimationController(vsync: this)..addListener(_onMove);
     _fling = AnimationController.unbounded(vsync: this)
       ..addListener(_onFling)
@@ -248,7 +263,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
       widget.position?.addListener(_onPosition);
     }
     if (widget.position == null && oldWidget.index != widget.index) {
-      _animateTo(widget.index);
+      _animateTo(_local);
     }
   }
 
@@ -273,7 +288,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   // is; a jump (more than a page at once) is a change of item of its own.
   void _onPosition() {
     if (_scrubbing) return;
-    final position = widget.position!.value;
+    final position = _pagerPosition;
     final jump = (position - _lastPosition).abs();
     _lastPosition = position;
     if (jump > 1.01) {
@@ -316,18 +331,17 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   }
 
   void _scrubUpdate(DragUpdateDetails details) {
-    final count = widget.source.count;
     final focus = (_focus - details.delta.dx / _pitch)
-        .clamp(0, count - 1)
+        .clamp(0, _count - 1)
         .toDouble();
     final was = _focus.round();
     setState(() => _focus = focus);
-    if (focus.round() != was) widget.onSelect(focus.round());
+    if (focus.round() != was) widget.onSelect(_start + focus.round());
   }
 
   void _scrubEnd(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
-    final count = widget.source.count;
+    final count = _count;
     if (count >= _flingFrom && velocity.abs() > 50) {
       // Carried on: the focus in pixels of the strip goes by the platform's
       // own deceleration, against the ends.
@@ -349,10 +363,10 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   double _flingBounds = 0;
 
   void _onFling() {
-    final focus = (_fling.value / _pitch).clamp(0, widget.source.count - 1);
+    final focus = (_fling.value / _pitch).clamp(0, _count - 1);
     final was = _focus.round();
     setState(() => _focus = focus.toDouble());
-    if (_focus.round() != was) widget.onSelect(_focus.round());
+    if (_focus.round() != was) widget.onSelect(_start + _focus.round());
     // Against an end it stops there.
     if (_fling.value <= 0 || _fling.value >= _flingBounds) {
       _fling.stop();
@@ -367,7 +381,9 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   // The focus settles on the item it stopped nearest.
   void _settle() {
     _scrubbing = false;
-    _lastPosition = widget.position?.value ?? _focus.roundToDouble();
+    _lastPosition = widget.position == null
+        ? _focus.roundToDouble()
+        : _pagerPosition;
     final target = _focus.round();
     _jumping = true;
     _jumpFrom = _focus.floor();
@@ -380,7 +396,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
   // --- Build ----------------------------------------------------------------
 
   double _pictureWidthOf(int index) {
-    final size = widget.source.itemAt(index)?.size;
+    final size = widget.source.itemAt(_start + index)?.size;
     final height = widget.metrics.thumbSize.height;
     if (size == null || size.isEmpty) return height;
     return size.width * (height / size.height);
@@ -407,7 +423,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
               final items = _jumping
                   ? ViewerStripLayout.between(
                       viewport: constraints.maxWidth,
-                      count: widget.source.count,
+                      count: _count,
                       from: _jumpFrom,
                       to: _jumpTo,
                       progress: _easeOut.transform(_move.value),
@@ -419,7 +435,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
                     )
                   : ViewerStripLayout.of(
                       viewport: constraints.maxWidth,
-                      count: widget.source.count,
+                      count: _count,
                       focus: _focus,
                       baseWidth: thumb.width,
                       spacing: metrics.thumbSpacing,
@@ -438,7 +454,10 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
                   children: [
                     for (final item in items)
                       Positioned(
-                        key: ValueKey(('mpx-viewer-thumb', item.index)),
+                        key: ValueKey((
+                          'mpx-viewer-thumb',
+                          _start + item.index,
+                        )),
                         left: item.pictureLeft,
                         top: metrics.thumbTop,
                         width: item.pictureWidth,
@@ -447,7 +466,7 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _tap(item.index),
                           child: _Thumb(
-                            item: widget.source.itemAt(item.index),
+                            item: widget.source.itemAt(_start + item.index),
                             radius: metrics.thumbRadius,
                             placeholder: widget.placeholder,
                             scope: widget.scope,
@@ -476,8 +495,8 @@ class _ViewerThumbnailStripState extends State<ViewerThumbnailStrip>
       _fling.stop();
       _scrubbing = false;
     }
-    if (index == widget.index) return;
-    widget.onSelect(index);
+    if (index == _local) return;
+    widget.onSelect(_start + index);
   }
 }
 

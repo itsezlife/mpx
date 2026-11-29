@@ -374,6 +374,15 @@ class MediaViewerState extends State<MediaViewer>
     with TickerProviderStateMixin {
   late int _index = widget.initialIndex;
 
+  // The index the viewer opened on, moved with the gallery's items
+  // ([_relocate]).
+  late int _initialIndex = widget.initialIndex;
+
+  // The id of the item shown ([GalleryItem.id]), the viewer finds it by when
+  // the gallery moves its items; null for items without one. Read in
+  // initState, before the gallery can change.
+  Object? _shownId;
+
   // The item the viewer opened on, by its content: indexes move when the
   // source learns of items before it. Null until the source has loaded it.
   late MediaKey? _opened = widget.source.itemAt(widget.initialIndex)?.key;
@@ -533,6 +542,7 @@ class MediaViewerState extends State<MediaViewer>
     _controls.addListener(_syncSystemBars);
     _settingsOpen.addListener(_syncHold);
     widget.controller?._attach(this);
+    _shownId = widget.source.itemAt(_index)?.id;
     widget.source.addListener(_onSource);
     widget.source.loadAround(_index);
   }
@@ -672,10 +682,86 @@ class MediaViewerState extends State<MediaViewer>
 
   void _onSource() {
     if (!mounted) return;
-    _opened ??= widget.source.itemAt(widget.initialIndex)?.key;
+    _relocate();
+    _opened ??= widget.source.itemAt(_initialIndex)?.key;
     _syncVideo();
     _syncNeighbours();
     setState(() {});
+  }
+
+  // --- Gallery changes ------------------------------------------------------
+
+  // Whether the pager lands on a page because the items moved under it: no
+  // page change of the reader's, so nothing is hidden, shown or told.
+  bool _relocating = false;
+
+  // The gallery told of a change: when the item shown is no longer at its
+  // index, the viewer finds it by its id and stands on it where it is now,
+  // as if it never moved. Without this a gallery that learns of items
+  // before the one shown (a page of older ones, a late anchor) would swap
+  // the picture under the reader. An item the gallery dropped is not
+  // looked for: the viewer stays, and the host decides (it may close).
+  void _relocate() {
+    final source = widget.source;
+    final id = _shownId;
+    if (id == null) {
+      _shownId = source.itemAt(_index)?.id;
+      return;
+    }
+    if (source.itemAt(_index)?.id == id) return;
+    final moved = source.indexOf(id);
+    if (moved == null || moved == _index) return;
+    _shiftBy(moved - _index);
+  }
+
+  // Moves every index the viewer holds by [delta]: the page, the one it
+  // opened on, the pages' state, the players, the origin pictures, and the
+  // surface's hidden and covered items. The surface hears its indexes again,
+  // all the old ones shown before the new ones are hidden, so a bridge that
+  // keeps indexes and one that maps them to its own ids both end right.
+  void _shiftBy(int delta) {
+    final bridge = widget.bridge;
+    final hidden = [..._hidden];
+    final covered = _covered;
+    for (final index in hidden) {
+      bridge?.setHidden(index, hidden: false);
+    }
+    if (covered != null) bridge?.setCovered(covered, covered: false);
+    _hidden
+      ..clear()
+      ..addAll([for (final index in hidden) index + delta]);
+    for (final index in _hidden) {
+      bridge?.setHidden(index, hidden: true);
+    }
+    if (covered != null) {
+      _covered = covered + delta;
+      bridge?.setCovered(covered + delta, covered: true);
+    }
+    void shift<T>(Map<int, T> byIndex) {
+      final moved = {
+        for (final MapEntry(:key, :value) in byIndex.entries)
+          key + delta: value,
+      };
+      byIndex
+        ..clear()
+        ..addAll(moved);
+    }
+
+    shift(_pageKeys);
+    shift(_neighbours);
+    shift(_originFrames);
+    shift(_frameKeys);
+    if (_sessionIndex case final index?) _sessionIndex = index + delta;
+    _index += delta;
+    _initialIndex += delta;
+    _relocating = true;
+    try {
+      _pages.rebase(_index);
+    } finally {
+      _relocating = false;
+    }
+    _notifyController();
+    widget.onIndexChanged?.call(_index);
   }
 
   // --- Video ----------------------------------------------------------------
@@ -729,7 +815,7 @@ class MediaViewerState extends State<MediaViewer>
       widget.videoStartOf?.call(index, item) ??
       switch (_video.start) {
         ViewerVideoStart.origin =>
-          (index == widget.initialIndex
+          (index == _initialIndex
                   ? widget.bridge?.originOf(index)?.position
                   : null) ??
               _cache?.playbackPosition(item.key, _loopSpec),
@@ -1273,8 +1359,8 @@ class MediaViewerState extends State<MediaViewer>
     final from = _drawnRect(_index).shift(Offset(0, _drag));
     final startBackground = backgroundOpacity;
     final bridge = widget.bridge;
-    if (bridge != null && _index != widget.initialIndex) {
-      _hide(widget.initialIndex, hidden: false);
+    if (bridge != null && _index != _initialIndex) {
+      _hide(_initialIndex, hidden: false);
       await bridge.reveal(_index);
       if (!mounted) return;
       _hide(_index, hidden: true);
@@ -1703,8 +1789,10 @@ class MediaViewerState extends State<MediaViewer>
         onDismissUpdate: _dragEvents.onUpdate,
         onDismissEnd: _dragEvents.onEnd,
         onPageChanged: (index) {
+          if (_relocating) return;
           final previous = _index;
           setState(() => _index = index);
+          _shownId = widget.source.itemAt(index)?.id;
           // The surface hides the cell of the item the viewer shows, as the
           // overlays over it fade: paged on, the cell of the item left shows
           // again and the new one is empty, so a drag to close shows the

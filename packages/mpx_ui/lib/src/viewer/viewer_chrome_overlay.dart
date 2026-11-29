@@ -146,6 +146,22 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     });
   }
 
+  // The run of the gallery the strip shows: the group of the item shown, or
+  // the whole gallery; none without thumbnails, or for a run of one.
+  GalleryGroup? get _stripGroup {
+    if (!widget.chrome.thumbnails) return null;
+    final count = widget.source.count;
+    final group = switch (widget.chrome.groupOf) {
+      final groupOf? => groupOf(widget.index),
+      null when count > 0 => GalleryGroup(start: 0, length: count),
+      null => null,
+    };
+    return switch (group) {
+      final group? when group.length > 1 => group,
+      _ => null,
+    };
+  }
+
   List<ViewerAction> _actions(GalleryItem item) =>
       widget.chrome.actions?.call(widget.index, item) ?? const [];
 
@@ -168,6 +184,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       for (final action in actions)
         if (!action.inBar) action,
     ];
+    final stripGroup = _stripGroup;
     return Stack(
       children: [
         Positioned(
@@ -205,9 +222,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
               bottom:
                   padding.bottom +
                   widget.bottomInset +
-                  (widget.chrome.thumbnails && widget.source.count > 1
-                      ? metrics.stripHeight
-                      : 0),
+                  (stripGroup != null ? metrics.stripHeight : 0),
               child: _Shown(
                 visible: visible,
                 slide: widget.policy.controlsSlide,
@@ -229,8 +244,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
               key: const ValueKey('mpx-viewer-bottom'),
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (widget.chrome.thumbnails && widget.source.count > 1)
-                  _strip(metrics),
+                if (stripGroup case final group?) _strip(metrics, group),
                 SizedBox(height: widget.bottomInset),
                 // The navigation bar's scrim, the bars' fill, as the top
                 // bar's covers the status bar: the system bar itself is
@@ -467,16 +481,21 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     );
   }
 
-  Widget _strip(ViewerChromeMetrics metrics) => ViewerThumbnailStrip(
-    source: widget.source,
-    index: widget.index,
-    position: widget.pagePosition,
-    metrics: metrics,
-    fill: widget.tokens.barFill,
-    placeholder: widget.tokens.placeholder,
-    scope: widget.scope,
-    onSelect: widget.onSelectIndex,
-  );
+  // Keyed by the group: paged into another one, the strip comes in anew on
+  // its items, as it does when the chrome shows.
+  Widget _strip(ViewerChromeMetrics metrics, GalleryGroup group) =>
+      ViewerThumbnailStrip(
+        key: ValueKey(('mpx-viewer-strip-group', group.start)),
+        group: group,
+        source: widget.source,
+        index: widget.index,
+        position: widget.pagePosition,
+        metrics: metrics,
+        fill: widget.tokens.barFill,
+        placeholder: widget.tokens.placeholder,
+        scope: widget.scope,
+        onSelect: widget.onSelectIndex,
+      );
 
   List<Widget> _menu(
     List<ViewerAction> menu,

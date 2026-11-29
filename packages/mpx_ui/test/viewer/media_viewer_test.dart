@@ -857,6 +857,9 @@ final class _SpySource implements GallerySource {
   void loadAround(int index) => inner.loadAround(index);
 
   @override
+  int? indexOf(Object id) => inner.indexOf(id);
+
+  @override
   void addListener(VoidCallback listener) => listeners.add(listener);
 
   @override

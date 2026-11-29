@@ -143,6 +143,7 @@ final class ViewerChrome {
     this.caption,
     this.strings = const ViewerStrings(),
     this.thumbnails = false,
+    this.groupOf,
     this.backIcon,
     this.moreIcon,
     this.settingsIcon,
@@ -173,6 +174,13 @@ final class ViewerChrome {
 
   /// Whether a strip of the gallery's thumbnails shows at the bottom.
   final bool thumbnails;
+
+  /// The group the item at an index is in, for the strip: with it the strip
+  /// shows the thumbnails of that group only (the pictures of one message in
+  /// a gallery of a whole conversation), and no strip shows for an item in
+  /// no group (null) or in a group of one. When null, the whole gallery is
+  /// the strip's one group.
+  final GalleryGroup? Function(int index)? groupOf;
 
   /// The back button's icon; a plain arrow when null.
   final Widget? backIcon;
