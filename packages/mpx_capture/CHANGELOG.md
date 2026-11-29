@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A video re-encoded on Android no longer carries its source's capture
+  dates (the `mvhd` creation time, a QuickTime creation date): the output
+  is stamped at the encode, as the iOS and macOS writers already did.
+  Before, Transformer copied them, and a gallery listed a copy of the sent
+  video at the original's capture time, beside the original. A remux
+  (nothing to re-encode) keeps them, as the source goes as it is. A
+  re-encoded or downscaled still never carried EXIF on any platform; a
+  still the policy keeps (a light JPEG on desktop) keeps its EXIF.
 - `PreparationPolicy.videoConcurrency` (default 1, every built-in policy):
   videos prepare one at a time app-wide, beside `concurrency` (2) for all
   items; a video holds a slot of each and a still or file behind a waiting
