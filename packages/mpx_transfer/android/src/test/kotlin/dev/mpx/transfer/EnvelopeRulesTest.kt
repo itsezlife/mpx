@@ -18,6 +18,25 @@ class EnvelopeRulesTest {
     }
 
     @Test
+    fun belowAndroid13NotificationsShowUnlessTurnedOff() {
+        assertEquals("granted", EnvelopeRules.notificationAccessOf(32, true, true, false, false))
+        assertEquals("blocked", EnvelopeRules.notificationAccessOf(32, false, true, false, false))
+    }
+
+    @Test
+    fun fromAndroid13ThePromptAsksUntilRefusedForGood() {
+        // Never asked: the prompt shows.
+        assertEquals("askable", EnvelopeRules.notificationAccessOf(33, false, false, false, false))
+        // Refused once: the system shows it again, with a rationale.
+        assertEquals("askable", EnvelopeRules.notificationAccessOf(34, false, false, true, true))
+        // Refused for good: only the settings.
+        assertEquals("blocked", EnvelopeRules.notificationAccessOf(34, false, false, true, false))
+        assertEquals("granted", EnvelopeRules.notificationAccessOf(36, true, true, true, false))
+        // Granted, then the app's notifications turned off in the settings.
+        assertEquals("blocked", EnvelopeRules.notificationAccessOf(36, false, true, true, false))
+    }
+
+    @Test
     fun theKindsCarryTheDartNames() {
         assertEquals("uidt", EnvelopeKind.UIDT.wireName)
         assertEquals("dataSync", EnvelopeKind.DATA_SYNC.wireName)

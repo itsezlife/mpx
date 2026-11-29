@@ -39,6 +39,9 @@ object EnvelopeRules {
     /** The first API level with user-initiated data transfer jobs. */
     const val UIDT_MIN_SDK = 34
 
+    /** The first API level whose notifications need a run-time permission. */
+    const val NOTIFICATION_PERMISSION_MIN_SDK = 33
+
     /** The notification bar's scale: whole per-mille steps. */
     const val PROGRESS_MAX = 1000
 
@@ -82,6 +85,34 @@ object EnvelopeRules {
     fun causeForStopReason(stopReason: Int): String = when (stopReason) {
         JobParameters.STOP_REASON_TIMEOUT -> "timeLimit"
         else -> "stop"
+    }
+
+    /**
+     * The Dart side's `TransferNotificationAccess` name on [sdkInt]: whether
+     * the app's notifications are [enabled] (`areNotificationsEnabled`, the
+     * permission included from 33), the permission [granted], whether the
+     * app [asked] for it before, and whether the system would show its
+     * prompt with a rationale now ([rationale],
+     * `shouldShowRequestPermissionRationale`).
+     *
+     * Below 33 there is no prompt: notifications show unless the user
+     * turned them off. From 33 the prompt asks until the user refused it
+     * twice (or once with "don't ask again"): the system then answers no at
+     * once and only the settings bring it back. A refusal is told from a
+     * first ask by [asked], since the rationale is false for both.
+     */
+    fun notificationAccessOf(
+        sdkInt: Int,
+        enabled: Boolean,
+        granted: Boolean,
+        asked: Boolean,
+        rationale: Boolean,
+    ): String = when {
+        sdkInt < NOTIFICATION_PERMISSION_MIN_SDK -> if (enabled) "granted" else "blocked"
+        granted && enabled -> "granted"
+        granted -> "blocked"
+        !asked || rationale -> "askable"
+        else -> "blocked"
     }
 
     /**

@@ -50,7 +50,14 @@ enum EnvelopeOp implements DiagnosticOp {
   /// The records the native part kept while Dart was not running were
   /// reported, each with its own time and `native: true` (info; `records`,
   /// `oldestAgeS`).
-  nativeMerged;
+  nativeMerged,
+
+  /// The envelope's notification access, read or asked for (info; `access`:
+  /// `granted`, `askable`, `blocked`, `notRequired`; `asked` when the
+  /// user was prompted, `answer`), or found hidden when an envelope
+  /// started (warning; `access`, `at: start`): the envelope then holds the
+  /// process with no notification to show its progress.
+  notificationAccess;
 
   @override
   String get category => 'envelope';

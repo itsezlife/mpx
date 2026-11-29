@@ -63,6 +63,55 @@ abstract interface class TransferEnvelope {
 
   /// What the system or the user did to the envelope.
   Stream<TransferEnvelopeEvent> get events;
+
+  // --- Notification access ---------------------------------------------------
+
+  /// Whether the envelope's notification can show now: on Android 13 and
+  /// later the app's notification permission, which the platform grants
+  /// only when the app asks at run time. Without it the envelope still
+  /// holds the process, but its notification (progress, "cancel all")
+  /// is hidden.
+  ///
+  /// Reading it never asks the user. A platform whose envelope shows its
+  /// progress without the app's notifications answers
+  /// [TransferNotificationAccess.notRequired].
+  Future<TransferNotificationAccess> notificationAccess();
+
+  /// Asks the user for the notification permission when
+  /// [notificationAccess] is [TransferNotificationAccess.askable], and
+  /// answers the access after the answer; otherwise answers the access
+  /// without asking. When to ask, and what to say after a refusal, is the
+  /// host's: the package never asks by itself.
+  Future<TransferNotificationAccess> requestNotificationAccess();
+
+  /// Opens the system's settings of the app's notifications, the only way
+  /// back from [TransferNotificationAccess.blocked]. Does nothing where
+  /// there are none to open.
+  Future<void> openNotificationSettings();
+}
+
+/// Whether the OS envelope's notification shows
+/// ([TransferEnvelope.notificationAccess]).
+enum TransferNotificationAccess {
+  /// The app may post it: it shows.
+  granted,
+
+  /// Not granted, and the platform's prompt can still ask for it
+  /// ([TransferEnvelope.requestNotificationAccess]).
+  askable,
+
+  /// Not granted, and the prompt no longer asks (the user refused it for
+  /// good, or turned the app's notifications off): only the system
+  /// settings bring it back ([TransferEnvelope.openNotificationSettings]).
+  blocked,
+
+  /// The platform shows the envelope's progress in its own UI, with no
+  /// permission of the app's (iOS); nothing to ask.
+  notRequired;
+
+  /// Whether the envelope's notification, or the platform's own progress
+  /// UI, shows.
+  bool get shows => this == granted || this == notRequired;
 }
 
 /// The kinds of envelope the platforms offer.

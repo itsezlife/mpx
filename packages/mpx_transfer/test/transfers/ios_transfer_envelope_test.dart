@@ -133,6 +133,22 @@ void main() {
     expect(native.calls.first.arguments, {'logBytes': 2 * 1024 * 1024});
   });
 
+  test('needs no notification permission: nothing is asked of the user or '
+      'the native part', () async {
+    final envelope = IosTransferEnvelope(channel: _channel);
+    expect(
+      await envelope.notificationAccess(),
+      TransferNotificationAccess.notRequired,
+    );
+    expect(
+      await envelope.requestNotificationAccess(),
+      TransferNotificationAccess.notRequired,
+    );
+    await envelope.openNotificationSettings();
+    expect(native.calls, isEmpty);
+    expect(TransferNotificationAccess.notRequired.shows, isTrue);
+  });
+
   test('without a native part nothing is live and a start is refused '
       'platform', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

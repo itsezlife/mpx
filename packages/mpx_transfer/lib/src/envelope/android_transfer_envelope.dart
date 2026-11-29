@@ -18,6 +18,13 @@ import 'package:mpx_transfer/src/job/transfer_id.dart';
 /// (README, "Android") the platform refuses it; the refusal is caught on
 /// the native side and the jobs run in process.
 ///
+/// On Android 13 and later the notification shows only once the user
+/// granted the app's notification permission, which the package never asks
+/// for by itself: the host asks through [requestNotificationAccess] when
+/// its policy says. An envelope that starts without it holds the process
+/// with its notification hidden, reported as `envelope`
+/// `notificationAccess` (`at: start`).
+///
 /// The native part writes each of its records to logcat (tag
 /// `mpx_transfer`) and, while no Dart side is attached, to a ring file of
 /// at most [nativeLogBytes]. At [live], the first call the engine makes,
@@ -86,6 +93,9 @@ final class AndroidTransferEnvelope implements TransferEnvelope {
     } on PlatformException catch (error) {
       return TransferEnvelopeStart.refused(MpxEvent.clip(error.code));
     }
+    if (answer case {'notifications': final String name}) {
+      _reportHidden(name);
+    }
     return switch (answer) {
       {'handle': final String handle, 'kind': final String kind} =>
         TransferEnvelopeStart.started(
@@ -121,6 +131,84 @@ final class AndroidTransferEnvelope implements TransferEnvelope {
 
   @override
   Stream<TransferEnvelopeEvent> get events => _events.stream;
+
+  // --- Notification access ---------------------------------------------------
+
+  @override
+  Future<TransferNotificationAccess> notificationAccess() =>
+      _access('notificationAccess', asked: false);
+
+  @override
+  Future<TransferNotificationAccess> requestNotificationAccess() =>
+      _access('requestNotificationAccess', asked: true);
+
+  @override
+  Future<void> openNotificationSettings() async {
+    try {
+      await _send<void>('openNotificationSettings', const {});
+    } on MissingPluginException {
+      return;
+    } on PlatformException catch (error, stackTrace) {
+      _reportFailed('openNotificationSettings', error, stackTrace);
+    }
+  }
+
+  // The access [method] answers. A platform without the plugin cannot post
+  // the notification either: blocked. [asked] is whether the call may
+  // prompt; the answer says whether it did.
+  Future<TransferNotificationAccess> _access(
+    String method, {
+    required bool asked,
+  }) async {
+    final Map<Object?, Object?>? answer;
+    try {
+      answer = await _send<Map<Object?, Object?>>(method, const {});
+    } on MissingPluginException {
+      return TransferNotificationAccess.blocked;
+    } on PlatformException catch (error, stackTrace) {
+      _reportFailed(method, error, stackTrace);
+      return TransferNotificationAccess.blocked;
+    }
+    final access = _accessOf(answer?['access']);
+    final prompted = answer?['prompted'] == true;
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.info,
+      EnvelopeOp.notificationAccess,
+      fields: () => {
+        'access': access.name,
+        if (asked) 'asked': prompted,
+      },
+    );
+    return access;
+  }
+
+  // The native side's name of an access; one it does not send reads as
+  // blocked, the access that asks nothing of the user.
+  static TransferNotificationAccess _accessOf(Object? name) =>
+      switch (TransferNotificationAccess.values.asNameMap()[name]) {
+        final access? => access,
+        null => TransferNotificationAccess.blocked,
+      };
+
+  // An envelope that started with its notification hidden: it holds the
+  // process, and the user sees nothing of it.
+  void _reportHidden(String name) {
+    final access = _accessOf(name);
+    if (access.shows) return;
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.warning,
+      EnvelopeOp.notificationAccess,
+      fields: () => {'access': access.name, 'at': 'start'},
+    );
+  }
+
+  void _reportFailed(String call, PlatformException error, StackTrace st) =>
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.warning,
+        EnvelopeOp.refused,
+        fields: () => {'code': MpxEvent.clip(error.code), 'call': call},
+        stackTrace: st,
+      );
 
   /// Stops taking the native side's calls and closes [events].
   Future<void> close() {

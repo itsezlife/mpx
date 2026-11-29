@@ -143,6 +143,38 @@ final class FakeTransferEnvelope implements TransferEnvelope {
   @override
   Stream<TransferEnvelopeEvent> get events => _events.stream;
 
+  // --- Notification access ---------------------------------------------------
+
+  /// The notification access the fake reports; [requestNotificationAccess]
+  /// changes it from [TransferNotificationAccess.askable] to
+  /// [answerToRequest].
+  TransferNotificationAccess access = TransferNotificationAccess.granted;
+
+  /// What the user answers the next prompts: the access a prompt leaves.
+  TransferNotificationAccess answerToRequest =
+      TransferNotificationAccess.granted;
+
+  /// How many prompts [requestNotificationAccess] showed.
+  int get prompts => _prompts;
+  int _prompts = 0;
+
+  /// How many times [openNotificationSettings] opened the settings.
+  int get settingsOpened => _settingsOpened;
+  int _settingsOpened = 0;
+
+  @override
+  Future<TransferNotificationAccess> notificationAccess() async => access;
+
+  @override
+  Future<TransferNotificationAccess> requestNotificationAccess() async {
+    if (access != TransferNotificationAccess.askable) return access;
+    _prompts++;
+    return access = answerToRequest;
+  }
+
+  @override
+  Future<void> openNotificationSettings() async => _settingsOpened++;
+
   /// Sends [event] as the native part would, synchronously. A system end
   /// and a cancel of every job also end the envelope here.
   void emit(TransferEnvelopeEvent event) {
