@@ -61,6 +61,19 @@ void main() {
     );
   });
 
+  test('budgets set after dispose are only remembered', () {
+    final disposed = AssetCacheScope(
+      producer: producer,
+      clock: PlaybackClock(ticks: ManualPlaybackTickSource()),
+    )..dispose();
+    diagnostics.clear();
+
+    disposed.budgets = const AssetCacheBudgets(stillBytes: 1, animatedBytes: 1);
+
+    expect(disposed.budgets.stillBytes, 1);
+    expect(diagnostics.whereOp(AssetCacheOp.budgets), isEmpty);
+  });
+
   test('an entry the budget drops is reported as evicted, with its tier, '
       'its bytes and the tier after it', () {
     show(1);

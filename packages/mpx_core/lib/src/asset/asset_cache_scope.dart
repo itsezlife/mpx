@@ -489,10 +489,13 @@ final class AssetCacheScope {
   /// its pause layers.
   PlaybackClock get clock => _clock;
 
-  /// The byte budgets of the unattached entries.
+  /// The byte budgets of the unattached entries. A host that learns the
+  /// device's memory after the scope is made sets them then; after
+  /// [dispose] the value is only remembered.
   AssetCacheBudgets get budgets => _budgets;
   set budgets(AssetCacheBudgets value) {
     _budgets = value;
+    if (_disposed) return;
     _reportBudgets();
     _trim();
   }
