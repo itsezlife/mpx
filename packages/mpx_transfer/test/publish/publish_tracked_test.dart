@@ -203,6 +203,72 @@ void main() {
     expect(seen.whereType<AssetTransfer$Sending>(), isNotEmpty);
   });
 
+  test("an item whose upload is reused reads sent from its job's start "
+      'while its job waits for the rest of its items and for its publish, '
+      'as an uploaded item does, then none once the alias applies', () async {
+    PublishItem item(String id) => itemOf(
+      id,
+      PublishSource.prepared(preparedOf(2 * part)),
+      fingerprint: 'asset-$id',
+    );
+    // Sent once: the reuse table keeps its upload.
+    h.transfers.publish(requestOf([item('r1')], tag: 'chat:1:m1'));
+    await pumpEventQueue();
+    await h.stepUntil(() => h.valueOf(keyOf('r1')) == AssetTransfer.sent);
+    await h.answer();
+    expect(h.valueOf(keyOf('r1')), AssetTransfer.none);
+
+    // Sent again beside a new item, in one message.
+    final reused = keyOf('r1');
+    final seen = h.record(reused);
+    final job = h.transfers.publish(
+      requestOf([item('r1'), item('n1')], tag: 'chat:1:m2'),
+    );
+    await pumpEventQueue();
+
+    expect(
+      job.snapshot.item('r1')!.state,
+      isA<PublishItemState$Uploaded>(),
+      reason: 'the upload is reused',
+    );
+    expect(h.valueOf(reused), AssetTransfer.sent);
+    await h.stepUntil(() => h.valueOf(keyOf('n1')) == AssetTransfer.sent);
+    expect(h.valueOf(reused), AssetTransfer.sent, reason: 'publish held');
+
+    await h.answer();
+    expect(job.snapshot.aliasesApplied, isTrue);
+    expect(h.valueOf(reused), AssetTransfer.none);
+    // Before the reuse lookup answers, the item waits to send as any item
+    // of a message on its way does; it never reads an upload of its own.
+    expect(seen.whereType<AssetTransfer$Sending>(), isEmpty);
+    expect(seen.reversed.take(2), [AssetTransfer.none, AssetTransfer.sent]);
+  });
+
+  test('cancel of an item whose upload is reused drops it from its job, as '
+      "a sent item's does", () async {
+    PublishItem item(String id) => itemOf(
+      id,
+      PublishSource.prepared(preparedOf(2 * part)),
+      fingerprint: 'asset-$id',
+    );
+    h.transfers.publish(requestOf([item('c1')], tag: 'chat:1:m1'));
+    await pumpEventQueue();
+    await h.stepUntil(() => h.valueOf(keyOf('c1')) == AssetTransfer.sent);
+    await h.answer();
+
+    final job = h.transfers.publish(
+      requestOf([item('c1'), item('c2')], tag: 'chat:1:m2'),
+    );
+    await pumpEventQueue();
+    expect(h.valueOf(keyOf('c1')), AssetTransfer.sent);
+
+    h.tracked.cancel(keyOf('c1'));
+    await pumpEventQueue();
+
+    expect(job.snapshot.items.map((item) => item.itemId), ['c2']);
+    expect(h.valueOf(keyOf('c1')), AssetTransfer.none);
+  });
+
   test('a system pause holds the ring where it was, and cancel still '
       'works', () async {
     final key = keyOf('p1');

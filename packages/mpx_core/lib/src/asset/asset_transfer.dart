@@ -56,7 +56,8 @@ sealed class AssetTransfer {
 
   /// The upload whose source is this content finished, and the content is
   /// not yet published under its server identity. It reads [none] once it
-  /// is. Only a tracked transfer reports it.
+  /// is. Only a tracked transfer reports it. Until then the upload is still
+  /// on its way ([isSending]): its cancel stops the send.
   static const AssetTransfer sent = AssetTransfer$Sent._();
 
   /// Nothing to show: the content is cached, final, or not yet asked for.
@@ -76,9 +77,10 @@ sealed class AssetTransfer {
   bool get isActive => false;
 
   /// Whether an upload whose source is this content is on its way or about
-  /// to be: [AssetTransfer.waitingToSend] or [AssetTransfer$Sending]. Its
-  /// surfaces show it over the content, which is local, and their cancel is
-  /// the upload's.
+  /// to be: [AssetTransfer.waitingToSend], [AssetTransfer$Sending], or
+  /// [sent], whose content is not yet published and whose message still
+  /// sends. Its surfaces show it over the content, which is local, and their
+  /// cancel is the upload's.
   bool get isSending => false;
 }
 
@@ -245,6 +247,9 @@ final class AssetTransfer$Sending extends AssetTransfer {
 /// [AssetTransfer.sent].
 final class AssetTransfer$Sent extends AssetTransfer {
   const AssetTransfer$Sent._();
+
+  @override
+  bool get isSending => true;
 
   @override
   String toString() => 'AssetTransfer.sent';
