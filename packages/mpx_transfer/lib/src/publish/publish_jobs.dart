@@ -2017,6 +2017,12 @@ final class PublishJobs {
     key: item.item.key,
     state: _itemState(record.id, item),
     progress: progress ?? _measure(record, item).fraction,
+    sent: switch ((item.progress, item.item.source)) {
+      (ItemProgress$Prepared(:final media), _) ||
+      (ItemProgress$Uploading(:final media), _) ||
+      (ItemProgress$Waiting(), PublishSource$Prepared(:final media)) => media,
+      _ => null,
+    },
   );
 
   // --- Progress --------------------------------------------------------------

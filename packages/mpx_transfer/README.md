@@ -327,7 +327,8 @@ task only.
   one idempotency key. A job whose publisher is not registered waits, after
   a restart too. Every step is journaled beside the journal; a finished
   preparation is never redone, an interrupted one starts over.
-  `PublishJob.watch()` and `watchItem(id)` stream snapshots;
+  `PublishJob.watch()` and `watchItem(id)` stream snapshots; an item's
+  `sent` names the media it is sent as until it is uploaded;
   `upload(item)` is a one-item job with no publisher.
 - Publisher answers (`PublishOutcome`): `published(result, serverKeys)`
   completes the job, then aliases each server key to its item's local key

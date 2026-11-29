@@ -28,6 +28,7 @@ import 'publish/publish_page_source_test.dart' as publish_page_source_test;
 import 'publish/publish_payload_test.dart' as publish_payload_test;
 import 'publish/publish_progress_test.dart' as publish_progress_test;
 import 'publish/publish_record_codec_test.dart' as publish_record_codec_test;
+import 'publish/publish_sent_media_test.dart' as publish_sent_media_test;
 import 'publish/publish_tracked_test.dart' as publish_tracked_test;
 import 'publish/publish_tracked_view_test.dart' as publish_tracked_view_test;
 import 'publish/publish_watch_jobs_test.dart' as publish_watch_jobs_test;
@@ -87,6 +88,7 @@ void main() {
   group('publish_page_source_test', publish_page_source_test.main);
   group('publish_progress_test', publish_progress_test.main);
   group('publish_record_codec_test', publish_record_codec_test.main);
+  group('publish_sent_media_test', publish_sent_media_test.main);
   group('publish_watch_jobs_test', publish_watch_jobs_test.main);
   group('reuse_facade_test', reuse_facade_test.main);
   group('reuse_table_contract_test', reuse_table_contract_test.main);

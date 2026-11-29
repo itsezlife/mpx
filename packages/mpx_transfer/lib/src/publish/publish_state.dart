@@ -469,6 +469,7 @@ final class PublishItemSnapshot {
     required this.key,
     required this.state,
     this.progress = 0,
+    this.sent,
   });
 
   /// The host's id for the item.
@@ -485,16 +486,31 @@ final class PublishItemSnapshot {
   /// earlier snapshot of this run.
   final double progress;
 
+  /// The media the item is sent as: its preparation's output, or the media
+  /// the host prepared, from when it is known until the item is uploaded
+  /// (after a restart too, read from the journal). Null while the item
+  /// waits for or runs its preparation, for a remote item or a reuse hit,
+  /// and once it is uploaded or failed before it was prepared.
+  ///
+  /// The bytes the item uploads are the copy the sender keeps of it: an
+  /// owner that keeps the file (a host saving its own sent item, which
+  /// must give the compressed picture, not the original the user picked)
+  /// takes it from here before the job forgets it. The file is the
+  /// preparer's or the host's, never deleted by the engine, unless the
+  /// engine wrote it for the upload from bytes the page held.
+  final PreparedMedia? sent;
+
   @override
   bool operator ==(Object other) =>
       other is PublishItemSnapshot &&
       other.itemId == itemId &&
       other.key == key &&
       other.state == state &&
-      other.progress == progress;
+      other.progress == progress &&
+      other.sent == sent;
 
   @override
-  int get hashCode => Object.hash(itemId, key, state, progress);
+  int get hashCode => Object.hash(itemId, key, state, progress, sent);
 
   @override
   String toString() => 'PublishItemSnapshot($itemId, $state, $progress)';

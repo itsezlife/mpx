@@ -44,6 +44,9 @@ android {
         getByName("main") {
             java.srcDirs("src/main/kotlin")
         }
+        getByName("test") {
+            java.srcDirs("src/test/kotlin")
+        }
     }
 
     defaultConfig {
@@ -58,6 +61,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    // The source's metadata entries a compression keeps or drops.
+    implementation("androidx.media3:media3-container:1.11.1")
     // Round video (ADR 0007): CameraX for the session and preview frames;
     // our GL stage feeds MediaCodec (CameraX's Recorder fixes codec and size).
     implementation("androidx.camera:camera-core:1.6.2")
@@ -66,4 +71,7 @@ dependencies {
     // The camera session (ADR 0011): CameraX VideoCapture records regular
     // video (codec and size need no control there, unlike round video).
     implementation("androidx.camera:camera-video:1.6.2")
+    // JVM unit tests (src/test): what a compression keeps of the source's
+    // metadata.
+    testImplementation("junit:junit:4.13.2")
 }
