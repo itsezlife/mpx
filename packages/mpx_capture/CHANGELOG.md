@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- `CameraCaptureSurface.show` takes `exit`, asked as the route pops: a
+  `CaptureSurfaceExit` of `morph` (back into the slot, the default and the
+  close button's), `cut` (gone in the frame of the pop) or `slideDown` (the
+  whole page down off the screen, 200 ms ease-in-out). A host that closes
+  the surface because its shots were sent answers
+  `CaptureSurfacePolicy.sendExit`: `cut` on `$Android`, `slideDown` on
+  `$IOS`. Before, every pop morphed back, so a send looked like a cancel.
+- `CameraCaptureSurface.counted`: the shots counter's numbers from the
+  host (its selection by kind), asked again on each `shotSelection` change.
+  Without it the counter counts the kept shots, as before.
+- `CaptureSurfacePolicy` has a required `sendExit`; a host building its own
+  policy names one.
+
 - A video re-encoded on Android no longer carries its source's capture
   dates (the `mvhd` creation time, a QuickTime creation date): the output
   is stamped at the encode, as the iOS and macOS writers already did.

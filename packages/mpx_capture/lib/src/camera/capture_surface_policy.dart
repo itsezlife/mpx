@@ -64,6 +64,21 @@ enum CaptureRecordingChrome {
   fade,
 }
 
+/// How the capture surface leaves the screen when its route pops.
+enum CaptureSurfaceExit {
+  /// Back the way it came: the preview shrinks into the rectangle it grew
+  /// from while the controls fade (or the page fades when it grew from
+  /// nowhere). A close by the user.
+  morph,
+
+  /// Gone at once, in the frame of the pop.
+  cut,
+
+  /// The whole page, preview and controls, slides down off the screen over
+  /// 200 ms on an ease-in-out curve.
+  slideDown,
+}
+
 /// The capture surface's behaviour on a platform: the shutter's timing and
 /// modes, the zoom, focus, the timer and what a recording hides.
 ///
@@ -89,6 +104,7 @@ final class CaptureSurfacePolicy {
     required this.resultsStrip,
     required this.locksWhileSwitching,
     required this.shotsCounter,
+    required this.sendExit,
   });
 
   /// The Android camera: tap for a photo, hold 800 ms for a
@@ -111,6 +127,7 @@ final class CaptureSurfacePolicy {
     resultsStrip: false,
     locksWhileSwitching: false,
     shotsCounter: true,
+    sendExit: CaptureSurfaceExit.cut,
   );
 
   /// The iOS camera: a Video / Photo mode control; in photo mode
@@ -136,6 +153,7 @@ final class CaptureSurfacePolicy {
     resultsStrip: true,
     locksWhileSwitching: true,
     shotsCounter: false,
+    sendExit: CaptureSurfaceExit.slideDown,
   );
 
   /// The policy of [platform]: [$IOS] on iOS and macOS, [$Android]
@@ -199,4 +217,11 @@ final class CaptureSurfacePolicy {
   /// bottom with a counter button above the shutter ("3 PHOTOS") that opens
   /// them; the shutter row moves up 96 to make room.
   final bool shotsCounter;
+
+  /// How the surface leaves when the host closes it because its shots were
+  /// sent: at once on Android, where the sheet below then runs its own
+  /// close; slid down on iOS. A close by the user always morphs back
+  /// ([CaptureSurfaceExit.morph]). The host picks the exit per pop
+  /// (`CameraCaptureSurface.show`'s `exit`).
+  final CaptureSurfaceExit sendExit;
 }
