@@ -96,15 +96,16 @@ void main() {
       );
     });
 
-    test('sent shows no ring: as none does', () {
+    test('sent keeps the upload cancel over a full ring until published', () {
       for (final stage in AssetStage.values) {
         expect(
           MediaStatus.forTransfer(AssetTransfer.sent, stage),
-          MediaStatus.forTransfer(AssetTransfer.none, stage),
+          const MediaStatus.progress(1, upload: true),
         );
         expect(
           MediaStatus.forTransfer(AssetTransfer.sent, stage, playAction: true),
-          MediaStatus.forTransfer(AssetTransfer.none, stage, playAction: true),
+          const MediaStatus.progress(1, upload: true),
+          reason: 'no play before it is published',
         );
       }
     });

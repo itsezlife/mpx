@@ -741,9 +741,8 @@ void main() {
       expect(producer.attempts, hasLength(1));
     });
 
-    testWidgets('sent: no ring, the picture kept; then none the same', (
-      tester,
-    ) async {
+    testWidgets('sent: the upload cancel stays over a full ring, the '
+        'picture kept, until published; then none', (tester) async {
       await showLocal(tester);
       tracked.drive(_key, const AssetTransfer.sending(10, 20));
       await tester.pump(_gone);
@@ -752,11 +751,14 @@ void main() {
       tracked.drive(_key, AssetTransfer.sent);
       await tester.pump(_gone);
 
-      expect(find.bySemanticsLabel('Cancel upload'), findsNothing);
+      expect(find.bySemanticsLabel('Cancel upload'), findsOneWidget);
       expect(find.byType(MediaBadge), findsOneWidget);
       expect(find.textContaining('MB'), findsNothing);
       expect(producer.attempts, hasLength(1));
       expect(producer.last.isCancelled, isFalse);
+
+      await tester.tap(find.bySemanticsLabel('Cancel upload'));
+      expect(tracked.cancels, [_key], reason: 'it still stops the send');
 
       tracked.drive(_key, AssetTransfer.none);
       await tester.pump(_gone);

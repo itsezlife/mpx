@@ -76,7 +76,12 @@ final class MediaStatus {
   /// | awaiting the user | below the first frame | download |
   /// | failed | any | download (the retry) |
   /// | sending | any | an upload's cancel, an arc of the bytes sent (turning when no total is known) |
-  /// | sent | any | as none: no ring, the picture kept |
+  /// | sent | any | an upload's cancel, the arc full |
+  ///
+  /// A sent upload keeps its cancel: its content is not yet published under
+  /// its server identity, so the message is still sending and the cancel
+  /// still stops it. A host that marks a finished item another way (an
+  /// album item's check, [MediaStatusIcon.check]) shows that in its place.
   factory MediaStatus.forTransfer(
     AssetTransfer transfer,
     AssetStage stage, {
@@ -95,6 +100,7 @@ final class MediaStatus {
       fraction,
       upload: true,
     ),
+    AssetTransfer$Sent() => const MediaStatus.progress(1, upload: true),
     _ when playAction && stage.index >= AssetStage.firstFrame.index =>
       const MediaStatus.icon(MediaStatusIcon.play),
     _ => none,

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A sent upload (`AssetTransfer.sent`: its upload finished or was reused,
+  its content not yet published) keeps the upload's cancel over a full
+  ring (`MediaStatus.progress(1, upload: true)`) until it reads `none`,
+  and its cancel still goes to the seam's `cancel(key)`; `sent.isSending`
+  is true. Before, it showed no control the moment its bytes were out, so
+  a single item looked sent while its message waited for the server. A
+  host that marks a finished item another way (an album item's check)
+  still shows that in its place; code that read `sent` as no control sees
+  the cancel.
 - A clip the kind's decoder cannot read reaches its fallback on every
   attempt, also when its derived preview is stored. Before, a stored
   preview stood for the still: once the budget evicted a clip's platform
