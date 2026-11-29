@@ -193,6 +193,9 @@ final class MediaStatusMotion {
     if (pair(MediaStatusIcon.play, MediaStatusIcon.pause)) {
       return style.playPauseDuration;
     }
+    if (pair(MediaStatusIcon.cancel, MediaStatusIcon.check)) {
+      return style.checkDuration ?? style.morphDuration;
+    }
     return style.morphDuration;
   }
 

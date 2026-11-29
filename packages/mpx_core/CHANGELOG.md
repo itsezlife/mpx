@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `MediaStatusIcon.check`: a check with no action and no label, for an
+  item whose upload finished while the rest of its message sends. An
+  upload's cross turns into it over `MediaStatusStyle.checkDuration`
+  (Android 360 ms; null takes `morphDuration`), its ring gone; a switch
+  over `MediaStatusIcon` gains a case.
 - `AssetTransfer.waitingToSend`: an upload accepted and not started (queued
   behind others, or its file still being made), an `AssetTransfer$Waiting`
   whose `upload` is set. Its surfaces show it over the content's local

@@ -210,6 +210,7 @@ final class MediaStatusStyle {
     this.discHoverColor,
     this.hoverDuration = Duration.zero,
     this.downloadCancelPhases = const (0.5, 0.2, 0.3),
+    this.checkDuration,
     this.roundBufferingDelay = const Duration(milliseconds: 500),
   });
 
@@ -293,6 +294,9 @@ final class MediaStatusStyle {
   /// Download to cancel and back.
   final Duration downloadCancelDuration;
 
+  /// An upload's cancel to the check and back; null takes [morphDuration].
+  final Duration? checkDuration;
+
   /// The shares of [downloadCancelDuration] a [MediaIconMorph.phased] morph
   /// spends shrinking the old icon, pausing, and growing the new one; they
   /// add up to 1.
@@ -314,7 +318,8 @@ final class MediaStatusStyle {
   /// arc inset 4 dp, at least 4°, turning once per 2.5 s from 112°; a new
   /// progress eases in over 200 ms, decelerating, forward only. Download
   /// turns into cancel in 400 ms (0.5 / 0.2 / 0.3), play and pause in
-  /// 300 ms, other icons in 220 ms; the control scales in and out in
+  /// 300 ms, an upload's cancel into the check in 360 ms, other icons in
+  /// 220 ms; the control scales in and out in
   /// 220 ms. A compact control is 24 dp at (8, 8).
   static const MediaStatusStyle $Android = MediaStatusStyle(
     diameter: 44,
@@ -349,6 +354,7 @@ final class MediaStatusStyle {
     morphDuration: Duration(milliseconds: 220),
     playPauseDuration: Duration(milliseconds: 300),
     downloadCancelDuration: Duration(milliseconds: 400),
+    checkDuration: Duration(milliseconds: 360),
     iconSize: 0.3,
     iconStroke: 2,
   );
@@ -467,6 +473,7 @@ final class MediaStatusStyle {
     Duration? playPauseDuration,
     Duration? downloadCancelDuration,
     (double, double, double)? downloadCancelPhases,
+    Duration? checkDuration,
     double? iconSize,
     double? iconStroke,
   }) => MediaStatusStyle(
@@ -498,6 +505,7 @@ final class MediaStatusStyle {
     downloadCancelDuration:
         downloadCancelDuration ?? this.downloadCancelDuration,
     downloadCancelPhases: downloadCancelPhases ?? this.downloadCancelPhases,
+    checkDuration: checkDuration ?? this.checkDuration,
     iconSize: iconSize ?? this.iconSize,
     iconStroke: iconStroke ?? this.iconStroke,
   );
@@ -532,6 +540,7 @@ final class MediaStatusStyle {
       other.playPauseDuration == playPauseDuration &&
       other.downloadCancelDuration == downloadCancelDuration &&
       other.downloadCancelPhases == downloadCancelPhases &&
+      other.checkDuration == checkDuration &&
       other.iconSize == iconSize &&
       other.iconStroke == iconStroke;
 
@@ -564,6 +573,7 @@ final class MediaStatusStyle {
     playPauseDuration,
     downloadCancelDuration,
     downloadCancelPhases,
+    checkDuration,
     iconSize,
     iconStroke,
   ]);
