@@ -216,6 +216,43 @@ final class PublishJobs {
     return record.isAliased;
   }
 
+  /// The items of running jobs whose local key is [key] and whose uploads
+  /// are not made yet: waiting for their preparation, being prepared, or
+  /// prepared with their uploads still to queue. The newest job first, each
+  /// with its size when known (the prepared file's, else the source's).
+  List<({PublishJobId job, String itemId, int? size})> itemsBeforeUpload(
+    MediaKey key,
+  ) {
+    final items = <({PublishJobId job, String itemId, int? size})>[];
+    for (final record in _journal.records.toList().reversed) {
+      if (!record.isRunning) continue;
+      for (final PublishItemRecord(:item, :progress) in record.items) {
+        if (item.key != key) continue;
+        // A remote item has nothing to upload: it reads nothing.
+        final int? size;
+        switch ((progress, item.source)) {
+          case (_, PublishSource$Remote()):
+            continue;
+          case (ItemProgress$Prepared(:final media), _):
+            size = media.byteSize;
+          case (ItemProgress$Waiting(), PublishSource$Prepare(:final input)):
+            size = input.byteSize;
+          case (ItemProgress$Waiting(), PublishSource$Prepared(:final media)):
+            size = media.byteSize;
+          case (
+            ItemProgress$Uploading() ||
+                ItemProgress$Uploaded() ||
+                ItemProgress$Failed(),
+            _,
+          ):
+            continue;
+        }
+        items.add((job: record.id, itemId: item.itemId, size: size));
+      }
+    }
+    return items;
+  }
+
   /// See [PublishJob.watch].
   Stream<PublishJobSnapshot> watch(PublishJobId id) => Stream.multi((sink) {
     final record = _journal.record(id);

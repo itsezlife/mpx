@@ -20,7 +20,11 @@ import 'package:mpx_transfer/src/transfers.dart';
 /// - **Upload.** The uploads of a publish job item whose local key is the
 ///   key, found through each upload's owner (job and item) and its key. An
 ///   item's uploads (its file, and its thumbnail for a transport that takes
-///   it apart) read as one value. Once they all completed it is sent until
+///   it apart) read as one value. An item whose uploads are not made yet
+///   (waiting for its preparation, being prepared, prepared and not queued)
+///   reads waiting, an upload accepted and not started, so every item of a
+///   message on its way shows its ring from the job's start; a cancel drops
+///   it from its job as an uploading item's does. Once they all completed it is sent until
 ///   its job published and aliased its server keys, then none, the local
 ///   picture kept. An item no longer in its job (removed, its job cancelled
 ///   or dropped after its retention) reads none.
@@ -86,6 +90,12 @@ final class TrackedContent implements TrackedTransfers {
     key,
   ).where((item) => item.value is! AssetTransfer$None).firstOrNull;
 
+  /// The newest publish job item with local key [key] whose uploads are not
+  /// made yet; null when there is none.
+  ({PublishJobId job, String itemId, int? size})? _beforeUploadOf(
+    MediaKey key,
+  ) => _publish?.itemsBeforeUpload(key).firstOrNull;
+
   /// What [key]'s surfaces show now, and the job it comes from: an upload
   /// under way, else the download, else a published item's upload (none).
   _Seen _see(MediaKey key) {
@@ -93,6 +103,19 @@ final class TrackedContent implements TrackedTransfers {
     final upload = items
         .where((item) => item.value is! AssetTransfer$None)
         .firstOrNull;
+    // An item whose uploads are not made yet (its preparation ahead of it)
+    // is an upload accepted and not started: it waits, as a queued one
+    // does, so every item of a message on its way shows the ring.
+    if (upload == null) {
+      if (_beforeUploadOf(key) case final item?) {
+        return (
+          value: AssetTransfer.waiting(item.size),
+          jobId: item.job,
+          itemId: item.itemId,
+          state: 'beforeUpload',
+        );
+      }
+    }
     final job = _downloadOf(key);
     if (upload ?? (job == null ? items.firstOrNull : null) case final item?) {
       final lead = item.lead.job;
@@ -149,6 +172,10 @@ final class TrackedContent implements TrackedTransfers {
   void cancel(MediaKey key) {
     if (_uploadOf(key) case final upload?) {
       _publish?.removeItem(upload.job, upload.itemId, by: CancelledBy.cell);
+      return;
+    }
+    if (_beforeUploadOf(key) case final item?) {
+      _publish?.removeItem(item.job, item.itemId, by: CancelledBy.cell);
       return;
     }
     final job = _downloadOf(key);
@@ -270,7 +297,7 @@ final class TrackedContent implements TrackedTransfers {
 /// What a key's surfaces show, with the job (and item) it comes from.
 typedef _Seen = ({
   AssetTransfer value,
-  TransferId? jobId,
+  String? jobId,
   String? itemId,
   String state,
 });

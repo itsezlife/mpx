@@ -28,6 +28,10 @@ First release: transfer jobs for mpx on one `Transfers` facade.
 - Tracked downloads and uploads through `tracked`, the core's
   `TrackedTransfers`, for the asset cache scope and the media saver; on the
   web, where the store lends no file, `readBytes` reads a whole content.
+  A publish item whose uploads are not made yet (its preparation ahead of
+  it) reads `waiting`, so every item of a message on its way shows its
+  ring from the job's start; before, it read `none` until its upload was
+  queued, and only the item uploading showed one.
 - Page sources on the web (`SourceBytes.blob`, `SourceBytes.memory`),
   copied into OPFS so a job survives a reload; on the VM bytes in memory
   are written to a file, and `SourceBytes.file` is read where it is.

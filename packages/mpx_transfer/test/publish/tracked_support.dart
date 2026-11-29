@@ -26,7 +26,8 @@ final class TrackedHarness {
     this.fetcher,
   );
 
-  static Future<TrackedHarness> open() async {
+  /// Items to prepare go through [preparation] when given.
+  static Future<TrackedHarness> open({MediaPreparation? preparation}) async {
     final store = FakeStore();
     final fetcher = SteppedFetcher(store.store);
     // One part in flight: each step sends one part of each upload.
@@ -38,6 +39,7 @@ final class TrackedHarness {
       transports: [transport],
       wait: (_) async {},
       files: sourceFiles,
+      preparation: preparation,
       downloads: TransferDownloads(
         fetcher: fetcher,
         resolver: FakeMediaResolver(const [photoItem]),

@@ -85,6 +85,64 @@ void main() {
     );
   });
 
+  test("an item still to prepare reads waiting from its job's start, as an "
+      'upload accepted and not started: queued behind the others or being '
+      'prepared, never none until it is sent', () async {
+    final preparation = FakeMediaPreparation();
+    final p = await TrackedHarness.open(preparation: preparation);
+    final key = keyOf('p1');
+    final seen = p.record(key);
+
+    p.transfers.publish(
+      requestOf([
+        itemOf(
+          'p1',
+          PublishSource.prepare(inputOf(10), const PreparationIntent.photo()),
+        ),
+      ], tag: 'chat:1:m2'),
+    );
+    await pumpEventQueue();
+
+    expect(p.valueOf(key), isA<AssetTransfer$Waiting>());
+    preparation.last.report(0.5);
+    await pumpEventQueue();
+    expect(p.valueOf(key), isA<AssetTransfer$Waiting>());
+
+    preparation.last.complete();
+    await pumpEventQueue();
+    await p.stepUntil(() => p.valueOf(key) == AssetTransfer.sent);
+
+    expect(seen.first, AssetTransfer.none);
+    expect(seen[1], isA<AssetTransfer$Waiting>());
+    expect(
+      seen.skip(1).whereType<AssetTransfer$None>(),
+      isEmpty,
+      reason: 'no frame without the ring before it is sent',
+    );
+  });
+
+  test('cancel of an item still to prepare drops it from its job, as an '
+      "uploading item's does", () async {
+    final preparation = FakeMediaPreparation();
+    final p = await TrackedHarness.open(preparation: preparation);
+    final job = p.transfers.publish(
+      requestOf([
+        itemOf(
+          'q1',
+          PublishSource.prepare(inputOf(10), const PreparationIntent.photo()),
+        ),
+        itemOf('q2', PublishSource.prepared(preparedOf(3 * part))),
+      ], tag: 'chat:1:m3'),
+    );
+    await pumpEventQueue();
+
+    p.tracked.cancel(keyOf('q1'));
+    await pumpEventQueue();
+
+    expect([for (final item in job.snapshot.items) item.itemId], ['q2']);
+    expect(p.valueOf(keyOf('q1')), AssetTransfer.none);
+  });
+
   test('an upload on its own reads sent at once into none: it has no '
       'publish to wait for', () async {
     final key = keyOf('solo');
@@ -252,10 +310,12 @@ void main() {
       await h.answer();
 
       final mapped = recorder.whereOp(BindingOp.mapped);
-      final upload = mapped.first.jobId;
-      expect(upload, isA<TransferId>());
+      // Waiting first names the publish job: its uploads are not made yet.
+      expect(mapped.first.jobId, job.id);
+      final upload = mapped[1].jobId;
+      expect(upload, startsWith('u-'));
       expect(
-        mapped,
+        mapped.skip(1),
         everyElement(
           isMpxEvent(
             level: MpxEventLevel.trace,
