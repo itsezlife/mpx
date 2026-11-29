@@ -1762,7 +1762,7 @@ final class _Content {
     // An upload's source is final content: its surface shows the upload,
     // from its wait to send to its end. Without the wait an item queued
     // behind others showed its cross only until its local picture landed.
-    if (_transfer.isSending || _transfer is AssetTransfer$Sent) {
+    if (_transfer.isSending) {
       return _transfer;
     }
     return _transfer is AssetTransfer$Failed && _streamFailure != null

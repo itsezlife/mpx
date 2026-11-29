@@ -160,5 +160,12 @@ void main() {
       expect(const AssetTransfer.sending(1, 2).isActive, isFalse);
       expect(AssetTransfer.sent.isActive, isFalse);
     });
+
+    test('sending and sent are an upload on its way: its cancel stands '
+        'until the content is published', () {
+      expect(const AssetTransfer.sending(1, 2).isSending, isTrue);
+      expect(AssetTransfer.sent.isSending, isTrue);
+      expect(AssetTransfer.none.isSending, isFalse);
+    });
   });
 }
