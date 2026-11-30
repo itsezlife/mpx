@@ -31,8 +31,10 @@ jobs:
           aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       - name: Android NDK
+        # The runner image keeps sdkmanager in the SDK's command-line tools,
+        # off PATH.
         run: |
-          sdkmanager --install "ndk;28.2.13676358"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - run: flutter pub get
       - name: FFmpeg + libvpx, every target
@@ -73,10 +75,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
+        # Flutter publishes no Linux arm64 archive; that host clones the tag.
+        if: matrix.keys != 'linux-arm64'
         with:
           flutter-version: 3.41.7
           channel: stable
           cache: true
+      - name: Flutter from the tag (Linux arm64)
+        if: matrix.keys == 'linux-arm64'
+        run: |
+          git clone --depth 1 --branch 3.41.7 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get
       - working-directory: packages/mpx_lottie
         run: dart run native/tool/build_prebuilts.dart "${{ runner.temp }}/natives" ${{ matrix.keys }}
