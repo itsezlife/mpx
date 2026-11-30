@@ -53,6 +53,9 @@ class CameraSession(
     // Holds the screen in its current rotation (true) or lets it turn again
     // (false): a recording keeps the orientation it started in.
     private val holdRotation: (Boolean) -> Unit = {},
+    // The view the interface is drawn in: its layout passes tell a turn
+    // first, and its shape goes out with every turn.
+    window: () -> android.view.View? = { null },
 ) : LifecycleOwner {
     private val main = Handler(Looper.getMainLooper())
     private val executor: Executor = ContextCompat.getMainExecutor(context)
@@ -87,12 +90,30 @@ class CameraSession(
     // target rotation takes every turn, the 180-degree ones too (no
     // configuration change tells of those). Set once at bind, it would keep
     // the rotation the camera opened in.
-    private val display = DisplayRotation(context) { rotation ->
-        if (!closed) {
+    private val display = DisplayRotation(context, window) { if (!closed) turn() }
+
+    // The rotation last given to the use cases.
+    private var targetRotation = -1
+
+    // A turn of the interface, heard in the layout pass that gives it its
+    // new size (or from the display): the use cases take the rotation, and
+    // the preview's turn goes out at once, worked out from the display, so
+    // Dart has it in the frame of that size. The camera's transformation
+    // info that follows only confirms it.
+    private fun turn() {
+        val rotation = display.rotation
+        if (rotation != targetRotation) {
+            targetRotation = rotation
             trace("display rotation $rotation")
             preview?.targetRotation = rotation
             if (device.rotation == null) imageCapture?.targetRotation = rotation
         }
+        // Until the camera's first transformation info the matrix's turns
+        // are not known: the info sets the turn then.
+        if (transformKnown) {
+            quarterTurns = PreviewTurns.of(sensorDegrees, rotation, facing == "front", matrixTurns())
+        }
+        emitStateIfChanged()
     }
 
     // How the device is held: a photo's orientation, the display's until
@@ -106,6 +127,9 @@ class CameraSession(
     // The camera's transformation: what turns the drawn frame upright.
     private var rotationDegrees = 0
     private var cameraTransform = false
+    // Whether [cameraTransform] is the bound camera's (its transformation
+    // info has come).
+    private var transformKnown = false
     private var sensorDegrees = 0
 
     // Quarter turns the SurfaceTexture's matrix applies (a camera that writes
@@ -377,7 +401,9 @@ class CameraSession(
             if (!provider.hasCamera(selector(facing))) return failOpen()
         }
         provider.unbind(*listOfNotNull<UseCase>(preview, imageCapture).toTypedArray())
-        val preview = previewBuilder().setTargetRotation(display.rotation).build().also { this.preview = it }
+        transformKnown = false
+        targetRotation = display.rotation
+        val preview = previewBuilder().setTargetRotation(targetRotation).build().also { this.preview = it }
         val imageCapture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .setResolutionSelector(photoResolution())
@@ -482,11 +508,9 @@ class CameraSession(
         request.setTransformationInfoListener(executor) { info ->
             rotationDegrees = info.rotationDegrees
             cameraTransform = info.hasCameraTransform()
-            val turns = ((rotationDegrees - matrixTurns() * 90 + 360) % 360) / 90
-            if (turns != quarterTurns) {
-                quarterTurns = turns
-                emitState()
-            }
+            transformKnown = true
+            quarterTurns = ((rotationDegrees - matrixTurns() * 90 + 360) % 360) / 90
+            emitStateIfChanged()
         }
         pipe.provide(request) { matrixTurns() }
     }
@@ -497,7 +521,10 @@ class CameraSession(
         val waiting = opened
         if (waiting != null) {
             opened = null
-            waiting(state("available"))
+            val state = state("available")
+            sentTurns = quarterTurns
+            sentLandscape = state["interfaceLandscape"] as Boolean?
+            waiting(state)
         } else {
             emitState()
         }
@@ -588,6 +615,7 @@ class CameraSession(
         "previewWidth" to previewWidth,
         "previewHeight" to previewHeight,
         "quarterTurns" to quarterTurns,
+        "interfaceLandscape" to display.landscape,
         "facing" to facing,
         "hasFlash" to (camera?.cameraInfo?.hasFlashUnit() ?: false),
         "canSwitch" to canSwitch(),
@@ -611,9 +639,23 @@ class CameraSession(
             provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
     }
 
+    // The turn and shape Dart last heard.
+    private var sentTurns = -1
+    private var sentLandscape: Boolean? = null
+
     private fun emitState() {
         if (closed || opened != null || previewWidth == 0) return
-        emit(state("available") + mapOf("job" to id, "type" to "camera"))
+        val state = state("available")
+        sentTurns = quarterTurns
+        sentLandscape = state["interfaceLandscape"] as Boolean?
+        emit(state + mapOf("job" to id, "type" to "camera"))
+    }
+
+    // Tells Dart when the turn or the interface's shape changed since it
+    // last heard: a resize without a turn (a window resized in split
+    // screen) still carries the shape the turn belongs to.
+    private fun emitStateIfChanged() {
+        if (quarterTurns != sentTurns || display.landscape != sentLandscape) emitState()
     }
 
     private fun failOpen() {

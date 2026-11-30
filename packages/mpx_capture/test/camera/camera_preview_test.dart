@@ -410,4 +410,95 @@ void main() {
       );
     }
   });
+
+  group('a turn and the layout that lands in another frame', () {
+    // The interface's new size and the session's turn come over different
+    // channels; whichever lands first, no frame shows the live preview with
+    // a turn of the other shape.
+    const placeholder = ValueKey('mpx-camera-placeholder');
+    Widget host(CameraSession session, {required bool landscape}) => MediaQuery(
+      data: MediaQueryData(
+        size: landscape ? const Size(800, 400) : const Size(400, 800),
+      ),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: CameraPreview(
+          session: session,
+          placeholder: const SizedBox.expand(key: placeholder),
+        ),
+      ),
+    );
+
+    int? shownTurns(WidgetTester tester) {
+      if (live.evaluate().isEmpty) return null;
+      final turned = find.descendant(
+        of: live,
+        matching: find.byType(RotatedBox),
+      );
+      if (turned.evaluate().isEmpty) return 0;
+      return tester.widget<RotatedBox>(turned).quarterTurns;
+    }
+
+    // From quarter turns -> to quarter turns; landscape is an odd turn.
+    const table = [
+      (from: 0, to: 1), // portrait -> landscape
+      (from: 0, to: 3), // portrait -> other landscape
+      (from: 1, to: 0), // landscape -> portrait
+      (from: 3, to: 0),
+      (from: 1, to: 2), // landscape -> upside down
+    ];
+    for (final row in table) {
+      for (final layoutFirst in [true, false]) {
+        testWidgets('${row.from} -> ${row.to}, the '
+            '${layoutFirst ? 'layout' : 'turn'} first: the placeholder stands '
+            'in until both have landed', (tester) async {
+          final sessions = FakeCameraSessions(textureId: 3);
+          final session = (await tester.runAsync(sessions.open))!;
+          final fake = sessions.current!
+            ..turnInterface(row.from, landscape: row.from.isOdd);
+          await tester.pumpWidget(host(session, landscape: row.from.isOdd));
+          expect(shownTurns(tester), row.from);
+
+          if (layoutFirst) {
+            await tester.pumpWidget(host(session, landscape: row.to.isOdd));
+          } else {
+            fake.turnInterface(row.to, landscape: row.to.isOdd);
+            await tester.pump();
+          }
+          expect(shownTurns(tester), isNull);
+          expect(find.byKey(placeholder), findsOneWidget);
+
+          if (layoutFirst) {
+            fake.turnInterface(row.to, landscape: row.to.isOdd);
+            await tester.pump();
+          } else {
+            await tester.pumpWidget(host(session, landscape: row.to.isOdd));
+          }
+          expect(shownTurns(tester), row.to);
+          expect(find.byKey(placeholder), findsNothing);
+        });
+      }
+    }
+
+    testWidgets('a half turn keeps the shape: the preview stays live and '
+        'takes the turn when it lands', (tester) async {
+      final sessions = FakeCameraSessions(textureId: 3);
+      final session = (await tester.runAsync(sessions.open))!;
+      final fake = sessions.current!..turnInterface(1, landscape: true);
+      await tester.pumpWidget(host(session, landscape: true));
+      fake.turnInterface(3, landscape: true);
+      await tester.pump();
+      expect(shownTurns(tester), 3);
+    });
+
+    testWidgets('a platform that does not say the shape is never covered', (
+      tester,
+    ) async {
+      final sessions = FakeCameraSessions(textureId: 3);
+      final session = (await tester.runAsync(sessions.open))!;
+      sessions.current!.turnInterface(0);
+      await tester.pumpWidget(host(session, landscape: true));
+      expect(shownTurns(tester), 0);
+    });
+  });
 }

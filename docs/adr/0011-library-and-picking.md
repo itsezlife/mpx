@@ -434,6 +434,30 @@ save (progress, result).
   lock takes a portrait photo on iOS). Tap-to-focus undoes the preview's
   turn. A landscape layout of the capture surface's controls is not made
   yet.
+- **The turn reaches Dart with the interface's new size** (2026-12-01). The
+  turn and the new size come over different channels, and on Android the
+  turn came last: the display listener ran some 50 ms after the window's
+  relayout on a turn to landscape, then the camera's transformation info
+  and the event channel, so two or three frames showed the new layout with
+  the scene on its side. Android now hears the turn in the layout pass of
+  the interface's view (`OnGlobalLayoutListener` on the activity's content
+  view, the same pass that sends Flutter its new size; the display listener
+  stays for 180-degree turns, which change no size) and works the turn out
+  from the display's rotation at once (`PreviewTurns`, the camera
+  library's own relative-rotation formula less the buffer matrix's turns);
+  the transformation info only confirms it. iOS sends the turn from the
+  main thread in the scene-geometry change, not through the session queue,
+  and orders every event behind one lock so an older state cannot follow
+  it. Every state carries `interfaceLandscape`, the shape the turn belongs
+  to (the window's, not the display's, so split screen agrees), and the
+  Dart preview shows its placeholder while the layout's shape disagrees:
+  a safety net for any platform or path where the two still land in
+  different frames. No turn is guessed meanwhile (portrait to landscape can
+  go either way). Telegram Android recomputes its preview transform in
+  `onMeasure` / `onLayout` from `Display.getRotation()` and never waits on
+  the camera; this is the same idea at the layout pass. The system's own
+  rotation frame (the old surface's buffer in the new window, the window
+  background around it) is outside the plugin.
 
 ## Open in implementation
 

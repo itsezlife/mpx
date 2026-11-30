@@ -187,6 +187,7 @@ class MpxCapturePlugin :
                 frameRateCap = call.argument<Int>("frameRateCap"),
                 audio = audio,
                 holdRotation = ::holdRotation,
+                window = { activity?.activity?.findViewById(android.R.id.content) },
             )
             camera = session
             session.open { opened -> result.success(opened) }

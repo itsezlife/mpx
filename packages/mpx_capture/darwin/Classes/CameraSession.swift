@@ -52,17 +52,38 @@ final class CameraSession: NSObject, FlutterTexture,
   private var closed = false
   private var paused = false
   // The interface's quarter turns (`DisplayRotation`), copied onto the
-  // queue.
+  // queue for captures.
   private var turns = 0
-  private lazy var rotation = DisplayRotation { [weak self] turns in
+  // The turn and the interface's shape as Dart hears them, set on the main
+  // thread when the interface turns. Under `sendLock`, which also orders
+  // every event: a state built on the queue before a turn never reaches
+  // Dart after it.
+  private var shownTurns = 0
+  private var shownLandscape: Bool?
+  // Recursive: `send` holds it while `state` reads under it.
+  private let sendLock = NSRecursiveLock()
+  private lazy var rotation = DisplayRotation { [weak self] turns, landscape in
     guard let self else { return }
-    self.queue.async {
-      guard !self.closed, turns != self.turns else { return }
-      self.turns = turns
-      if self.opened == nil, self.previewWidth > 0 {
-        self.emit(self.state("available").merging(["job": self.id, "type": "camera"]) { $1 })
-      }
-    }
+    // Out at once from the main thread: through the queue it would reach
+    // Dart frames after the interface laid out its new size.
+    self.sendLock.lock()
+    self.shownTurns = turns
+    self.shownLandscape = landscape
+    var event: [String: Any] = ["job": self.id, "type": "camera", "quarterTurns": turns]
+    if let landscape { event["interfaceLandscape"] = landscape }
+    let emit = self.emit
+    DispatchQueue.main.async { emit(event) }
+    self.sendLock.unlock()
+    self.queue.async { self.turns = turns }
+  }
+
+  // Sends a state built from the queue, ordered with the turns.
+  private func send(_ extra: [String: Any]) {
+    sendLock.lock()
+    defer { sendLock.unlock() }
+    let event = state("available").merging(extra) { $1 }
+    let emit = self.emit
+    DispatchQueue.main.async { emit(event) }
   }
 
   private var writer: AVAssetWriter?
@@ -117,6 +138,10 @@ final class CameraSession: NSObject, FlutterTexture,
       self.textureId = DispatchQueue.main.sync {
         self.rotation.start()
         self.turns = self.rotation.turns
+        self.sendLock.lock()
+        self.shownTurns = self.turns
+        self.shownLandscape = self.rotation.landscape
+        self.sendLock.unlock()
         return self.textures.register(self)
       }
       self.opened = done
@@ -708,10 +733,7 @@ final class CameraSession: NSObject, FlutterTexture,
       previewWidth = width
       previewHeight = height
       if opened == nil {
-        emit(
-          state("available").merging(["job": self.id, "type": "camera", "firstFrame": first]) {
-            $1
-          })
+        send(["job": self.id, "type": "camera", "firstFrame": first])
       }
     }
     if let opened {
@@ -738,12 +760,16 @@ final class CameraSession: NSObject, FlutterTexture,
   }
 
   private func state(_ name: String) -> [String: Any] {
-    let base: [String: Any] = [
+    sendLock.lock()
+    let (turns, landscape) = (shownTurns, shownLandscape)
+    sendLock.unlock()
+    var base: [String: Any] = [
       "state": name, "textureId": Int(textureId ?? -1), "previewWidth": previewWidth,
       "previewHeight": previewHeight, "quarterTurns": turns, "facing": facing,
       "hasFlash": hasFlash, "canSwitch": canSwitch,
       "microphone": Self.microphoneAccess(),
     ]
+    if let landscape { base["interfaceLandscape"] = landscape }
     return base.merging(zoomFacts()) { _, new in new }
   }
 
