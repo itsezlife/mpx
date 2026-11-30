@@ -325,4 +325,56 @@ void main() {
       );
     });
   });
+  group('output directory', () {
+    // The host names a folder it may never have made (a cache subfolder on
+    // a fresh install): every written output lands there all the same.
+    late MediaPreparer fresh;
+    late String missing;
+
+    setUp(() {
+      missing = '${directory.path}/not/made/yet';
+      fresh = MediaPreparer(
+        codec: codec,
+        transcoder: transcoder,
+        outputDirectory: missing,
+      );
+    });
+
+    test('a photo encodes into a folder that is not there yet', () async {
+      final prepared = await fresh
+          .prepare(
+            PreparationInput(path('photo.jpg')),
+            const PreparationIntent.photo(),
+            PreparationPolicy.$IOS,
+          )
+          .result;
+      expect(prepared.path, startsWith(missing));
+      expect(File(prepared.path).existsSync(), isTrue);
+    });
+
+    test('its thumbnail file lands there too', () async {
+      final prepared = await fresh
+          .prepare(
+            PreparationInput(path('small.png')),
+            const PreparationIntent.photo(),
+            PreparationPolicy.$IOS,
+            thumbnailFile: true,
+          )
+          .result;
+      expect(prepared.thumbnailPath, startsWith(missing));
+      expect(File(prepared.thumbnailPath!).existsSync(), isTrue);
+    });
+
+    test('a video compresses into it', () async {
+      final prepared = await fresh
+          .prepare(
+            PreparationInput(path('clip.mp4')),
+            const PreparationIntent.video(preset: CompressionPreset.low),
+            PreparationPolicy.$IOS,
+          )
+          .result;
+      expect(prepared.path, startsWith(missing));
+      expect(File(prepared.path).existsSync(), isTrue);
+    });
+  });
 }

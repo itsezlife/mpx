@@ -17,3 +17,8 @@ bool $write(String path, List<int> bytes) {
   File(path).writeAsBytesSync(bytes);
   return true;
 }
+
+/// Makes the folder at [path] and its parents when they are not there.
+Future<void> $ensureDirectory(String path) async {
+  await Directory(path).create(recursive: true);
+}

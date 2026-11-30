@@ -62,6 +62,7 @@ final class FakeMediaLibrary implements MediaLibrary {
       modified: created,
       mimeType: video ? 'video/mp4' : 'image/jpeg',
       byteSize: video ? 2400000 + index : 1500000 + index,
+      name: video ? 'VID_$index.mp4' : 'IMG_$index.jpg',
     );
   }
 

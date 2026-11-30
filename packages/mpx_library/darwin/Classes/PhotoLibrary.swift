@@ -197,7 +197,48 @@ import Foundation
       if let modified = asset.modificationDate {
         map["modifiedMs"] = Int(modified.timeIntervalSince1970 * 1000)
       }
+      // The facts of the file `original` lends, so a library item sent as a
+      // file has its name, size and type before it is read: PhotoKit tells
+      // them from its database, without the bytes (nor a cloud download).
+      let resources = PHAssetResource.assetResources(for: asset)
+      if let resource = originalResource(of: asset, among: resources) {
+        map["name"] = fileName(of: resource, among: resources)
+        if let mime = mime(of: resource) { map["mime"] = mime }
+        // Not a declared property: read as the resource's key-value field,
+        // absent (and left out) where a system release does not hold it.
+        if let size = resource.value(forKey: "fileSize") as? CLong, size > 0 {
+          map["size"] = Int(size)
+        }
+      }
       return map
+    }
+
+    /// The resource `original` writes out: the full-size render of an
+    /// edited asset, else its original, else whatever the asset holds.
+    static func originalResource(
+      of asset: PHAsset, among resources: [PHAssetResource]
+    ) -> PHAssetResource? {
+      let preferred: [PHAssetResourceType] =
+        asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
+      return preferred.lazy.compactMap({ type in resources.first { $0.type == type } })
+        .first ?? resources.first
+    }
+
+    /// The name a file of `resource` goes by: the asset's original name
+    /// (`IMG_0001`) with the extension of the bytes lent, as a full-size
+    /// render of an edit is named `FullSizeRender` and may change the type.
+    static func fileName(of resource: PHAssetResource, among resources: [PHAssetResource])
+      -> String
+    {
+      let lent = resource.originalFilename as NSString
+      guard
+        let original = resources.first(where: { $0.type == .photo || $0.type == .video })?
+          .originalFilename as NSString?,
+        original as String != lent as String
+      else { return lent as String }
+      let stem = original.deletingPathExtension
+      let ext = lent.pathExtension
+      return ext.isEmpty ? stem : "\(stem).\(ext)"
     }
 
     // MARK: - Reads
@@ -237,11 +278,7 @@ import Foundation
     ) {
       guard let asset = asset(id) else { return done(.failure(.unavailable("no asset \(id)"))) }
       let resources = PHAssetResource.assetResources(for: asset)
-      let preferred: [PHAssetResourceType] =
-        asset.mediaType == .video ? [.fullSizeVideo, .video] : [.fullSizePhoto, .photo]
-      guard
-        let resource = preferred.lazy.compactMap({ type in resources.first { $0.type == type } })
-          .first ?? resources.first
+      guard let resource = Self.originalResource(of: asset, among: resources)
       else { return done(.failure(.unavailable("no resource for \(id)"))) }
       let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
         "mpx_library_originals", isDirectory: true)

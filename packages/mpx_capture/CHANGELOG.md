@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `MediaPreparer` makes its `outputDirectory` (and its parents) when it is
+  missing, before each item writes. The platform encoders do not make
+  folders (ImageIO on iOS and macOS, `FileOutputStream` on Android), so a
+  host that named a cache subfolder it never made saw every encoded photo,
+  thumbnail file and compressed video fail as `CaptureFailed`, which
+  `CaptureMediaPreparation` reports as `unreadable`, though the source read
+  fine. A host that made the folder sees no change.
+
 - `CameraCaptureSurface.show` takes `exit`, asked as the route pops: a
   `CaptureSurfaceExit` of `morph` (back into the slot, the default and the
   close button's), `cut` (gone in the frame of the pop) or `slideDown` (the

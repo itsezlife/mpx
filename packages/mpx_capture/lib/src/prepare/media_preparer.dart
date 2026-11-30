@@ -93,7 +93,7 @@ final class PreparationJob {
 /// [outputDirectory]; the host deletes them once uploaded.
 final class MediaPreparer {
   /// Creates a preparer over [codec] and [transcoder] that writes into
-  /// [outputDirectory] (which must exist).
+  /// [outputDirectory], made when it is not there.
   MediaPreparer({
     required this.codec,
     required this.transcoder,
@@ -106,7 +106,12 @@ final class MediaPreparer {
   /// Probes and compresses videos.
   final Transcoder transcoder;
 
-  /// Where written files land.
+  /// Where written files land. Each item makes it (and its parents) when
+  /// it is missing, before it writes: a host may name a cache subfolder it
+  /// never made, and the platform may empty a cache folder while the app
+  /// runs. A platform encoder does not make it (ImageIO and
+  /// `FileOutputStream` fail on a missing folder), and that failure read as
+  /// an unreadable source.
   final String outputDirectory;
 
   final Queue<_Pending> _queue = Queue();
@@ -220,6 +225,7 @@ final class MediaPreparer {
       'waitedMs': item.age.inMilliseconds,
     });
     try {
+      await files.$ensureDirectory(outputDirectory);
       final media = switch (item.intent) {
         PreparationIntent$Photo(:final highQuality) => await _photo(
           item,

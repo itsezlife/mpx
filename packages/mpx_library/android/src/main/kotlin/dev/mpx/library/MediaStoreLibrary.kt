@@ -79,6 +79,7 @@ class MediaStoreLibrary(private val context: Context) {
         MediaStore.Files.FileColumns.MEDIA_TYPE,
         MediaStore.MediaColumns.MIME_TYPE,
         MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.DISPLAY_NAME,
         MediaStore.MediaColumns.WIDTH,
         MediaStore.MediaColumns.HEIGHT,
         "duration",
@@ -206,6 +207,7 @@ class MediaStoreLibrary(private val context: Context) {
             "modifiedMs" to cursor.long(MediaStore.MediaColumns.DATE_MODIFIED) * 1000,
             "mime" to mime,
             "size" to cursor.long(MediaStore.MediaColumns.SIZE),
+            "name" to cursor.string(MediaStore.MediaColumns.DISPLAY_NAME),
             "cloud" to false,
         )
     }
