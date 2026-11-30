@@ -17,6 +17,10 @@ import 'package:mpx_capture/src/camera/camera_snapshots.dart';
 /// axis meanwhile. When frames come again the snapshot fades out: 120 ms
 /// after a switch, 180 ms after a resume.
 ///
+/// A turn of the interface and its new size can reach Dart in different
+/// frames; while they disagree ([CameraSessionValue.interfaceLandscape])
+/// the [placeholder] stands in, so no frame shows the scene on its side.
+///
 /// It only shows: pausing the session is the host's call (the library
 /// grid's camera slot hands it the signals). [placeholder] stands in while
 /// there is no texture (opening, denied, failed, closed, or a fake).
@@ -35,7 +39,8 @@ class CameraPreview extends StatefulWidget {
   /// How the frames fill the widget.
   final BoxFit fit;
 
-  /// Shown while there is no texture.
+  /// Shown while there is no texture, and while the session's turn and the
+  /// layout's shape disagree.
   final Widget placeholder;
 
   /// How long the preview turns over on a switch.
@@ -267,6 +272,19 @@ class _CameraPreviewState extends State<CameraPreview>
     setState(() {});
   }
 
+  // Whether the turn belongs to the interface's other shape: the new size
+  // laid out before the session's turn landed, or the turn before the size.
+  // Drawn so, the frames would stand on their side for a frame or more; the
+  // placeholder stands in instead. No turn is guessed: a portrait to
+  // landscape turn can go either way.
+  static bool _staleTurn(BuildContext context, CameraSessionValue now) {
+    final landscape = now.interfaceLandscape;
+    if (landscape == null) return false;
+    final size = MediaQuery.maybeSizeOf(context);
+    if (size == null) return false;
+    return (size.width > size.height) != landscape;
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = widget.session.value.value;
@@ -275,7 +293,10 @@ class _CameraPreviewState extends State<CameraPreview>
     final drawn = _waiting && _stub == null ? _drawn : now;
     final textureId = now.textureId;
     final size = drawn.previewSize ?? now.previewSize;
-    if (!now.isAvailable || textureId == null || size == null) {
+    if (!now.isAvailable ||
+        textureId == null ||
+        size == null ||
+        _staleTurn(context, now)) {
       return widget.placeholder;
     }
     Widget frames = RepaintBoundary(

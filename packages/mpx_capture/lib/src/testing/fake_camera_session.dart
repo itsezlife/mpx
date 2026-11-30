@@ -202,9 +202,15 @@ final class FakeCameraSession implements CameraSession {
   /// The interface turned so that [quarterTurns] clockwise stand the frames
   /// upright, as a platform session reports each turn of the display (a
   /// recording included: its file keeps the turn it started with).
-  void turnInterface(int quarterTurns) {
+  /// [landscape] is the interface's shape the turn belongs to
+  /// ([CameraSessionValue.interfaceLandscape]); null leaves it unsaid.
+  void turnInterface(int quarterTurns, {bool? landscape}) {
     if (_disposed) return;
-    _value.value = _now.copyWith(quarterTurns: quarterTurns % 4);
+    _value.value = _now.copyWith(
+      quarterTurns: quarterTurns % 4,
+      interfaceLandscape: landscape,
+      replaceInterfaceLandscape: true,
+    );
   }
 
   /// The points focused at, in order.

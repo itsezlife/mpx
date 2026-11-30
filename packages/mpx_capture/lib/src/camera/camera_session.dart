@@ -49,6 +49,7 @@ final class CameraSessionValue {
     this.textureId,
     this.previewSize,
     this.quarterTurns = 0,
+    this.interfaceLandscape,
     this.hasFlash = false,
     this.canSwitchCamera = false,
     this.frameRateCap,
@@ -91,6 +92,17 @@ final class CameraSessionValue {
   /// session lives, the half turns between the two landscapes too; the
   /// texture's frames themselves never turn.
   final int quarterTurns;
+
+  /// Whether the interface was wider than tall when [quarterTurns] was
+  /// taken (the platform's window, where the host lays out), or null where
+  /// the platform does not say.
+  ///
+  /// A turn reaches Dart over a channel while the interface's new size
+  /// reaches it over another, and the two can land in different frames. A
+  /// preview laid out in the other shape knows its turn is stale and shows
+  /// no frames until the turn catches up: the frames drawn with the old turn
+  /// in the new size would show the scene on its side.
+  final bool? interfaceLandscape;
 
   /// Whether the camera has a flash.
   final bool hasFlash;
@@ -148,7 +160,8 @@ final class CameraSessionValue {
   bool get isAvailable => state == CameraSessionState.available;
 
   /// A copy with the given fields replaced; [frameRateCap] is replaced only
-  /// when [replaceFrameRateCap] is true (so null can be set).
+  /// when [replaceFrameRateCap] is true, and [interfaceLandscape] when it is
+  /// given or [replaceInterfaceLandscape] is true (so null can be set).
   CameraSessionValue copyWith({
     CameraSessionState? state,
     CameraFacing? facing,
@@ -158,6 +171,8 @@ final class CameraSessionValue {
     int? textureId,
     MediaDimensions? previewSize,
     int? quarterTurns,
+    bool? interfaceLandscape,
+    bool replaceInterfaceLandscape = false,
     bool? hasFlash,
     bool? canSwitchCamera,
     int? frameRateCap,
@@ -181,6 +196,9 @@ final class CameraSessionValue {
     textureId: textureId ?? this.textureId,
     previewSize: previewSize ?? this.previewSize,
     quarterTurns: quarterTurns ?? this.quarterTurns,
+    interfaceLandscape: replaceInterfaceLandscape
+        ? interfaceLandscape
+        : interfaceLandscape ?? this.interfaceLandscape,
     hasFlash: hasFlash ?? this.hasFlash,
     canSwitchCamera: canSwitchCamera ?? this.canSwitchCamera,
     frameRateCap: replaceFrameRateCap ? frameRateCap : this.frameRateCap,
@@ -207,6 +225,7 @@ final class CameraSessionValue {
       other.textureId == textureId &&
       other.previewSize == previewSize &&
       other.quarterTurns == quarterTurns &&
+      other.interfaceLandscape == interfaceLandscape &&
       other.hasFlash == hasFlash &&
       other.canSwitchCamera == canSwitchCamera &&
       other.frameRateCap == frameRateCap &&
@@ -231,6 +250,7 @@ final class CameraSessionValue {
     textureId,
     previewSize,
     quarterTurns,
+    interfaceLandscape,
     hasFlash,
     canSwitchCamera,
     frameRateCap,
@@ -274,7 +294,8 @@ final class CameraSessionValue {
 ///   records. Captures are not mirrored, except a front camera's photo
 ///   taken with `mirrorFront`.
 /// - Orientation: [CameraSessionValue.quarterTurns] follows every turn of
-///   the interface. A photo is saved upright as the device is held at the
+///   the interface, reported with [CameraSessionValue.interfaceLandscape]
+///   as soon as the platform lays the interface out in its new shape. A photo is saved upright as the device is held at the
 ///   shutter on Android (the display's way until the accelerometer has
 ///   read) and as the interface stands on iOS; a video as the interface
 ///   stood at its start. On Android the screen holds its rotation while a

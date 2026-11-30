@@ -23,6 +23,17 @@
   point of the camera's own frames, which lie on their side in portrait.
 - `FakeCameraSession.turnInterface` reports a turn of the interface, as a
   platform session does.
+- A turn of the interface no longer shows the preview on its side for a
+  few frames. On Android the turn reached Dart two or three frames after
+  the new layout (the display listener, then the camera, then the event
+  channel); it now leaves in the same layout pass that hands Flutter the
+  new size, worked out from the display's rotation. iOS sends it straight
+  from the scene's geometry change instead of through the session queue.
+- `CameraSessionValue.interfaceLandscape`: the interface's shape the turn
+  belongs to. `CameraPreview` shows its placeholder while the layout has
+  the other shape, so a turn that still lands a frame late never draws
+  the frames sideways. `FakeCameraSession.turnInterface` takes it as
+  `landscape`; a value without it (null) is never covered.
 
 - `MediaPreparer` makes its `outputDirectory` (and its parents) when it is
   missing, before each item writes. The platform encoders do not make

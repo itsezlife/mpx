@@ -381,6 +381,7 @@ final class _PlatformCameraSession implements CameraSession {
           ? MediaDimensions(width, height)
           : null,
       quarterTurns: map['quarterTurns'] as int?,
+      interfaceLandscape: map['interfaceLandscape'] as bool?,
       facing: switch (map['facing']) {
         final String name => CameraFacing.values.byName(name),
         _ => null,
