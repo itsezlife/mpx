@@ -170,6 +170,51 @@ abstract final class MiniThumbnail {
     }
   }
 
+  /// [bytes], an encoded still, as the small preview a descriptor carries
+  /// (`MediaDescriptor.preview`) and a `PreviewStore` keeps: scaled to at
+  /// most [maxEdge] pixels on its longer side, aspect kept, unblurred, PNG.
+  /// A host keeps it beside its own record of the content (a sent message's
+  /// item), so a later show decodes a few hundred bytes from memory instead
+  /// of reading the thumbnail, or the store, first.
+  ///
+  /// Unblurred, as the derived previews are: the blur is the decode's, so a
+  /// kept preview follows the platform's style. Fails when [bytes] are not
+  /// an image the engine reads.
+  static Future<Uint8List> encode(Uint8List bytes) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final (width, height) = const PreviewBlurPass(
+          radius: 0,
+          maxEdge: maxEdge,
+        ).sizeOf(descriptor.width, descriptor.height);
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: width,
+          targetHeight: height,
+        );
+        try {
+          final image = (await codec.getNextFrame()).image;
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            if (data == null) {
+              throw StateError('The preview did not encode as PNG.');
+            }
+            return data.buffer.asUint8List();
+          } finally {
+            image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  }
+
   /// [decode] from an image the caller has already read the header of (and
   /// still owns), for a decoder that reads its size before it chooses.
   @internal

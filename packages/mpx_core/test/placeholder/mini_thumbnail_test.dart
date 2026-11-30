@@ -153,4 +153,42 @@ void main() {
       });
     });
   });
+
+  group('encode', () {
+    testWidgets('a still becomes a PNG at most 40 px on its long edge, '
+        'unblurred', (tester) async {
+      await tester.runAsync(() async {
+        final png = await MiniThumbnail.encode(await _halves(200, 100));
+        final codec = await ui.instantiateImageCodec(png);
+        final image = (await codec.getNextFrame()).image;
+
+        expect((image.width, image.height), (40, 20));
+        final row = await _redOfRow(image, 10);
+        expect(row.where((red) => red > 8 && red < 247).length, lessThan(2));
+        image.dispose();
+        codec.dispose();
+      });
+    });
+
+    testWidgets('a small still keeps its size', (tester) async {
+      await tester.runAsync(() async {
+        final png = await MiniThumbnail.encode(await _halves(20, 10));
+        final codec = await ui.instantiateImageCodec(png);
+        final image = (await codec.getNextFrame()).image;
+
+        expect((image.width, image.height), (20, 10));
+        image.dispose();
+        codec.dispose();
+      });
+    });
+
+    testWidgets('bytes that are no image fail', (tester) async {
+      await tester.runAsync(() async {
+        await expectLater(
+          MiniThumbnail.encode(Uint8List.fromList([1, 2, 3])),
+          throwsA(anything),
+        );
+      });
+    });
+  });
 }

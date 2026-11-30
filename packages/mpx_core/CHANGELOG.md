@@ -11,6 +11,21 @@
   run; before, it went to `package:listen`'s `Listenable.onError`, which a
   host had to set to keep the other callbacks running.
 
+- `AssetPipeline.warmPreviews(keys)` decodes, ahead of any surface, the
+  preview each key's first attach would draw: the raster preview its known
+  descriptor carries, else the one the pipeline derived and stored. It
+  answers how many are decoded. A host about to show a window of content
+  after a cold start (the messages a chat opens at) calls it, under its own
+  deadline, so those surfaces draw their preview in the frame they first
+  paint. Before, only `warmPreview(descriptor)` warmed, and only a
+  descriptor's own preview: content whose preview lived in the store
+  painted nothing for its first frames while the store was read on its
+  worker and the preview decoded.
+- `MiniThumbnail.encode(bytes)` makes the small preview a descriptor
+  carries from an encoded still: at most 40 px on its longer side,
+  unblurred, PNG, the form the pipeline stores the previews it derives in.
+  A host keeps it with its own record of the content (a sent item), so the
+  content has its preview again after a restart without reading anything.
 - A sent upload (`AssetTransfer.sent`: its upload finished or was reused,
   its content not yet published) keeps the upload's cancel over a full
   ring (`MediaStatus.progress(1, upload: true)`) until it reads `none`,

@@ -235,6 +235,45 @@ final class AssetPipeline implements AssetProducer {
     }
   }
 
+  /// Decodes now, ahead of any surface, the preview the first attach of each
+  /// of [keys] would draw: the raster preview its known descriptor carries,
+  /// else, for a descriptor without one (or a key not known yet), the one
+  /// this pipeline derived and stored (`PreviewStore`), from memory or disk.
+  /// Completes once each is decoded or found missing, with how many are now
+  /// decoded: each of those draws its preview inside `produce`, in the
+  /// frame its surface first paints.
+  ///
+  /// For a host about to show a window of content after a cold start (the
+  /// messages a chat opens at): without it each surface's first frames
+  /// paint nothing while its preview is read and decoded. The host bounds
+  /// the wait; a decode that lands after it still serves the next attach.
+  /// An outline preview needs no warming (it is drawn inside `produce`) and
+  /// is not counted.
+  Future<int> warmPreviews(Iterable<MediaKey> keys) async {
+    if (_disposed) return 0;
+    final warmed = await Future.wait([
+      for (final key in keys.toSet()) _warm(key),
+    ]);
+    return warmed.where((decoded) => decoded).length;
+  }
+
+  // Whether the preview of [key] is decoded, decoding it first if not.
+  Future<bool> _warm(MediaKey key) async {
+    if (_previews.has(key)) return true;
+    final encoded = switch (_directory.lookup(key)?.preview) {
+      MediaPreview$Raster(:final encoded) => encoded,
+      MediaPreview$Outline() => null,
+      null => switch (_previewStore) {
+        final store? => store.peek(key) ?? await store.read(key),
+        null => null,
+      },
+    };
+    if (encoded == null || _disposed) return false;
+    final image = await _previews.decode(key, encoded, _previewBlur);
+    image?.dispose();
+    return image != null;
+  }
+
   /// Cancels every attempt and forgets every descriptor. Idempotent. The
   /// fetcher, the decoders and the resolver stay the host's to dispose.
   void dispose() {
@@ -1113,6 +1152,9 @@ final class _DecodedPreviews {
   final LinkedHashMap<MediaKey, ui.Image> _images = LinkedHashMap();
   final Map<MediaKey, Future<ui.Image?>> _decoding = {};
   bool _disposed = false;
+
+  /// Whether the preview of [key] is decoded and kept.
+  bool has(MediaKey key) => _images.containsKey(key);
 
   /// A copy of the decoded preview of [key], which the caller owns, or null.
   ui.Image? take(MediaKey key) {
