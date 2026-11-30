@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/origin_bridge.dart';
+import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 
 /// Collects the [ViewerOrigin]s below it and answers for them as the
 /// viewer's [OriginBridge]: where each thumbnail sits (its rectangle,
@@ -30,6 +31,8 @@ class ViewerOriginScope extends StatefulWidget {
     required this.child,
     this.source,
     this.onReveal,
+    this.visibleBand,
+    this.flightLink,
     super.key,
   });
 
@@ -40,6 +43,18 @@ class ViewerOriginScope extends StatefulWidget {
   /// Scrolls the host's surface to the item at a gallery index whose origin
   /// is not built; completes when it is.
   final Future<void> Function(int index)? onReveal;
+
+  /// The part of the surface its own chrome leaves uncovered (under a bar
+  /// pinned over its top, above the bars over its bottom), in global
+  /// coordinates as drawn, read on every frame of a flight; each origin's
+  /// clip is cut to it. Null when no chrome covers the surface.
+  final Rect? Function()? visibleBand;
+
+  /// The [ViewerFlightLayer] the surface mounts between its content and its
+  /// chrome: a viewer opened from these origins draws its flight there too
+  /// (`MediaViewer.show` passes it), so a bar covers the flying picture as
+  /// it covers the item. None when null.
+  final ViewerFlightLink? flightLink;
 
   /// The surface.
   final Widget child;
@@ -125,7 +140,10 @@ class ViewerOriginScopeState extends State<ViewerOriginScope>
       return GalleryOrigin(
         rect: place.rect,
         radius: origin.widget.borderRadius,
-        clip: place.clip,
+        clip: switch ((place.clip, widget.visibleBand?.call())) {
+          (final clip?, final band?) => clip.intersect(band),
+          (final clip, final band) => clip ?? band,
+        },
         position: origin.widget.position?.call(),
         fit: origin.widget.fit,
       );

@@ -16,6 +16,7 @@ import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/library/picker_strip_controller.dart';
 import 'package:mpx_ui/src/library/picker_viewer.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
+import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 
@@ -73,6 +74,7 @@ class LibraryPicker extends StatefulWidget {
     this.controller,
     this.lookup,
     this.gridBuilder,
+    this.chromeOverGrid = EdgeInsets.zero,
     this.active = true,
     this.captures,
     this.opensFirstCapture = true,
@@ -214,6 +216,13 @@ class LibraryPicker extends StatefulWidget {
   /// thumb, say), below the header and banners; null shows the grid as is.
   final Widget Function(BuildContext context, Widget grid)? gridBuilder;
 
+  /// The host's chrome drawn over the grid's edges (a bar pinned over its
+  /// top), besides the bars over its bottom that come as its bottom
+  /// padding. The viewer's flight shows above the chrome only where the
+  /// chrome leaves the grid uncovered; under the chrome the grid's flight
+  /// layer draws it, and the chrome covers it as it covers the cells.
+  final EdgeInsets chromeOverGrid;
+
   /// Whether the host's page holding the picker is active and uncovered.
   final bool active;
 
@@ -231,6 +240,28 @@ class LibraryPickerState extends State<LibraryPicker> {
   bool _asked = false;
   bool _viewerOpen = false;
   final GlobalKey<ViewerOriginScopeState> _origins = GlobalKey();
+
+  // The grid's flight layer, over the grid and under the host's chrome,
+  // and the box it covers.
+  final ViewerFlightLink _flight = ViewerFlightLink();
+  final GlobalKey _gridBox = GlobalKey();
+
+  // The part of the grid the host's chrome leaves uncovered, in global
+  // coordinates as drawn; null while the grid is not laid out.
+  Rect? _visibleBand() {
+    final box = _gridBox.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final covered =
+        widget.chromeOverGrid +
+        EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+    final band = covered.deflateRect(Offset.zero & box.size);
+    return MatrixUtils.transformRect(
+      box.getTransformTo(null),
+      band.height < 0
+          ? Rect.fromLTWH(band.left, band.top, band.width, 0)
+          : band,
+    );
+  }
 
   /// The pages of the album the grid shows, or null before one is chosen:
   /// a host's own view of the same album (a camera page's strip listing it
@@ -347,6 +378,7 @@ class LibraryPickerState extends State<LibraryPicker> {
 
   @override
   void dispose() {
+    _flight.dispose();
     widget.library.access.removeListener(_onAccess);
     widget.captures?.removeListener(_onCaptures);
     unawaited(_changes?.cancel());
@@ -436,6 +468,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       subtitleOf: widget.viewerSubtitleOf,
       overCamera: overCamera,
       bridge: _origins.currentState?.bridgeFor(gallery),
+      flightLink: _flight,
     );
     if (mounted) setState(() => _viewerOpen = false);
     widget.onViewerClosed?.call();
@@ -569,7 +602,18 @@ class LibraryPickerState extends State<LibraryPicker> {
                 : ViewerOriginScope(
                     key: _origins,
                     source: _gallery,
-                    child: widget.gridBuilder?.call(context, grid) ?? grid,
+                    visibleBand: _visibleBand,
+                    flightLink: _flight,
+                    child: Stack(
+                      key: _gridBox,
+                      fit: StackFit.expand,
+                      children: [
+                        widget.gridBuilder?.call(context, grid) ?? grid,
+                        // Over the grid, under whatever the host draws
+                        // over the picker.
+                        ViewerFlightLayer(link: _flight),
+                      ],
+                    ),
                   ),
           ),
         ],

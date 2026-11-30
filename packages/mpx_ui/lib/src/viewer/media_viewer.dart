@@ -19,6 +19,7 @@ import 'package:mpx_ui/src/viewer/origin_bridge.dart';
 import 'package:mpx_ui/src/viewer/viewer_actions.dart';
 import 'package:mpx_ui/src/viewer/viewer_backdrop.dart';
 import 'package:mpx_ui/src/viewer/viewer_chrome_overlay.dart';
+import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 import 'package:mpx_ui/src/viewer/viewer_loading.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 import 'package:mpx_ui/src/viewer/viewer_photo_page.dart';
@@ -237,6 +238,7 @@ class MediaViewer extends StatefulWidget {
     this.onVideoLeft,
     this.onOpenElsewhere,
     this.onPictureTap,
+    this.flightLink,
   });
 
   /// The items.
@@ -322,13 +324,20 @@ class MediaViewer extends StatefulWidget {
   /// video with a player under it plays or pauses as the policy says.
   final void Function(int index, GalleryItem item)? onPictureTap;
 
+  /// The [ViewerFlightLayer] on the surface the viewer opens from: while it
+  /// opens and closes on an origin, the flying picture is drawn there too,
+  /// under the surface's chrome, as the item is. None when null: the flight
+  /// is drawn in the viewer alone.
+  final ViewerFlightLink? flightLink;
+
   /// Pushes a viewer as a transparent route over [context]'s navigator and
   /// completes when it has closed.
   ///
   /// Without a [bridge] the viewer opens from and closes to the
   /// `ViewerOrigin`s of the closest `ViewerOriginScope` above [context], if
-  /// any. Without a [policy] it takes the one [ViewerPolicyScope.resolve]
-  /// gives for [context].
+  /// any, and without a [flightLink] it flies through that scope's. Without
+  /// a [policy] it takes the one [ViewerPolicyScope.resolve] gives for
+  /// [context].
   static Future<void> show(
     BuildContext context, {
     required GallerySource source,
@@ -349,10 +358,11 @@ class MediaViewer extends StatefulWidget {
     Duration? Function(int index, GalleryItem item)? videoStartOf,
     void Function(int index, GalleryItem item, Duration position)? onVideoLeft,
     Future<void> Function(int index, GalleryItem item)? onOpenElsewhere,
+    ViewerFlightLink? flightLink,
   }) {
     final cache = scope ?? AssetCacheProvider.of(context);
-    final origins =
-        bridge ?? ViewerOriginScope.maybeOf(context)?.bridgeFor(source);
+    final originScope = ViewerOriginScope.maybeOf(context);
+    final origins = bridge ?? originScope?.bridgeFor(source);
     final rules = ViewerPolicyScope.resolve(context, policy: policy);
     final text = MpxTextRoot.styleOf(context);
     return Navigator.of(context).push<void>(
@@ -381,6 +391,7 @@ class MediaViewer extends StatefulWidget {
             videoStartOf: videoStartOf,
             onVideoLeft: onVideoLeft,
             onOpenElsewhere: onOpenElsewhere,
+            flightLink: flightLink ?? originScope?.widget.flightLink,
             onClosed: () => Navigator.of(routeContext).pop(),
           ),
         ),
@@ -396,7 +407,8 @@ enum _Phase { opening, open, closing, closed }
 
 /// The state of a [MediaViewer]: [close] closes it as the back button does.
 class MediaViewerState extends State<MediaViewer>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin
+    implements ViewerFlight {
   late int _index = widget.initialIndex;
 
   // The index the viewer opened on, moved with the gallery's items
@@ -581,6 +593,7 @@ class MediaViewerState extends State<MediaViewer>
     _controls.addListener(_syncBottomBar);
     _settingsOpen.addListener(_syncHold);
     widget.controller?._attach(this);
+    widget.flightLink?.attach(this);
     _shownId = widget.source.itemAt(_index)?.id;
     widget.source.addListener(_onSource);
     widget.source.loadAround(_index);
@@ -625,6 +638,7 @@ class MediaViewerState extends State<MediaViewer>
     _releaseTransitionHold();
     _spaceHold?.cancel();
     widget.controller?._detach(this);
+    widget.flightLink?.detach(this);
     _releaseVideo();
     _releaseNeighbours();
     _focus.dispose();
@@ -665,6 +679,10 @@ class MediaViewerState extends State<MediaViewer>
     if (!identical(widget.controller, oldWidget.controller)) {
       oldWidget.controller?._detach(this);
       widget.controller?._attach(this);
+    }
+    if (!identical(widget.flightLink, oldWidget.flightLink)) {
+      oldWidget.flightLink?.detach(this);
+      widget.flightLink?.attach(this);
     }
     if (!identical(widget.source, oldWidget.source)) {
       oldWidget.source.removeListener(_onSource);
@@ -1354,6 +1372,7 @@ class MediaViewerState extends State<MediaViewer>
         if (!mounted || _phase != _Phase.opening) return;
         _releaseTransitionHold();
         setState(() => _phase = _Phase.open);
+        widget.flightLink?.changed();
         _syncSystemBars();
         _session?.autoHide = true;
         _notifyController();
@@ -1468,6 +1487,7 @@ class MediaViewerState extends State<MediaViewer>
     // the picture has landed in its place, as the close ends.
     _cover(null);
     setState(() => _phase = _Phase.closed);
+    widget.flightLink?.changed();
     _notifyController();
     widget.onClosed?.call();
   }
@@ -1514,6 +1534,8 @@ class MediaViewerState extends State<MediaViewer>
 
   void _onTransition() {
     setState(() {});
+    // The surface's copy of the flight moves on the same frame.
+    widget.flightLink?.changed();
     _reportBackdrop();
   }
 
@@ -1731,6 +1753,8 @@ class MediaViewerState extends State<MediaViewer>
   Widget _build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       _size = constraints.biggest;
+      // The box the flight's coordinates are in, for a surface's layer.
+      _space = context.findRenderObject() as RenderBox?;
       final background = widget.tokens.background;
       final desktop = _policy.desktopInput;
       Widget viewer = PopScope(
@@ -1742,8 +1766,10 @@ class MediaViewerState extends State<MediaViewer>
           fit: StackFit.expand,
           children: [
             // A cross-fade's copy of the origin flies under the background,
-            // as the surface's own copy does.
-            if (_crossFade() case final fade?) _surfaceCopy(fade),
+            // as the surface's own copy does: in the surface's flight layer
+            // when it has one, else here.
+            if (_crossFade() case final fade? when !_flightOnSurface)
+              _surfaceCopy(fade, cut: true),
             IgnorePointer(
               key: const ValueKey('mpx-viewer-background'),
               child: ColoredBox(
@@ -2127,24 +2153,28 @@ class MediaViewerState extends State<MediaViewer>
     ),
   );
 
-  // The copy under the background: cut to the origin's clip, as the
-  // surface's bars over it would cut the surface's own.
-  Widget _surfaceCopy(_CrossFadeFrame fade) {
+  // The copy under the background. In the viewer it is [cut] to the
+  // origin's clip, as the surface's bars over it would cut the surface's
+  // own; in the surface's flight layer the bars themselves cover it.
+  Widget _surfaceCopy(_CrossFadeFrame fade, {required bool cut}) {
     final window = fade.window;
+    final copy = Opacity(
+      opacity: fade.surfaceCopy.clamp(0.0, 1.0),
+      child: _originCopy(fade),
+    );
     return Positioned.fromRect(
       key: const ValueKey('mpx-viewer-surface-copy'),
       rect: window,
       child: IgnorePointer(
-        child: ClipRect(
-          clipper: _GlobalClip(
-            fade.origin.clip ?? Offset.zero & _size,
-            window.topLeft,
-          ),
-          child: Opacity(
-            opacity: fade.surfaceCopy.clamp(0.0, 1.0),
-            child: _originCopy(fade),
-          ),
-        ),
+        child: !cut
+            ? copy
+            : ClipRect(
+                clipper: _GlobalClip(
+                  fade.origin.clip ?? Offset.zero & _size,
+                  window.topLeft,
+                ),
+                child: copy,
+              ),
       ),
     );
   }
@@ -2183,48 +2213,113 @@ class MediaViewerState extends State<MediaViewer>
 
   Widget _morph() {
     if (_crossFade() case final fade?) return _crossFadeMorph(fade);
-    final (start, end, item) = (_from, _to, widget.source.itemAt(_index));
-    if (start == null || end == null || item == null) {
-      return const SizedBox.shrink();
-    }
-    final (from, to) = _liveEnds(start, end);
-    final t = _transitionT;
-    final rect = Rect.lerp(from.rect, to.rect, t)!;
-    final radius = _cornersAt(from, to, t);
-    final opacity = from.opacity + (to.opacity - from.opacity) * t;
-    // What shows of each end runs to the other's on the flight's pace,
-    // edge by edge: the part of the cell inside the list's visible band
-    // grows into the whole picture, and a cell half under the surface's
-    // header comes out from under it. A clip that ran from the band to the
-    // screen instead cut the picture early and let it go late, drawn over
-    // the header and the composer for most of the flight.
-    final clip = Rect.lerp(from.shown, to.shown, t)!;
-    final fitted = _fittedRect(_index, null).size;
-    // Morphing to an origin crops the picture as the surface does; a picture
-    // that fades or slides keeps its whole frame.
-    final fit = _phase == _Phase.closing && _fadeOut
-        ? BoxFit.contain
-        : BoxFit.cover;
+    final frame = _morphFrame();
+    if (frame == null) return const SizedBox.shrink();
+    final rect = frame.rect;
     return Stack(
       children: [
         Positioned.fromRect(
           key: const ValueKey('mpx-viewer-morph'),
           rect: rect,
           child: ClipRect(
-            clipper: _GlobalClip(clip, rect.topLeft),
-            child: Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: _policy.openStyle == ViewerOpenStyle.reveal
-                    ? _revealed(from, to, t, rect, fitted, item)
-                    : _morphPicture(item, fitted, fit),
-              ),
-            ),
+            clipper: _GlobalClip(frame.clip, rect.topLeft),
+            child: _morphContent(frame),
           ),
         ),
       ],
     );
+  }
+
+  // This frame of the morph, or null when nothing flies.
+  _MorphFrame? _morphFrame() {
+    final (start, end, item) = (_from, _to, widget.source.itemAt(_index));
+    if (start == null || end == null || item == null) return null;
+    final (from, to) = _liveEnds(start, end);
+    final t = _transitionT;
+    return _MorphFrame(
+      from: from,
+      to: to,
+      t: t,
+      item: item,
+      rect: Rect.lerp(from.rect, to.rect, t)!,
+      // What shows of each end runs to the other's on the flight's pace,
+      // edge by edge: the part of the cell inside the list's visible band
+      // grows into the whole picture, and a cell half under the surface's
+      // header comes out from under it. A clip that ran from the band to
+      // the screen instead cut the picture early and let it go late, drawn
+      // over the header and the composer for most of the flight.
+      clip: Rect.lerp(from.shown, to.shown, t)!,
+    );
+  }
+
+  // The morph's picture in its rectangle: its opacity, its corners.
+  Widget _morphContent(_MorphFrame frame) {
+    final (from, to, t) = (frame.from, frame.to, frame.t);
+    final opacity = from.opacity + (to.opacity - from.opacity) * t;
+    final fitted = _fittedRect(_index, null).size;
+    // Morphing to an origin crops the picture as the surface does; a picture
+    // that fades or slides keeps its whole frame.
+    final fit = _phase == _Phase.closing && _fadeOut
+        ? BoxFit.contain
+        : BoxFit.cover;
+    return Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: ClipRRect(
+        borderRadius: _cornersAt(from, to, t),
+        child: _policy.openStyle == ViewerOpenStyle.reveal
+            ? _revealed(from, to, t, frame.rect, fitted, frame.item)
+            : _morphPicture(frame.item, fitted, fit),
+      ),
+    );
+  }
+
+  // --- Flight on the surface --------------------------------------------------
+
+  // Whether the surface has a flight layer for this viewer.
+  bool get _flightOnSurface => widget.flightLink?.hasLayer ?? false;
+
+  RenderBox? _space;
+
+  @override
+  RenderBox? get space => switch (_space) {
+    final box? when mounted && box.attached => box,
+    _ => null,
+  };
+
+  // The flight as the surface's layer draws it, under the surface's chrome:
+  // the same picture, rectangle and corners as the viewer's own copy, but
+  // not cut to the origin's clip, so the part under a bar is there for the
+  // bar to cover (and its glass to blur) as it covers the item. Only a
+  // flight with an origin at one end: a picture that slides or fades off
+  // has no place on the surface.
+  @override
+  Widget buildOnSurface(BuildContext context) {
+    final flying = _phase == _Phase.opening || _phase == _Phase.closing;
+    if (!mounted || !flying || _size.isEmpty) return const SizedBox.shrink();
+    final Widget? copy;
+    if (_crossFade() case final fade?) {
+      copy = _surfaceCopy(fade, cut: false);
+    } else if (_morphFrame() case final frame?
+        when frame.from.atOrigin || frame.to.atOrigin) {
+      copy = Positioned.fromRect(
+        key: const ValueKey('mpx-viewer-flight-copy'),
+        rect: frame.rect,
+        child: _morphContent(frame),
+      );
+    } else {
+      copy = null;
+    }
+    if (copy == null) return const SizedBox.shrink();
+    Widget flight = SizedBox.fromSize(
+      size: _size,
+      child: Stack(alignment: Alignment.topLeft, children: [copy]),
+    );
+    // The layer is in the surface's tree: the pictures attach to the
+    // viewer's cache there too.
+    if (_cache case final cache?) {
+      flight = AssetCacheProvider(scope: cache, child: flight);
+    }
+    return flight;
   }
 
   // The reveal: the picture moves from covering the origin to its fitted
@@ -2603,6 +2698,26 @@ final class _CrossFadeFrame {
 
 /// One end of a morph.
 @immutable
+// One frame of the morph: its ends read on this frame, the progress, the
+// picture's rectangle and the part of it the viewer shows.
+final class _MorphFrame {
+  const _MorphFrame({
+    required this.from,
+    required this.to,
+    required this.t,
+    required this.item,
+    required this.rect,
+    required this.clip,
+  });
+
+  final _Frame from;
+  final _Frame to;
+  final double t;
+  final GalleryItem item;
+  final Rect rect;
+  final Rect clip;
+}
+
 final class _Frame {
   const _Frame(
     this.rect, {
