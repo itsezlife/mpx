@@ -15,8 +15,11 @@ import CoreVideo
 /// an AVAssetWriter (H.264, AAC) fed from the same outputs for videos.
 ///
 /// Capture callbacks, the writer and every control run on one serial queue.
-/// The frames are upright (portrait on iOS) and never mirrored; the Dart
-/// preview mirrors a front camera. iOS records without the microphone while
+/// The frames are upright in portrait (on iOS) and never mirrored; the
+/// Dart preview turns them by the interface's rotation (`quarterTurns`,
+/// followed through every turn) and mirrors a front camera. A photo is saved
+/// upright in the interface's orientation at the shutter, a video in the
+/// one at its start. iOS records without the microphone while
 /// a call is active.
 final class CameraSession: NSObject, FlutterTexture,
   AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate,
@@ -48,6 +51,19 @@ final class CameraSession: NSObject, FlutterTexture,
   private var opened: (([String: Any]) -> Void)?
   private var closed = false
   private var paused = false
+  // The interface's quarter turns (`DisplayRotation`), copied onto the
+  // queue.
+  private var turns = 0
+  private lazy var rotation = DisplayRotation { [weak self] turns in
+    guard let self else { return }
+    self.queue.async {
+      guard !self.closed, turns != self.turns else { return }
+      self.turns = turns
+      if self.opened == nil, self.previewWidth > 0 {
+        self.emit(self.state("available").merging(["job": self.id, "type": "camera"]) { $1 })
+      }
+    }
+  }
 
   private var writer: AVAssetWriter?
   private var writerVideo: AVAssetWriterInput?
@@ -98,7 +114,11 @@ final class CameraSession: NSObject, FlutterTexture,
       } catch {
         return done(["state": "failed"])
       }
-      self.textureId = DispatchQueue.main.sync { self.textures.register(self) }
+      self.textureId = DispatchQueue.main.sync {
+        self.rotation.start()
+        self.turns = self.rotation.turns
+        return self.textures.register(self)
+      }
       self.opened = done
       self.session.startRunning()
       self.queue.asyncAfter(deadline: .now() + 5) {
@@ -259,17 +279,26 @@ final class CameraSession: NSObject, FlutterTexture,
   }
 
   /// Focuses and exposes at (x, y) of the preview as shown, 0 to 1 from its
-  /// top left (the preview stands upright; the front camera's is mirrored).
+  /// top left (the preview turns the portrait frames by the interface's
+  /// quarter turns; the front camera's is mirrored).
   func focusAt(x: Double, y: Double) {
     queue.async {
       guard let device = self.cameraInput?.device,
         (try? device.lockForConfiguration()) != nil
       else { return }
       defer { device.unlockForConfiguration() }
-      let shownX = self.facing == "front" ? 1 - x : x
+      let u = self.facing == "front" ? 1 - x : x
+      // The point of the portrait frame under it, the preview's turn undone.
+      let (fx, fy): (Double, Double) =
+        switch ((self.turns % 4) + 4) % 4 {
+        case 1: (y, 1 - u)
+        case 2: (1 - u, 1 - y)
+        case 3: (1 - y, u)
+        default: (u, y)
+        }
       // The sensor's point of interest is in landscape: (0, 0) top left
       // with the home button on the right.
-      let point = CGPoint(x: y, y: 1 - shownX)
+      let point = CGPoint(x: fy, y: 1 - fx)
       if device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.autoFocus) {
         device.focusPointOfInterest = point
         device.focusMode = .autoFocus
@@ -336,6 +365,9 @@ final class CameraSession: NSObject, FlutterTexture,
         connection.isVideoMirroringSupported
       {
         connection.isVideoMirrored = mirrorFront && self.facing == "front"
+      }
+      if let connection = self.photoOutput.connection(with: .video) {
+        Self.rotate(connection, turns: self.turns)
       }
       let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
       #if os(iOS)
@@ -462,6 +494,7 @@ final class CameraSession: NSObject, FlutterTexture,
       }
       self.photoRequests.removeAll()
       if self.session.isRunning { self.session.stopRunning() }
+      DispatchQueue.main.async { self.rotation.stop() }
       if let id = self.textureId {
         self.textureId = nil
         DispatchQueue.main.async { [textures = self.textures] in textures.unregisterTexture(id) }
@@ -515,18 +548,34 @@ final class CameraSession: NSObject, FlutterTexture,
   private func configureConnections() {
     for connection in [videoOutput.connection(with: .video), photoOutput.connection(with: .video)] {
       guard let connection else { continue }
-      #if os(iOS)
-        if #available(iOS 17.0, *) {
-          if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
-        } else if connection.isVideoOrientationSupported {
-          connection.videoOrientation = .portrait
-        }
-      #endif
+      Self.rotate(connection, turns: 0)
       if connection.isVideoMirroringSupported {
         connection.automaticallyAdjustsVideoMirroring = false
         connection.isVideoMirrored = false
       }
     }
+  }
+
+  // Turns the connection's output upright in portrait turned by `turns`
+  // quarter turns clockwise (0 portrait). Nothing on macOS.
+  private static func rotate(_ connection: AVCaptureConnection, turns: Int) {
+    #if os(iOS)
+      // The sensor's own orientation is landscape with the home side on the
+      // right: portrait is 90 degrees from it.
+      let degrees = (90 + 90 * turns) % 360
+      if #available(iOS 17.0, *) {
+        let angle = CGFloat(degrees)
+        if connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
+      } else if connection.isVideoOrientationSupported {
+        connection.videoOrientation =
+          switch degrees {
+          case 0: .landscapeRight
+          case 180: .landscapeLeft
+          case 270: .portraitUpsideDown
+          default: .portrait
+          }
+      }
+    #endif
   }
 
   private func applyFrameRate() {
@@ -594,6 +643,9 @@ final class CameraSession: NSObject, FlutterTexture,
     settings[AVVideoHeightKey] = previewHeight
     let video = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
     video.expectsMediaDataInRealTime = true
+    // Plays upright in the interface's orientation at the start; a turn
+    // while recording changes the preview, not the file.
+    video.transform = CGAffineTransform(rotationAngle: CGFloat(turns) * .pi / 2)
     guard writer.canAdd(video) else { throw CaptureError.failed("cannot write video") }
     writer.add(video)
     if session.outputs.contains(audioOutput) {
@@ -616,8 +668,9 @@ final class CameraSession: NSObject, FlutterTexture,
     self.writer = writer
     writerVideo = video
     recordingURL = url
-    writerWidth = previewWidth
-    writerHeight = previewHeight
+    let turned = turns % 2 != 0
+    writerWidth = turned ? previewHeight : previewWidth
+    writerHeight = turned ? previewWidth : previewHeight
     startPts = nil
     stopping = false
   }
@@ -687,7 +740,7 @@ final class CameraSession: NSObject, FlutterTexture,
   private func state(_ name: String) -> [String: Any] {
     let base: [String: Any] = [
       "state": name, "textureId": Int(textureId ?? -1), "previewWidth": previewWidth,
-      "previewHeight": previewHeight, "quarterTurns": 0, "facing": facing,
+      "previewHeight": previewHeight, "quarterTurns": turns, "facing": facing,
       "hasFlash": hasFlash, "canSwitch": canSwitch,
       "microphone": Self.microphoneAccess(),
     ]

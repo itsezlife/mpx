@@ -86,7 +86,10 @@ final class CameraSessionValue {
   /// The size of the preview frames as the texture holds them.
   final MediaDimensions? previewSize;
 
-  /// Quarter turns clockwise that stand the texture upright.
+  /// Quarter turns clockwise that stand the texture upright in the
+  /// interface as it is now. It follows every turn of the display while the
+  /// session lives, the half turns between the two landscapes too; the
+  /// texture's frames themselves never turn.
   final int quarterTurns;
 
   /// Whether the camera has a flash.
@@ -270,6 +273,12 @@ final class CameraSessionValue {
 ///   unless the session is available, and [stopRecording] unless it
 ///   records. Captures are not mirrored, except a front camera's photo
 ///   taken with `mirrorFront`.
+/// - Orientation: [CameraSessionValue.quarterTurns] follows every turn of
+///   the interface. A photo is saved upright as the device is held at the
+///   shutter on Android (the display's way until the accelerometer has
+///   read) and as the interface stands on iOS; a video as the interface
+///   stood at its start. On Android the screen holds its rotation while a
+///   video records.
 /// - [pause] stops frames until [resume]; a pause stops a recording first.
 /// - A newer session from the same `CameraSessions` takes the camera over:
 ///   this one turns [CameraSessionState.closed]. Every call on a closed

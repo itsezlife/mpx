@@ -2,6 +2,7 @@ package dev.mpx.capture
 
 import android.Manifest
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
@@ -132,6 +133,26 @@ class MpxCapturePlugin :
 
     // --- Camera session ---
 
+    // The activity's requested orientation from before a hold, or null when
+    // nothing holds the rotation.
+    private var heldFrom: Int? = null
+
+    // Holds the screen in its current rotation while a recording runs, or
+    // lets it turn again. A tablet holds too: the recording draws the frames
+    // the preview shows, so a turn would turn the rest of the file.
+    private fun holdRotation(hold: Boolean) {
+        val host = activity?.activity ?: return
+        if (hold) {
+            if (heldFrom != null) return
+            heldFrom = host.requestedOrientation
+            host.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+        } else {
+            val from = heldFrom ?: return
+            heldFrom = null
+            host.requestedOrientation = from
+        }
+    }
+
     /** Answers the microphone access, asking for it first with `request`. */
     private fun microphone(request: Boolean, result: MethodChannel.Result) {
         val access = CameraSession.microphoneAccess(context)
@@ -165,6 +186,7 @@ class MpxCapturePlugin :
                 facing = call.argument<String>("facing") ?: "back",
                 frameRateCap = call.argument<Int>("frameRateCap"),
                 audio = audio,
+                holdRotation = ::holdRotation,
             )
             camera = session
             session.open { opened -> result.success(opened) }

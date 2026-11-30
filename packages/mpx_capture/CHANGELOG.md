@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- The camera follows the interface's orientation for the whole session.
+  On Android the preview's target rotation used to be fixed when the camera
+  bound, so a camera opened in landscape stayed landscape after the phone
+  turned to portrait (and the reverse); it now takes every turn of the
+  display, the half turns between the two landscapes included.
+  `CameraSessionValue.quarterTurns` changes with it, and `CameraPreview`
+  turns at once. On iOS the frames stayed portrait in a landscape
+  interface; `quarterTurns` now reports the interface's turn there too.
+- Photos are saved upright as the device is held at the shutter on Android
+  (the accelerometer, snapped to a quarter with a few degrees of
+  hysteresis; the display's rotation until it has read) and as the
+  interface stands on iOS. Before, Android photos took the rotation the
+  camera opened in and iOS photos were always portrait.
+- A video keeps the orientation the interface had at its start. On Android
+  the screen holds its rotation while it records and turns again when it
+  stops or the session closes; on iOS the file's track carries the turn.
+- `focusAt` undoes the preview's turn: a tap focuses on the point under it
+  in any orientation. Android used to meter at the shown point read as a
+  point of the camera's own frames, which lie on their side in portrait.
+- `FakeCameraSession.turnInterface` reports a turn of the interface, as a
+  platform session does.
+
 - `MediaPreparer` makes its `outputDirectory` (and its parents) when it is
   missing, before each item writes. The platform encoders do not make
   folders (ImageIO on iOS and macOS, `FileOutputStream` on Android), so a

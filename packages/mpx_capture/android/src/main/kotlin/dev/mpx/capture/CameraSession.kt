@@ -50,6 +50,9 @@ class CameraSession(
     private var facing: String,
     private var frameRateCap: Int?,
     private val audio: Boolean,
+    // Holds the screen in its current rotation (true) or lets it turn again
+    // (false): a recording keeps the orientation it started in.
+    private val holdRotation: (Boolean) -> Unit = {},
 ) : LifecycleOwner {
     private val main = Handler(Looper.getMainLooper())
     private val executor: Executor = ContextCompat.getMainExecutor(context)
@@ -73,8 +76,32 @@ class CameraSession(
         },
         // The front camera's frames come mirrored: flipped back across the
         // upright picture (down the drawn frame when it lies on its side).
-        unmirror = { if (facing != "front") 0 else if (quarterTurns % 2 != 0) 2 else 1 },
+        unmirror = { pipeFlip() },
     )
+
+    // The axis the pipe flips the front camera's frames across: 0 none, 1
+    // across (x), 2 down (y).
+    private fun pipeFlip() = if (facing != "front") 0 else if (quarterTurns % 2 != 0) 2 else 1
+
+    // The display's rotation, followed for the whole session: the preview's
+    // target rotation takes every turn, the 180-degree ones too (no
+    // configuration change tells of those). Set once at bind, it would keep
+    // the rotation the camera opened in.
+    private val display = DisplayRotation(context) { rotation ->
+        if (!closed) {
+            trace("display rotation $rotation")
+            preview?.targetRotation = rotation
+            if (device.rotation == null) imageCapture?.targetRotation = rotation
+        }
+    }
+
+    // How the device is held: a photo's orientation, the display's until
+    // the first reading.
+    private val device = DeviceRotation(context) { rotation ->
+        if (!closed) imageCapture?.targetRotation = rotation
+    }
+
+    private fun photoRotation() = device.rotation ?: display.rotation
 
     // The camera's transformation: what turns the drawn frame upright.
     private var rotationDegrees = 0
@@ -130,6 +157,8 @@ class CameraSession(
         trace("open")
         if (!hasCamera(context)) return done(mapOf("state" to "denied"))
         opened = done
+        display.start()
+        device.start()
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -206,10 +235,16 @@ class CameraSession(
      */
     fun focusAt(x: Double, y: Double) {
         val camera = camera ?: return
-        // A preview mirrored for the front camera shows x flipped.
-        val shownX = if (facing == "front") 1 - x else x
+        // The preview shows the drawn frame turned and, for the front
+        // camera, mirrored; the camera meters on its own frames, which the
+        // pipe flips back for the front camera.
+        var (fx, fy) = PreviewPoint.toFrame(x, y, quarterTurns, mirrored = facing == "front")
+        when (pipeFlip()) {
+            1 -> fx = 1 - fx
+            2 -> fy = 1 - fy
+        }
         val point = androidx.camera.core.SurfaceOrientedMeteringPointFactory(1f, 1f)
-            .createPoint(shownX.toFloat(), y.toFloat())
+            .createPoint(fx.toFloat(), fy.toFloat())
         camera.cameraControl.startFocusAndMetering(
             androidx.camera.core.FocusMeteringAction.Builder(point).disableAutoCancel().build(),
         )
@@ -285,6 +320,7 @@ class CameraSession(
         }
         trace("record")
         recording = true
+        holdRotation(true)
         val bitrate = if (minOf(previewWidth, previewHeight) >= 720) 3_500_000 else 1_800_000
         if (flash == "on") camera?.cameraControl?.enableTorch(true)
         pipe.startRecording(
@@ -295,6 +331,7 @@ class CameraSession(
         ) { result ->
             if (result.isFailure) {
                 recording = false
+                holdRotation(false)
                 camera?.cameraControl?.enableTorch(false)
             }
             done(result)
@@ -306,6 +343,7 @@ class CameraSession(
         trace("record stop")
         pipe.stopRecording { result ->
             recording = false
+            holdRotation(false)
             camera?.cameraControl?.enableTorch(false)
             done(result.mapCatching { (path, durationUs) -> videoFacts(path, durationUs) })
         }
@@ -315,8 +353,11 @@ class CameraSession(
         trace("close")
         if (closed) return
         closed = true
+        if (recording) holdRotation(false)
         recording = false
         opened = null
+        display.stop()
+        device.stop()
         provider?.unbind(*listOfNotNull<UseCase>(preview, imageCapture).toTypedArray())
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         pipe.release()
@@ -336,10 +377,11 @@ class CameraSession(
             if (!provider.hasCamera(selector(facing))) return failOpen()
         }
         provider.unbind(*listOfNotNull<UseCase>(preview, imageCapture).toTypedArray())
-        val preview = previewBuilder().build().also { this.preview = it }
+        val preview = previewBuilder().setTargetRotation(display.rotation).build().also { this.preview = it }
         val imageCapture = ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
             .setResolutionSelector(photoResolution())
+            .setTargetRotation(photoRotation())
             .build()
             .also { this.imageCapture = it }
         preview.setSurfaceProvider(pipe.executor, ::provideSurface)
