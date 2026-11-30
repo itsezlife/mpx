@@ -78,6 +78,8 @@ final class _NoTask implements AssetTask {
 /// The leases of a surface's cells as a fling moves them: the scope, the
 /// scheduler and the paintables together, on one manual clock.
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late ManualPlaybackTickSource ticks;
   late PlaybackClock clock;
   late ManualTimers timers;

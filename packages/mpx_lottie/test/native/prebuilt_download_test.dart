@@ -38,8 +38,13 @@ void main() {
   late Uri url;
   var requests = 0;
   late Future<void> Function(HttpRequest request) handler;
+  HttpOverrides? overrides;
 
   setUp(() async {
+    // The hook runs at build time, with the real HTTP client; a test binding
+    // set up by another suite in this process answers every request 400.
+    overrides = HttpOverrides.current;
+    HttpOverrides.global = null;
     cache = Directory.systemTemp.createTempSync('prebuilt_download_test');
     requests = 0;
     handler = (request) async {
@@ -57,6 +62,7 @@ void main() {
   tearDown(() async {
     await server.close(force: true);
     cache.deleteSync(recursive: true);
+    HttpOverrides.global = overrides;
   });
 
   Future<PrebuiltFetch> fetch({
