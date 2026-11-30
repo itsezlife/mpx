@@ -100,6 +100,7 @@ final class PickerHarness {
     VoidCallback? onViewerClosed,
     Key? pickerKey,
     ViewerPolicy? viewerPolicy,
+    EdgeInsets chromeOverGrid = EdgeInsets.zero,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -150,6 +151,7 @@ final class PickerHarness {
                       controller: controller,
                       lookup: lookup,
                       gridBuilder: gridBuilder,
+                      chromeOverGrid: chromeOverGrid,
                       key: pickerKey,
                       captures: captures,
                       opensFirstCapture: opensFirstCapture,

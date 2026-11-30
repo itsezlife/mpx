@@ -19,6 +19,7 @@ import 'package:mpx_ui/src/text/mpx_text_root.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/media_viewer.dart';
 import 'package:mpx_ui/src/viewer/origin_bridge.dart';
+import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy_scope.dart';
@@ -241,8 +242,9 @@ abstract final class PickerViewer {
       );
 
   /// Shows the viewer over [source] at [initialIndex]; completes when it
-  /// closed. [bridge] is the grid's origins; by default the closest
-  /// `ViewerOriginScope` above [context].
+  /// closed. [bridge] is the grid's origins and [flightLink] the grid's
+  /// flight layer; by default the closest `ViewerOriginScope` above
+  /// [context] names both.
   ///
   /// [video] adjusts the picker's [videoRules] (a host whose videos should
   /// autoplay or loop, say).
@@ -273,15 +275,20 @@ abstract final class PickerViewer {
     String? Function(LibraryAsset asset)? subtitleOf,
     ValueChanged<int>? onIndexChanged,
     OriginBridge? bridge,
+    ViewerFlightLink? flightLink,
     bool overCamera = false,
     ViewerVideoRules Function(ViewerVideoRules picker)? video,
   }) {
     final scope = AssetCacheProvider.of(context);
     // Over a camera the pictures have no place on screen to come from or
     // return to.
+    final originScope = overCamera ? null : ViewerOriginScope.maybeOf(context);
     final origins = overCamera
         ? null
-        : bridge ?? ViewerOriginScope.maybeOf(context)?.bridgeFor(source);
+        : bridge ?? originScope?.bridgeFor(source);
+    final flight = overCamera
+        ? null
+        : flightLink ?? originScope?.widget.flightLink;
     final resolved = ViewerPolicyScope.resolve(context, policy: policy);
     // The picker's chrome never hides by itself: only a tap or the close
     // takes it away.
@@ -338,6 +345,7 @@ abstract final class PickerViewer {
                       source: source,
                       initialIndex: initialIndex,
                       bridge: origins,
+                      flightLink: flight,
                       policy: rules,
                       tokens: viewerTokens,
                       scope: scope,

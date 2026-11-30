@@ -103,6 +103,8 @@ final class ViewerHarness {
     Future<void> Function(int index, GalleryItem item)? onOpenElsewhere,
     ValueChanged<int>? onIndexChanged,
     OriginBridge? bridge,
+    ViewerFlightLink? flightLink,
+    Widget Function(Widget viewer)? surface,
   }) async {
     tester.view.physicalSize = viewerSize;
     tester.view.devicePixelRatio = 1;
@@ -124,28 +126,31 @@ final class ViewerHarness {
         child: _hostStyle(
           // Without a host style: a host that gives no text root.
           hostTextStyle ?? unthemedTextStyle,
-          _behind(
-            backdropScope,
-            viewerShown,
-            MediaViewer(
-              source: source,
-              initialIndex: 0,
-              bridge: bridge ?? this.bridge,
-              policy: policy,
-              scope: scope,
-              onClosed: () => closed++,
-              onBackdropScale: backdropScope ? null : backdrop.add,
-              chrome: chrome,
-              players: players,
-              speeds: speeds,
-              qualitiesOf: qualitiesOf,
-              onFullscreenChanged: fullscreen.add,
-              systemBars: systemBars,
-              controller: controller,
-              videoStartOf: videoStartOf,
-              onVideoLeft: onVideoLeft,
-              onOpenElsewhere: onOpenElsewhere,
-              onIndexChanged: onIndexChanged,
+          (surface ?? (viewer) => viewer)(
+            _behind(
+              backdropScope,
+              viewerShown,
+              MediaViewer(
+                source: source,
+                initialIndex: 0,
+                bridge: bridge ?? this.bridge,
+                policy: policy,
+                scope: scope,
+                onClosed: () => closed++,
+                onBackdropScale: backdropScope ? null : backdrop.add,
+                chrome: chrome,
+                players: players,
+                speeds: speeds,
+                qualitiesOf: qualitiesOf,
+                onFullscreenChanged: fullscreen.add,
+                systemBars: systemBars,
+                controller: controller,
+                videoStartOf: videoStartOf,
+                onVideoLeft: onVideoLeft,
+                onOpenElsewhere: onOpenElsewhere,
+                onIndexChanged: onIndexChanged,
+                flightLink: flightLink,
+              ),
             ),
           ),
         ),

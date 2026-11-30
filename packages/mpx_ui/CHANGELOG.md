@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `ViewerFlightLayer` and `ViewerFlightLink`: a host mounts the layer
+  between its content and its chrome and names the link to the viewer
+  (`MediaViewer.flightLink`, `MediaViewer.show`, `PickerViewer.show`, or a
+  `ViewerOriginScope`'s `flightLink`). While the viewer opens or closes on
+  an origin it draws the flying picture there too, with its corners and
+  uncut, so the surface's bars cover it (and their glass blurs it) as they
+  cover the item. Before, the picture of an item half under a bar was cut
+  at the bar's edge for the whole flight and the part under the bar
+  appeared only once it had landed. The viewer's own copy, over its
+  background, is still cut to `GalleryOrigin.clip`; the iOS cross-fade's
+  copy of the cell moves to the layer. Without a layer nothing changes.
+- `ViewerOriginScope.visibleBand` cuts each origin's clip to the part of the
+  surface its chrome leaves uncovered.
+- `LibraryPicker` mounts a flight layer over its grid and cuts its origins
+  to the grid less its bottom padding and `LibraryPicker.chromeOverGrid`
+  (a host's bar pinned over the grid's top), so a cell under the host's
+  chrome opens and lands with no seam.
+
 - The flight is cut to the origin's clip edge by edge: what shows runs from
   the part of the cell inside `GalleryOrigin.clip` (a list's visible band,
   under its header and above its composer) to the fitted picture. Before, the

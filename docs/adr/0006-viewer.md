@@ -601,3 +601,37 @@ start, while the chat is still at 0.94. Its flight lands where the cell was,
 and the cell grows back under it. Ours keeps the live landing on every
 platform. Not modelled: a bubble video that hands its own player to the
 flight on the close (it flies the player instead of fading it).
+
+## Amendment 2026-11-30: the flight layer
+
+The clip of the first amendment made the flight stop at the bar's edge, as
+Android's does. Over a glass bar (a translucent composer, a sheet's bars)
+that is a seam: the item shows blurred under the bar, the flight shows
+nothing there, and the frame after the landing the item appears below the
+line. iOS has no seam because its copy of the cell sits in the chat, above
+the list and under the bars.
+
+- **The host gives the flight a place under its chrome.** A host mounts a
+  `ViewerFlightLayer` over its content and under its chrome, inside the
+  glass source, and names its `ViewerFlightLink` to the viewer (the open
+  call or the `ViewerOriginScope`). While the viewer flies to or from an
+  origin it draws the same picture (rectangle, corners, opacity, a video's
+  player) in the layer, cut to the layer's box only, laid out in the
+  viewer's coordinates and drawn through the inverse of the layer's own
+  transform, so a surface zoomed behind the viewer does not move it. The
+  layer builds in layout, after the content under it, so it reads the
+  item's place on the same frame as the viewer's copy.
+- **The viewer keeps its own copy.** The viewer's background is in its
+  route, above the whole surface, and dims the layer as it comes in, so a
+  flight only in the layer would fade to black on the open. The viewer
+  still draws the picture over its background, cut to the band
+  (`GalleryOrigin.clip`); under the bars the layer's copy shows, dimmed with
+  the surface and blurred by the glass. At both ends the background is
+  transparent and the two copies are the item exactly; in between the part
+  above the bars is the viewer's and the part under them the surface's.
+- **The iOS copy of the cell moves to the layer**, uncut, where the
+  reference has it; its cut to the band was the stand-in for the bars.
+- **The library picker is such a host.** It mounts a layer over its grid and
+  cuts its origins (`ViewerOriginScope.visibleBand`) to the grid less its
+  bottom padding (the host's bars over its bottom) and
+  `LibraryPicker.chromeOverGrid` (a bar pinned over its top).

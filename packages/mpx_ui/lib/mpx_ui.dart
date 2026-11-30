@@ -63,6 +63,8 @@ export 'src/viewer/viewer_backdrop.dart';
 export 'src/viewer/viewer_caption.dart';
 export 'src/viewer/viewer_change.dart';
 export 'src/viewer/viewer_chrome_overlay.dart';
+export 'src/viewer/viewer_flight_layer.dart'
+    show ViewerFlightLayer, ViewerFlightLink;
 export 'src/viewer/viewer_loading.dart'
     show ViewerBufferingSpinner, ViewerPageStatus;
 export 'src/viewer/viewer_origin.dart';
