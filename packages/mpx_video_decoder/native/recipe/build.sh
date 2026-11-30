@@ -11,9 +11,12 @@
 # ANDROID_API picks the API level, default 24). The Android build has no probe:
 # the host cannot run it; `verify` checks the ELF files instead.
 # ios-arm64 (device) and ios-sim-arm64 (Apple-silicon simulator) cross-compile
-# with Xcode's clang against the iphoneos / iphonesimulator SDK (`xcrun`); like
-# Android they have no probe, and `verify` checks the Mach-O files (platform,
-# install names, dependencies). There is no x86_64 simulator build.
+# with Xcode's clang against the iphoneos / iphonesimulator SDK (`xcrun`);
+# `verify` checks the Mach-O files (platform, install names, dependencies).
+# The device build has no probe; the simulator's runs on the booted simulator
+# (`check`, through `xcrun simctl spawn booted`). There is no x86_64
+# simulator build. Every target stops at configure when FFmpeg drops
+# libvpx-vp9, the decoder VP9 with alpha needs.
 #
 # Everything lands in native/.build/<target>/ (gitignored): downloads in
 # dl/, sources in src/, the install prefix in prefix/, the probe in probe.
@@ -106,10 +109,14 @@ case "$TARGET" in
     [ -d "$IOS_SDK" ] || { echo "no $IOS_SDK_NAME SDK; install Xcode" >&2; exit 2; }
     IOS_CLANG="$(xcrun --sdk "$IOS_SDK_NAME" --find clang)"
     IOS_CLANGXX="$(xcrun --sdk "$IOS_SDK_NAME" --find clang++)"
-    # libvpx has no arm64 simulator target, and its iOS one (arm64-darwin-gcc)
-    # hardcodes the iphoneos SDK and minimum version into its flags. The
-    # wrappers drop those and put this target's triple and SDK in their place,
-    # so one libvpx target serves both builds.
+    # libvpx has no arm64 simulator target. Its iOS one (arm64-darwin-gcc)
+    # replaces CC with the iphoneos clang unless --enable-external-build,
+    # and that flag makes `make` build no library at all (headers only):
+    # FFmpeg's configure then drops libvpx-vp9 with a mere warning, and VP9
+    # with alpha is refused at open. So libvpx is configured as the arm64
+    # macOS target (the same AArch64 NEON code) and the wrappers swap the
+    # macOS SDK and minimum version it adds for this target's triple and SDK,
+    # one libvpx target for both builds.
     mkdir -p "$BUILD/bin"
     for pair in "cc:$IOS_CLANG" "cxx:$IOS_CLANGXX"; do
       cat > "$BUILD/bin/${pair%%:*}" <<WRAP
@@ -118,7 +125,7 @@ args=()
 while [ \$# -gt 0 ]; do
   case "\$1" in
     -isysroot|-arch|-ios_version_min) shift ;;
-    -miphoneos-version-min=*|-mios-version-min=*|-fembed-bitcode) ;;
+    -miphoneos-version-min=*|-mios-version-min=*|-mmacosx-version-min=*|-fembed-bitcode) ;;
     *) args+=("\$1") ;;
   esac
   shift
@@ -127,8 +134,8 @@ exec ${pair#*:} -target $IOS_TRIPLE -isysroot $IOS_SDK "\${args[@]}"
 WRAP
       chmod +x "$BUILD/bin/${pair%%:*}"
     done
-    LIBVPX_TARGET=arm64-darwin-gcc
-    LIBVPX_EXTRA=(--enable-external-build)
+    LIBVPX_TARGET=arm64-darwin20-gcc
+    LIBVPX_EXTRA=()
     export CC="$BUILD/bin/cc" CXX="$BUILD/bin/cxx" LD="$BUILD/bin/cxx" AS="$BUILD/bin/cc"
     export AR="$(xcrun --find ar)" STRIP="$(xcrun --find strip)"
     ;;
@@ -252,6 +259,12 @@ do_ffmpeg() {
   mkdir -p "$SRC/ffmpeg-build"
   ( cd "$SRC/ffmpeg-build"
     "$SRC/ffmpeg/configure" "${FFMPEG_FLAGS[@]}"
+    # configure only warns when a requested external decoder cannot link
+    # (libvpx missing): the wrapper would then refuse every VP9 clip. Stop.
+    grep -qx '#define CONFIG_LIBVPX_VP9_DECODER 1' config_components.h || {
+      echo "FAIL: configure dropped libvpx-vp9 (see ffbuild/config.log)" >&2
+      exit 1
+    }
     make -j"$JOBS"
     make install )
   printf '%s\n' "configure ${FFMPEG_FLAGS[*]}" > "$BUILD/configure-line.txt"
@@ -270,30 +283,46 @@ do_ffmpeg() {
 }
 
 do_probe() {
-  [ "$TARGET" = macos-arm64 ] || { echo "the probe runs on the host: macos-arm64 only" >&2; exit 2; }
-  clang -O1 -Wall -Wextra -arch arm64 -mmacosx-version-min=$MIN_MACOS \
-    -I"$PREFIX/include" "$NATIVE/probe/probe.c" \
-    -L"$PREFIX/lib" -lavformat -lavcodec -lswscale -lavutil \
-    -Wl,-rpath,"$PREFIX/lib" -o "$BUILD/probe"
+  case "$TARGET" in
+    macos-arm64)
+      clang -O1 -Wall -Wextra -arch arm64 -mmacosx-version-min=$MIN_MACOS \
+        -I"$PREFIX/include" "$NATIVE/probe/probe.c" \
+        -L"$PREFIX/lib" -lavformat -lavcodec -lswscale -lavutil \
+        -Wl,-rpath,"$PREFIX/lib" -o "$BUILD/probe" ;;
+    # Runs on a booted simulator (`check`), which reads the host's files.
+    ios-sim-arm64)
+      "$CC" -O1 -Wall -Wextra \
+        -I"$PREFIX/include" "$NATIVE/probe/probe.c" \
+        -L"$PREFIX/lib" -lavformat -lavcodec -lswscale -lavutil \
+        -Wl,-rpath,"$PREFIX/lib" -o "$BUILD/probe" ;;
+    *) echo "the probe runs on the host (macos-arm64) or a booted simulator (ios-sim-arm64)" >&2; exit 2 ;;
+  esac
 }
 
-# Runs the probe over the fixtures and compares against expected.txt's claims.
+# Runs the probe over the fixtures and compares against expected.txt's claims:
+# on the host, or for ios-sim-arm64 on the booted simulator.
 do_check() {
-  [ "$TARGET" = macos-arm64 ] || { echo "check runs the probe: macos-arm64 only; use verify" >&2; exit 2; }
-  local fx="$NATIVE/probe/fixtures" p="$BUILD/probe" fail=0 out
+  local run=()
+  case "$TARGET" in
+    macos-arm64) ;;
+    ios-sim-arm64) run=(xcrun simctl spawn booted) ;;
+    *) echo "check runs the probe: macos-arm64 or ios-sim-arm64 (booted simulator); use verify" >&2; exit 2 ;;
+  esac
+  local fx="$NATIVE/probe/fixtures" fail=0 out
+  p() { ${run[@]+"${run[@]}"} "$BUILD/probe" "$@"; }
   expect() { # label, output, needle...
     local label="$1" output="$2"; shift 2
     for n in "$@"; do
       grep -qx "$n" <<<"$output" || { echo "FAIL $label: missing $n"; fail=1; }
     done
   }
-  out="$("$p" "$fx/h264_320x240_30fps_2s.mp4" 320 240)"; echo "$out"
+  out="$(p "$fx/h264_320x240_30fps_2s.mp4" 320 240)"; echo "$out"
   expect mp4 "$out" frames=60 fps=30/1 alpha=0 decoder=h264
-  out="$("$p" "$fx/vp9_alpha_512x512_30fps_1s.webm" 512 512)"; echo "$out"
+  out="$(p "$fx/vp9_alpha_512x512_30fps_1s.webm" 512 512)"; echo "$out"
   expect webm "$out" frames=30 alpha=1 decoder=libvpx-vp9 frame0_alpha_min=0 frame0_alpha_max=255
-  out="$("$p" "$fx/vp9_alpha_512x512_30fps_1s.webm" 512 512 --native)"; echo "$out"
+  out="$(p "$fx/vp9_alpha_512x512_30fps_1s.webm" 512 512 --native)"; echo "$out"
   expect webm-native "$out" alpha=0 decoder=vp9
-  out="$("$p" "$fx/gif_64x48_10fps_1s.gif" 64 48)"; echo "$out"
+  out="$(p "$fx/gif_64x48_10fps_1s.gif" 64 48)"; echo "$out"
   expect gif "$out" frames=10 alpha=0 decoder=gif
   grep -q '^license=LGPL version 2.1 or later$' <<<"$out" || { echo "FAIL license"; fail=1; }
   exit $fail
@@ -345,7 +374,7 @@ case "${1:-all}" in
   check) do_check ;;
   all)
     do_libvpx; do_ffmpeg
-    [ "$TARGET" = macos-arm64 ] && do_probe
+    case "$TARGET" in macos-arm64|ios-sim-arm64) do_probe ;; esac
     exit 0 ;;
   *) echo "unknown stage $1" >&2; exit 2 ;;
 esac

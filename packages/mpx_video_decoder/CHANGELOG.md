@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- iOS plays VP9 WebM (stickers with alpha). The recipe's iOS libvpx step
+  installed headers and no library, so FFmpeg's configure dropped
+  libvpx-vp9 with a warning and the wrapper refused every VP9 clip as
+  `unsupported`: on a device and the simulator a WebM sticker kept its
+  placeholder. libvpx now builds for both iOS targets, and the recipe stops
+  at configure on any target that would lose libvpx-vp9. The published
+  prebuilts predate this and no longer match the recipe: rebuild and
+  publish them (the Natives workflow) before a consumer moves to this
+  commit. The simulator's `check` runs the probe on the booted simulator.
+- Diagnostics, category `video` (`VideoDecodeOp`): an engine `started`
+  (pool size) or `unavailable` (why); per clip `opened` (size, alpha, the
+  frame size it decodes at), `rejected` (the binding's reason, and whether
+  the kind's fallback is tried) or `failed` (the stage and the error's
+  type). A clip that never played used to leave nothing to read without
+  `logFailures`.
+
 - A clip whose container turns it (a phone's portrait recording: a display
   matrix of a quarter turn) decodes as shown: the info gives the turned
   size and every frame comes turned. Such a clip showed sideways.
