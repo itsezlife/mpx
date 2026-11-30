@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
@@ -349,5 +351,63 @@ void main() {
     }
     sessions.current!.deliverSwitchFrames();
     await tester.pump(const Duration(milliseconds: 600));
+  });
+
+  // The session reports the turn that stands its frames upright in the
+  // interface as it is now; the preview takes each one at once, also the
+  // half turns between the two landscapes, and while a video records.
+  group('the preview follows each turn of the interface', () {
+    // From quarter turns -> to quarter turns, recording or not.
+    const table = [
+      (from: 1, to: 0, recording: false), // landscape -> portrait
+      (from: 0, to: 1, recording: false), // portrait -> landscape
+      (from: 0, to: 3, recording: false), // portrait -> other landscape
+      (from: 1, to: 3, recording: false), // landscape -> other landscape
+      (from: 3, to: 1, recording: false),
+      (from: 0, to: 2, recording: false), // upside down
+      (from: 1, to: 0, recording: true),
+    ];
+    int shownTurns(WidgetTester tester) {
+      final turned = find.descendant(
+        of: live,
+        matching: find.byType(RotatedBox),
+      );
+      if (turned.evaluate().isEmpty) return 0;
+      return tester.widget<RotatedBox>(turned).quarterTurns;
+    }
+
+    for (final row in table) {
+      testWidgets(
+        '${row.from} -> ${row.to}${row.recording ? ' while recording' : ''}',
+        (tester) async {
+          final sessions = FakeCameraSessions(textureId: 3);
+          final session = (await tester.runAsync(sessions.open))!;
+          final fake = sessions.current!..turnInterface(row.from);
+          await tester.pumpWidget(preview(session));
+          expect(shownTurns(tester), row.from);
+          final directory = row.recording
+              ? (await tester.runAsync(
+                  () => Directory.systemTemp.createTemp('mpx_turn_'),
+                ))!
+              : null;
+          if (directory != null) {
+            await tester.runAsync(
+              () => session.startRecording(
+                outputPath: '${directory.path}/video.mp4',
+              ),
+            );
+          }
+          fake.turnInterface(row.to);
+          await tester.pump();
+          expect(shownTurns(tester), row.to);
+          expect(session.value.value.quarterTurns, row.to);
+          expect(stub, findsNothing);
+          if (directory != null) {
+            await tester.runAsync(session.stopRecording);
+            await tester.runAsync(() => directory.delete(recursive: true));
+          }
+        },
+      );
+    }
   });
 }

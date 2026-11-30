@@ -199,6 +199,14 @@ final class FakeCameraSession implements CameraSession {
     _value.value = _now.copyWith(isSwitching: false, awaitingFrames: false);
   }
 
+  /// The interface turned so that [quarterTurns] clockwise stand the frames
+  /// upright, as a platform session reports each turn of the display (a
+  /// recording included: its file keeps the turn it started with).
+  void turnInterface(int quarterTurns) {
+    if (_disposed) return;
+    _value.value = _now.copyWith(quarterTurns: quarterTurns % 4);
+  }
+
   /// The points focused at, in order.
   final List<Offset> focusedAt = [];
 

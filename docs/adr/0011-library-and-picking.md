@@ -410,6 +410,30 @@ save (progress, result).
   - Not confirmed on a device (the device checks settle them): MediaStore's
     rename of a taken name, the Windows and Linux bindings and dialogs, an
     iOS album under full access.
+- **Camera orientation** (2026-12-01). The session follows the interface's
+  rotation for its whole life, not the one it opened in: Android listens to
+  the default display (`DisplayManager`, which also hears the 180-degree
+  turns no configuration change reports) and sets the preview's target
+  rotation; iOS keeps portrait frames and reports the interface's turn
+  (the window scene's geometry, a device-orientation fallback before
+  iOS 16). `quarterTurns` carries it; the preview turns in Dart. A photo is
+  upright as the device is held at the shutter on Android (an
+  `OrientationEventListener` snapped to quarters with 5 degrees of
+  hysteresis past the 45-degree edge, the display's rotation until it
+  reads), as the interface stands on iOS. A video keeps the turn of its
+  start; Android holds the activity's rotation while recording (the
+  recording draws the preview's frames, so a turn would turn the rest of
+  the file). Telegram Android does the same: no lock while the attach
+  camera is open, the display rotation for the preview, the accelerometer
+  for JPEG orientation, `lockOrientation` from record start to stop. It
+  skips the lock on tablets; we do not, for the reason above. Telegram iOS
+  locks its full camera to portrait on iPhone and takes capture
+  orientation from the accelerometer; the capture surface here is a Flutter
+  route that turns with the host's interface, so captures follow the
+  interface instead (a device held landscape under the system's portrait
+  lock takes a portrait photo on iOS). Tap-to-focus undoes the preview's
+  turn. A landscape layout of the capture surface's controls is not made
+  yet.
 
 ## Open in implementation
 
