@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_video_decoder/src/binding/binding.dart';
+import 'package:mpx_video_decoder/src/diagnostics/video_decode_op.dart';
 import 'package:mpx_video_decoder/src/engine/texture_calls.dart';
 import 'package:mpx_video_decoder/src/engine/video_decode_core.dart';
 import 'package:mpx_video_decoder/src/engine/video_engine.dart';
@@ -64,7 +65,8 @@ final class IsolateVideoEngine implements VideoTextureEngine {
   /// [VideoUnavailable] carrying the reported availability when that binding
   /// is not available (every isolate is shut down first), and a [StateError]
   /// when an isolate ends before it is ready; the host decides what to log and
-  /// does not register the decoder.
+  /// does not register the decoder. Either way the start is reported
+  /// (`VideoDecodeOp.started` or `VideoDecodeOp.unavailable`).
   ///
   /// [dispose] waits at most [closeTimeout] for the workers to finish what
   /// they were asked; after that they are killed and what is still pending
@@ -83,12 +85,24 @@ final class IsolateVideoEngine implements VideoTextureEngine {
       await Future.wait([
         for (final worker in engine._workers) worker.start(bindingFactory),
       ]);
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.info,
+        VideoDecodeOp.started,
+        fields: () => {'workers': workers},
+      );
       return engine;
       // Whatever stopped the start-up, the isolates and ports go with it.
       // ignore: avoid_catches_without_on_clauses
-    } catch (_) {
+    } catch (error) {
       for (final worker in engine._workers) {
         worker.abandon();
+      }
+      if (error case VideoUnavailable(:final availability)) {
+        MpxDiagnostics.current.emit(
+          MpxEventLevel.warning,
+          VideoDecodeOp.unavailable,
+          fields: () => {'availability': availability.name},
+        );
       }
       rethrow;
     }

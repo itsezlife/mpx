@@ -51,6 +51,8 @@ At shutdown dispose the scheduler, then the engine.
   ranged reader as they download: the UI isolate never holds their bytes.
 - macOS arm64, iOS arm64 and Android arm64-v8a.
 - Native names: `libmpx_video`, C symbols `mpx_video_*`.
+- Diagnostics through `MpxDiagnostics.current`, category `video`
+  (`VideoDecodeOp`): the engine's start, and why a clip did not play.
 - Fakes and contract suites in `testing.dart`.
 
 ## Native library delivery

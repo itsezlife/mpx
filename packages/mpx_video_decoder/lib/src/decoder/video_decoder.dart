@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_video_decoder/src/binding/binding.dart';
+import 'package:mpx_video_decoder/src/diagnostics/video_decode_op.dart';
 import 'package:mpx_video_decoder/src/engine/video_engine.dart';
 import 'package:mpx_video_decoder/src/environment_specific/read_file_bytes.dart'
     as environment_specific;
@@ -205,7 +206,8 @@ final class _VideoDecode implements AssetTask {
     }
   }
 
-  void _fail(Object error, StackTrace stackTrace) {
+  /// Ends the decode with [error], raised at [stage] (a `failed` field).
+  void _fail(Object error, StackTrace stackTrace, {required String stage}) {
     if (_cancelled) {
       _stage('cancelled ($error)');
       return;
@@ -216,7 +218,38 @@ final class _VideoDecode implements AssetTask {
         'not decode: $error',
       );
     }
+    _report(error, stage);
     _progress.fail(error, stackTrace, AssetFailureKind.permanent);
+  }
+
+  // The binding's verdict is its own op: a refused codec is the common
+  // reason a clip never plays on one platform, and the reader must tell it
+  // from a decode that broke after the open.
+  void _report(Object error, String stage) {
+    final key = _request.descriptor.key;
+    final (op, fields) = switch (error) {
+      DecodeFailure(cause: VideoDecodeRejected(:final reason)) => (
+        VideoDecodeOp.rejected,
+        () => <String, Object>{'reason': reason.name, 'fallback': true},
+      ),
+      VideoDecodeRejected(:final reason) => (
+        VideoDecodeOp.rejected,
+        () => <String, Object>{'reason': reason.name, 'fallback': false},
+      ),
+      _ => (
+        VideoDecodeOp.failed,
+        () => <String, Object>{
+          'stage': stage,
+          'error': MpxEvent.clip(error.runtimeType.toString()),
+        },
+      ),
+    };
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.warning,
+      op,
+      mediaKey: key,
+      fields: fields,
+    );
   }
 
   Future<void> _thumbnail() async {
@@ -230,7 +263,7 @@ final class _VideoDecode implements AssetTask {
       }
       image = await _owner._decodeImage(bytes);
     } on Object catch (error, stackTrace) {
-      _fail(error, stackTrace);
+      _fail(error, stackTrace, stage: 'thumbnail');
       return;
     }
     if (_cancelled) {
@@ -248,11 +281,25 @@ final class _VideoDecode implements AssetTask {
     final VideoClip clip;
     final Uint8List first;
     _stage('decode $_source');
+    var stage = 'open';
     try {
       clip = await _open(_source);
       _stage(
         'opened ${clip.info} at ${clip.width}x${clip.height} as clip '
         '${clip.id}',
+      );
+      stage = 'firstFrame';
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.debug,
+        VideoDecodeOp.opened,
+        mediaKey: _request.descriptor.key,
+        fields: () => {
+          'width': clip.info.width,
+          'height': clip.info.height,
+          'alpha': clip.info.hasAlpha,
+          'frameWidth': clip.width,
+          'frameHeight': clip.height,
+        },
       );
       try {
         first = await _firstFrame(clip);
@@ -263,7 +310,7 @@ final class _VideoDecode implements AssetTask {
       }
     } on Object catch (error, stackTrace) {
       _release();
-      _fail(error, stackTrace);
+      _fail(error, stackTrace, stage: stage);
       return;
     }
     // Cancelled while the engine decoded: a clip that arrives now is ours to
@@ -277,7 +324,7 @@ final class _VideoDecode implements AssetTask {
       image = await _owner._uploadPixels(first, clip.width, clip.height);
     } on Object catch (error, stackTrace) {
       _closeLast(clip);
-      _fail(error, stackTrace);
+      _fail(error, stackTrace, stage: 'upload');
       return;
     }
     if (_cancelled) {
