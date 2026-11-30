@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `LibraryPicker`: the viewer's own picture is cut where the host's bottom
+  bars start on the screen, also while the grid runs on under the screen (a
+  sheet not raised all the way). Before, the cut was at the grid's own
+  bottom, under the screen, and the flight was drawn over the bars.
 - `ViewerFlightLayer` and `ViewerFlightLink`: a host mounts the layer
   between its content and its chrome and names the link to the viewer
   (`MediaViewer.flightLink`, `MediaViewer.show`, `PickerViewer.show`, or a
