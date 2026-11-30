@@ -7,3 +7,6 @@ void $delete(String path) {}
 
 /// Nothing to write on the web: a thumbnail stays in memory.
 bool $write(String path, List<int> bytes) => false;
+
+/// No folders on the web.
+Future<void> $ensureDirectory(String path) async {}

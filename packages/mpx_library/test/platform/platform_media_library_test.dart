@@ -39,6 +39,7 @@ Map<String, Object?> _asset(
   'modifiedMs': 1700000001000,
   'mime': kind == 'video' ? 'video/mp4' : 'image/jpeg',
   'size': 2400000,
+  'name': kind == 'video' ? 'IMG_0002.MOV' : 'IMG_0001.HEIC',
   'cloud': cloud,
 };
 
@@ -233,6 +234,8 @@ void main() {
     expect(video.kind, LibraryAssetKind.video);
     expect(video.duration, const Duration(milliseconds: 7500));
     expect(video.byteSize, 2400000);
+    expect(video.mimeType, 'video/mp4');
+    expect(video.name, 'IMG_0002.MOV');
     expect(video.subtypes, {LibraryAssetSubtype.favourite});
     expect(video.created, DateTime.utc(2023, 11, 14, 22, 13, 20));
     expect(lib.isCloudHeld(video.id), isTrue);

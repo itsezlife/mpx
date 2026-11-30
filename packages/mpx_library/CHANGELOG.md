@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `LibraryAsset.name`: the original's file name, read with the page. On
+  iOS each asset also carries `byteSize` and `mimeType` now, from the
+  resource `original` lends (the full-size render of an edit, named after
+  the original with the render's extension); before, iOS gave neither, so
+  an item sent as a file had no name, size or type before it was read.
+  Android reads the name from `DISPLAY_NAME`. The asset wire map gains
+  `name`.
+
 - `FileOpener` opens a local file with what the system has for it (the
   type's app on Android, macOS, Windows and Linux; a Quick Look preview on
   iOS) and shows a saved file in the file manager (`reveal`, desktops).

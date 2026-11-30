@@ -56,6 +56,7 @@ final class LibraryAsset {
     this.modified,
     this.mimeType,
     this.byteSize,
+    this.name,
   });
 
   /// The platform's id.
@@ -83,8 +84,13 @@ final class LibraryAsset {
   final String? mimeType;
 
   /// The original's size in bytes, when the platform tells it without
-  /// reading the file (Android); null otherwise.
+  /// reading the file; null otherwise.
   final int? byteSize;
+
+  /// The original's file name (`IMG_0001.HEIC`), when the platform tells
+  /// it: what a file sent from the library is called. It may be user
+  /// content: it stays out of diagnostics.
+  final String? name;
 
   /// Whether the platform reports [subtype].
   bool has(LibraryAssetSubtype subtype) => subtypes.contains(subtype);
@@ -100,7 +106,8 @@ final class LibraryAsset {
       other.created == created &&
       other.modified == modified &&
       other.mimeType == mimeType &&
-      other.byteSize == byteSize;
+      other.byteSize == byteSize &&
+      other.name == name;
 
   @override
   int get hashCode => Object.hash(
@@ -113,6 +120,7 @@ final class LibraryAsset {
     modified,
     mimeType,
     byteSize,
+    name,
   );
 
   @override
