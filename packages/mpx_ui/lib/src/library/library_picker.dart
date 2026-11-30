@@ -247,14 +247,26 @@ class LibraryPickerState extends State<LibraryPicker> {
   final GlobalKey _gridBox = GlobalKey();
 
   // The part of the grid the host's chrome leaves uncovered, in global
-  // coordinates as drawn; null while the grid is not laid out.
+  // coordinates as drawn; null while the grid is not laid out. The bars
+  // over the grid's bottom stand on the screen's bottom: a grid that runs
+  // on under the screen (a sheet not raised all the way) is cut there
+  // first, then by the bars.
   Rect? _visibleBand() {
     final box = _gridBox.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    final screenBottom = box
+        .globalToLocal(Offset(0, MediaQuery.sizeOf(context).height))
+        .dy;
+    final shown = Rect.fromLTWH(
+      0,
+      0,
+      box.size.width,
+      math.min(box.size.height, screenBottom),
+    );
     final covered =
         widget.chromeOverGrid +
         EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
-    final band = covered.deflateRect(Offset.zero & box.size);
+    final band = covered.deflateRect(shown);
     return MatrixUtils.transformRect(
       box.getTransformTo(null),
       band.height < 0
