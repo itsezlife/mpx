@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Android: the native build uses the pinned Flutter's default NDK
+  (28.2.13676358), as mpx_core does, instead of the Android Gradle plugin's
+  own default (r27).
 - `PlatformStillDecoder` is asked again for a clip whose still the cache
   evicted (the pipeline no longer lets the derived preview stand for it),
   so its cell draws the still again instead of only the blurred preview.

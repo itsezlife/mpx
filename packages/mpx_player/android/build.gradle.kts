@@ -31,6 +31,11 @@ android {
 
     compileSdk = 36
 
+    // The pinned Flutter's default NDK (flutter.ndkVersion), as mpx_core's:
+    // left unset, the native build takes the Android Gradle plugin's own
+    // default (r27), one more NDK to install.
+    ndkVersion = "28.2.13676358"
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
