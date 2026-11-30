@@ -5,6 +5,8 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_video_decoder/mpx_video_decoder.dart';
 import 'package:mpx_video_decoder/testing.dart';
 
@@ -158,6 +160,34 @@ void main() {
           ),
         ),
       );
+    });
+
+    test(
+      'a binding that is not available is reported once, with why',
+      () async {
+        final diagnostics = RecordingDiagnostics.install();
+
+        await expectLater(
+          _spawn(bindingFactory: _unavailableBinding),
+          throwsA(isA<VideoUnavailable>()),
+        );
+
+        final event = diagnostics.whereOp(VideoDecodeOp.unavailable).single;
+        expect(event.level, MpxEventLevel.warning);
+        expect(event.fields, {'availability': 'abiMismatch'});
+        expect(diagnostics.whereOp(VideoDecodeOp.started), isEmpty);
+      },
+    );
+
+    test('an engine that starts says so with its pool size', () async {
+      final diagnostics = RecordingDiagnostics.install();
+
+      final engine = await _spawn();
+      addTearDown(engine.dispose);
+
+      final event = diagnostics.whereOp(VideoDecodeOp.started).single;
+      expect(event.level, MpxEventLevel.info);
+      expect(event.fields, {'workers': 2});
     });
 
     test('clips spread over the workers, fewest clips first', () async {

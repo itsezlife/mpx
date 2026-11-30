@@ -10,6 +10,7 @@ library;
 
 export 'src/binding/binding.dart';
 export 'src/decoder/video_decoder.dart';
+export 'src/diagnostics/video_decode_op.dart';
 export 'src/engine/video_element_port.dart';
 export 'src/engine/video_engine.dart';
 export 'src/engine/web_video_engine.dart';

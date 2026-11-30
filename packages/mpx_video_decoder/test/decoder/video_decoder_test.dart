@@ -625,4 +625,90 @@ void main() {
       expect(report.advances.last.bytes, 64 * 64 * 4 + good.length);
     });
   });
+
+  group('diagnostics', () {
+    late RecordingDiagnostics diagnostics;
+    setUp(() => diagnostics = RecordingDiagnostics.install());
+
+    test('a clip that opens reports its size, its alpha and the frame size '
+        'it decodes at', () async {
+      decoder.decode(_request(wide), _Report());
+      await pumpEventQueue();
+
+      final opened = diagnostics.whereOp(VideoDecodeOp.opened).single;
+      expect(opened.level, MpxEventLevel.debug);
+      expect(opened.mediaKey, _descriptor.key);
+      expect(opened.fields, {
+        'width': 32,
+        'height': 16,
+        'alpha': true,
+        'frameWidth': 64,
+        'frameHeight': 32,
+      });
+      expect(diagnostics.whereLevel(MpxEventLevel.warning), isEmpty);
+    });
+
+    test('a clip the build cannot read is a warning that names the reason '
+        'and says the fallback is tried', () async {
+      decoder.decode(_request(refused), _Report());
+      await pumpEventQueue();
+
+      final rejected = diagnostics.whereOp(VideoDecodeOp.rejected).single;
+      expect(rejected.level, MpxEventLevel.warning);
+      expect(rejected.mediaKey, _descriptor.key);
+      expect(rejected.fields, {'reason': 'unsupported', 'fallback': true});
+      expect(diagnostics.whereOp(VideoDecodeOp.failed), isEmpty);
+    });
+
+    test('a damaged clip is rejected with no fallback', () async {
+      decoder.decode(_request(damaged), _Report());
+      await pumpEventQueue();
+
+      expect(diagnostics.whereOp(VideoDecodeOp.rejected).single.fields, {
+        'reason': 'malformed',
+        'fallback': false,
+      });
+    });
+
+    test('a clip with no first frame fails at that stage', () async {
+      final empty = Uint8List.fromList([11]);
+      fake.accept(empty, _info(64, 64), frameCount: 0);
+
+      decoder.decode(_request(empty), _Report());
+      await pumpEventQueue();
+
+      final failed = diagnostics.whereOp(VideoDecodeOp.failed).single;
+      expect(failed.level, MpxEventLevel.warning);
+      expect(failed.mediaKey, _descriptor.key);
+      expect(failed.fields, {'stage': 'firstFrame', 'error': 'StateError'});
+    });
+
+    test('a first frame that does not upload fails at the upload', () async {
+      final failing = VideoDecoder(
+        engine: engine,
+        scheduler: scheduler,
+        uploadPixels: (pixels, width, height) async =>
+            throw StateError('no image'),
+      );
+
+      failing.decode(_request(good), _Report());
+      await pumpEventQueue();
+
+      expect(diagnostics.whereOp(VideoDecodeOp.failed).single.fields, {
+        'stage': 'upload',
+        'error': 'StateError',
+      });
+    });
+
+    test(
+      'a cancelled decode reports neither a rejection nor a failure',
+      () async {
+        decoder.decode(_request(damaged), _Report()).cancel();
+        await pumpEventQueue();
+
+        expect(diagnostics.whereOp(VideoDecodeOp.failed), isEmpty);
+        expect(diagnostics.whereOp(VideoDecodeOp.rejected), isEmpty);
+      },
+    );
+  });
 }
