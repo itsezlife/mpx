@@ -234,6 +234,72 @@ void main() {
     expect(store.writes.single.$1, drawing.key);
   });
 
+  group('warmPreviews', () {
+    test('a stored preview warmed after a restart is drawn inside the '
+        'first attach', () async {
+      final store = FakePreviewStore()..write(key, photo);
+      store.reopen();
+      final stack = _Stack(store, autoFetch: false)..pipeline.know(item);
+      addTearDown(stack.dispose);
+
+      final warmed = await stack.pipeline.warmPreviews([key]);
+      final binding = stack.scope.attach(key, _spec, _profile);
+
+      expect(warmed, 1);
+      expect(binding.readiness.stage, AssetStage.preview);
+    });
+
+    test(
+      'a preview the known descriptor carries is warmed by its key',
+      () async {
+        final store = FakePreviewStore();
+        final stack = _Stack(store, autoFetch: false)
+          ..pipeline.know(
+            MediaDescriptor(
+              key: key,
+              kind: MediaKind.still,
+              preview: MediaPreview.raster(photo),
+            ),
+          );
+        addTearDown(stack.dispose);
+
+        final warmed = await stack.pipeline.warmPreviews([key]);
+        final binding = stack.scope.attach(key, _spec, _profile);
+
+        expect(warmed, 1);
+        expect(binding.readiness.stage, AssetStage.preview);
+        expect(store.reads, isEmpty);
+      },
+    );
+
+    test('content with no preview anywhere is not counted and costs no '
+        'decode', () async {
+      final store = FakePreviewStore();
+      final stack = _Stack(store, autoFetch: false)..pipeline.know(item);
+      addTearDown(stack.dispose);
+
+      final warmed = await stack.pipeline.warmPreviews([
+        key,
+        const MediaKey.remote('unknown'),
+      ]);
+
+      expect(warmed, 0);
+      expect(
+        stack.scope.attach(key, _spec, _profile).readiness.stage,
+        AssetStage.none,
+      );
+    });
+
+    test('after dispose it warms nothing', () async {
+      final store = FakePreviewStore()..write(key, photo);
+      final stack = _Stack(store, autoFetch: false)..pipeline.know(item);
+      stack.dispose();
+
+      expect(await stack.pipeline.warmPreviews([key]), 0);
+      expect(store.reads, isEmpty);
+    });
+  });
+
   PreviewStoreContract.run(() {
     final store = FakePreviewStore(maxBytes: 1000);
     return PreviewStoreHarness(
