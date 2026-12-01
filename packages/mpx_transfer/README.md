@@ -351,6 +351,10 @@ task only.
   on `commit(payload:)`. Until then `addItem`, `removeItem`, `reorder`,
   `setPayload` and `cancel` apply (`snapshot.held`); once it publishes,
   only `removeItem` and `cancel`.
+- Payload changes: `setPayload` also applies to a job made without `hold`
+  until its publisher's first call (while it prepares, uploads or waits
+  for its group or publisher). Once a call carried the payload under the
+  job's key it answers false: send a later change as a job of its own.
 - Payload for the owner: `PublishJob.payload` and `snapshot.payload` (also on
   what `watchJobs` gives) read the job's bytes from its record: the
   request's, or the last `setPayload` or `commit(payload:)`, after a restart

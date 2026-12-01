@@ -98,8 +98,18 @@ final class PublishJob {
   /// otherwise). Answers false once the job publishes or ended.
   bool reorder(List<String> itemIds) => _jobs.reorder(id, itemIds);
 
-  /// Replaces the payload of a held job not committed yet. Answers false
-  /// once the job publishes or ended.
+  /// Replaces the payload while no publisher call has carried the old one:
+  /// a held job not committed yet, or any job before its publisher's first
+  /// call (preparing, uploading, waiting for its ordering group or its
+  /// publisher, or failed at an upload). The first call carries the new
+  /// payload, after a restart too.
+  ///
+  /// Answers false once a call was made, during it and after it (held for
+  /// the network, failed at publish, completed), and for a job the engine
+  /// no longer has: the remote end may hold the old payload under the
+  /// job's idempotency key, and would answer a later call with it as a
+  /// replay. An owner that wants a later change applied sends it as a job
+  /// of its own.
   bool setPayload(Uint8List payload) => _jobs.setPayload(id, payload);
 
   /// Lets the job publish: a held job once its items are uploaded, a job
