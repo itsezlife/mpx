@@ -226,6 +226,37 @@ final class PublishJobs {
     return held.length;
   }
 
+  /// Whether a `system` job has work the engine finishes by itself:
+  /// preparing, uploading, publishing (or waiting its turn in its group),
+  /// or held for the network or its backoff. What keeps the OS envelope
+  /// up after its uploads drained, and starts one for a publish with
+  /// nothing to upload where the platform starts it for every job.
+  ///
+  /// A job that waits on someone else is not: held for its commit, left
+  /// with no items, with a failed item, waiting for its publisher's
+  /// registration, or paused by the user, the system or for a resume.
+  bool get hasBackgroundWork => _journal.records.any(_isBackgroundWork);
+
+  bool _isBackgroundWork(PublishRecord record) {
+    if (!record.isRunning ||
+        record.durability != TransferDurability.system ||
+        record.awaitingOwner ||
+        (record.hold && !record.committed) ||
+        record.items.any((item) => item.progress is ItemProgress$Failed)) {
+      return false;
+    }
+    return switch (_stateOf(record)) {
+      PublishJobState$Preparing() ||
+      PublishJobState$Uploading() ||
+      PublishJobState$Publishing() => true,
+      PublishJobState$Paused(
+        reason: PauseReason.awaitingNetwork || PauseReason.awaitingRetry,
+      ) =>
+        true,
+      _ => false,
+    };
+  }
+
   /// A handle on job [id], or null when there is no such job.
   PublishJob? job(PublishJobId id) =>
       _journal.record(id) == null ? null : PublishJob(this, id);
