@@ -143,7 +143,7 @@ void main() {
     final paused = h.addUpload(sources: [_source(1)]);
     h.transfers.pause(paused);
     final failed = h.addUpload(sources: [_source(1)]);
-    h.runner.fail(failed, TransferFailureKind.server);
+    h.runner.fail(failed, TransferFailureKind.server, retryable: false);
     final download = h.addDownload(photo);
     await h.settle();
     expect(recorder.whereOp(JournalOp.sourceCopied), isEmpty);
@@ -285,7 +285,7 @@ void main() {
 
       h.transfers.resume(a);
       expect(warning.isArmed, isTrue);
-      h.runner.fail(a, TransferFailureKind.server);
+      h.runner.fail(a, TransferFailureKind.server, retryable: false);
       expect(warning.isArmed, isFalse);
       expect((warning.arms, warning.disarms), (2, 2));
     });

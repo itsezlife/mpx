@@ -53,7 +53,7 @@ void main() {
 
   test('turns false when the last job fails, true again on retry', () {
     final id = h.addUpload();
-    h.runner.fail(id, TransferFailureKind.server);
+    h.runner.fail(id, TransferFailureKind.server, retryable: false);
     expect(active(), isFalse);
     h.transfers.retry(id);
     expect(active(), isTrue);
@@ -88,7 +88,7 @@ void main() {
     h.runner.progress(id, 1);
     h.transfers.pause(id);
     h.transfers.resume(id);
-    h.runner.fail(id, TransferFailureKind.server);
+    h.runner.fail(id, TransferFailureKind.server, retryable: false);
     h.transfers.retry(id);
     h.runner.complete(id, const FakeTransferResult('x'));
     final other = h.addUpload();

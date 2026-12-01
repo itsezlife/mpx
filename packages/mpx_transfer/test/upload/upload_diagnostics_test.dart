@@ -109,7 +109,11 @@ void main() {
         },
       ),
     ]);
-    expect(recorder.whereOp(SchedulerOp.failed), hasLength(1));
+    expect(recorder.whereOp(SchedulerOp.failed), isEmpty);
+    expect(
+      recorder.whereOp(SchedulerOp.paused).single.fields,
+      containsPair('reason', 'awaitingRetry'),
+    );
     expect(h.transfers.debugSnapshot().uploads!.partRetries, 4);
   });
 

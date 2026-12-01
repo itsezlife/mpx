@@ -167,7 +167,7 @@ void main() {
 
   test('a retry queues the job again', () {
     final id = h.addUpload();
-    h.runner.fail(id, TransferFailureKind.server);
+    h.runner.fail(id, TransferFailureKind.server, retryable: false);
     h.transfers.retry(id);
     expect(recorder.whereOp(SchedulerOp.jobQueued), hasLength(2));
   });

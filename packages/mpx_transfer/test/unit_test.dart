@@ -18,6 +18,7 @@ import 'journal/stored_format_test.dart' as stored_format_test;
 import 'journal/transfer_journal_test.dart' as transfer_journal_test;
 import 'publish/publish_diagnostics_test.dart' as publish_diagnostics_test;
 import 'publish/publish_envelope_test.dart' as publish_envelope_test;
+import 'publish/publish_hold_test.dart' as publish_hold_test;
 import 'publish/publish_job_test.dart' as publish_job_test;
 import 'publish/publish_kill_test.dart' as publish_kill_test;
 import 'publish/publish_open_test.dart' as publish_open_test;
@@ -77,6 +78,7 @@ void main() {
   group('transfer_journal_test', transfer_journal_test.main);
   group('publish_diagnostics_test', publish_diagnostics_test.main);
   group('publish_envelope_test', publish_envelope_test.main);
+  group('publish_hold_test', publish_hold_test.main);
   group('publish_job_test', publish_job_test.main);
   group('publish_kill_test', publish_kill_test.main);
   group('publish_open_test', publish_open_test.main);

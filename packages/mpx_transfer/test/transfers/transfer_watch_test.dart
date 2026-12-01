@@ -25,7 +25,7 @@ void main() {
       ];
       h.runner
         ..progress(ids[1], 1)
-        ..fail(ids[3], TransferFailureKind.server);
+        ..fail(ids[3], TransferFailureKind.server, retryable: false);
       transfers.pause(ids[2]);
     });
 
@@ -182,7 +182,7 @@ void main() {
         final start = DateTime.utc(2026, 11, 27);
         final h = harnessIn(async, now: () => start.add(async.elapsed));
         final id = h.addUpload();
-        h.runner.fail(id, TransferFailureKind.server);
+        h.runner.fail(id, TransferFailureKind.server, retryable: false);
         async.elapse(const Duration(hours: 48));
         List<TransferJob>? jobs;
         h.transfers.watch().first.then((value) => jobs = value);

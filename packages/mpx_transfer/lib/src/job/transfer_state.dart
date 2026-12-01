@@ -221,9 +221,17 @@ enum PauseReason {
   systemInterrupted,
 
   /// The transfer failed on the network while the device is offline
-  /// (`Transfers.connectivityChanged(online: false)`). Left when
-  /// connectivity comes back.
+  /// (`Transfers.connectivityChanged(online: false)`), or an upload failed
+  /// transiently while offline. Left when connectivity comes back, at a
+  /// start while online, or by `Transfers.resume`.
   awaitingNetwork,
+
+  /// An upload failed transiently (its tries ran out on a failure that may
+  /// pass: a timeout, a lost connection, a server error) while the device
+  /// is online: it waits its `TransientBackoff` delay and runs again. Left
+  /// when the delay ends, when connectivity comes back after a loss, at a
+  /// start, or by `Transfers.resume`.
+  awaitingRetry,
 
   /// A download found at start that does not resume by itself (it was not
   /// started by the user). Left when something shows its content again, or

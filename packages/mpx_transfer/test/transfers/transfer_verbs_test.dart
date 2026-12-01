@@ -99,9 +99,24 @@ void main() {
       );
     });
 
-    test('a network failure while online fails the job', () async {
+    test('a network failure while online holds an upload for its '
+        'backoff', () async {
       final h = await harness();
       final id = _running(h);
+      h.runner.fail(id, TransferFailureKind.network);
+      expect(
+        await stateOf(h.transfers, id),
+        const TransferState.paused(
+          reason: PauseReason.awaitingRetry,
+          done: 40,
+          total: 100,
+        ),
+      );
+    });
+
+    test('a network failure while online fails a download', () async {
+      final h = await harness();
+      final id = h.addDownload(photo);
       h.runner.fail(id, TransferFailureKind.network);
       expect(
         await stateOf(h.transfers, id),

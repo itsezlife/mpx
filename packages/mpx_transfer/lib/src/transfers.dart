@@ -16,6 +16,7 @@ import 'package:mpx_transfer/src/download/download_runner.dart';
 import 'package:mpx_transfer/src/download/downloaded_content.dart';
 import 'package:mpx_transfer/src/download/transfer_downloads.dart';
 import 'package:mpx_transfer/src/engine/transfer_runner.dart';
+import 'package:mpx_transfer/src/engine/transient_backoff.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_config.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_setup.dart';
@@ -94,6 +95,7 @@ final class Transfers {
     MediaPreparation? preparation,
     PublishProgressWeights progressWeights = PublishProgressWeights.standard,
     this.retention = defaultRetention,
+    this.backoff = TransientBackoff.standard,
     bool online = true,
     DateTime Function() now = DateTime.now,
   }) : _cacheKeyOf = cache.keyOf,
@@ -124,6 +126,8 @@ final class Transfers {
         reuse: reuse,
         preparation: preparation,
         progressWeights: progressWeights,
+        backoff: backoff,
+        online: online,
         now: now,
       );
     }
@@ -178,6 +182,11 @@ final class Transfers {
   /// (`downloads.store` unless given). Without either store, no alias is
   /// made.
   ///
+  /// [backoff] is how long a job held by a transient failure waits before
+  /// it runs again ([TransientBackoff.standard] unless given): an upload
+  /// whose tries ran out on one, or a publisher that answered
+  /// unreachable, while online.
+  ///
   /// A journal that cannot be read is reported (`journal` `writeFailed`)
   /// and the engine runs in memory for this run, with no jobs.
   static Future<Transfers> open({
@@ -194,6 +203,7 @@ final class Transfers {
     HttpBytesClient? client,
     MediaPreparation? preparation,
     PublishProgressWeights progressWeights = PublishProgressWeights.standard,
+    TransientBackoff backoff = TransientBackoff.standard,
     bool online = true,
     DateTime Function() now = DateTime.now,
   }) async {
@@ -246,6 +256,7 @@ final class Transfers {
               limit: sourceCopyLimit,
             ),
       retention: retention,
+      backoff: backoff,
       online: online,
       now: now,
     );
@@ -293,6 +304,10 @@ final class Transfers {
   /// How long a completed job stays queryable after it completed.
   final Duration retention;
 
+  /// How long a job held by a transient failure waits before it runs
+  /// again.
+  final TransientBackoff backoff;
+
   /// How many bytes of an upload job's sources, together, the web copies
   /// into OPFS at the job's creation. A job over it runs from the page's
   /// file, and after a reload comes back failed with
@@ -320,6 +335,13 @@ final class Transfers {
 
   bool _online;
   AppLifecycleState? _lastLifecycle;
+
+  /// The timers that end uploads' `awaitingRetry` pauses, by job.
+  final Map<TransferId, Timer> _$retryTimers = {};
+
+  /// Each upload's transient failures in a row, which its backoff grows
+  /// with; dropped when it completes or is cancelled.
+  final Map<TransferId, int> _$transientFailures = {};
   bool _disposed = false;
 
   final ValueNotifier<bool> _systemActive = ValueNotifier(false);
@@ -468,19 +490,25 @@ final class Transfers {
 
   /// The device's connectivity changed to [online].
   ///
-  /// Coming online resumes every job paused [PauseReason.awaitingNetwork].
-  /// Going offline stops nothing by itself: a transfer that then fails on
-  /// the network pauses instead of failing.
+  /// Coming online resumes every job paused [PauseReason.awaitingNetwork]
+  /// or [PauseReason.awaitingRetry], and every publish held for a
+  /// transient failure publishes again. Going offline stops nothing by
+  /// itself: a transfer that then fails on the network pauses instead of
+  /// failing, and so does a publish.
   void connectivityChanged({required bool online}) {
     if (_disposed || online == _online) return;
     _online = online;
     var affected = 0;
     if (online) {
-      for (final job in _jobsPaused(PauseReason.awaitingNetwork)) {
+      for (final job in [
+        ..._jobsPaused(PauseReason.awaitingNetwork),
+        ..._jobsPaused(PauseReason.awaitingRetry),
+      ]) {
         _resume(job);
         affected++;
       }
     }
+    affected += _publish?.connectivityChanged(online: online) ?? 0;
     MpxDiagnostics.current.emit(
       MpxEventLevel.info,
       SchedulerOp.connectivityChanged,
@@ -622,6 +650,8 @@ final class Transfers {
     final owner = _journal.record(id)?.upload?.owner;
     _stopRun(id);
     _queuedAt.remove(id);
+    _$retryTimers.remove(id)?.cancel();
+    _$transientFailures.remove(id);
     _journal.remove(id);
     if (owner != null) {
       // A user's cancel of one upload drops its item from the job; the
@@ -930,6 +960,10 @@ final class Transfers {
     unawaited(_envelopeEvents?.cancel());
     unawaited(_notificationTaps.close());
     _pruneTimer?.cancel();
+    for (final timer in _$retryTimers.values) {
+      timer.cancel();
+    }
+    _$retryTimers.clear();
     _systemActive.dispose();
     _publish?.shutDown();
     [..._runs.keys].forEach(_stopRun);
@@ -964,7 +998,7 @@ final class Transfers {
     _reportNoEnvelope(queued);
   }
 
-  void _pause(TransferJob job, PauseReason reason) {
+  void _pause(TransferJob job, PauseReason reason, {Duration? delay}) {
     _put(
       job.copyWith(
         state: TransferState.paused(
@@ -981,13 +1015,18 @@ final class Transfers {
       jobId: job.id,
       mediaKey: job.key,
       tag: job.tag,
-      fields: () => {'reason': reason.name, 'durability': job.durability.name},
+      fields: () => {
+        'reason': reason.name,
+        'durability': job.durability.name,
+        'delayMs': ?delay?.inMilliseconds,
+      },
     );
   }
 
   /// Moves paused [job] back to queued and starts it.
   void _resume(TransferJob job) {
     final left = (job.state as TransferState$Paused).reason;
+    _$retryTimers.remove(job.id)?.cancel();
     MpxDiagnostics.current.emit(
       MpxEventLevel.info,
       SchedulerOp.resumed,
@@ -1044,6 +1083,7 @@ final class Transfers {
     final job = _job(run.id);
     if (job == null) return;
     _endRun(run);
+    _$transientFailures.remove(job.id);
     final now = _now();
     _put(job.copyWith(state: TransferState.completed(result), updatedAt: now));
     _deleteSources(job.id);
@@ -1065,8 +1105,20 @@ final class Transfers {
     final job = _job(run.id);
     if (job == null) return;
     _endRun(run);
-    if (kind == TransferFailureKind.network && !_online) {
+    // An upload's transient failure holds it, as a download's network
+    // failure offline does; only what cannot pass fails it. A download
+    // fails online: a surface that shows its content asks again.
+    final transient =
+        retryable &&
+        job.direction == TransferDirection.upload &&
+        (kind == TransferFailureKind.network ||
+            kind == TransferFailureKind.server);
+    if (!_online && (kind == TransferFailureKind.network || transient)) {
       _pause(job, PauseReason.awaitingNetwork);
+      return;
+    }
+    if (transient) {
+      _holdForRetry(job);
       return;
     }
     final done = job.state.done;
@@ -1096,6 +1148,29 @@ final class Transfers {
         'total': ?total,
       },
     );
+  }
+
+  /// Pauses upload [job] [PauseReason.awaitingRetry] for the backoff's
+  /// delay after its transient failures in a row, then queues it again.
+  void _holdForRetry(TransferJob job) {
+    final failures = _$transientFailures.update(
+      job.id,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
+    final delay = backoff.delayAfter(failures);
+    _pause(job, PauseReason.awaitingRetry, delay: delay);
+    _$retryTimers[job.id]?.cancel();
+    _$retryTimers[job.id] = Timer(delay, () {
+      _$retryTimers.remove(job.id);
+      if (_disposed) return;
+      final paused = _job(job.id);
+      if (paused?.state case TransferState$Paused(
+        reason: PauseReason.awaitingRetry,
+      )) {
+        _resume(paused!);
+      }
+    });
   }
 
   void _onLifecycle() {
@@ -1316,6 +1391,14 @@ final class Transfers {
       if (job.state case TransferState$Paused(
         reason: PauseReason.systemInterrupted,
       ) when _lifecycle.state == AppLifecycleState.resumed) {
+        _resume(job);
+        continue;
+      }
+      // A hold for the network or a backoff does not outlive the run: a
+      // start while online tries again at once.
+      if (job.state case TransferState$Paused(
+        reason: PauseReason.awaitingNetwork || PauseReason.awaitingRetry,
+      ) when _online) {
         _resume(job);
         continue;
       }
