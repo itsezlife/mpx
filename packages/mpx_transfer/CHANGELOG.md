@@ -4,6 +4,31 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- A publish that fails on the network is held, never failed. A publisher
+  answers `PublishOutcome.unreachable` (a lost connection, a timeout, a
+  server error, a rate limit, with the remote end's `retryAfter` when it
+  named one): the job reads `paused(awaitingNetwork)` while offline and
+  publishes again when connectivity comes back, or `paused(awaitingRetry)`
+  while online and publishes again after its backoff, always with the same
+  idempotency key. A publisher that throws while offline is held the same
+  way; online a throw still fails the job `publisherError`. Only
+  `rejected` fails a job. A held job keeps its place in its ordering
+  group, so the jobs behind it publish after it, in order. Before, any
+  throw failed the job and nothing tried it again.
+- An upload whose tries run out on a failure that may pass (a retryable
+  network or server failure) is held instead of failed:
+  `PauseReason.awaitingRetry` while online, for `TransientBackoff`'s delay
+  (1 s doubling, at most 60 s, no limit; `Transfers.open(backoff:)`), and
+  `awaitingNetwork` while offline. Only a failure that cannot pass fails
+  it. Downloads are unchanged. Code that read a failed upload after a
+  transient failure now sees it paused; a switch over `PauseReason` gains
+  `awaitingRetry`, and one over `PublishOutcome` gains `unreachable`.
+- A job paused `awaitingNetwork` or `awaitingRetry` runs again at a start
+  while online. Before, an upload paused `awaitingNetwork` waited for the
+  connectivity to change, even when the app started online.
+- `UploadsHarness.open(online:, backoff:)` and `restart` / `kill`
+  `(online:)`; `TransfersHarness.open(backoff:)`.
+
 - `PublishItemSnapshot.sent`: the media an item is sent as (its
   preparation's output, or the media the host prepared), from when it is
   known until the item is uploaded, after a restart too. A host that keeps

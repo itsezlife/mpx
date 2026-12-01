@@ -82,7 +82,9 @@ enum PublishStage {
 /// - [awaitingPublisher] when everything is uploaded and no publisher is
 ///   registered under the job's id;
 /// - [awaitingOwner] when every item was removed and the owner decides;
-/// - [paused] while an upload of the job is paused, with its reason;
+/// - [paused] while an upload of the job is paused, with its reason, or
+///   while its publish is held after a transient failure
+///   (`awaitingNetwork` offline, `awaitingRetry` for its backoff);
 /// - [failed] with the step that failed, and [completed] with the
 ///   publisher's result.
 @immutable
@@ -105,7 +107,7 @@ sealed class PublishJobState {
   /// Every item was removed; the owner decides.
   const factory PublishJobState.awaitingOwner() = PublishJobState$AwaitingOwner;
 
-  /// An upload of the job is paused for [reason].
+  /// An upload of the job, or its publish, is paused for [reason].
   const factory PublishJobState.paused(PauseReason reason) =
       PublishJobState$Paused;
 
@@ -193,7 +195,7 @@ final class PublishJobState$Paused extends PublishJobState {
   /// See [PublishJobState.paused].
   const PublishJobState$Paused(this.reason);
 
-  /// Why the job's upload is paused.
+  /// Why the job's upload, or its publish, is paused.
   final PauseReason reason;
 
   @override

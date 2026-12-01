@@ -8,6 +8,7 @@ import 'package:mpx_transfer/src/diagnostics/journal_op.dart';
 import 'package:mpx_transfer/src/diagnostics/publish_op.dart';
 import 'package:mpx_transfer/src/diagnostics/transfers_debug_snapshot.dart';
 import 'package:mpx_transfer/src/diagnostics/transport_op.dart';
+import 'package:mpx_transfer/src/engine/transient_backoff.dart';
 import 'package:mpx_transfer/src/job/transfer_id.dart';
 import 'package:mpx_transfer/src/job/transfer_job.dart';
 import 'package:mpx_transfer/src/job/transfer_state.dart';
@@ -85,6 +86,14 @@ abstract interface class PublishUploadHost {
 ///   `published` answer completes the job and then aliases its server keys
 ///   in the bytes cache; `reuploadItems` sends those items again (once per
 ///   job); `rejected` fails the job at the publish stage.
+/// - **Hold.** An `unreachable` answer, or a throw while the device is
+///   offline, fails nothing: the job is held, `paused(awaitingNetwork)`
+///   while offline until connectivity comes back, else
+///   `paused(awaitingRetry)` for its backoff delay (or the remote end's
+///   `retryAfter`), and publishes again with the same key. Coming online
+///   ends every hold at once. A hold is for the run only: a restart
+///   publishes again at once. A held job keeps its place in its ordering
+///   group, so the jobs behind it wait.
 /// - **Failure and retry.** With the whole-job policy a failed item fails
 ///   the job; with the per-item policy the item fails and publish waits
 ///   until it is retried or removed. A retry takes each failed item back to
@@ -112,6 +121,8 @@ final class PublishJobs {
     ReuseTable? reuse,
     MediaPreparation? preparation,
     PublishProgressWeights progressWeights = PublishProgressWeights.standard,
+    TransientBackoff backoff = TransientBackoff.standard,
+    bool online = true,
     DateTime Function() now = DateTime.now,
   }) : _journal = journal,
        _uploads = uploads,
@@ -119,6 +130,8 @@ final class PublishJobs {
        _reuse = reuse,
        _preparation = preparation,
        _weights = progressWeights,
+       _backoff = backoff,
+       _online = online,
        _now = now;
 
   final PublishJournal _journal;
@@ -127,7 +140,11 @@ final class PublishJobs {
   final ReuseTable? _reuse;
   final MediaPreparation? _preparation;
   final PublishProgressWeights _weights;
+  final TransientBackoff _backoff;
   final DateTime Function() _now;
+
+  /// The device's connectivity, as the facade was last told.
+  bool _online;
 
   final Map<String, Publisher> _publishers = {};
   final Map<PublishJobId, _Live> _live = {};
@@ -194,6 +211,19 @@ final class PublishJobs {
       fields: () => {'publisher': id, 'jobsWaiting': waiting.length},
     );
     waiting.forEach(_advance);
+  }
+
+  /// The device's connectivity changed to [online]. Coming online ends
+  /// every hold, each held job publishing again at once; answers how many.
+  int connectivityChanged({required bool online}) {
+    _online = online;
+    if (!online || _disposed) return 0;
+    final held = [
+      for (final MapEntry(key: id, value: live) in _live.entries)
+        if (live.held != null) id,
+    ];
+    held.forEach(_release);
+    return held.length;
   }
 
   /// A handle on job [id], or null when there is no such job.
@@ -421,6 +451,7 @@ final class PublishJobs {
     if (record == null) return null;
     final live = _live.remove(id);
     if (live != null) {
+      live.heldTimer?.cancel();
       for (final handle in live.preparations.values) {
         unawaited(handle.cancel());
       }
@@ -469,6 +500,7 @@ final class PublishJobs {
     if (_disposed) return;
     _disposed = true;
     for (final live in _live.values) {
+      live.heldTimer?.cancel();
       for (final handle in live.preparations.values) {
         unawaited(handle.cancel());
       }
@@ -1331,6 +1363,10 @@ final class PublishJobs {
       return;
     }
     if (live.attempting) return;
+    if (live.held != null) {
+      _changed(id);
+      return;
+    }
     final ahead = _aheadInGroup(record);
     if (ahead > 0) {
       if (!live.reportedGroupWait) {
@@ -1439,6 +1475,13 @@ final class PublishJobs {
     } on Object catch (_, stackTrace) {
       // The publisher's error may carry the payload: only that it threw.
       if (!_running(id)) return;
+      if (!_online) {
+        // Offline, a call can only fail on the network, whatever the
+        // publisher threw: held, and classified by the next call online.
+        live.attempting = false;
+        _hold(record, null, threw: true, stackTrace: stackTrace);
+        return;
+      }
       MpxDiagnostics.current.emit(
         MpxEventLevel.error,
         PublishOp.outcome,
@@ -1482,6 +1525,7 @@ final class PublishJobs {
     final current = _journal.record(id)!;
     switch (outcome) {
       case PublishOutcome$Published(:final result, :final serverKeys):
+        live.transientFailures = 0;
         emitOutcome(MpxEventLevel.info, serverKeys: serverKeys.length);
         // The completion and its server keys are written before any alias
         // applies: a kill in between applies the aliases at the next start
@@ -1498,6 +1542,7 @@ final class PublishJobs {
         await written;
         await _applyAliases(id);
       case PublishOutcome$Rejected(:final reason, :final retryable):
+        live.transientFailures = 0;
         emitOutcome(MpxEventLevel.warning, retryable: retryable);
         _end(
           current,
@@ -1508,8 +1553,64 @@ final class PublishJobs {
           ),
         );
       case PublishOutcome$ReuploadItems(:final itemIds):
+        live.transientFailures = 0;
         await _reupload(current, itemIds, emitOutcome);
+      case PublishOutcome$Unreachable(:final retryAfter):
+        _hold(current, retryAfter);
     }
+  }
+
+  /// Holds job [record] after an `unreachable` answer (or a throw while
+  /// offline): `awaitingNetwork` while offline, until [connectivityChanged]
+  /// says online; else `awaitingRetry` for [retryAfter], or the backoff's
+  /// delay after the job's consecutive transient failures. The publisher
+  /// is called again with the same key when the hold ends.
+  void _hold(
+    PublishRecord record,
+    Duration? retryAfter, {
+    bool threw = false,
+    StackTrace? stackTrace,
+  }) {
+    final id = record.id;
+    final live = _liveOf(id);
+    final failures = ++live.transientFailures;
+    final Duration? delay;
+    if (_online) {
+      delay = retryAfter ?? _backoff.delayAfter(failures);
+      live
+        ..held = PauseReason.awaitingRetry
+        ..heldTimer = Timer(delay, () => _release(id));
+    } else {
+      delay = null;
+      live.held = PauseReason.awaitingNetwork;
+    }
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.warning,
+      PublishOp.outcome,
+      jobId: id,
+      tag: record.tag,
+      fields: () => {
+        'outcome': threw ? 'error' : 'unreachable',
+        'retryable': true,
+        'serverKeys': 0,
+        'hold': live.held!.name,
+        'failures': failures,
+        'delayMs': ?delay?.inMilliseconds,
+      },
+      stackTrace: stackTrace,
+    );
+    _changed(id);
+  }
+
+  /// Ends job [id]'s hold and publishes again.
+  void _release(PublishJobId id) {
+    final live = _live[id];
+    if (live == null || live.held == null) return;
+    live.heldTimer?.cancel();
+    live
+      ..heldTimer = null
+      ..held = null;
+    _advance(id);
   }
 
   /// Sends items [itemIds] of [record] again after a `reuploadItems`
@@ -2149,6 +2250,7 @@ final class PublishJobs {
     if (record.end case final end?) return end;
     final live = _live[record.id];
     if (live?.attempting ?? false) return const PublishJobState.publishing();
+    if (live?.held case final reason?) return PublishJobState.paused(reason);
     if (record.awaitingOwner) return const PublishJobState.awaitingOwner();
     final progress = [for (final item in record.items) item.progress];
     if (progress.any((p) => p is ItemProgress$Waiting)) {
@@ -2286,6 +2388,16 @@ final class _Live {
 
   /// Whether the job's current wait for its ordering group was reported.
   bool reportedGroupWait = false;
+
+  /// Why the publish is held after a transient failure; null while not.
+  PauseReason? held;
+
+  /// Ends an `awaitingRetry` hold.
+  Timer? heldTimer;
+
+  /// The publisher's transient failures in a row, which the backoff's
+  /// delay grows with; reset by any other answer.
+  int transientFailures = 0;
 }
 
 /// One `watch` listener and the snapshot it saw last.

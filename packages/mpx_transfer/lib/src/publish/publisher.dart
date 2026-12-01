@@ -17,6 +17,14 @@ abstract interface class Publisher {
   ///
   /// [idempotencyKey] is the same on every attempt of one job, retries and
   /// restarts included, so the remote end applies the publish once.
+  ///
+  /// A failure to reach the remote end or to hear its answer (no network,
+  /// a timeout, a server error, a rate limit) is an answer, not a throw:
+  /// [PublishOutcome.unreachable], and the job waits and publishes again
+  /// with the same key. Only [PublishOutcome.rejected] fails it. A throw is
+  /// read as unreachable while the device is offline, and fails the job
+  /// (`publisherError`, retryable) while it is online: an error the
+  /// publisher did not classify.
   Future<PublishOutcome> publish(
     Uint8List payload,
     Map<String, PublishItemRefs> items,
@@ -91,6 +99,16 @@ sealed class PublishOutcome {
     required String reason,
     bool retryable,
   }) = PublishOutcome$Rejected;
+
+  /// The remote end could not be reached, or did not answer in time, or
+  /// answered that it may take the publish later (a server error, a rate
+  /// limit): nothing was refused. The job waits and publishes again with
+  /// the same idempotency key: until connectivity comes back while the
+  /// device is offline, else after its `TransientBackoff` delay, or after
+  /// [retryAfter] when the remote end named a wait. It never fails for
+  /// this; its owner may cancel it.
+  const factory PublishOutcome.unreachable({Duration? retryAfter}) =
+      PublishOutcome$Unreachable;
 
   /// The outcome's name, for diagnostics.
   String get name;
@@ -182,4 +200,27 @@ final class PublishOutcome$Rejected extends PublishOutcome {
 
   @override
   String toString() => 'PublishOutcome.rejected($reason, $retryable)';
+}
+
+/// [PublishOutcome.unreachable].
+final class PublishOutcome$Unreachable extends PublishOutcome {
+  /// See [PublishOutcome.unreachable].
+  const PublishOutcome$Unreachable({this.retryAfter});
+
+  /// The wait the remote end asked for (a rate limit's); null for the
+  /// engine's own backoff.
+  final Duration? retryAfter;
+
+  @override
+  String get name => 'unreachable';
+
+  @override
+  bool operator ==(Object other) =>
+      other is PublishOutcome$Unreachable && other.retryAfter == retryAfter;
+
+  @override
+  int get hashCode => Object.hash(PublishOutcome$Unreachable, retryAfter);
+
+  @override
+  String toString() => 'PublishOutcome.unreachable($retryAfter)';
 }

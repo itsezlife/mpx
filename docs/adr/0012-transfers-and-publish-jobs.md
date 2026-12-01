@@ -15,7 +15,8 @@ registered host publisher with an idempotency key. Two seams in `mpx_core`,
 together without depending on each other. mpx knows nothing of chats,
 messages or posts.
 
-**Status**: Accepted (decided with the maintainer 2026-11-26; refined the
+**Status**: Accepted (decided with the maintainer 2026-11-26; amended
+2026-12-01: network failures hold, only rejections fail; refined the
 same day while the work was planned: preparation values in `mpx_core`, the
 cache key function, download origin, the cancel path and `awaitingOwner`,
 the journal writer, connectivity, the item fingerprint, a single upload,
@@ -382,7 +383,8 @@ interrupted one starts over.
 | `published(result, serverKeys)` | `completed(result)`; `alias(local, server)` for each entry of `serverKeys` (item id to server `MediaKey`) |
 | `reuploadItems(ids)` | Drops those items' reuse entries, uploads them again, retries publish. Honoured once; a second one fails the job |
 | `rejected(reason, retryable)` | `failed(stage: publish, reason)`; its retry calls publish only |
-| The publisher throws instead of answering | `failed(stage: publish, reason: publisherError, retryable: true)`; its retry calls publish only |
+| `unreachable(retryAfter?)` (amended 2026-12-01) | Held, never failed: `paused(awaitingNetwork)` while offline, `paused(awaitingRetry)` for the backoff or `retryAfter` while online; publishes again with the same key (see the amendment below) |
+| The publisher throws instead of answering | Offline: held as `unreachable` (amended 2026-12-01). Online: `failed(stage: publish, reason: publisherError, retryable: true)`; its retry calls publish only |
 
 A job whose publisher is not registered waits in `awaitingPublisher`,
 because a closure cannot be journaled. The request may carry an optional
@@ -567,7 +569,7 @@ engine's state (ADR 0013).
 | Where preparation comes in | `Transfers.open(preparation:)`: a job is made by the facade and made again from the journal after a restart, so the seam is the publish machinery's constructor argument, not one job's. A request whose item needs preparation on a facade without it throws `PreparationUnavailable`; a job read back on such a facade fails that item at `prepare`. |
 | Transport of a publish job | `PublishRequest.transport` (a transport id), the facade's first transport when absent. The reuse key holds the transport id (above), so the job needs one before its lookup. |
 | Job state | Derived from the items while the job runs: `preparing` while any item waits or prepares, then `paused(reason)` while any of its uploads is paused, `uploading` while any uploads, then `publishing` (publisher registered) or `awaitingPublisher`. Only `completed` and `failed` are written as the job's own state. An item's `uploading` sums its file's and thumbnail's uploads. |
-| Publisher failures | A publisher that throws fails the job `failed(stage: publish, reason: publisherError, retryable: true)` and reports `outcome: error`; the error itself stays out of diagnostics (it may carry the payload). |
+| Publisher failures | A publisher that throws while online fails the job `failed(stage: publish, reason: publisherError, retryable: true)` and reports `outcome: error`; while offline it is held as `unreachable` (amended 2026-12-01); the error itself stays out of diagnostics (it may carry the payload). |
 | A lost source | `Transfers.retry(id, source:)` gives a failed upload a new `SourceBytes`, the type `PublishJob.retryItem(id, source:)` takes, so the two verbs agree: on the web it is the page's source, copied into OPFS; on the VM a `SourceBytes.file` is read where it is and bytes in memory are written to a file of the engine's own under `mpx_transfer/sources/<transfer id>/`, deleted with the job and kept by the start's sweep while the upload is not done. The upload starts from zero under the same id. |
 | A kill after the remote end finished | The finish answer is written to the upload's record (`finished`) and flushed before the completed state: a kill in between completes the job with it at the next start, with no second finish. A finish the remote end refuses on a session that continued an earlier one (the answer itself lost to a kill, so a numbered-parts upload may be closed) sends the upload again from zero under a new session, once (`resumeDecision` `finishRefused`); a refusal of that one fails the job. |
 | Progress never goes back | An upload run folds its bytes done (`ProgressFold`, from what the job showed or the journaled high-water mark), so a part tried again or a restart from zero holds the job's `running` state, its cells' `sending` and the envelope; the envelope folds its summed fraction too, as jobs leave it. |
@@ -591,6 +593,71 @@ engine's state (ADR 0013).
 | The Android envelope | `AndroidTransferEnvelope` over the channel `dev.mpx.transfer/envelope`, rule `long`. One per process: a user-initiated data transfer job (`setUserInitiated`, any network, the total as estimated upload bytes) on API 34+, a `dataSync` foreground service below, chosen by API level only (a host missing the 14+ permission is refused, not moved to the service). A start while the app is not visible is refused (`notVisible`) before the OS is asked; a missing permission, a `SecurityException` or a scheduler failure is refused with its code, and the foreground service answers only once `startForeground` returned (5 s, else `timeout`). The job and the service do no work and are not rescheduled or restarted: the engine resumes from its journal. A job stop maps the stop reason to `timeLimit` (a timeout) or `stop`; a process that died with an envelope live is reported at the next start from its exit record (`lowMemory` or `stop`, `processEnded: true`) as a merged native record, not a seam event, and its pending job is cancelled. `live` reports only an envelope held in this process (a hot restart); the Dart engine going away ends the envelope (`withdrawn`, `why: detached`). Notification posts are throttled to one a second with a trailing post; the channel is named by the host's title. Native records go to logcat (`mpx_transfer`), to Dart while one is attached, else to a ring file (2 MiB, `nativeLogBytes`, halved when full) merged at attach with `native: true`, then `nativeMerged`. |
 | Wiring in the `mpx` stack | `MpxStack.create(tracked:)` takes a factory called with the stack's store, client, fetcher and resolver (`MpxTrackedContext`) after the fetcher is made and before the scope, so a host opens `Transfers` over the pipeline's own pieces and the scope takes `transfers.tracked`; the factory registers the engine's dispose there, run before the store closes. `MpxStack.cacheKeyOf` is the fetcher's content mapping for `Transfers.open(cache: TransferBytesCache(keyOf:))`. `mpx` gains no edge: the factory returns the core's seam. |
 | Page sources | A publish item takes `pageSource` (`SourceBytes.blob` of a picked `File`, or `SourceBytes.memory`), never journaled; `PreparedMedia.bytes` comes first. An item's file upload reads them where it sends the item's own file (the host's prepared media, or an original the preparation kept). On the web the upload takes them as its page source, copied into OPFS at its creation; a run with neither the page's source nor a copy fails `sourceLost` before opening (a new upload, or one whose copy is gone). On the VM a file at the media's path wins; without one the bytes are written under `mpx_transfer/sources/<publish job id>/` (reported `journal.sourceCopied`), deleted once the job completes or is cancelled, and at each start for every job not still running or failed. `PublishJob.retryItem(id, source:)` and `Transfers.retry(id, source:)` upload a new source from zero. A thumbnail on the web still uploads only from a file. |
+
+## Amendment 2026-12-01: network failures hold, only rejections fail
+
+Offline-first spec, ticket O1 (chat repo `.scratch/offline-first/`). Every
+reference messenger separates a transport failure (no network, a timeout, a
+5xx, a rate limit) from a server's rejection: the first never reaches the
+action, the request is held and resent with the same random id; only a
+rejection fails it. Desktop resends `code < 0 || >= 500` with a delay of 1 s
+doubling to 60 s (`tdesktop/Telegram/SourceFiles/mtproto/mtp_instance.cpp:1492-1545`),
+web backs off from 1 s to 60 s (`tweb/src/lib/appManagers/apiManager.ts:872-885`),
+iOS retries 500 every 2 s with no limit and waits out FLOOD_WAIT
+(`MtProtoKit/Sources/MTRequestMessageService.m:869-955`), and Android's
+transport holds requests until it is connected. Before this amendment the
+publish stage failed the job on any throw and read no connectivity, and an
+upload online failed once its part tries ran out.
+
+**Decision.** One policy for publish and upload jobs (state × trigger):
+
+| Stage | Failure | Offline | Online |
+| --- | --- | --- | --- |
+| publish | `PublishOutcome.unreachable` | `paused(awaitingNetwork)` until `connectivityChanged(online: true)` | `paused(awaitingRetry)` for `TransientBackoff.delayAfter(n)`, or `retryAfter` when given |
+| publish | the publisher throws | as `unreachable` | `failed(publish, publisherError, retryable: true)` (unchanged) |
+| publish | `rejected(reason, retryable)` | `failed(publish, reason, retryable)` | the same |
+| upload | retryable `network` or `server` (the part tries ran out) | `paused(awaitingNetwork)` | `paused(awaitingRetry)` for the backoff |
+| upload | not retryable, `local`, `sourceLost` | `failed` | `failed` |
+| download | any | `network`: `awaitingNetwork`; else `failed` (unchanged) | `failed` (unchanged) |
+
+- **Contract.** `PublishOutcome.unreachable({Duration? retryAfter})` joins
+  the sealed outcome: a transport failure is an answer, not a throw, so a
+  publisher classifies its client's errors once. A throw stays the
+  publisher's own fault while online (backward compatible: an unclassified
+  error still fails, retryable), but offline every call fails on the
+  network whatever it throws, so it is held and the next call online
+  classifies it.
+- **Backoff.** `TransientBackoff` (1 s, ×2, at most 60 s, no attempt limit,
+  no jitter: each job waits in its own line, and a test can tell each
+  wait). `Transfers.open(backoff:)`. The count is the job's consecutive
+  transient failures, reset by any other answer (publish) or a completion
+  (upload).
+- **`PauseReason.awaitingRetry`.** A new reason of the closed set: entered
+  by a transient upload failure online, left when its delay ends, when
+  connectivity comes back after a loss, at a start, or by `resume`. A
+  publish job's hold reads `PublishJobState.paused(reason)` as an upload's
+  pause does.
+- **Run-only hold.** The publish hold lives in the run (no journal field):
+  a restart publishes again at once with the same key, held again while
+  still unreachable. An upload's pause is journaled as any state; a start
+  while online resumes `awaitingNetwork` and `awaitingRetry` (before, an
+  upload paused `awaitingNetwork` waited for the connectivity to change).
+- **Coming online ends every hold at once**, publish and upload, as
+  desktop's `restartNow()` resets its backoff.
+- **Order.** A held job is still on its way to publish, so it holds its
+  ordering group: three jobs of one group made offline publish 1, 2, 3, one
+  call each, once online.
+- **Diagnostics.** `publish` `outcome` with `outcome: unreachable` (or
+  `error` for a throw offline), `hold` (the pause reason), `failures` and
+  `delayMs` (online); `scheduler` `paused` carries `delayMs` for
+  `awaitingRetry`; `connectivityChanged` `jobsAffected` counts held
+  publishes too.
+
+**Rejected.** Treating every throw as transient (a publisher bug would
+retry forever with no failure shown); a typed exception beside the outcome
+(two ways to say one thing); journaling the publish hold (a restart is the
+natural moment to try at once); backing off downloads (a surface that shows
+the content asks again; the ticket is about outgoing work).
 
 ## Open in implementation
 

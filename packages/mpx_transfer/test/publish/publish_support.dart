@@ -76,6 +76,7 @@ PublishRequest requestOf(
   String publisher = publisherId,
   String? idempotencyKey,
   String? tag,
+  String? orderingGroup,
   List<int> payload = const [1, 2, 3],
 }) => PublishRequest(
   items: items,
@@ -83,6 +84,7 @@ PublishRequest requestOf(
   publisher: publisher,
   idempotencyKey: idempotencyKey,
   tag: tag,
+  orderingGroup: orderingGroup,
 );
 
 /// A harness in the foreground running publish jobs over [transports],
@@ -101,8 +103,10 @@ Future<UploadsHarness> publishing(
   UploadSourceFiles? files,
   UploadSourceCopies? sourceCopies,
   String? sourceDirectory,
+  bool online = true,
 }) async {
   final built = await UploadsHarness.open(
+    online: online,
     store: store,
     cache: cache,
     lifecycle:

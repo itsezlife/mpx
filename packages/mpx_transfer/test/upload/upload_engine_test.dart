@@ -170,7 +170,8 @@ void main() {
       }
     });
 
-    test('a part that fails five times fails the upload, retryable', () async {
+    test('a part that fails five times holds the upload for its backoff, '
+        'never failed', () async {
       final transport = fakeTransport(partSize: 10)..failPart(0, times: 5);
       final h = await uploads([transport], waits: []);
       final id = h.upload(sourceOf(30));
@@ -178,9 +179,8 @@ void main() {
 
       expect(
         await stateOf(h.transfers, id),
-        const TransferState.failed(
-          kind: TransferFailureKind.server,
-          retryable: true,
+        const TransferState.paused(
+          reason: PauseReason.awaitingRetry,
           done: 20,
           total: 30,
         ),
@@ -249,7 +249,15 @@ void main() {
     test(
       'a retry of a failed job sends only the parts not acknowledged',
       () async {
-        final transport = fakeTransport(partSize: 10)..failPart(2, times: 5);
+        final transport = fakeTransport(partSize: 10)
+          ..failPart(
+            2,
+            error: const HttpBytesException$Server(
+              code: 'bad_request',
+              message: 'refused',
+              statusCode: 400,
+            ),
+          );
         final h = await uploads([transport], waits: []);
         final id = h.upload(sourceOf(30));
         await pumpEventQueue();

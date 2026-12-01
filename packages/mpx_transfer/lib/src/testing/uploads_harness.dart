@@ -4,6 +4,7 @@ import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_transfer/src/download/transfer_downloads.dart';
 import 'package:mpx_transfer/src/engine/connection_slots.dart';
+import 'package:mpx_transfer/src/engine/transient_backoff.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_config.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_setup.dart';
@@ -58,6 +59,7 @@ final class UploadsHarness {
     required this.downloads,
     required this.sourceCopies,
     required this.sourceDirectory,
+    required this.backoff,
   });
 
   /// Opens a harness over [transports]; the job's transport is the first
@@ -76,7 +78,9 @@ final class UploadsHarness {
   /// [sourceCopies] makes the engine read page sources as on the web,
   /// copied there (give the same fake to every start, as OPFS outlives a
   /// reload); [sourceDirectory] is where the engine writes sources held in
-  /// memory as files, as on the VM.
+  /// memory as files, as on the VM. [online] is the connectivity at the
+  /// first start; [backoff] is the facade's, for jobs held by a transient
+  /// failure (run the test in a fake-async zone to elapse its waits).
   static Future<UploadsHarness> open({
     required PlaybackLifecycleSource lifecycle,
     required List<UploadTransport> transports,
@@ -98,6 +102,8 @@ final class UploadsHarness {
     TransferDownloads? downloads,
     UploadSourceCopies? sourceCopies,
     String? sourceDirectory,
+    bool online = true,
+    TransientBackoff backoff = TransientBackoff.standard,
   }) async {
     final memory = MemoryJournalStore();
     final harness = UploadsHarness._(
@@ -121,8 +127,9 @@ final class UploadsHarness {
       downloads: downloads,
       sourceCopies: sourceCopies,
       sourceDirectory: sourceDirectory,
+      backoff: backoff,
     );
-    await harness._start();
+    await harness._start(online);
     return harness;
   }
 
@@ -186,6 +193,9 @@ final class UploadsHarness {
   /// Where the engine writes sources held in memory; null for none.
   final String? sourceDirectory;
 
+  /// How long a job held by a transient failure waits.
+  final TransientBackoff backoff;
+
   /// Where the publish jobs' records are kept across restarts.
   final MemoryJournalStore publishStore = MemoryJournalStore();
 
@@ -247,20 +257,20 @@ final class UploadsHarness {
       Future.wait([_journal.idle, _publish.idle, _reuse.idle]);
 
   /// Closes the facade and opens a new one, with a new engine, over the
-  /// journal it left.
-  Future<Transfers> restart() async {
+  /// journal it left; [online] is the connectivity at the new start.
+  Future<Transfers> restart({bool online = true}) async {
     await transfers.dispose();
-    return _start();
+    return _start(online);
   }
 
   /// Drops the facade as a killed process would, then opens a new one over
-  /// what was flushed.
-  Future<Transfers> kill() {
+  /// what was flushed; [online] is the connectivity at the new start.
+  Future<Transfers> kill({bool online = true}) {
     transfers.debugKill();
-    return _start();
+    return _start(online);
   }
 
-  Future<Transfers> _start() async {
+  Future<Transfers> _start(bool online) async {
     _journal = await TransferJournal.open(
       openStore(),
       retention: Transfers.defaultRetention,
@@ -312,6 +322,8 @@ final class UploadsHarness {
       pageSources: copies == null
           ? null
           : PageSourceCopies(copies, limit: Transfers.defaultSourceCopyLimit),
+      backoff: backoff,
+      online: online,
       now: now,
     );
   }

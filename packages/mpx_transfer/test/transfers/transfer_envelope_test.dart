@@ -85,7 +85,7 @@ void main() {
     expect(envelope.stops, 0);
     expect(envelope.current!.jobs, {b});
 
-    h.runner.fail(b, TransferFailureKind.server);
+    h.runner.fail(b, TransferFailureKind.server, retryable: false);
     expect(envelope.stops, 1);
     expect(envelope.isStarted, isFalse);
   });

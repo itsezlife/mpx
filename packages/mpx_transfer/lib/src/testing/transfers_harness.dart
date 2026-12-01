@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:http_bytes_cache/http_bytes_cache.dart' show RequestPriority;
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_transfer/src/download/transfer_downloads.dart';
+import 'package:mpx_transfer/src/engine/transient_backoff.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_config.dart';
 import 'package:mpx_transfer/src/envelope/transfer_envelope_setup.dart';
@@ -45,6 +46,7 @@ final class TransfersHarness {
     required this.sourceCopyLimit,
     required this.openReuseStore,
     required this.reusePolicy,
+    required this.backoff,
   });
 
   /// Opens a harness reading the app's lifecycle from [lifecycle].
@@ -59,7 +61,8 @@ final class TransfersHarness {
   /// [unloadWarning] is the page's warning (none by default; given alone,
   /// copies in memory come with it). [reuseStore]
   /// gives the reuse table's store at each start, as [store] does the
-  /// journal's; [reuse] is the host's say over the table. [envelopeConfig]
+  /// journal's; [reuse] is the host's say over the table; [backoff] is the
+  /// facade's, for uploads held by a transient failure. [envelopeConfig]
   /// is what [envelope] shows ([FakeTransferEnvelope.config] unless given);
   /// [configureEnvelope] false leaves it unconfigured. The other parts are
   /// those of [Transfers.open].
@@ -80,6 +83,7 @@ final class TransfersHarness {
     int sourceCopyLimit = Transfers.defaultSourceCopyLimit,
     JournalStore Function()? reuseStore,
     ReusePolicy reuse = const ReusePolicy(),
+    TransientBackoff backoff = TransientBackoff.standard,
   }) async {
     final memory = MemoryJournalStore();
     final reuseMemory = MemoryJournalStore();
@@ -100,6 +104,7 @@ final class TransfersHarness {
       sourceCopyLimit: sourceCopyLimit,
       openReuseStore: reuseStore ?? () => reuseMemory,
       reusePolicy: reuse,
+      backoff: backoff,
     );
     await harness._start(online);
     return harness;
@@ -146,6 +151,9 @@ final class TransfersHarness {
 
   /// The host's say over the reuse table.
   final ReusePolicy reusePolicy;
+
+  /// How long an upload held by a transient failure waits.
+  final TransientBackoff backoff;
 
   /// The runner every job's bytes go through; it outlives [restart] and
   /// [kill], as the test that scripts it does.
@@ -263,6 +271,7 @@ final class TransfersHarness {
             ),
       reuse: reuse,
       retention: retention,
+      backoff: backoff,
       online: online,
       now: now,
     );
