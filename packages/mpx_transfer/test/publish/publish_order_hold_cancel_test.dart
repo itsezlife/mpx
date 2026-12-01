@@ -237,13 +237,12 @@ void main() {
       expect(h.transfers.publishJob(job.id), isNull);
     });
 
-    test('a job made without hold takes no item, order or payload change, '
-        'and no commit', () async {
+    test('a job made without hold takes no item or order change, and no '
+        'commit', () async {
       final h = await publishing([fakeTransport()]);
       final job = h.transfers.publish(_request(1, [_prepared('a')]));
       expect(job.addItem(_prepared('b')), isFalse);
       expect(job.reorder(['a']), isFalse);
-      expect(job.setPayload(Uint8List(1)), isFalse);
       expect(job.commit(), isFalse);
     });
 
@@ -514,5 +513,79 @@ void main() {
         expect('$value', isNot(contains('7, 7, 7')));
       }
     }
+  });
+
+  // | The job | setPayload |
+  // | --- | --- |
+  // | held, before its commit | replaces it |
+  // | before its publisher's first call (uploading, waiting for its group or its publisher) | replaces it: the first call carries the new one |
+  // | during a call | refused |
+  // | after a call: held for the network, failed, completed | refused: the remote end may hold the old payload under the key |
+  // | cancelled | refused |
+  group('setPayload', () {
+    test(
+      'before the first call the payload is replaced and the first call '
+      'carries it, a job waiting for its group or its publisher too',
+      () async {
+        final h = await publishing([fakeTransport()]);
+        final first = h.transfers.publish(_request(1, const []));
+        final second = h.transfers.publish(_request(2, [_prepared('a')]));
+        await pumpEventQueue();
+        expect(first.snapshot.state, const PublishJobState.awaitingPublisher());
+        expect(first.setPayload(Uint8List.fromList([5])), isTrue);
+        expect(second.setPayload(Uint8List.fromList([6])), isTrue);
+        expect(second.payload, [6]);
+
+        final publisher = FakePublisher(hold: true);
+        h.transfers.registerPublisher(publisherId, publisher);
+        await pumpEventQueue();
+        expect(_marks(publisher), [
+          5,
+        ], reason: 'the second waits for its group');
+        expect(second.setPayload(Uint8List.fromList([7])), isTrue);
+        publisher.answer();
+        await pumpEventQueue();
+        expect(_marks(publisher), [5, 7]);
+        publisher.answer();
+        await pumpEventQueue();
+      },
+    );
+
+    test('refused during a call, after an unreachable answer, a rejection '
+        'or a completion, and for a cancelled job', () async {
+      final h = await publishing([fakeTransport()], online: false);
+      final publisher = FakePublisher(hold: true);
+      h.transfers.registerPublisher(publisherId, publisher);
+      final held = h.transfers.publish(_request(1, const [], group: null));
+      await pumpEventQueue();
+      expect(held.snapshot.state, const PublishJobState.publishing());
+      expect(held.setPayload(Uint8List(1)), isFalse, reason: 'during a call');
+      publisher.answer(const PublishOutcome.unreachable());
+      await pumpEventQueue();
+      expect(
+        held.snapshot.state,
+        const PublishJobState.paused(PauseReason.awaitingNetwork),
+      );
+      expect(held.setPayload(Uint8List(1)), isFalse, reason: 'held');
+
+      final rejected = h.transfers.publish(_request(2, const [], group: null));
+      await pumpEventQueue();
+      publisher.answer(const PublishOutcome.rejected(reason: 'no'));
+      await pumpEventQueue();
+      expect(rejected.snapshot.state, isA<PublishJobState$Failed>());
+      expect(rejected.setPayload(Uint8List(1)), isFalse, reason: 'failed');
+
+      final completed = h.transfers.publish(_request(3, const [], group: null));
+      await pumpEventQueue();
+      publisher.answer();
+      await pumpEventQueue();
+      expect(completed.snapshot.state, isA<PublishJobState$Completed>());
+      expect(completed.setPayload(Uint8List(1)), isFalse);
+
+      final cancelled = h.transfers.publish(_request(4, [_prepared('a')]));
+      expect(cancelled.cancel(), isTrue);
+      expect(cancelled.setPayload(Uint8List(1)), isFalse);
+      expect(_marks(publisher), [1, 2, 3]);
+    });
   });
 }

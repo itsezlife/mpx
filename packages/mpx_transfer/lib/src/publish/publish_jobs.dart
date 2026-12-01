@@ -1921,7 +1921,15 @@ final class PublishJobs {
   /// See [PublishJob.setPayload].
   bool setPayload(PublishJobId id, Uint8List payload) {
     final record = _journal.record(id);
-    if (_disposed || record == null || !_beforeCommit(record)) return false;
+    if (_disposed || record == null) return false;
+    // No call may have carried the old payload under the job's key: a
+    // remote end that applied it would answer a later call with the old
+    // one, as the idempotent replay it takes the call for.
+    final unsent =
+        record.attempts == 0 &&
+        !(_live[id]?.attempting ?? false) &&
+        record.end is! PublishJobState$Completed;
+    if (!unsent) return false;
     unawaited(
       _put(
         record.copyWith(

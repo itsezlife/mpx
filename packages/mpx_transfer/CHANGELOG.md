@@ -4,6 +4,14 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- `PublishJob.setPayload` replaces the payload of any job its publisher
+  has not been called for yet (preparing, uploading, waiting for its
+  ordering group or its publisher), not only a held one before its commit,
+  so an owner can change what a job will send while its items upload.
+  Once a call was made it answers false: the remote end may hold the old
+  payload under the job's key. Code that relied on `false` for a job made
+  without `hold` now sees `true` until the first call.
+
 - A publish that fails on the network is held, never failed. A publisher
   answers `PublishOutcome.unreachable` (a lost connection, a timeout, a
   server error, a rate limit, with the remote end's `retryAfter` when it

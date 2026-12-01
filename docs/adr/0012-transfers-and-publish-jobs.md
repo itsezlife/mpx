@@ -582,7 +582,7 @@ engine's state (ADR 0013).
 | Item removal | `PublishJob.removeItem(id)` (`by: host`) or a user's `Transfers.cancel` of one of the item's uploads (`by: cell`) drops the item from a job that has not ended, before or during the publisher's call, and cancels its uploads, completed ones included (`by: owner`). The last item leaves the job `awaitingOwner` (journaled); the engine never cancels it. `commit` publishes what is left, a held job may take new items, or the owner cancels it. A job made with no items publishes at once. `watchItem` ends with a `removed` snapshot. |
 | Uploads by content key | `Transfers.tracked` reads a key's upload from the transfer journal: the uploads whose key is the key and whose owner names a publish job item still in its job, the newest item first; the item's file and thumbnail uploads read as one value (any failed, then any paused by the user, then all completed, all queued, else sending). Completed reads `sent` until the job's `aliasesApplied`, then `none`; while an upload reads anything but `none` it is the key's value, else its download's. `cancel(key)` is `removeItem(by: cell)` on the item's job, `sent` included while the publish runs; `download(key)` resumes a user-paused upload and retries a failed item (`retryItem`), never downloading a key whose upload goes on. Preparation has no transfer job yet, so a preparing item reads `none`. An item the reuse table answered has no upload of its own: it reads `sent` from its job's start until `aliasesApplied`, as a completed upload does, and its `cancel` is the same `removeItem`. |
 | Ordering group | Each job of a group takes a place in its line, journaled (`groupOrder`), when it joins: at creation, at commit for a held job, and again when a failed job is retried or an owner commits a job that was waiting for it. So a job that joins again goes to the end. A job publishes once no job ahead of it in its group is still on its way. Failed, completed, cancelled and `awaitingOwner` jobs, and held jobs not yet committed, hold no one. A job waiting for its group reads `publishing` (everything is uploaded) and reports `groupWait` once per wait. Under the per-item policy a running job with a failed item still holds its group. |
-| Hold and commit | `hold` and `committed` are journaled. Before the commit, `addItem`, `removeItem`, `reorder`, `setPayload` and `cancel` apply, and a held job reads `uploading` once everything is uploaded, with `PublishJobSnapshot.held`. `commit(payload:)` publishes, with the new payload when one is given. After it, `addItem`, `reorder`, `setPayload` and `commit` answer false. A held job keeps a transport, so it can take items to upload later. |
+| Hold and commit | `hold` and `committed` are journaled. Before the commit, `addItem`, `removeItem`, `reorder`, `setPayload` and `cancel` apply, and a held job reads `uploading` once everything is uploaded, with `PublishJobSnapshot.held`. `commit(payload:)` publishes, with the new payload when one is given. After it, `addItem`, `reorder` and `commit` answer false, and `setPayload` once the publisher was called (amendment 2026-12-01, the payload line). A held job keeps a transport, so it can take items to upload later. |
 | Job cancel | `PublishJob.cancel()` (`by: owner`) and the envelope's cancel of all (`by: envelope`) remove the record, stop preparations, cancel every upload the items hold (completed ones too, which drops what a held job sent), end the watchers and release the group; `PublishOp.cancelled` reports it with the item count. A publisher's call under way at the cancel is ignored when it answers. |
 | Prepared files | The engine deletes no prepared file. The preparation seam owns its outputs (its handle deletes them only on a cancel before it settles), and `reuploadItems` reads them again after the upload. Cleanup when a job ends is the preparation implementation's temp-file policy, not the engine's. |
 | Publish progress | On each job and item snapshot (`progress`), with the shares in `PublishProgressWeights` (video preparation 0.3, photo and file 0.02, publish 0.05). An item with no preparation step is all upload; a remote item weighs nothing; a weight not known yet (no size given and no file to read) is the mean of the known ones. The shown value is folded, never clamped: a drop in the computed value moves only its base, and each later rise fills the same fraction of what remains above the shown value, so the ring keeps moving and reaches 1 with the work. The job's value is written with each record write (no write of its own); a restart starts from the larger of it and the value computed then. An item's value is kept for the run only. |
@@ -658,6 +658,37 @@ retry forever with no failure shown); a typed exception beside the outcome
 (two ways to say one thing); journaling the publish hold (a restart is the
 natural moment to try at once); backing off downloads (a surface that shows
 the content asks again; the ticket is about outgoing work).
+
+## Amendment 2026-12-01: a payload changes until a call carries it
+
+Offline-first spec, ticket O4 (chat repo `.scratch/offline-first/`): an
+edit of a chat message still on its way rewrites the message the job will
+send instead of queueing a second request behind it. Before, `setPayload`
+applied only to a held job not committed yet, and a chat job is never
+held.
+
+| The job | `PublishJob.setPayload` |
+| --- | --- |
+| held, before its commit | replaces the payload (unchanged) |
+| before its publisher's first call: preparing, uploading, waiting for its ordering group or its publisher, failed at an upload | replaces the payload; the first call carries it, after a restart too |
+| during a call | refused |
+| after a call: held for the network, failed at publish, completed | refused |
+| cancelled (gone) | refused |
+
+- **Why the first call is the line.** A call carries the payload under the
+  job's idempotency key. A remote end that applied it (a timeout is
+  unreachable, yet the server may have stored it) answers every later call
+  under that key with what it applied, as the replay it takes the call for,
+  so a payload changed after a call would be silently dropped. The record's
+  `attempts` count is journaled before the call goes out, so the rule holds
+  across a kill during the call.
+- **The owner's way after the line** is a job of its own for the change
+  (the chat's pending edit, which waits for the message's send).
+
+**Rejected.** Allowing a change after a rejection (the remote end refused,
+so it holds nothing): a publisher error is a failure at publish too, and
+whether the remote end applied the call it threw on is unknown; one rule by
+the attempt count needs no reading of reasons.
 
 ## Open in implementation
 
