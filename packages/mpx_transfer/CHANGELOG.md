@@ -4,6 +4,16 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- Publish work holds the OS envelope. A `system` publish job that is
+  preparing, uploading, publishing or held for the network keeps an
+  envelope up after its uploads drained, and where the platform's rule is
+  `always` (iOS) starts one for a publish with nothing to upload (the
+  background task only, no Live Activity). A job waiting on its owner
+  (held, no items, a failed item), its publisher's registration or the
+  user holds nothing. After the system ended or the platform refused such
+  an envelope, or the user cancelled all, publish work alone starts none
+  until it drains or the app is back in the foreground.
+
 - `PublishJob.setPayload` replaces the payload of any job its publisher
   has not been called for yet (preparing, uploading, waiting for its
   ordering group or its publisher), not only a held one before its commit,

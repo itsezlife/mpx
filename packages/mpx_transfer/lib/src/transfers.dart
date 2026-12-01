@@ -376,14 +376,28 @@ final class Transfers {
   /// it one by one: the jobs not yet paused or cancelled must not start a
   /// new one.
   bool _envelopeHeld = false;
+
+  /// Set when the platform refused or the system ended an envelope that
+  /// held only publish work: publish work alone starts none again until it
+  /// drains or the app is back in the foreground, so a refusal is not asked
+  /// again at every change and an ended background task is not begun anew
+  /// in the background.
+  bool _publishWorkDeclined = false;
   int _envelopesStarted = 0;
   int _envelopesEndedBySystem = 0;
   Timer? _pruneTimer;
   TrackedContent? _tracked;
 
   /// A publish job changed: what the view by content key reads may have
-  /// moved.
-  void _publishChanged() => _tracked?.refresh();
+  /// moved, and whether publish work holds the envelope.
+  void _publishChanged() {
+    _tracked?.refresh();
+    _syncEnvelope();
+  }
+
+  /// Whether a publish job has work that holds the envelope
+  /// (`PublishJobs.hasBackgroundWork`).
+  bool get _publishWork => _publish?.hasBackgroundWork ?? false;
 
   // --- Queries ---------------------------------------------------------------
 
@@ -1181,7 +1195,9 @@ final class Transfers {
         previous == AppLifecycleState.resumed) {
       return;
     }
+    _publishWorkDeclined = false;
     _jobsPaused(PauseReason.systemInterrupted).forEach(_resume);
+    _syncEnvelope();
   }
 
   void _onEnvelopeEvent(TransferEnvelopeEvent event) {
@@ -1219,6 +1235,7 @@ final class Transfers {
     // later starts a new one.
     if (_session != null) _envelopesEndedBySystem++;
     _session = null;
+    if (_publishWork) _publishWorkDeclined = true;
     final interrupted = inside
         .map(_job)
         .nonNulls
@@ -1262,19 +1279,23 @@ final class Transfers {
         if (_journal.record(id)?.upload?.owner case final owner?)
           PublishJobId.parse(owner.job),
     };
-    for (final owner in owners) {
-      cancelled.addAll(
-        _publish?.cancel(owner, by: CancelledBy.envelope) ?? const [],
-      );
-    }
     _envelopeHeld = true;
     try {
+      for (final owner in owners) {
+        cancelled.addAll(
+          _publish?.cancel(owner, by: CancelledBy.envelope) ?? const [],
+        );
+      }
       for (final id in cancelled) {
         _cancel(id, by: CancelledBy.envelope);
       }
     } finally {
       _envelopeHeld = false;
     }
+    // The user dismissed the envelope: publish work left (a text, another
+    // chat's send) starts none again until it drains or the app is back
+    // in the foreground.
+    if (_publishWork) _publishWorkDeclined = true;
     _syncEnvelope();
   }
 
@@ -1476,7 +1497,12 @@ final class Transfers {
   /// Keeps the envelope over the `system` jobs that are queued or running:
   /// started when one of them meets the start rule ([_startsEnvelope]),
   /// updated as they move (a job the rule would not start joins one
-  /// started), stopped when none is left.
+  /// started), stopped when none is left and no publish job has work
+  /// ([_publishWork]: a publish after the uploads, a text with none, a
+  /// publish held for the network). Publish work alone starts one only
+  /// where the rule is [TransferEnvelopeStartRule.always]; an envelope
+  /// whose uploads drained while its publish goes on keeps the progress it
+  /// showed last.
   void _syncEnvelope() {
     final envelope = _envelope;
     final config = _envelopeConfig;
@@ -1484,13 +1510,21 @@ final class Transfers {
       return;
     }
     final inside = _envelopeJobs();
+    final publishWork = _publishWork;
+    if (!publishWork) _publishWorkDeclined = false;
     final session = _session;
     if (session == null) {
       final trigger = inside.where(_startsEnvelope).firstOrNull;
-      if (trigger == null) return;
-      _startEnvelope(envelope, config, trigger, inside);
+      if (trigger != null) {
+        _startEnvelope(envelope, config, trigger, inside);
+      } else if (publishWork &&
+          !_publishWorkDeclined &&
+          _startRule == TransferEnvelopeStartRule.always) {
+        _startEnvelope(envelope, config, null, inside);
+      }
       return;
     }
+    if (inside.isEmpty && publishWork) return;
     if (inside.isEmpty) {
       _session = null;
       envelope.stop();
@@ -1508,10 +1542,12 @@ final class Transfers {
     _writeEnvelopeHandle(session);
   }
 
+  /// Starts the envelope over [inside], for [trigger], or for publish work
+  /// when null.
   void _startEnvelope(
     TransferEnvelope envelope,
     TransferEnvelopeConfig config,
-    TransferJob trigger,
+    TransferJob? trigger,
     List<TransferJob> inside,
   ) {
     final progress = _progressOf(inside);
@@ -1520,8 +1556,12 @@ final class Transfers {
     MpxDiagnostics.current.emit(
       MpxEventLevel.debug,
       EnvelopeOp.startRequested,
-      jobId: trigger.id,
-      fields: () => {'jobs': inside.length, 'rule': rule.name},
+      jobId: trigger?.id,
+      fields: () => {
+        'jobs': inside.length,
+        'rule': rule.name,
+        if (trigger == null) 'publish': true,
+      },
     );
     unawaited(_awaitStart(envelope.start(progress, config), session));
   }
@@ -1584,6 +1624,7 @@ final class Transfers {
         );
         if (!current) return;
         _declined.addAll(session.progress.jobs);
+        if (_publishWork) _publishWorkDeclined = true;
         _session = null;
     }
   }

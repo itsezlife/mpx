@@ -188,7 +188,9 @@ Android 14 and later, a `dataSync` foreground service before, with one
 notification for every job inside it (the engine's progress, "cancel all",
 a tap that opens the app and arrives on `notificationTaps`). It starts when
 a long job is created while the app is visible (a video, or more than
-`longJobBytes`, 10 MiB), and ends when its jobs drain.
+`longJobBytes`, 10 MiB), and ends when its jobs drain and no `system`
+publish job has work left (its publisher's call after the uploads, a hold
+for the network). A publish with nothing to upload starts none.
 
 The plugin's manifest declares the job service, the foreground service and
 the cancel receiver, and no permissions. A host that wants `system`
@@ -253,7 +255,11 @@ and, while Dart is not running, to a ring file of at most 2 MiB
 `IosTransferEnvelope` holds the process for `system` jobs once the app
 leaves the foreground: a background task (about 30 s), and on iOS 26 and
 later a continued-processing task whose title, text and progress the
-system shows in a Live Activity (no widget extension). Features below.
+system shows in a Live Activity (no widget extension). A `system` publish
+job with work left (a publish with nothing to upload, its publisher's call
+after the uploads, a hold for the network) arms it too, for the background
+task only: the Live Activity is asked for only with transfers inside.
+Features below.
 
 For `system` transfers in the background on iOS 26 and later, the app's
 `Info.plist` names the task identifier and the background mode. Without

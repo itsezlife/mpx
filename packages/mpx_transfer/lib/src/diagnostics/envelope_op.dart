@@ -4,7 +4,8 @@ import 'package:mpx_core/mpx_core.dart';
 /// the engine sees it.
 enum EnvelopeOp implements DiagnosticOp {
   /// The engine asked for an envelope over its `system` jobs (debug; `jobs`,
-  /// `rule`: `long` or `always`; the job that asked).
+  /// `rule`: `long` or `always`; the job that asked, or `publish: true`
+  /// when publish work with no job inside asked).
   startRequested,
 
   /// The envelope started, or was taken over from an earlier run (info;

@@ -690,6 +690,38 @@ so it holds nothing): a publisher error is a failure at publish too, and
 whether the remote end applied the call it threw on is unknown; one rule by
 the attempt count needs no reading of reasons.
 
+## Amendment 2026-12-02: publish work holds the envelope
+
+Offline-first spec, ticket O10 (chat repo `.scratch/offline-first/`):
+work the user started keeps going when the app leaves the foreground while
+the platform allows. Before, the envelope counted transfer jobs only: a
+text (a publish with nothing to upload), an edit, and the publisher's call
+after a job's uploads drained ran with nothing holding the process.
+
+A `system` publish job has **publish work** while it is preparing,
+uploading, publishing (its call out, or waiting its turn in its group) or
+held for the network or its backoff. Not while it waits on someone else:
+held before its commit, left with no items, with a failed item, waiting
+for its publisher's registration, paused by the user, the system or for a
+resume.
+
+| Envelope | Trigger | Effect |
+| --- | --- | --- |
+| none, rule `always` (iOS) | publish work and no transfer inside | starts, with no jobs inside: the background task holds the process; no continued-processing task (it is asked for only with jobs inside) |
+| none, rule `long` (Android) or `never` | publish work only | none: a foreground service and its notification only for long uploads |
+| started | its transfers drained, publish work left | stays, its progress as last shown, until the work ends |
+| started | no transfer and no publish work | stops (unchanged) |
+| publish-only, or with publish work left | the system ended it, the platform refused it, the user cancelled all | publish work alone starts none again until it drains or the app is back in the foreground; no background task begun again in the background |
+| any | a kill | unchanged: the journal publishes again at the next start with the same key |
+
+**Rejected.** A WorkManager job or `BGProcessingTask` for publishes (the
+reference clients keep sending while the process lives and resume at the
+next launch; a scheduled job adds a second runner of the same journal);
+an Android foreground service for every send (a notification per text);
+capping the background task at `min(30 s, remaining − 5 s)` in the engine
+(the native part ends it on the system's expiry handler, in time; a
+shorter cap would only give up sooner).
+
 ## Open in implementation
 
 - Platform facts not yet confirmed on devices: whether a persisted
