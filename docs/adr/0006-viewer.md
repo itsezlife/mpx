@@ -662,6 +662,12 @@ were drawn inside `ViewerChromeOverlay`, with no seam.
   the reference's classic menus open the same way and choose the row the
   finger lifts on. The press is read with a raw pointer listener, so the
   button's tap still wins a plain tap and the drag needs no arena entry.
+- **The open overflow menu follows the host's actions**
+  (`ViewerMoreMenu.liveActions`), as the package's own menu rebuilds from
+  them: a right taken away while the menu is up takes its row away, told
+  after the frame, and the viewer closes the menu when no row is left. Rows
+  are compared by label, since the host's builder makes new actions on
+  every build.
 - Without a presenter the package's own menu and settings panel are drawn as
   before. The settings panel of `ViewerVideoControls` (a viewer without
   chrome) has no seam: the controls draw their own button there.

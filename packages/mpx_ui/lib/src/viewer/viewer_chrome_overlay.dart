@@ -124,6 +124,11 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
   bool _menuState = false;
   // The menu the host presents, while it is up: one at a time.
   PresentedMenu? _presented;
+  // The actions of the overflow menu the host presents, while it is up:
+  // they follow the host's actions as they change. Not disposed: the host's
+  // menu may still remove its listener after the menu has gone, and a
+  // notifier holds nothing else.
+  ValueNotifier<List<ViewerAction>>? _moreLive;
   bool _reported = false;
 
   bool get _menuOpen => _menuState;
@@ -155,6 +160,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       shown.closed.then((_) {
         if (!identical(_presented, shown)) return;
         _presented = null;
+        _moreLive = null;
         if (mounted) _report();
       }),
     );
@@ -165,6 +171,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     final shown = _presented;
     if (shown == null) return;
     _presented = null;
+    _moreLive = null;
     shown.close();
     if (mounted) _report();
   }
@@ -197,7 +204,35 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     // its ancestors any more.
     if (_presented case final shown?) scheduleMicrotask(shown.close);
     _presented = null;
+    _moreLive = null;
     super.dispose();
+  }
+
+  // The open overflow menu follows the actions as the host gives them now
+  // (a right taken away while it is up), as the package's own menu does,
+  // and closes, empty, when none is left. Told after the frame: the host's menu
+  // must not rebuild during this build.
+  void _followLive(List<ViewerAction> actions) {
+    final live = _moreLive;
+    if (live == null || _sameRows(live.value, actions)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!identical(_moreLive, live)) return;
+      // The rows go at once, even the last: a row taken away is not drawn
+      // while the menu closes.
+      live.value = actions;
+      if (actions.isEmpty) _closePresented();
+    });
+  }
+
+  // Whether two lists of actions make the same rows. The host's builder
+  // makes new actions (and icons) on every build, so they are told apart by
+  // their labels, which are what a row shows and names.
+  static bool _sameRows(List<ViewerAction> a, List<ViewerAction> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].label != b[i].label) return false;
+    }
+    return true;
   }
 
   void _controlsChanged() {
@@ -235,6 +270,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       for (final action in actions)
         if (!action.inBar) action,
     ];
+    _followLive(menu);
     final stripGroup = _stripGroup;
     final counter = widget.chrome.counterShownAt(
       widget.index,
@@ -416,6 +452,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
                       index: widget.index,
                       item: item,
                       actions: menu,
+                      liveActions: _moreLive = ValueNotifier(menu),
                       onSelected: (action) =>
                           widget.onAction(action, widget.index),
                     ),

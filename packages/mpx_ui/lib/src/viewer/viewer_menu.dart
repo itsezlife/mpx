@@ -41,7 +41,7 @@ sealed class ViewerMenu {
 }
 
 /// The overflow menu: the item's [actions] that are not in the bar, in
-/// order. A row runs its action through [onSelected], which hands it the
+/// order, followed live through [liveActions]. A row runs its action through [onSelected], which hands it the
 /// item and its file as a tap in the package's own menu does.
 final class ViewerMoreMenu extends ViewerMenu {
   /// The overflow menu; the viewer makes them.
@@ -51,11 +51,18 @@ final class ViewerMoreMenu extends ViewerMenu {
     required super.index,
     required super.item,
     required this.actions,
+    required this.liveActions,
     required this.onSelected,
   }) : super._();
 
-  /// The menu's actions.
+  /// The menu's actions as it opens.
   final List<ViewerAction> actions;
+
+  /// The menu's actions as they are now, starting at [actions]: they change
+  /// while the menu is up when the host's do (a right taken away), and the
+  /// host's menu redraws its rows from them. When none is left the list
+  /// turns empty and the viewer closes the menu.
+  final ValueListenable<List<ViewerAction>> liveActions;
 
   /// Runs [action] on the item.
   final ValueChanged<ViewerAction> onSelected;
