@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/viewer_change.dart';
+import 'package:mpx_ui/src/viewer/viewer_menu.dart';
 
 /// A file on disk the host holds for the viewer while an action uses it: the
 /// cached bytes of an item. The viewer releases it when the action is done,
@@ -150,6 +151,7 @@ final class ViewerChrome {
     this.settingsIcon,
     this.playIcon,
     this.pauseIcon,
+    this.presentMenu,
     this.titleTransition = ViewerChangeTransition.slide,
     this.subtitleTransition = ViewerChangeTransition.words,
     this.counterTransition = ViewerChangeTransition.digits,
@@ -231,6 +233,13 @@ final class ViewerChrome {
   /// The video play button's icon while the video plays (what a tap does:
   /// pause); two bars when null. Placed as [playIcon] is.
   final Widget? pauseIcon;
+
+  /// Presents the overflow menu and the video settings in the host's own
+  /// look: called with the menu's rows or settings and the rectangle of the
+  /// button that opened it, by a tap on the button or by a press dragged
+  /// down out of it ([ViewerMenu.held]). The viewer draws its own plain
+  /// menu and settings panel when null.
+  final ViewerMenuPresenter? presentMenu;
 
   /// How the title changes when the item does: the slide by
   /// default; [ViewerChangeTransition.none] for no animation.

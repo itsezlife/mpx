@@ -12,6 +12,7 @@ import 'feed/feed_pager_view_test.dart' as feed_pager_view_test;
 import 'gallery/gallery_pager_test.dart' as gallery_pager_test;
 import 'gallery/gallery_physics_test.dart' as gallery_physics_test;
 import 'library/edge_auto_scroll_test.dart' as edge_auto_scroll_test;
+import 'library/library_album_menu_test.dart' as library_album_menu_test;
 import 'library/library_grid_cell_golden_test.dart'
     as library_grid_cell_golden_test;
 import 'library/library_grid_layout_test.dart' as library_grid_layout_test;
@@ -44,6 +45,7 @@ import 'viewer/viewer_gestures_test.dart' as viewer_gestures_test;
 import 'viewer/viewer_icon_slots_test.dart' as viewer_icon_slots_test;
 import 'viewer/viewer_ios_policy_test.dart' as viewer_ios_policy_test;
 import 'viewer/viewer_loading_test.dart' as viewer_loading_test;
+import 'viewer/viewer_menu_seam_test.dart' as viewer_menu_seam_test;
 import 'viewer/viewer_origin_test.dart' as viewer_origin_test;
 import 'viewer/viewer_policy_scope_test.dart' as viewer_policy_scope_test;
 import 'viewer/viewer_seek_test.dart' as viewer_seek_test;
@@ -60,6 +62,7 @@ void main() {
   group('feed_pager_view_test', feed_pager_view_test.main);
   group('gallery_pager_test', gallery_pager_test.main);
   group('gallery_physics_test', gallery_physics_test.main);
+  group('library_album_menu_test', library_album_menu_test.main);
   group('library_grid_cell_golden_test', library_grid_cell_golden_test.main);
   group('library_grid_layout_test', library_grid_layout_test.main);
   group('library_grid_test', library_grid_test.main);
@@ -89,6 +92,7 @@ void main() {
   group('viewer_icon_slots_test', viewer_icon_slots_test.main);
   group('viewer_ios_policy_test', viewer_ios_policy_test.main);
   group('viewer_loading_test', viewer_loading_test.main);
+  group('viewer_menu_seam_test', viewer_menu_seam_test.main);
   group('viewer_origin_test', viewer_origin_test.main);
   group('viewer_policy_scope_test', viewer_policy_scope_test.main);
   group('viewer_seek_test', viewer_seek_test.main);

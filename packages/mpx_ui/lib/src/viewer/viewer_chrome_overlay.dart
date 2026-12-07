@@ -1,22 +1,32 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_ui/src/menu/menu_press.dart';
+import 'package:mpx_ui/src/menu/presented_menu.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/viewer_actions.dart';
 import 'package:mpx_ui/src/viewer/viewer_caption.dart';
 import 'package:mpx_ui/src/viewer/viewer_change.dart';
+import 'package:mpx_ui/src/viewer/viewer_menu.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 import 'package:mpx_ui/src/viewer/viewer_strip.dart';
 import 'package:mpx_ui/src/viewer/viewer_text.dart';
 import 'package:mpx_ui/src/viewer/viewer_tokens.dart';
+import 'package:mpx_ui/src/viewer/viewer_video.dart';
 
 /// The chrome the viewer draws over its pages: the top bar (back, title and
 /// subtitle, bar actions, the overflow button), the "N of M" counter, the
 /// caption and the thumbnail strip, and the overflow menu. It shows and
 /// hides with [controls], sliding the top up and the bottom down.
+///
+/// With [ViewerChrome.presentMenu] the host presents the overflow menu and
+/// the video settings ([videoSettings]) in its own look; the overlay keeps
+/// the buttons, opens one menu at a time and closes it when the controls
+/// hide or the item changes.
 class ViewerChromeOverlay extends StatefulWidget {
   /// Creates the chrome of the item at [index].
   const ViewerChromeOverlay({
@@ -34,6 +44,8 @@ class ViewerChromeOverlay extends StatefulWidget {
     this.bottomInset = 0,
     this.settingsOpen,
     this.settingsLabel = 'Settings',
+    this.videoSettings,
+    this.videoStrings = const ViewerVideoStrings(),
     this.onMenuChanged,
     this.onCaptionScrolled,
     this.onCaptionTop,
@@ -80,8 +92,16 @@ class ViewerChromeOverlay extends StatefulWidget {
   /// The settings button's semantic label.
   final String settingsLabel;
 
-  /// Told when the overflow menu opens or closes, so the viewer keeps its
-  /// controls while it is open.
+  /// What the video settings show and set, for a host that presents them
+  /// ([ViewerChrome.presentMenu]); the settings button toggles
+  /// [settingsOpen] instead when null.
+  final ViewerVideoSettings? videoSettings;
+
+  /// The video controls' texts, handed to a host's settings menu.
+  final ViewerVideoStrings videoStrings;
+
+  /// Told when the overflow menu or a menu the host presents opens or
+  /// closes, so the viewer keeps its controls while it is open.
   final ValueChanged<bool>? onMenuChanged;
 
   /// Told when the caption is scrolled away from its start or back to it.
@@ -102,16 +122,51 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
   // that way as they change.
   int _direction = 1;
   bool _menuState = false;
+  // The menu the host presents, while it is up: one at a time.
+  PresentedMenu? _presented;
+  bool _reported = false;
 
   bool get _menuOpen => _menuState;
   set _menuOpen(bool value) {
     if (value == _menuState) return;
     _menuState = value;
-    // Told after the frame: a close from a rebuild must not rebuild the
-    // viewer that is building it.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => widget.onMenuChanged?.call(_menuState),
+    _report();
+  }
+
+  // Told after the frame: a close from a rebuild must not rebuild the
+  // viewer that is building it.
+  void _report() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final open = _menuState || _presented != null;
+    if (open == _reported) return;
+    _reported = open;
+    widget.onMenuChanged?.call(open);
+  });
+
+  // Puts up the host's menu, unless one is up already: a burst of taps on
+  // the button, or a tap and a press slid out of it, opens one menu.
+  PresentedMenu? _present(
+    ViewerMenu Function() menu,
+    ViewerMenuPresenter present,
+  ) {
+    if (_presented != null) return null;
+    final shown = _presented = present(context, menu());
+    _report();
+    unawaited(
+      shown.closed.then((_) {
+        if (!identical(_presented, shown)) return;
+        _presented = null;
+        if (mounted) _report();
+      }),
     );
+    return shown;
+  }
+
+  void _closePresented() {
+    final shown = _presented;
+    if (shown == null) return;
+    _presented = null;
+    shown.close();
+    if (mounted) _report();
   }
 
   @override
@@ -129,6 +184,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     }
     if (oldWidget.index != widget.index) {
       _menuOpen = false;
+      _closePresented();
       _direction = widget.index > oldWidget.index ? 1 : -1;
     }
   }
@@ -136,11 +192,14 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
   @override
   void dispose() {
     widget.controls.removeListener(_controlsChanged);
+    _presented?.close();
+    _presented = null;
     super.dispose();
   }
 
   void _controlsChanged() {
     if (!mounted) return;
+    if (!widget.controls.value) _closePresented();
     setState(() {
       if (!widget.controls.value) _menuOpen = false;
     });
@@ -315,20 +374,56 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
                     onTap: () => widget.onAction(action, widget.index),
                   ),
               if (widget.settingsOpen case final open?)
-                _button(
-                  key: const ValueKey('mpx-viewer-settings'),
-                  label: widget.settingsLabel,
-                  icon:
-                      chrome.settingsIcon ?? _Glyph.settings(tokens.foreground),
-                  onTap: () => open.value = !open.value,
-                ),
+                switch ((chrome.presentMenu, widget.videoSettings, item)) {
+                  (final present?, final settings?, final item?) => _menuButton(
+                    key: const ValueKey('mpx-viewer-settings'),
+                    label: widget.settingsLabel,
+                    icon:
+                        chrome.settingsIcon ??
+                        _Glyph.settings(tokens.foreground),
+                    present: present,
+                    menu: (anchor, {required held}) => ViewerSettingsMenu(
+                      anchor: anchor,
+                      held: held,
+                      index: widget.index,
+                      item: item,
+                      settings: settings,
+                      strings: widget.videoStrings,
+                    ),
+                  ),
+                  _ => _button(
+                    key: const ValueKey('mpx-viewer-settings'),
+                    label: widget.settingsLabel,
+                    icon:
+                        chrome.settingsIcon ??
+                        _Glyph.settings(tokens.foreground),
+                    onTap: () => open.value = !open.value,
+                  ),
+                },
               if (menu.isNotEmpty)
-                _button(
-                  key: const ValueKey('mpx-viewer-more'),
-                  label: chrome.strings.more,
-                  icon: chrome.moreIcon ?? _Glyph.more(tokens.foreground),
-                  onTap: () => setState(() => _menuOpen = !_menuOpen),
-                ),
+                switch ((chrome.presentMenu, item)) {
+                  (final present?, final item?) => _menuButton(
+                    key: const ValueKey('mpx-viewer-more'),
+                    label: chrome.strings.more,
+                    icon: chrome.moreIcon ?? _Glyph.more(tokens.foreground),
+                    present: present,
+                    menu: (anchor, {required held}) => ViewerMoreMenu(
+                      anchor: anchor,
+                      held: held,
+                      index: widget.index,
+                      item: item,
+                      actions: menu,
+                      onSelected: (action) =>
+                          widget.onAction(action, widget.index),
+                    ),
+                  ),
+                  _ => _button(
+                    key: const ValueKey('mpx-viewer-more'),
+                    label: chrome.strings.more,
+                    icon: chrome.moreIcon ?? _Glyph.more(tokens.foreground),
+                    onTap: () => setState(() => _menuOpen = !_menuOpen),
+                  ),
+                },
             ],
           ),
         ),
@@ -362,6 +457,36 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       ),
     );
   }
+
+  // A bar button whose menu the host presents: a tap puts it up (or closes
+  // it, when it is the one up), and a press dragged down out of the button
+  // puts it up and slides over its rows.
+  Widget _menuButton({
+    required Key key,
+    required String label,
+    required Widget icon,
+    required ViewerMenuPresenter present,
+    required ViewerMenu Function(Rect anchor, {required bool held}) menu,
+  }) => MenuPress(
+    open: (anchor) => _present(() => menu(anchor, held: true), present),
+    child: Builder(
+      builder: (context) => _button(
+        key: key,
+        label: label,
+        icon: icon,
+        onTap: () {
+          if (_presented case final shown?) {
+            shown.close();
+            return;
+          }
+          final box = context.findRenderObject();
+          if (box is! RenderBox || !box.hasSize) return;
+          final anchor = box.localToGlobal(Offset.zero) & box.size;
+          _present(() => menu(anchor, held: false), present);
+        },
+      ),
+    ),
+  );
 
   // A part of the chrome that changes with the item: a text that is only a
   // text is animated as a text (the runs that differ are swapped), anything

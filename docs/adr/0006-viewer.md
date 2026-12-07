@@ -635,3 +635,33 @@ the list and under the bars.
   cuts its origins (`ViewerOriginScope.visibleBand`) to the grid less its
   bottom padding (the host's bars over its bottom) and
   `LibraryPicker.chromeOverGrid` (a bar pinned over its top).
+
+## Amendment 2026-12-08: menus the host presents
+
+The package draws the overflow menu and the video settings as plain
+containers. An app with a menu system of its own (a look per platform, nested
+pages, a slider row, hold-and-slide) could not use it there: the containers
+were drawn inside `ViewerChromeOverlay`, with no seam.
+
+- **`ViewerChrome.presentMenu`** hands the host the menu to present: a
+  `ViewerMoreMenu` (the item's actions not in the bar, and `onSelected`,
+  which runs one through the viewer so the action gets its file and frame as
+  before) or a `ViewerSettingsMenu` (`ViewerVideoSettings`: the speed as a
+  `ValueListenable<double>` that follows the player, the policy's
+  `ViewerSpeedRule` with its range and presets, `onSpeed`, the qualities,
+  the quality playing and `onQuality`; and the video strings), with the
+  rectangle of the button and the item. The host returns the
+  `PresentedMenu` it put up.
+- **The rules around the menu stay the package's.** One menu at a time: a
+  tap on the button while its menu is up closes it, as the reference's
+  button toggles. While a presented menu is up the controls stay (the hold
+  the package's own menu has); the menu closes when the controls hide, when
+  the item changes and when the viewer goes.
+- **A press dragged down out of the button** opens the menu with `held` and
+  goes on driving it through `PresentedMenu.track`, `release` and `cancel`:
+  the reference's classic menus open the same way and choose the row the
+  finger lifts on. The press is read with a raw pointer listener, so the
+  button's tap still wins a plain tap and the drag needs no arena entry.
+- Without a presenter the package's own menu and settings panel are drawn as
+  before. The settings panel of `ViewerVideoControls` (a viewer without
+  chrome) has no seam: the controls draw their own button there.

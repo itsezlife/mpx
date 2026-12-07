@@ -225,6 +225,18 @@ grid cell under the viewer hides while open. The viewer structure, policies
 and seams of 0006 do not change; a slot the composition lacks is added to
 0006's pieces, not to a second viewer.
 
+### The album list a host presents (2026-12-08)
+
+`LibraryAlbumSwitcher.presentMenu` (through `LibraryPicker.albumMenu`) hands
+the host a `LibraryAlbumMenu`: the albums, the one shown, `onSelected` (the
+album shown is no switch) and the labels that name them, with the switcher's
+rectangle. The host draws the list in its own menu look and returns the
+`PresentedMenu`; the switcher keeps one up at a time, closes it when it goes,
+and opens it held for a press dragged down out of it, as the viewer's menus
+(ADR 0006, amendment 2026-12-08). `LibraryAlbumCover` is the cover the
+package's own list draws, for a host's rows. Without a presenter the
+package's drop-down (`$Android`) or menu (`$IOS`) opens as before.
+
 ### What stays with the host
 
 Captions, sending, grouping, upload, what the selection becomes, rights and
