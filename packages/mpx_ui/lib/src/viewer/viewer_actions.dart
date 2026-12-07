@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/viewer_change.dart';
 import 'package:mpx_ui/src/viewer/viewer_menu.dart';
+import 'package:mpx_ui/src/viewer/viewer_video.dart';
 
 /// A file on disk the host holds for the viewer while an action uses it: the
 /// cached bytes of an item. The viewer releases it when the action is done,
@@ -25,9 +26,10 @@ abstract interface class ViewerFile {
 /// the device (not downloaded yet, evicted).
 typedef ViewerFileOpener = Future<ViewerFile?> Function(MediaKey key);
 
-/// What a host action is handed: the item, its cached file and the picture
-/// as it shows now. Files opened through [file] are released by the viewer
-/// once the action completes.
+/// What a host action is handed: the item, its cached file, the picture
+/// as it shows now, and the viewer's close for an action that leaves it.
+/// Files opened through [file] are released by the viewer once the action
+/// completes.
 final class ViewerActionRequest {
   /// Creates a request; the viewer makes them.
   ViewerActionRequest({
@@ -35,8 +37,10 @@ final class ViewerActionRequest {
     required this.item,
     required Future<ViewerFile?> Function() openFile,
     required Future<ui.Image?> Function() captureFrame,
+    Future<void> Function()? closeViewer,
   }) : _openFile = openFile,
-       _captureFrame = captureFrame;
+       _captureFrame = captureFrame,
+       _closeViewer = closeViewer;
 
   /// The index of the item.
   final int index;
@@ -46,6 +50,7 @@ final class ViewerActionRequest {
 
   final Future<ViewerFile?> Function() _openFile;
   final Future<ui.Image?> Function() _captureFrame;
+  final Future<void> Function()? _closeViewer;
   final List<ViewerFile> _opened = [];
   bool _done = false;
 
@@ -61,6 +66,12 @@ final class ViewerActionRequest {
     _opened.add(file);
     return file;
   }
+
+  /// Closes the viewer, for an action that leaves it (showing the item in
+  /// its list, answering it): the viewer flies the picture back to its
+  /// origin as any close does. Completes once the close has started its
+  /// flight; nothing when the viewer is already closing.
+  Future<void> closeViewer() async => _closeViewer?.call();
 
   /// The picture as the viewer shows it now (the current frame of a video),
   /// or null when it has nothing drawn. The caller owns the image.
@@ -78,7 +89,7 @@ final class ViewerActionRequest {
 
 /// One action the host offers for an item: save, share, show in the list.
 /// [inBar] actions sit in the top bar as icons; the others are items of the
-/// overflow menu, in order.
+/// overflow menu, in order, a gap after any that [endsGroup].
 @immutable
 final class ViewerAction {
   /// Creates an action.
@@ -87,6 +98,7 @@ final class ViewerAction {
     required this.onSelected,
     this.icon,
     this.inBar = false,
+    this.endsGroup = false,
   }) : assert(!inBar || icon != null, 'A bar action needs an icon.');
 
   /// The menu text, and the bar icon's semantic label.
@@ -97,6 +109,10 @@ final class ViewerAction {
 
   /// Whether it sits in the top bar rather than the menu.
   final bool inBar;
+
+  /// Whether it ends a group of the overflow menu: a host's menu parts it
+  /// from the actions after it (a gap). Nothing in the bar.
+  final bool endsGroup;
 
   /// Runs the action. The viewer waits for it to complete before it releases
   /// the files the action opened.
@@ -151,6 +167,8 @@ final class ViewerChrome {
     this.settingsIcon,
     this.playIcon,
     this.pauseIcon,
+    this.playPauseIcon,
+    this.settingsIconOf,
     this.presentMenu,
     this.titleTransition = ViewerChangeTransition.slide,
     this.subtitleTransition = ViewerChangeTransition.words,
@@ -233,6 +251,17 @@ final class ViewerChrome {
   /// The video play button's icon while the video plays (what a tap does:
   /// pause); two bars when null. Placed as [playIcon] is.
   final Widget? pauseIcon;
+
+  /// The video play button's icon in both states, built with the play
+  /// state: one widget, so it can animate between play and pause. It
+  /// overrides [playIcon] and [pauseIcon] and is placed as they are.
+  final ViewerPlayIconBuilder? playPauseIcon;
+
+  /// The video settings button's icon at the speed playing, built again as
+  /// the speed changes (an icon that shows the speed); it overrides
+  /// [settingsIcon] where the viewer knows the speed (a video's top bar),
+  /// and is placed as it is.
+  final Widget Function(BuildContext context, double speed)? settingsIconOf;
 
   /// Presents the overflow menu and the video settings in the host's own
   /// look: called with the menu's rows or settings and the rectangle of the

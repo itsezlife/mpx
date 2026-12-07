@@ -41,6 +41,7 @@ class ViewerVideoPage extends StatefulWidget {
     this.onFullscreen,
     this.playIcon,
     this.pauseIcon,
+    this.playPauseIcon,
     this.settingsIcon,
   });
 
@@ -96,6 +97,10 @@ class ViewerVideoPage extends StatefulWidget {
   /// The play button's icon while playing; the controls' glyph when null
   /// ([ViewerVideoControls.pauseIcon]).
   final Widget? pauseIcon;
+
+  /// The play button's icon in both states; overrides [playIcon] and
+  /// [pauseIcon] ([ViewerVideoControls.playPauseIcon]).
+  final ViewerPlayIconBuilder? playPauseIcon;
 
   /// The settings button's icon; the controls' glyph when null
   /// ([ViewerVideoControls.settingsIcon]).
@@ -239,6 +244,7 @@ class ViewerVideoPageState extends State<ViewerVideoPage> {
             centreTaken: _spinnerShown,
             playIcon: widget.playIcon,
             pauseIcon: widget.pauseIcon,
+            playPauseIcon: widget.playPauseIcon,
             settingsIcon: widget.settingsIcon,
           ),
         ),

@@ -8,8 +8,8 @@ import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 import 'package:mpx_ui/src/viewer/viewer_video.dart';
 
 /// The playback of one video item as a viewer runs it, by the policy's
-/// [ViewerVideoRules]: one lease on [players], the loop rule, the end of a
-/// pass that does not loop, the auto-hide of the controls, seeking, speed,
+/// [ViewerVideoRules]: one lease on [players], the loop rule (or the loop
+/// the user chose, [setLooping]), the end of a pass that does not loop, the auto-hide of the controls, seeking, speed,
 /// quality, the double-tap seek and the held press.
 ///
 /// The logic a `MediaViewer` and a `ViewerVideoPage` share; each draws the
@@ -57,6 +57,8 @@ final class ViewerVideoSession extends ChangeNotifier {
 
   late PlayerLease _lease;
   ViewerQuality? _quality;
+  bool? _loopChoice;
+  final ValueNotifier<bool> _$looping = ValueNotifier(false);
   bool _autoHide;
   bool _wasPlaying = false;
   double? _heldFrom;
@@ -114,9 +116,9 @@ final class ViewerVideoSession extends ChangeNotifier {
       ..setSpeed(speeds.speedFor(item.key, memory));
     // A warm player knows its duration already; a new one gets its loop rule
     // when the duration arrives (_onState).
-    lease.setLooping(
-      looping: rules.loops(lease.state.value.duration, hasAudio: item.hasAudio),
-    );
+    final loops = _loopsAt(lease.state.value.duration);
+    lease.setLooping(looping: loops);
+    _$looping.value = loops;
     if (startAt != null) lease.seekTo(startAt);
     if (play) {
       lease.play();
@@ -131,9 +133,11 @@ final class ViewerVideoSession extends ChangeNotifier {
   void _onState() {
     if (_disposed) return;
     final state = _lease.state.value;
-    final loops = rules.loops(state.duration, hasAudio: item.hasAudio);
-    if (state.duration != null && loops != state.looping) {
+    final loops = _loopsAt(state.duration);
+    if ((state.duration != null || _loopChoice != null) &&
+        loops != state.looping) {
       _lease.setLooping(looping: loops);
+      _$looping.value = loops;
     }
     if (state.phase == PlayerPhase.ended && !state.looping) {
       // The end of a pass that does not loop: back to the start, paused,
@@ -147,6 +151,25 @@ final class ViewerVideoSession extends ChangeNotifier {
       _wasPlaying = state.playing;
       _scheduleAutoHide();
     }
+  }
+
+  // Whether the video loops: as the user chose, else by the policy's rule
+  // for a video of [duration].
+  bool _loopsAt(Duration? duration) =>
+      _loopChoice ?? rules.loops(duration, hasAudio: item.hasAudio);
+
+  /// Whether the video loops now: by the policy's rule once the duration
+  /// is known, as the user chose after [setLooping].
+  ValueListenable<bool> get looping => _$looping;
+
+  /// Loops the video or stops looping it, whatever the policy's rule says,
+  /// for as long as the session plays the item (a new quality keeps it).
+  void setLooping({required bool looping}) {
+    if (_disposed) return;
+    _loopChoice = looping;
+    _lease.setLooping(looping: looping);
+    _$looping.value = looping;
+    interacted();
   }
 
   // Hides the controls after the policy's wait while the video plays with
@@ -292,6 +315,7 @@ final class ViewerVideoSession extends ChangeNotifier {
     _hideTimer?.cancel();
     controls.removeListener(_scheduleAutoHide);
     _release();
+    _$looping.dispose();
     super.dispose();
   }
 }

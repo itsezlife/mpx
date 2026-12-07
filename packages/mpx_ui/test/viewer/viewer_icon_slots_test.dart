@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +44,24 @@ String? _glyphOf(WidgetTester tester, Key button) {
       .toString();
 }
 
+// A presented menu that is never drawn.
+final class _NoMenu implements PresentedMenu {
+  @override
+  Future<void> get closed => Completer<void>().future;
+
+  @override
+  void close() {}
+
+  @override
+  void track(Offset global) {}
+
+  @override
+  void release() {}
+
+  @override
+  void cancel() {}
+}
+
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 20; i++) {
     await tester.pump(const Duration(milliseconds: 50));
@@ -81,6 +101,41 @@ void main() {
         expect(themes[name]!.size, ViewerVideoControls.glyphSize);
         expect(themes[name]!.color, _foreground.foreground);
       }
+    });
+
+    testWidgets('a host\'s one icon for both states is built with the play '
+        'state and kept across it, over the two icons', (tester) async {
+      final built = <bool>[];
+      final themes = <String, IconThemeData>{};
+      final harness = ViewerHarness(
+        items: ViewerHarness.videos(1),
+        videoDuration: const Duration(seconds: 60),
+      );
+      await harness.pump(
+        tester,
+        chrome: ViewerChrome(
+          playIcon: _Icon('play', themes),
+          pauseIcon: _Icon('pause', themes),
+          playPauseIcon: (context, {required playing}) {
+            built.add(playing);
+            return _Icon('both', themes);
+          },
+        ),
+      );
+      await _settle(tester);
+      expect(built.last, isTrue);
+      expect(_inside(_play, const ValueKey('both')), findsOneWidget);
+      expect(_inside(_play, const ValueKey('pause')), findsNothing);
+      final element = tester.element(_inside(_play, const ValueKey('both')));
+
+      harness.lease(tester).pause();
+      await tester.pump();
+      expect(built.last, isFalse);
+      expect(_inside(_play, const ValueKey('play')), findsNothing);
+      // The same element: a stateful icon animates the change.
+      expect(tester.element(_inside(_play, const ValueKey('both'))), element);
+      expect(themes['both']!.size, ViewerVideoControls.glyphSize);
+      expect(themes['both']!.color, _foreground.foreground);
     });
 
     testWidgets('without host icons draws its own glyph', (tester) async {
@@ -135,6 +190,45 @@ void main() {
       await pumpPage(tester);
 
       expect(_glyphOf(tester, _settings), '_SettingsGlyph');
+    });
+  });
+
+  group('the top bar\'s settings button', () {
+    testWidgets('a host\'s icon per speed is built at the speed playing and '
+        'again as it changes', (tester) async {
+      final speeds = <double>[];
+      ViewerVideoSettings? settings;
+      final harness = ViewerHarness(
+        items: ViewerHarness.videos(1),
+        videoDuration: const Duration(seconds: 60),
+      );
+      await harness.pump(
+        tester,
+        chrome: ViewerChrome(
+          settingsIcon: const SizedBox.square(
+            key: ValueKey('fixed'),
+            dimension: 8,
+          ),
+          settingsIconOf: (context, speed) {
+            speeds.add(speed);
+            return SizedBox.square(key: ValueKey('at $speed'), dimension: 8);
+          },
+          presentMenu: (context, menu) {
+            if (menu case ViewerSettingsMenu(settings: final s)) settings = s;
+            return _NoMenu();
+          },
+        ),
+      );
+      await _settle(tester);
+      expect(_inside(_settings, const ValueKey('at 1.0')), findsOneWidget);
+      expect(_inside(_settings, const ValueKey('fixed')), findsNothing);
+
+      await tester.tap(find.byKey(_settings));
+      await tester.pump();
+      settings!.onSpeed(1.5);
+      await tester.pump();
+      expect(speeds.last, 1.5);
+      expect(_inside(_settings, const ValueKey('at 1.5')), findsOneWidget);
     });
   });
 

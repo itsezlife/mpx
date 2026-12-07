@@ -1257,6 +1257,7 @@ class MediaViewerState extends State<MediaViewer>
       item: item,
       openFile: () async => opener == null ? null : await opener(item.key),
       captureFrame: () => _captureFrame(index),
+      closeViewer: close,
     );
     try {
       await action.onSelected(request);
@@ -1826,6 +1827,7 @@ class MediaViewerState extends State<MediaViewer>
                         ?.duration,
                     playIcon: widget.chrome?.playIcon,
                     pauseIcon: widget.chrome?.pauseIcon,
+                    playPauseIcon: widget.chrome?.playPauseIcon,
                     settingsIcon: widget.chrome?.settingsIcon,
                   ),
                 ),
@@ -1873,6 +1875,9 @@ class MediaViewerState extends State<MediaViewer>
                       qualities: _qualities(),
                       quality: session.quality,
                       onQuality: session.setQuality,
+                      looping: session.looping,
+                      onLooping: (looping) =>
+                          session.setLooping(looping: looping),
                     ),
                     null => null,
                   },
