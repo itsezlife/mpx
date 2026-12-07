@@ -75,7 +75,10 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
 
   @override
   void dispose() {
-    _presented?.close();
+    // Closed once this frame's unmounting is over: the host's menu may sit
+    // in a tree going away with this one, where its close cannot look up
+    // its ancestors any more.
+    if (_presented case final shown?) scheduleMicrotask(shown.close);
     _presented = null;
     super.dispose();
   }
