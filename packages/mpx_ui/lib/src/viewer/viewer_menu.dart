@@ -60,8 +60,8 @@ final class ViewerMoreMenu extends ViewerMenu {
 
   /// The menu's actions as they are now, starting at [actions]: they change
   /// while the menu is up when the host's do (a right taken away), and the
-  /// host's menu redraws its rows from them. The viewer closes the menu
-  /// when none is left.
+  /// host's menu redraws its rows from them. When none is left the list
+  /// turns empty and the viewer closes the menu.
   final ValueListenable<List<ViewerAction>> liveActions;
 
   /// Runs [action] on the item.

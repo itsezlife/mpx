@@ -210,18 +210,17 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
 
   // The open overflow menu follows the actions as the host gives them now
   // (a right taken away while it is up), as the package's own menu does,
-  // and closes when none is left. Told after the frame: the host's menu
+  // and closes, empty, when none is left. Told after the frame: the host's menu
   // must not rebuild during this build.
   void _followLive(List<ViewerAction> actions) {
     final live = _moreLive;
     if (live == null || _sameRows(live.value, actions)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!identical(_moreLive, live)) return;
-      if (actions.isEmpty) {
-        _closePresented();
-      } else {
-        live.value = actions;
-      }
+      // The rows go at once, even the last: a row taken away is not drawn
+      // while the menu closes.
+      live.value = actions;
+      if (actions.isEmpty) _closePresented();
     });
   }
 
