@@ -54,7 +54,7 @@ void main() {
     return menuShown;
   }
 
-  ViewerChrome chrome() => ViewerChrome(
+  ViewerChrome chrome({bool save = true, bool show = true}) => ViewerChrome(
     presentMenu: present,
     actions: (index, item) => [
       ViewerAction(
@@ -63,8 +63,10 @@ void main() {
         inBar: true,
         onSelected: (_) => ran.add('Share'),
       ),
-      ViewerAction(label: 'Save', onSelected: (_) => ran.add('Save $index')),
-      ViewerAction(label: 'Show in list', onSelected: (_) => ran.add('Show')),
+      if (save)
+        ViewerAction(label: 'Save', onSelected: (_) => ran.add('Save $index')),
+      if (show)
+        ViewerAction(label: 'Show in list', onSelected: (_) => ran.add('Show')),
     ],
   );
 
@@ -153,6 +155,34 @@ void main() {
 
       expect(harness.state(tester).controlsVisible, isFalse);
       expect(shown.single.closes, 1);
+    });
+
+    testWidgets('follows the host\'s actions while it is up, and closes '
+        'when none is left', (tester) async {
+      final harness = ViewerHarness();
+      await harness.pump(tester, chrome: chrome());
+      await tester.tap(more);
+      await tester.pump();
+      final menu = shown.single.menu as ViewerMoreMenu;
+      var heard = 0;
+      menu.liveActions.addListener(() => heard++);
+
+      // The same rows built anew: nothing to tell.
+      await harness.pump(tester, chrome: chrome());
+      expect(heard, 0);
+
+      // A right taken away: the open menu loses its row and stays up.
+      await harness.pump(tester, chrome: chrome(save: false));
+      expect(heard, 1);
+      expect(menu.liveActions.value.map((action) => action.label), [
+        'Show in list',
+      ]);
+      expect(shown.single.isUp, isTrue);
+
+      // Nothing left: the menu closes with its button.
+      await harness.pump(tester, chrome: chrome(save: false, show: false));
+      expect(shown.single.closes, 1);
+      expect(more, findsNothing);
     });
 
     testWidgets('closes when the viewer goes', (tester) async {

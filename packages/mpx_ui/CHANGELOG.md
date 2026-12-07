@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `ViewerMoreMenu.liveActions`: an overflow menu the host presents follows
+  the item's actions while it is up, as the package's own menu does. When
+  the host's actions change (a right taken away), the listenable carries
+  the new rows after the frame, and the viewer closes the menu once none is
+  left. Before, the presented menu kept the actions it opened with, so a
+  row the host had taken away could still be chosen. **Breaking** for code
+  that constructs `ViewerMoreMenu` itself: `liveActions` is required.
+
 - Menu seams: a host presents the viewer's overflow menu and video settings,
   and the library's album list, in its own look. `ViewerChrome.presentMenu`
   is called with a `ViewerMoreMenu` (the item's menu actions and
