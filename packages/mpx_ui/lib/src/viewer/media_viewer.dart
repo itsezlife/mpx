@@ -1823,6 +1823,9 @@ class MediaViewerState extends State<MediaViewer>
                         .itemAt(_index)
                         ?.descriptor
                         ?.duration,
+                    playIcon: widget.chrome?.playIcon,
+                    pauseIcon: widget.chrome?.pauseIcon,
+                    settingsIcon: widget.chrome?.settingsIcon,
                   ),
                 ),
               ),

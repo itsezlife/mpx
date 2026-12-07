@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Video control icons are host slots: `ViewerChrome.playIcon` and
+  `ViewerChrome.pauseIcon` replace the play button's glyph (play shows
+  while the video is paused, pause while it plays), and
+  `ViewerChrome.settingsIcon` now also replaces the settings button the
+  controls draw themselves. `ViewerVideoControls` and `ViewerVideoPage`
+  take the same three. A host icon sits in an `IconTheme` of the glyph's
+  size (`ViewerVideoControls.glyphSize`, `settingsGlyphSize`) and the
+  tokens' foreground colour, so a plain icon matches. Before, the play,
+  pause and controls' settings glyphs were drawn by the package and could
+  not be changed; a host that passes nothing sees the same glyphs.
+- The default back arrow is one stroked path, the shaft and the chevron
+  meeting in a round join. Before, three lines with round caps met at the
+  tip, which left a bump there and, with a translucent foreground, a
+  darker spot. The default sliders glyphs no longer darken where a knob
+  sits on its line under a translucent foreground.
+
 - `LibraryPicker`: the viewer's own picture is cut where the host's bottom
   bars start on the screen, also while the grid runs on under the screen (a
   sheet not raised all the way). Before, the cut was at the grid's own

@@ -41,6 +41,7 @@ import 'viewer/viewer_flight_layer_test.dart' as viewer_flight_layer_test;
 import 'viewer/viewer_flight_test.dart' as viewer_flight_test;
 import 'viewer/viewer_gallery_changes_test.dart' as viewer_gallery_changes_test;
 import 'viewer/viewer_gestures_test.dart' as viewer_gestures_test;
+import 'viewer/viewer_icon_slots_test.dart' as viewer_icon_slots_test;
 import 'viewer/viewer_ios_policy_test.dart' as viewer_ios_policy_test;
 import 'viewer/viewer_loading_test.dart' as viewer_loading_test;
 import 'viewer/viewer_origin_test.dart' as viewer_origin_test;
@@ -85,6 +86,7 @@ void main() {
   group('viewer_flight_test', viewer_flight_test.main);
   group('viewer_gallery_changes_test', viewer_gallery_changes_test.main);
   group('viewer_gestures_test', viewer_gestures_test.main);
+  group('viewer_icon_slots_test', viewer_icon_slots_test.main);
   group('viewer_ios_policy_test', viewer_ios_policy_test.main);
   group('viewer_loading_test', viewer_loading_test.main);
   group('viewer_origin_test', viewer_origin_test.main);
