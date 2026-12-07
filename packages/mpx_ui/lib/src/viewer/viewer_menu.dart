@@ -68,7 +68,8 @@ final class ViewerMoreMenu extends ViewerMenu {
   final ValueChanged<ViewerAction> onSelected;
 }
 
-/// The video settings: the speed, and the qualities when there is a choice.
+/// The video settings: the speed, the qualities when there is a choice, and
+/// the loop.
 final class ViewerSettingsMenu extends ViewerMenu {
   /// The settings; the viewer makes them.
   const ViewerSettingsMenu({
@@ -99,6 +100,8 @@ final class ViewerVideoSettings {
     this.qualities = const [],
     this.quality,
     this.onQuality,
+    this.looping,
+    this.onLooping,
   });
 
   /// The speed playing; it changes as a speed is set, while the menu is up.
@@ -119,4 +122,12 @@ final class ViewerVideoSettings {
 
   /// Moves to a quality at the same position and play state.
   final ValueChanged<ViewerQuality>? onQuality;
+
+  /// Whether the video loops; it changes as the loop is set, while the menu
+  /// is up. No loop row when null.
+  final ValueListenable<bool>? looping;
+
+  /// Loops the video, or stops looping it, whatever the policy's loop rule
+  /// says, for as long as the item plays.
+  final ValueChanged<bool>? onLooping;
 }

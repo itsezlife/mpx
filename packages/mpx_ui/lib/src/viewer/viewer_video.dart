@@ -86,6 +86,7 @@ final class ViewerVideoStrings {
     this.pause = 'Pause',
     this.speed = 'Speed',
     this.quality = 'Quality',
+    this.loop = 'Loop',
     this.settings = 'Settings',
     this.failed = 'This video could not be played',
     this.retry = 'Retry',
@@ -104,6 +105,9 @@ final class ViewerVideoStrings {
 
   /// The quality button's semantic label, and the heading of its list.
   final String quality;
+
+  /// The loop row of the settings.
+  final String loop;
 
   /// The settings button's semantic label.
   final String settings;
@@ -340,6 +344,13 @@ class ViewerVideoFailureAlert extends StatelessWidget {
   );
 }
 
+/// Builds the play button's icon for the play state: [playing] when the
+/// video plays (a tap pauses it). One widget for both states, so a host's
+/// icon can animate between them (the play triangle turning into the pause
+/// bars).
+typedef ViewerPlayIconBuilder =
+    Widget Function(BuildContext context, {required bool playing});
+
 /// The controls over a video in the viewer: the play button in the middle,
 /// and at the bottom the seek bar, the time, the speed and the quality.
 ///
@@ -373,8 +384,15 @@ class ViewerVideoControls extends StatefulWidget {
     this.knownDuration,
     this.playIcon,
     this.pauseIcon,
+    this.playPauseIcon,
     this.settingsIcon,
   });
+
+  /// The play button's icon in both states, built with the play state; it
+  /// takes the place of [playIcon] and [pauseIcon], which it overrides. It
+  /// sits in the [IconTheme] [playIcon] does. A widget that keeps its state
+  /// across the two (a morphing glyph) animates the change.
+  final ViewerPlayIconBuilder? playPauseIcon;
 
   /// The play button's icon while the video is paused (what a tap does:
   /// play); a filled triangle when null.
@@ -710,7 +728,8 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
                 fill: tokens.barFill,
                 onTap: _togglePlay,
                 child: _icon(
-                  (state.playing ? widget.pauseIcon : widget.playIcon) ??
+                  widget.playPauseIcon?.call(context, playing: state.playing) ??
+                      (state.playing ? widget.pauseIcon : widget.playIcon) ??
                       CustomPaint(
                         size: const Size.square(ViewerVideoControls.glyphSize),
                         painter: _PlayGlyph(

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- The loop in the video settings: `ViewerVideoSettings.looping` (whether the
+  video loops now, as a listenable) and `onLooping`. A loop the user sets
+  holds over the policy's loop rule for as long as the item plays, a change
+  of quality included (`ViewerVideoSession.setLooping`, `.looping`); before
+  it the rule decides as it did. `ViewerVideoStrings.loop` names the row.
+- `ViewerChrome.playPauseIcon` (and the same slot on `ViewerVideoControls`
+  and `ViewerVideoPage`): the play button's icon for both states, built with
+  the play state, so one widget can animate between play and pause. It
+  overrides `playIcon` and `pauseIcon`, which work as before.
+- `ViewerChrome.settingsIconOf`: the video settings button's icon at the
+  speed playing, built again as the speed changes (an icon that shows the
+  speed). It overrides `settingsIcon` in the top bar.
+- `ViewerAction.endsGroup`: an overflow action that ends a group, which a
+  host's menu parts from the next with a gap.
+- `ViewerActionRequest.closeViewer`: an action that leaves the viewer (show
+  the item in its list) closes it as any close does.
+
 - `ViewerMoreMenu.liveActions`: an overflow menu the host presents follows
   the item's actions while it is up, as the package's own menu does. When
   the host's actions change (a right taken away), the listenable carries

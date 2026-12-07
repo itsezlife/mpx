@@ -417,9 +417,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
                   (final present?, final settings?, final item?) => _menuButton(
                     key: const ValueKey('mpx-viewer-settings'),
                     label: widget.settingsLabel,
-                    icon:
-                        chrome.settingsIcon ??
-                        _Glyph.settings(tokens.foreground),
+                    icon: _settingsIcon(chrome, settings),
                     present: present,
                     menu: (anchor, {required held}) => ViewerSettingsMenu(
                       anchor: anchor,
@@ -433,9 +431,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
                   _ => _button(
                     key: const ValueKey('mpx-viewer-settings'),
                     label: widget.settingsLabel,
-                    icon:
-                        chrome.settingsIcon ??
-                        _Glyph.settings(tokens.foreground),
+                    icon: _settingsIcon(chrome, widget.videoSettings),
                     onTap: () => open.value = !open.value,
                   ),
                 },
@@ -470,6 +466,17 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       ),
     );
   }
+
+  // The settings button's icon: the host's icon at the speed playing when
+  // it builds one per speed, else its fixed icon, else the sliders.
+  Widget _settingsIcon(ViewerChrome chrome, ViewerVideoSettings? settings) =>
+      switch ((chrome.settingsIconOf, settings)) {
+        (final iconOf?, final settings?) => ValueListenableBuilder<double>(
+          valueListenable: settings.speed,
+          builder: (context, speed, _) => iconOf(context, speed),
+        ),
+        _ => chrome.settingsIcon ?? _Glyph.settings(widget.tokens.foreground),
+      };
 
   Widget _button({
     required String label,

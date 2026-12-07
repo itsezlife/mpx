@@ -185,6 +185,43 @@ void main() {
       expect(more, findsNothing);
     });
 
+    testWidgets('an action that leaves the viewer closes it through its '
+        'request, and the group ends reach the host', (tester) async {
+      final harness = ViewerHarness();
+      await harness.pump(
+        tester,
+        chrome: ViewerChrome(
+          presentMenu: present,
+          actions: (index, item) => [
+            ViewerAction(
+              label: 'Save',
+              endsGroup: true,
+              onSelected: (_) => ran.add('Save'),
+            ),
+            ViewerAction(
+              label: 'Show in list',
+              onSelected: (request) async {
+                ran.add('Show');
+                await request.closeViewer();
+              },
+            ),
+          ],
+        ),
+      );
+      await tester.tap(more);
+      await tester.pump();
+      final menu = shown.single.menu as ViewerMoreMenu;
+      expect(menu.actions.map((action) => action.endsGroup), [true, false]);
+
+      menu.onSelected(menu.actions.last);
+      await tester.pump();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(ran, ['Show']);
+      expect(harness.closed, 1);
+    });
+
     testWidgets('closes when the viewer goes', (tester) async {
       final harness = ViewerHarness();
       await harness.pump(tester, chrome: chrome());
@@ -252,6 +289,56 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(seconds: 4));
       expect(harness.state(tester).controlsVisible, isFalse);
+    });
+
+    testWidgets('hands over the loop: the policy\'s rule until the user '
+        'sets it, then the user\'s, whatever the rule', (tester) async {
+      // A minute long: the policy does not loop it.
+      await open(tester);
+      final menu = shown.single.menu as ViewerSettingsMenu;
+      final looping = menu.settings.looping!;
+      expect(looping.value, isFalse);
+      expect(harness.lease(tester).state.value.looping, isFalse);
+
+      var heard = 0;
+      void listener() => heard++;
+      looping.addListener(listener);
+      menu.settings.onLooping!(true);
+      await tester.pump();
+      expect(looping.value, isTrue);
+      expect(harness.lease(tester).state.value.looping, isTrue);
+      expect(heard, 1);
+
+      // The player's own state changes (a seek, the speed) keep the choice.
+      menu.settings.onSpeed(2);
+      await tester.pump();
+      expect(harness.lease(tester).state.value.looping, isTrue);
+
+      menu.settings.onLooping!(false);
+      await tester.pump();
+      looping.removeListener(listener);
+      expect(looping.value, isFalse);
+      expect(harness.lease(tester).state.value.looping, isFalse);
+    });
+
+    testWidgets('a short video loops by the rule until the user stops it', (
+      tester,
+    ) async {
+      harness = ViewerHarness(
+        items: ViewerHarness.videos(1),
+        videoDuration: const Duration(seconds: 10),
+      );
+      await harness.pump(tester, chrome: chrome());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(settings);
+      await tester.pump();
+      final menu = shown.single.menu as ViewerSettingsMenu;
+      expect(menu.settings.looping!.value, isTrue);
+
+      menu.settings.onLooping!(false);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(menu.settings.looping!.value, isFalse);
+      expect(harness.lease(tester).state.value.looping, isFalse);
     });
 
     testWidgets('hands over the qualities when there is a choice', (
