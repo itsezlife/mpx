@@ -148,6 +148,8 @@ final class ViewerChrome {
     this.backIcon,
     this.moreIcon,
     this.settingsIcon,
+    this.playIcon,
+    this.pauseIcon,
     this.titleTransition = ViewerChangeTransition.slide,
     this.subtitleTransition = ViewerChangeTransition.words,
     this.counterTransition = ViewerChangeTransition.digits,
@@ -216,8 +218,19 @@ final class ViewerChrome {
   /// The overflow button's icon; three dots when null.
   final Widget? moreIcon;
 
-  /// The video settings button's icon; a plain glyph when null.
+  /// The video settings button's icon, in the top bar or, without a bar,
+  /// over the video; two sliders when null.
   final Widget? settingsIcon;
+
+  /// The video play button's icon while the video is paused (what a tap
+  /// does: play); a filled triangle when null. It sits inside an
+  /// [IconTheme] of the default glyph's size and the tokens' foreground
+  /// colour, so an icon widget that sets neither matches the default.
+  final Widget? playIcon;
+
+  /// The video play button's icon while the video plays (what a tap does:
+  /// pause); two bars when null. Placed as [playIcon] is.
+  final Widget? pauseIcon;
 
   /// How the title changes when the item does: the slide by
   /// default; [ViewerChangeTransition.none] for no animation.

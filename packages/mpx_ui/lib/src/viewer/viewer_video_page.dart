@@ -39,6 +39,9 @@ class ViewerVideoPage extends StatefulWidget {
     this.drag,
     this.onZoomedChanged,
     this.onFullscreen,
+    this.playIcon,
+    this.pauseIcon,
+    this.settingsIcon,
   });
 
   /// The video.
@@ -85,6 +88,18 @@ class ViewerVideoPage extends StatefulWidget {
 
   /// Asked to toggle fullscreen (a double tap, by the policy's rule).
   final VoidCallback? onFullscreen;
+
+  /// The play button's icon while paused; the controls' glyph when null
+  /// ([ViewerVideoControls.playIcon]).
+  final Widget? playIcon;
+
+  /// The play button's icon while playing; the controls' glyph when null
+  /// ([ViewerVideoControls.pauseIcon]).
+  final Widget? pauseIcon;
+
+  /// The settings button's icon; the controls' glyph when null
+  /// ([ViewerVideoControls.settingsIcon]).
+  final Widget? settingsIcon;
 
   @override
   State<ViewerVideoPage> createState() => ViewerVideoPageState();
@@ -222,6 +237,9 @@ class ViewerVideoPageState extends State<ViewerVideoPage> {
             previewFrame: widget.previewFrame,
             strings: widget.strings,
             centreTaken: _spinnerShown,
+            playIcon: widget.playIcon,
+            pauseIcon: widget.pauseIcon,
+            settingsIcon: widget.settingsIcon,
           ),
         ),
       ],

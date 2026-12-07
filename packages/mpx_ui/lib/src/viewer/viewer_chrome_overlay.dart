@@ -621,39 +621,53 @@ class _GlyphPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     final w = size.width;
     final h = size.height;
     switch (kind) {
       case _GlyphKind.back:
-        canvas
-          ..drawLine(Offset(w * 0.2, h / 2), Offset(w * 0.8, h / 2), paint)
-          ..drawLine(Offset(w * 0.2, h / 2), Offset(w * 0.45, h * 0.25), paint)
-          ..drawLine(Offset(w * 0.2, h / 2), Offset(w * 0.45, h * 0.75), paint);
+        // One path, one stroke: the shaft and the chevron meet at the tip
+        // in a round join, with no cap laid over another (no bump, and a
+        // translucent colour stays even).
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.8, h / 2)
+            ..lineTo(w * 0.2, h / 2)
+            ..moveTo(w * 0.45, h * 0.25)
+            ..lineTo(w * 0.2, h / 2)
+            ..lineTo(w * 0.45, h * 0.75),
+          paint,
+        );
       case _GlyphKind.more:
         paint.style = PaintingStyle.fill;
         for (final y in [0.25, 0.5, 0.75]) {
           canvas.drawCircle(Offset(w / 2, h * y), 2, paint);
         }
       case _GlyphKind.settings:
-        // Two sliders: a line each, with a knob.
+        // Two sliders: a line each, with a knob. Drawn opaque on a layer of
+        // the colour's alpha: where a knob sits on its line a translucent
+        // colour is laid once, not twice.
+        final opaque = color.withValues(alpha: 1);
+        paint.color = opaque;
         canvas
-          ..drawLine(
-            Offset(w * 0.1, h * 0.32),
-            Offset(w * 0.9, h * 0.32),
-            paint,
+          ..saveLayer(
+            (Offset.zero & size).inflate(4),
+            Paint()..color = Color.fromRGBO(0, 0, 0, color.a),
           )
-          ..drawLine(
-            Offset(w * 0.1, h * 0.68),
-            Offset(w * 0.9, h * 0.68),
+          ..drawPath(
+            Path()
+              ..moveTo(w * 0.1, h * 0.32)
+              ..lineTo(w * 0.9, h * 0.32)
+              ..moveTo(w * 0.1, h * 0.68)
+              ..lineTo(w * 0.9, h * 0.68),
             paint,
           );
-        paint
-          ..style = PaintingStyle.fill
-          ..strokeWidth = 0;
+        final knob = Paint()..color = opaque;
         canvas
-          ..drawCircle(Offset(w * 0.68, h * 0.32), 3.2, paint)
-          ..drawCircle(Offset(w * 0.32, h * 0.68), 3.2, paint);
+          ..drawCircle(Offset(w * 0.68, h * 0.32), 3.2, knob)
+          ..drawCircle(Offset(w * 0.32, h * 0.68), 3.2, knob)
+          ..restore();
     }
   }
 

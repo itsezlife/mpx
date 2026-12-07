@@ -141,7 +141,8 @@ where the viewer left it.
   auto-hide, speed (kept per item, per viewer or per session), quality,
   hold to play faster, the loop rule; GIFs loop muted without controls
 - Viewer chrome: bars, counter, caption, thumbnail strip and menu; save and
-  share stay the host's actions, handed the cached file and the current frame
+  share stay the host's actions, handed the cached file and the current frame;
+  the back, more, settings, play and pause icons are the host's to replace
 
 ## Library grid
 

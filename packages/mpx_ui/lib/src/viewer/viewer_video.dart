@@ -371,7 +371,27 @@ class ViewerVideoControls extends StatefulWidget {
     this.centreTaken,
     this.captionTop,
     this.knownDuration,
+    this.playIcon,
+    this.pauseIcon,
+    this.settingsIcon,
   });
+
+  /// The play button's icon while the video is paused (what a tap does:
+  /// play); a filled triangle when null.
+  ///
+  /// The icon sits inside an [IconTheme] of the default glyph's size
+  /// ([glyphSize]) and the tokens' foreground colour, so an icon widget that
+  /// sets neither matches the default.
+  final Widget? playIcon;
+
+  /// The play button's icon while the video plays (what a tap does: pause);
+  /// two bars when null. Placed as [playIcon] is.
+  final Widget? pauseIcon;
+
+  /// The icon of the settings button the controls draw themselves (see
+  /// [settingsButton]); two sliders when null. It sits inside an [IconTheme]
+  /// of [settingsGlyphSize] and the tokens' foreground colour.
+  final Widget? settingsIcon;
 
   /// The item's length as its descriptor gives it, which the time and the
   /// seek bar read until the player reports one: a video still downloading
@@ -450,6 +470,12 @@ class ViewerVideoControls extends StatefulWidget {
 
   /// The diameter of the play button.
   static const double playButtonSize = 64;
+
+  /// The size of the play button's icon.
+  static const double glyphSize = 24;
+
+  /// The size of the settings button's icon.
+  static const double settingsGlyphSize = 20;
 
   @override
   State<ViewerVideoControls> createState() => ViewerVideoControlsState();
@@ -683,12 +709,16 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
                 size: ViewerVideoControls.playButtonSize,
                 fill: tokens.barFill,
                 onTap: _togglePlay,
-                child: CustomPaint(
-                  size: const Size.square(24),
-                  painter: _PlayGlyph(
-                    tokens.foreground,
-                    paused: !state.playing,
-                  ),
+                child: _icon(
+                  (state.playing ? widget.pauseIcon : widget.playIcon) ??
+                      CustomPaint(
+                        size: const Size.square(ViewerVideoControls.glyphSize),
+                        painter: _PlayGlyph(
+                          tokens.foreground,
+                          paused: !state.playing,
+                        ),
+                      ),
+                  ViewerVideoControls.glyphSize,
                 ),
               ),
               state,
@@ -730,9 +760,15 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
                   size: 40,
                   fill: tokens.barFill,
                   onTap: _toggleSettings,
-                  child: CustomPaint(
-                    size: const Size.square(20),
-                    painter: _SettingsGlyph(tokens.foreground),
+                  child: _icon(
+                    widget.settingsIcon ??
+                        CustomPaint(
+                          size: const Size.square(
+                            ViewerVideoControls.settingsGlyphSize,
+                          ),
+                          painter: _SettingsGlyph(tokens.foreground),
+                        ),
+                    ViewerVideoControls.settingsGlyphSize,
                   ),
                 ),
               if (open) _settingsPanel(state.speed),
@@ -796,6 +832,13 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
       ),
     );
   }
+
+  // An icon in the glyph's place: the glyph's size and the foreground colour
+  // as the icon theme, for a host's icon that sets neither.
+  Widget _icon(Widget icon, double size) => IconTheme(
+    data: IconThemeData(color: widget.tokens.foreground, size: size),
+    child: icon,
+  );
 
   void _toggleSettings() {
     widget.onInteraction();
@@ -1079,18 +1122,33 @@ class _SettingsGlyph extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = color
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    final knob = Paint()..color = color;
     final w = size.width;
     final h = size.height;
+    // Drawn opaque on a layer of the colour's alpha: where a knob sits on
+    // its line a translucent colour is laid once, not twice.
+    final opaque = color.withValues(alpha: 1);
+    final line = Paint()
+      ..color = opaque
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final knob = Paint()..color = opaque;
     canvas
-      ..drawLine(Offset(1, h * 0.3), Offset(w - 1, h * 0.3), line)
-      ..drawLine(Offset(1, h * 0.7), Offset(w - 1, h * 0.7), line)
+      ..saveLayer(
+        (Offset.zero & size).inflate(4),
+        Paint()..color = Color.fromRGBO(0, 0, 0, color.a),
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(1, h * 0.3)
+          ..lineTo(w - 1, h * 0.3)
+          ..moveTo(1, h * 0.7)
+          ..lineTo(w - 1, h * 0.7),
+        line,
+      )
       ..drawCircle(Offset(w * 0.68, h * 0.3), 3.2, knob)
-      ..drawCircle(Offset(w * 0.32, h * 0.7), 3.2, knob);
+      ..drawCircle(Offset(w * 0.32, h * 0.7), 3.2, knob)
+      ..restore();
   }
 
   @override
