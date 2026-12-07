@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Menu seams: a host presents the viewer's overflow menu and video settings,
+  and the library's album list, in its own look. `ViewerChrome.presentMenu`
+  is called with a `ViewerMoreMenu` (the item's menu actions and
+  `onSelected`, which runs one as the package's menu does) or a
+  `ViewerSettingsMenu` (`ViewerVideoSettings`: the speed as a listenable, the
+  policy's `ViewerSpeedRule`, `onSpeed`, the qualities, the one playing and
+  `onQuality`), with the rectangle of the button that opened it.
+  `LibraryAlbumSwitcher.presentMenu` and `LibraryPicker.albumMenu` are
+  called with a `LibraryAlbumMenu` (the albums, the one shown, `onSelected`,
+  the labels). The presenter returns the `PresentedMenu` it put up; the
+  package keeps one up at a time (a tap on the button while it is up closes
+  it), keeps the viewer's controls shown while it is up, and closes it when
+  the controls hide, the item changes or the viewer or switcher goes. A
+  press dragged down out of the button opens the menu with `held` set and
+  goes on driving it (`track`, `release`, `cancel`), so a finger slid onto a
+  row and lifted chooses it. Without a presenter nothing changes: the
+  package's own menu, settings panel and album list open as before.
+- `LibraryAlbumCover`: an album's cover thumbnail, which the package's album
+  list draws and a host's list can reuse.
+- The package's own album list opens once for a burst of taps on the
+  switcher; before, two taps in one frame could push it twice.
+
 - Video control icons are host slots: `ViewerChrome.playIcon` and
   `ViewerChrome.pauseIcon` replace the play button's glyph (play shows
   while the video is paused, pause while it plays), and

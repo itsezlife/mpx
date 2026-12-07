@@ -40,6 +40,7 @@ export 'src/gallery/gallery_pager.dart';
 export 'src/gallery/gallery_pager_physics.dart';
 export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
 export 'src/library/edge_auto_scroll.dart';
+export 'src/library/library_album_menu.dart';
 export 'src/library/library_album_switcher.dart';
 export 'src/library/library_grid.dart';
 export 'src/library/library_grid_cell.dart';
@@ -55,6 +56,7 @@ export 'src/library/picker_selection.dart';
 export 'src/library/picker_selection_preview.dart';
 export 'src/library/picker_strip_controller.dart';
 export 'src/library/picker_viewer.dart';
+export 'src/menu/presented_menu.dart';
 export 'src/viewer/gallery_source.dart';
 export 'src/viewer/media_viewer.dart';
 export 'src/viewer/origin_bridge.dart';
@@ -67,6 +69,7 @@ export 'src/viewer/viewer_flight_layer.dart'
     show ViewerFlightLayer, ViewerFlightLink;
 export 'src/viewer/viewer_loading.dart'
     show ViewerBufferingSpinner, ViewerPageStatus;
+export 'src/viewer/viewer_menu.dart';
 export 'src/viewer/viewer_origin.dart';
 export 'src/viewer/viewer_photo_page.dart';
 export 'src/viewer/viewer_policy.dart';

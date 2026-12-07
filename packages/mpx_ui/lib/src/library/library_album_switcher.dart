@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
+import 'package:mpx_ui/src/menu/menu_press.dart';
+import 'package:mpx_ui/src/menu/presented_menu.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// The library album switcher: an anchor that shows the current album's
@@ -15,7 +17,11 @@ import 'package:mpx_ui/src/text/mpx_text_root.dart';
 /// title, names with their counts and a small cover at the end. Choosing an
 /// album calls [onSelected]; the grid then rebinds and scrolls to the top
 /// (to the end for an album that `startsAtEnd`).
-class LibraryAlbumSwitcher extends StatelessWidget {
+///
+/// With [presentMenu] the host presents the list in its own look, opened by
+/// a tap or by a press dragged down out of the switcher; the switcher keeps
+/// one list up at a time.
+class LibraryAlbumSwitcher extends StatefulWidget {
   /// Creates the switcher.
   const LibraryAlbumSwitcher({
     required this.albums,
@@ -24,6 +30,7 @@ class LibraryAlbumSwitcher extends StatelessWidget {
     required this.labels,
     this.policy = LibraryGridPolicy.$Android,
     this.tokens = const LibraryGridTokens(),
+    this.presentMenu,
     super.key,
   });
 
@@ -45,16 +52,94 @@ class LibraryAlbumSwitcher extends StatelessWidget {
   /// Colours and text styles.
   final LibraryGridTokens tokens;
 
-  bool get _ios => identical(policy, LibraryGridPolicy.$IOS);
+  /// Presents the album list in the host's own look; the package's own
+  /// drop-down (Android) or menu (iOS) when null.
+  final LibraryAlbumMenuPresenter? presentMenu;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  State<LibraryAlbumSwitcher> createState() => _LibraryAlbumSwitcherState();
+}
+
+class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
+  // The list the host presents, while it is up: one at a time.
+  PresentedMenu? _presented;
+  // The package's own list, while its route is up.
+  bool _opening = false;
+
+  List<LibraryAlbum> get albums => widget.albums;
+  LibraryAlbum get selected => widget.selected;
+  LibraryPickerLabels get labels => widget.labels;
+  LibraryGridTokens get tokens => widget.tokens;
+
+  bool get _ios => identical(widget.policy, LibraryGridPolicy.$IOS);
+
+  @override
+  void dispose() {
+    // Closed once this frame's unmounting is over: the host's menu may sit
+    // in a tree going away with this one, where its close cannot look up
+    // its ancestors any more.
+    if (_presented case final shown?) scheduleMicrotask(shown.close);
+    _presented = null;
+    super.dispose();
+  }
+
+  // Puts up the host's list, unless one is up already: a burst of taps, or
+  // a tap and a press slid out of the switcher, opens one list.
+  PresentedMenu? _present(Rect anchor, {required bool held}) {
+    final present = widget.presentMenu;
+    if (present == null || _presented != null) return null;
+    final shown = _presented = present(
+      context,
+      LibraryAlbumMenu(
+        anchor: anchor,
+        held: held,
+        albums: albums,
+        selected: selected,
+        labels: labels,
+        onSelected: (album) {
+          if (album.id != widget.selected.id) widget.onSelected(album);
+        },
+      ),
+    );
+    unawaited(
+      shown.closed.then((_) {
+        if (identical(_presented, shown)) _presented = null;
+      }),
+    );
+    return shown;
+  }
+
+  void _tap() {
+    if (widget.presentMenu == null) {
+      unawaited(_open(context));
+      return;
+    }
+    if (_presented case final shown?) {
+      shown.close();
+      return;
+    }
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _present(box.localToGlobal(Offset.zero) & box.size, held: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final switcher = _switcher();
+    if (widget.presentMenu == null) return switcher;
+    return MenuPress(
+      open: (anchor) => _present(anchor, held: true),
+      child: switcher,
+    );
+  }
+
+  Widget _switcher() => Semantics(
     button: true,
     label: labels.titleOf(selected),
     child: GestureDetector(
       key: const ValueKey('mpx-album-switcher'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => unawaited(_open(context)),
+      onTap: _tap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
         child: Row(
@@ -100,10 +185,12 @@ class LibraryAlbumSwitcher extends StatelessWidget {
   );
 
   Future<void> _open(BuildContext context) async {
+    if (_opening) return;
     final box = context.findRenderObject() as RenderBox?;
     if (box == null) return;
     final anchor = box.localToGlobal(Offset.zero) & box.size;
     final text = MpxTextRoot.styleOf(context);
+    _opening = true;
     final chosen = await Navigator.of(context).push<LibraryAlbum>(
       PageRouteBuilder<LibraryAlbum>(
         opaque: false,
@@ -126,7 +213,11 @@ class LibraryAlbumSwitcher extends StatelessWidget {
             FadeTransition(opacity: animation, child: child),
       ),
     );
-    if (chosen != null && chosen.id != selected.id) onSelected(chosen);
+    _opening = false;
+    if (!mounted) return;
+    if (chosen != null && chosen.id != widget.selected.id) {
+      widget.onSelected(chosen);
+    }
   }
 }
 
@@ -155,34 +246,12 @@ class _AlbumMenu extends StatelessWidget {
     final width = ios ? 250.0 : 280.0;
     final left = anchor.left.clamp(8.0, screen.width - width - 8);
     final maxHeight = screen.height - anchor.bottom - 16;
-    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    final scope = AssetCacheProvider.maybeOf(context);
-    final pixels = (cover * dpr).ceil();
-    Widget coverOf(LibraryAlbum album) {
-      final asset = album.cover;
-      // A library key resolves only through its descriptor: tell the cache
-      // the cover's thumbnail, as the grid tells its cells', or the cover
-      // stays a placeholder.
-      if (asset != null) {
-        scope?.know(LibraryKeys.thumbnailDescriptorOf(asset, pixels));
-      }
-      return SizedBox.square(
-        dimension: cover,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(ios ? 4 : 6),
-          child: asset == null
-              ? ColoredBox(color: tokens.cellPlaceholder)
-              : AssetView(
-                  content: LibraryKeys.thumbnailKeyOf(asset, pixels),
-                  preset: AssetPresets.square(
-                    extent: cover,
-                    devicePixelRatio: dpr,
-                    profile: const AssetProfile(fit: AssetFit.cover),
-                  ),
-                ),
-        ),
-      );
-    }
+    Widget coverOf(LibraryAlbum album) => LibraryAlbumCover(
+      album: album,
+      extent: cover,
+      placeholder: tokens.cellPlaceholder,
+      radius: ios ? 4 : 6,
+    );
 
     return Stack(
       children: [

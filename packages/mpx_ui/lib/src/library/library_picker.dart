@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_album_switcher.dart';
 import 'package:mpx_ui/src/library/library_grid.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
@@ -68,6 +69,7 @@ class LibraryPicker extends StatefulWidget {
     this.viewerBottomBuilder,
     this.players,
     this.headerBuilder,
+    this.albumMenu,
     this.decorationBuilder,
     this.highQuality = false,
     this.physics,
@@ -194,6 +196,10 @@ class LibraryPicker extends StatefulWidget {
   /// Places the album switcher (a header, a title); the switcher alone at
   /// the top when null.
   final Widget Function(BuildContext context, Widget switcher)? headerBuilder;
+
+  /// Presents the album switcher's list in the host's own look; the
+  /// package's own list when null ([LibraryAlbumSwitcher.presentMenu]).
+  final LibraryAlbumMenuPresenter? albumMenu;
 
   /// Builds a host mark over a cell's picture.
   final Widget? Function(BuildContext context, LibraryAsset asset)?
@@ -571,6 +577,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       labels: labels,
       policy: widget.policy,
       tokens: tokens,
+      presentMenu: widget.albumMenu,
     );
     final header =
         widget.headerBuilder?.call(context, switcher) ??

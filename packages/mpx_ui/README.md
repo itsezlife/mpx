@@ -142,7 +142,10 @@ where the viewer left it.
   hold to play faster, the loop rule; GIFs loop muted without controls
 - Viewer chrome: bars, counter, caption, thumbnail strip and menu; save and
   share stay the host's actions, handed the cached file and the current frame;
-  the back, more, settings, play and pause icons are the host's to replace
+  the back, more, settings, play and pause icons are the host's to replace;
+  the overflow menu and the video settings are the host's to present in its
+  own look (`ViewerChrome.presentMenu`), handed the actions or the speed and
+  qualities and the button's rectangle
 
 ## Library grid
 
@@ -182,7 +185,8 @@ LibraryGrid(
   holds them while `viewerOpen`.
 
 `LibraryPicker` puts it together: the album switcher (a drop-down of
-covers, names and counts on `$Android`, a menu from the title on `$IOS`),
+covers, names and counts on `$Android`, a menu from the title on `$IOS`,
+or the host's own list through `LibraryPicker.albumMenu`),
 the grid in every library access state (a Manage banner for iOS's limited
 access, a banner that asks again for Android 14's partial access, the
 denied and restricted states, an empty album, media not allowed), and the

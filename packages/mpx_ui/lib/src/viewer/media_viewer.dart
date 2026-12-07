@@ -21,6 +21,7 @@ import 'package:mpx_ui/src/viewer/viewer_backdrop.dart';
 import 'package:mpx_ui/src/viewer/viewer_chrome_overlay.dart';
 import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 import 'package:mpx_ui/src/viewer/viewer_loading.dart';
+import 'package:mpx_ui/src/viewer/viewer_menu.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 import 'package:mpx_ui/src/viewer/viewer_photo_page.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy.dart';
@@ -1864,6 +1865,18 @@ class MediaViewerState extends State<MediaViewer>
                       : ViewerVideoControls.barHeight,
                   settingsOpen: _session == null ? null : _settingsOpen,
                   settingsLabel: widget.videoStrings.settings,
+                  videoSettings: switch (_session) {
+                    final session? => ViewerVideoSettings(
+                      speed: _LeaseSpeed(session.lease.state),
+                      speedRule: _video.speed,
+                      onSpeed: session.setSpeed,
+                      qualities: _qualities(),
+                      quality: session.quality,
+                      onQuality: session.setQuality,
+                    ),
+                    null => null,
+                  },
+                  videoStrings: widget.videoStrings,
                   onMenuChanged: (open) {
                     _menuOpen = open;
                     _syncHold();
@@ -2920,4 +2933,22 @@ class _PlayerOverPictureState extends State<_PlayerOverPicture>
       ),
     ],
   );
+}
+
+// The speed of a player, read off its state: a view, not a copy, so it
+// needs no disposing. The settings menu lives no longer than the lease (a
+// quality chosen closes it), so it follows one lease.
+final class _LeaseSpeed implements ValueListenable<double> {
+  const _LeaseSpeed(this.state);
+
+  final ValueListenable<PlayerState> state;
+
+  @override
+  double get value => state.value.speed;
+
+  @override
+  void addListener(VoidCallback listener) => state.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => state.removeListener(listener);
 }
