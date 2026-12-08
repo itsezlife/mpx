@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A binding's `MediaBadge` shows no time for a video shorter than a second
+  (`MediaBadge.shortestTimed`), which would read "0:00".
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into
