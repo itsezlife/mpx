@@ -1015,11 +1015,13 @@ final class AssetCacheScope {
     // stage is opaque. Each rise keeps the stand-in it replaced, so a
     // preview gives way to the thumbnail and the thumbnail to the content.
     // Without a waiting binding there is nobody to keep it for; one that
-    // shows a sibling's content was not showing the stand-in and has nothing
-    // to fade over.
+    // shows a sibling's content, or did not show this stage (a raster
+    // preview its profile leaves out), was not showing the stand-in and has
+    // nothing to fade over.
     final waiting = [
       for (final binding in entry.bindings)
-        if (binding._borrowed == null) binding,
+        if (binding._borrowed == null && binding._ownStage == entry.stage)
+          binding,
     ];
     final keep =
         previous != null &&
@@ -2385,13 +2387,24 @@ final class _EntryBinding extends AssetBindingBase {
   }
 
   // A profile that does not autoplay shows its placeholder until the full
-  // asset exists; a first-frame-only spec has nothing later to wait for.
-  AssetStage _stageOf(_Entry of) =>
-      of.stage == AssetStage.firstFrame &&
-          !profile.autoplayFirstFrame &&
-          of.spec.variant == AssetVariant.full
-      ? AssetStage.placeholder
-      : of.stage;
+  // asset exists; a first-frame-only spec has nothing later to wait for. A
+  // profile without raster previews shows nothing at a raster preview, so
+  // what rises next rises over the surface's placeholder.
+  AssetStage _stageOf(_Entry of) => switch (of.stage) {
+    AssetStage.firstFrame
+        when !profile.autoplayFirstFrame &&
+            of.spec.variant == AssetVariant.full =>
+      AssetStage.placeholder,
+    AssetStage.preview when !_showsPreviewOf(of) => AssetStage.none,
+    final stage => stage,
+  };
+
+  // Whether this binding shows the preview [of] draws: an outline always, a
+  // raster one (the descriptor's or a derived one) as the profile says.
+  bool _showsPreviewOf(_Entry of) => switch (of.descriptor?.preview) {
+    MediaPreview$Outline() => true,
+    _ => profile.rasterPreview,
+  };
 
   // A sibling's stage as this binding shows what it lends: a playing
   // sibling lends a first frame.
