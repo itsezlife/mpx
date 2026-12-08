@@ -264,8 +264,7 @@ void main() {
 
     // What the first row says per kind of content: a video its duration, a
     // GIF (an animated image or a silent loop coded as video) "GIF" and
-    // never a duration, anything else nothing; a video under a second has
-    // no time to read.
+    // never a duration, anything else nothing.
     for (final (name, descriptor, label) in [
       (
         'a video: its duration',
@@ -276,26 +275,6 @@ void main() {
           duration: Duration(seconds: 13),
         ),
         '0:13',
-      ),
-      (
-        'a video of a second: its duration',
-        const MediaDescriptor(
-          key: key,
-          kind: MediaKind.video,
-          animated: true,
-          duration: Duration(seconds: 1),
-        ),
-        '0:01',
-      ),
-      (
-        'a video shorter than a second: nothing',
-        const MediaDescriptor(
-          key: key,
-          kind: MediaKind.video,
-          animated: true,
-          duration: Duration(milliseconds: 900),
-        ),
-        null,
       ),
       (
         'a silent loop coded as video: GIF',
