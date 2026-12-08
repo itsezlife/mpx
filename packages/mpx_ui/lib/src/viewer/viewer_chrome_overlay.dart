@@ -279,6 +279,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
     return Stack(
       children: [
         Positioned(
+          key: const ValueKey('mpx-viewer-top-layer'),
           left: 0,
           right: 0,
           top: 0,
@@ -300,6 +301,10 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
         if (item != null)
           if (_caption(context, item, metrics, padding) case final caption?)
             Positioned(
+              // Keyed, as the bars are: an item with a caption after one
+              // without must not take the bottom bar's element by its place
+              // (and the strip's, which a finger may be dragging).
+              key: const ValueKey('mpx-viewer-caption-layer'),
               left: 0,
               right: 0,
               // Under the top bar and its counter, over the strip, the video
@@ -321,6 +326,7 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
               ),
             ),
         Positioned(
+          key: const ValueKey('mpx-viewer-bottom-layer'),
           left: 0,
           right: 0,
           bottom: 0,
@@ -489,15 +495,19 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       key: key,
       button: true,
       label: label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox.square(
-          dimension: extent,
-          child: Center(
-            child: IconTheme(
-              data: IconThemeData(color: widget.tokens.foreground, size: 24),
-              child: icon,
+      child: SizedBox.square(
+        dimension: extent,
+        child: widget.chrome.barButton(
+          context,
+          ViewerBarButton(
+            label: label,
+            extent: extent,
+            onTap: onTap,
+            child: Center(
+              child: IconTheme(
+                data: IconThemeData(color: widget.tokens.foreground, size: 24),
+                child: icon,
+              ),
             ),
           ),
         ),

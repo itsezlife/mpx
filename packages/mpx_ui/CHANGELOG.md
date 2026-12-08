@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `ViewerChrome.barButton`: a host builds each top bar button (back, the
+  bar actions, the settings, the overflow) around its icon, so the buttons
+  can show its press feedback. The builder gets a `ViewerBarButton` (label,
+  extent, `onTap`, the icon in the tokens' colour); the viewer keeps the
+  semantics and the press dragged down out of a menu button around it. By
+  default `ViewerBarButton.plain`, the button as it was: taps, no feedback.
+- A drag along the thumbnail strip is no longer cut off when it crosses a
+  video. Showing a video put its controls, spinner and failure layers into
+  the viewer's stack before the chrome, unkeyed, so the chrome took a new
+  element by its place and the strip under the finger was built anew,
+  ending the drag; the same happened inside the chrome when an item with a
+  caption followed one without. The layers are keyed now and the strip
+  keeps its state through any item the finger crosses.
+
 - The loop in the video settings: `ViewerVideoSettings.looping` (whether the
   video loops now, as a listenable) and `onLooping`. A loop the user sets
   holds over the policy's loop rule for as long as the item plays, a change

@@ -232,6 +232,86 @@ void main() {
     });
   });
 
+  group('the top bar\'s buttons', () {
+    testWidgets('a host\'s builder makes every one of them, around its icon, '
+        'and a tap on what it built reaches the button', (tester) async {
+      final built = <String, ViewerBarButton>{};
+      final presented = <ViewerMenu>[];
+      final shared = <int>[];
+      final harness = ViewerHarness(
+        items: ViewerHarness.videos(1),
+        videoDuration: const Duration(seconds: 60),
+      );
+      await harness.pump(
+        tester,
+        chrome: ViewerChrome(
+          actions: (index, item) => [
+            ViewerAction(
+              label: 'Share',
+              icon: const SizedBox.square(dimension: 8),
+              inBar: true,
+              onSelected: (request) => shared.add(request.index),
+            ),
+            ViewerAction(label: 'Save', onSelected: (_) {}),
+          ],
+          presentMenu: (context, menu) {
+            presented.add(menu);
+            return _NoMenu();
+          },
+          barButton: (context, button) {
+            built[button.label] = button;
+            return GestureDetector(
+              key: ValueKey('host ${button.label}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: button.onTap,
+              child: SizedBox.square(
+                dimension: button.extent,
+                child: button.child,
+              ),
+            );
+          },
+        ),
+      );
+      await _settle(tester);
+
+      expect(
+        built.keys,
+        containsAll(<String>['Back', 'Share', 'Settings', 'More']),
+      );
+      expect(built.values.map((b) => b.extent).toSet(), {
+        ViewerPolicy.$Android.chrome.topBarHeight,
+      });
+      // The icon comes in the glyph's size and colour.
+      final icon = find.descendant(
+        of: find.byKey(const ValueKey('host More')),
+        matching: find.byType(IconTheme),
+      );
+      expect(tester.widget<IconTheme>(icon.first).data.size, 24);
+      expect(
+        tester.widget<IconTheme>(icon.first).data.color,
+        _foreground.foreground,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('host Share')));
+      await tester.pump();
+      expect(shared, [0]);
+
+      await tester.tap(find.byKey(const ValueKey('host More')));
+      await tester.pump();
+      expect(presented.single, isA<ViewerMoreMenu>());
+    });
+
+    testWidgets('without one, the plain button takes taps', (tester) async {
+      final harness = ViewerHarness(count: 2);
+      await harness.pump(tester, chrome: const ViewerChrome());
+      await _settle(tester);
+
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-back')));
+      await _settle(tester);
+      expect(harness.closed, 1);
+    });
+  });
+
   group('the top bar\'s default glyphs', () {
     testWidgets('the back arrow is one path, drawn once', (tester) async {
       final harness = ViewerHarness(
