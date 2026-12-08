@@ -51,6 +51,10 @@ class MediaBadge extends StatefulWidget {
   /// The content's duration, or null for none.
   final Duration? duration;
 
+  /// The shortest video whose binding badge shows its time: a shorter one
+  /// would read "0:00".
+  static const Duration shortestTimed = Duration(seconds: 1);
+
   /// Whether the content is an animated image, labelled instead of timed.
   final bool gif;
 
@@ -190,10 +194,16 @@ class _MediaBadgeState extends State<MediaBadge>
     final descriptor = binding.descriptor;
     final gif = descriptor?.isGif ?? false;
     // Only a video with a timeline is timed: a GIF reads "GIF", and an
-    // animation (a sticker, an emoji) has no label.
-    var duration = descriptor?.kind == MediaKind.video && !gif
-        ? descriptor?.duration
-        : null;
+    // animation (a sticker, an emoji) has no label. A clip shorter than
+    // [shortestTimed] would read "0:00", so it has no time either.
+    var duration = switch (descriptor?.duration) {
+      final whole?
+          when descriptor?.kind == MediaKind.video &&
+              !gif &&
+              whole >= MediaBadge.shortestTimed =>
+        whole,
+      _ => null,
+    };
     final playing = binding.isPlaying && duration != null;
     // The time left at the clip's position, held, paused or playing: a clip
     // that stops (a viewer holds it, it scrolls away) keeps the time of its
