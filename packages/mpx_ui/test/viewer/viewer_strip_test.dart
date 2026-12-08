@@ -97,6 +97,53 @@ void main() {
     expect(widthOf(tester, 2), closeTo(grown, 0.01));
   });
 
+  testWidgets('a drag along the strip survives the items it crosses: over a '
+      'video and past it, one gesture lands on the item it stops at', (
+    tester,
+  ) async {
+    // A photo, a photo, a video, a photo, a photo: crossing the video puts
+    // the video's bar up under the strip and takes it away again.
+    final items = [
+      for (var i = 0; i < 5; i++)
+        i == 2
+            ? ViewerHarness.videos(1).single
+            : GalleryItem(photoKey(i), size: const Size(1200, 900)),
+    ];
+    final harness = ViewerHarness(
+      items: items,
+      videoDuration: const Duration(seconds: 30),
+    );
+    await harness.pump(tester, chrome: const ViewerChrome(thumbnails: true));
+    await tester.pump(const Duration(milliseconds: 400));
+    final strip = find.byType(ViewerThumbnailStrip);
+    final before = tester.state(strip);
+    final videoLayer = find.byKey(const ValueKey('mpx-viewer-video-layer'));
+    expect(videoLayer, findsNothing);
+    var videoCame = false;
+
+    // Four thumbnails to the left of the finger, in small steps, a frame
+    // after each: the items change under the finger as it goes.
+    final gesture = await tester.startGesture(tester.getCenter(strip));
+    for (var moved = 0.0; moved < 4 * (base + 1) + 10; moved += 6) {
+      await gesture.moveBy(const Offset(-6, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      if (videoLayer.evaluate().isNotEmpty) videoCame = true;
+      expect(
+        tester.state(strip),
+        same(before),
+        reason: 'the strip under the finger was built anew',
+      );
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(videoCame, isTrue, reason: 'the drag crossed no video');
+    expect(videoLayer, findsNothing);
+    expect(harness.state(tester).index, 4);
+    expect(widthOf(tester, 4), closeTo(grown, 0.01));
+  });
+
   testWidgets('the strip does not go past the first item', (tester) async {
     final harness = await open(tester);
     final strip = find.byKey(const ValueKey('mpx-viewer-strip'));

@@ -1740,10 +1740,11 @@ class MediaViewerState extends State<MediaViewer>
   // open): faded by how far the morph is, and no touch while it runs.
   //
   // The wrapper stays when the morph is over, so what is under it keeps its
-  // state.
-  Widget _fadingWithMorph(Widget child) {
+  // state. [key] names the layer among the viewer's: see [_build].
+  Widget _fadingWithMorph(Key key, Widget child) {
     final opening = _phase == _Phase.opening;
     return IgnorePointer(
+      key: key,
       ignoring: opening,
       child: Opacity(
         opacity: opening ? _transition.value.clamp(0.0, 1.0) : 1,
@@ -1764,6 +1765,11 @@ class MediaViewerState extends State<MediaViewer>
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) unawaited(close());
         },
+        // The layers that come and go with the item (a video brings its
+        // controls, spinner and failure) are keyed. Unkeyed, a layer put in
+        // before the chrome would take the chrome's element by its place,
+        // and the chrome would be built anew: a drag on its strip would end
+        // as it crossed a video.
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1789,6 +1795,7 @@ class MediaViewerState extends State<MediaViewer>
             if (_session case final session?
                 when _phase == _Phase.open || _phase == _Phase.opening)
               _fadingWithMorph(
+                const ValueKey('mpx-viewer-video-layer'),
                 ValueListenableBuilder<bool>(
                   valueListenable: _controls,
                   builder: (context, visible, _) => ViewerVideoControls(
@@ -1836,6 +1843,7 @@ class MediaViewerState extends State<MediaViewer>
             // delay shows the spinner in the play button's place.
             if (_session case final session? when _phase == _Phase.open)
               ViewerBufferingSpinner(
+                key: const ValueKey('mpx-viewer-spinner-layer'),
                 lease: session.lease,
                 rules: _policy.loading,
                 presence: _spinnerShown,
@@ -1845,6 +1853,7 @@ class MediaViewerState extends State<MediaViewer>
             // middle, where the play button would be.
             if (_session case final session? when _phase == _Phase.open)
               ValueListenableBuilder<PlayerState>(
+                key: const ValueKey('mpx-viewer-failure-layer'),
                 valueListenable: session.lease.state,
                 builder: (context, state, _) =>
                     state.phase != PlayerPhase.failed
@@ -1854,6 +1863,7 @@ class MediaViewerState extends State<MediaViewer>
             if (widget.chrome case final chrome?
                 when _phase == _Phase.open || _phase == _Phase.opening)
               _fadingWithMorph(
+                const ValueKey('mpx-viewer-chrome-layer'),
                 ViewerChromeOverlay(
                   chrome: chrome,
                   index: _index,

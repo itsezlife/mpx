@@ -123,6 +123,50 @@ final class ViewerAction {
 typedef ViewerItemBuilder =
     Widget? Function(BuildContext context, int index, GalleryItem item);
 
+/// Builds a button of the viewer's top bar: the press target around
+/// [ViewerBarButton.child] that calls [ViewerBarButton.onTap], with the
+/// host's press feedback. See [ViewerChrome.barButton].
+typedef ViewerBarButtonBuilder =
+    Widget Function(BuildContext context, ViewerBarButton button);
+
+/// A button of the viewer's top bar (back, a bar action, the settings, the
+/// overflow), as [ViewerChrome.barButton] gets it to build.
+///
+/// The viewer names it to assistive technology around what the builder
+/// returns, and follows a press dragged down out of a menu button around
+/// it: the builder draws the target and its feedback only.
+@immutable
+final class ViewerBarButton {
+  /// A button.
+  const ViewerBarButton({
+    required this.label,
+    required this.extent,
+    required this.onTap,
+    required this.child,
+  });
+
+  /// The button's semantic label (the viewer already gives it).
+  final String label;
+
+  /// The side of the square the button takes: the bar's height.
+  final double extent;
+
+  /// What a tap does.
+  final VoidCallback onTap;
+
+  /// The icon, centred, in the tokens' foreground colour.
+  final Widget child;
+
+  /// The viewer's own button: a square that takes taps, with no press
+  /// feedback.
+  static Widget plain(BuildContext context, ViewerBarButton button) =>
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: button.onTap,
+        child: SizedBox.square(dimension: button.extent, child: button.child),
+      );
+}
+
 /// The texts the viewer draws itself.
 @immutable
 final class ViewerStrings {
@@ -170,6 +214,7 @@ final class ViewerChrome {
     this.playPauseIcon,
     this.settingsIconOf,
     this.presentMenu,
+    this.barButton = ViewerBarButton.plain,
     this.titleTransition = ViewerChangeTransition.slide,
     this.subtitleTransition = ViewerChangeTransition.words,
     this.counterTransition = ViewerChangeTransition.digits,
@@ -269,6 +314,12 @@ final class ViewerChrome {
   /// down out of it ([ViewerMenu.held]). The viewer draws its own plain
   /// menu and settings panel when null.
   final ViewerMenuPresenter? presentMenu;
+
+  /// Builds each button of the top bar around its icon: the press target
+  /// and its feedback (a ripple, a highlight) in the host's look. The
+  /// viewer's plain button, which takes taps and shows no press, by
+  /// default.
+  final ViewerBarButtonBuilder barButton;
 
   /// How the title changes when the item does: the slide by
   /// default; [ViewerChangeTransition.none] for no animation.
