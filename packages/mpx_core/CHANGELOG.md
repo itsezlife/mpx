@@ -11,6 +11,16 @@
   run; before, it went to `package:listen`'s `Listenable.onError`, which a
   host had to set to keep the other callbacks running.
 
+- `AssetProfile.rasterPreview` (true by default) says whether a surface
+  shows the content's raster preview, the blurred picture of a few dozen
+  pixels that a descriptor carries or the pipeline derived. A surface that
+  sets it false sees `AssetStage.none` at that stage and paints its
+  placeholder, and the binding keeps no such preview as its stand-in, so
+  the thumbnail or the content rises over the placeholder. An outline
+  preview shows either way. Before, every surface showed it: content drawn
+  over a transparent ground (a sticker) faded in over a blurred square that
+  showed through its transparent parts until the fade ended. Surfaces that
+  leave the profile as it was see no change.
 - `AssetPipeline.warmPreviews(keys)` decodes, ahead of any surface, the
   preview each key's first attach would draw: the raster preview its known
   descriptor carries, else the one the pipeline derived and stored. It

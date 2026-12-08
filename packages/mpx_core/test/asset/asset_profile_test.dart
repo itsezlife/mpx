@@ -13,6 +13,7 @@ void main() {
       halfFrameRate: true,
       foreground: true,
       advanceFloor: 0.25,
+      rasterPreview: false,
     );
 
     expect(
@@ -26,8 +27,10 @@ void main() {
         halfFrameRate: true,
         foreground: true,
         advanceFloor: 0.25,
+        rasterPreview: false,
       ),
     );
     expect(profile.copyWith(), profile);
+    expect(profile.copyWith(rasterPreview: true), isNot(profile));
   });
 }

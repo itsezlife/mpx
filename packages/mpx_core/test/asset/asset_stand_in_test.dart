@@ -203,4 +203,74 @@ void main() {
       expect(thumbnail.isDisposed, isTrue);
     });
   });
+
+  group('a profile without raster previews', () {
+    const noRaster = AssetProfile(rasterPreview: false);
+
+    test('shows nothing at a raster preview, then the content at once', () {
+      final binding = scope.attach(_key, _spec, noRaster);
+      final preview = producer.last.advance(AssetStage.preview);
+
+      expect(binding.readiness.stage, AssetStage.none);
+      binding.paint(canvas, _rect);
+      expect(preview.paints, isEmpty);
+
+      final content = producer.last.advance(AssetStage.full);
+
+      expect(binding.readiness.stage, AssetStage.full);
+      expect(binding.paintStandIn(canvas, _rect), isFalse);
+      expect(preview.isDisposed, isTrue);
+      binding.paint(canvas, _rect);
+      expect(content.paints, hasLength(1));
+    });
+
+    test('a thumbnail rises over the placeholder, not the preview', () {
+      final binding = scope.attach(_key, _spec, noRaster);
+      producer.last.advance(AssetStage.preview);
+      final thumbnail = producer.last.advance(AssetStage.placeholder);
+
+      expect(binding.readiness.stage, AssetStage.placeholder);
+      expect(binding.paintStandIn(canvas, _rect), isFalse);
+
+      producer.last.advance(AssetStage.firstFrame);
+
+      expect(binding.paintStandIn(canvas, _rect), isTrue);
+      expect(thumbnail.paints, hasLength(1));
+    });
+
+    test('an outline preview is shown and kept as before', () {
+      final binding = scope.attach(_key, _spec, noRaster);
+      producer.last.describe(
+        const MediaDescriptor(
+          key: _key,
+          preview: MediaPreview.outline('M0 0L1 1z', MediaDimensions(1, 1)),
+        ),
+      );
+      final outline = producer.last.advance(AssetStage.preview);
+
+      expect(binding.readiness.stage, AssetStage.preview);
+
+      producer.last.advance(AssetStage.full);
+
+      expect(binding.paintStandIn(canvas, _rect), isTrue);
+      expect(outline.paints, hasLength(1));
+    });
+
+    test('a surface that shows it keeps it beside one that does not', () {
+      final shows = scope.attach(_key, _spec, _profile);
+      final hides = scope.attach(_key, _spec, noRaster);
+      final preview = producer.last.advance(AssetStage.preview);
+
+      expect(shows.readiness.stage, AssetStage.preview);
+      expect(hides.readiness.stage, AssetStage.none);
+
+      producer.last.advance(AssetStage.full);
+
+      expect(hides.paintStandIn(canvas, _rect), isFalse);
+      expect(shows.paintStandIn(canvas, _rect), isTrue);
+      expect(preview.isDisposed, isFalse);
+      shows.releaseStandIn();
+      expect(preview.isDisposed, isTrue);
+    });
+  });
 }

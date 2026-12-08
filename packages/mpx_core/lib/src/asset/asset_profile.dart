@@ -35,6 +35,7 @@ final class AssetProfile {
     this.halfFrameRate = false,
     this.foreground = false,
     this.advanceFloor = 0,
+    this.rasterPreview = true,
   }) : assert(cornerRadius >= 0, 'A corner radius cannot be negative.'),
        assert(
          advanceFloor >= 0 && advanceFloor <= 1,
@@ -136,6 +137,21 @@ final class AssetProfile {
   /// scrolled away costs no frames; the Android default is 0.25.
   final double advanceFloor;
 
+  /// Whether the surface shows the content's raster preview (the picture of
+  /// a few dozen pixels, blurred, that the descriptor carries or the
+  /// pipeline derived) while the content loads; true, the default, shows it.
+  ///
+  /// False: the binding shows nothing at that stage (its readiness is
+  /// `AssetStage.none` and it paints the placeholder) and keeps no such
+  /// preview as its stand-in, so the thumbnail or the content rises over the
+  /// surface's own placeholder rather than over a blur. For a surface whose
+  /// content is drawn over a transparent ground (a sticker, a custom emoji):
+  /// a blurred square under it reads as a smear, and shows through the
+  /// content's transparent parts until the content is opaque. An outline
+  /// preview is drawn either way. The entry still decodes the preview for
+  /// the other surfaces of its content.
+  final bool rasterPreview;
+
   /// This profile with the given fields replaced.
   AssetProfile copyWith({
     bool? animate,
@@ -147,6 +163,7 @@ final class AssetProfile {
     bool? halfFrameRate,
     bool? foreground,
     double? advanceFloor,
+    bool? rasterPreview,
   }) => AssetProfile(
     animate: animate ?? this.animate,
     loop: loop ?? this.loop,
@@ -157,6 +174,7 @@ final class AssetProfile {
     halfFrameRate: halfFrameRate ?? this.halfFrameRate,
     foreground: foreground ?? this.foreground,
     advanceFloor: advanceFloor ?? this.advanceFloor,
+    rasterPreview: rasterPreview ?? this.rasterPreview,
   );
 
   /// The source frame rate above which [halfFrameRate] skips every second
@@ -174,7 +192,8 @@ final class AssetProfile {
       other.fit == fit &&
       other.halfFrameRate == halfFrameRate &&
       other.foreground == foreground &&
-      other.advanceFloor == advanceFloor;
+      other.advanceFloor == advanceFloor &&
+      other.rasterPreview == rasterPreview;
 
   @override
   int get hashCode => Object.hash(
@@ -187,6 +206,7 @@ final class AssetProfile {
     halfFrameRate,
     foreground,
     advanceFloor,
+    rasterPreview,
   );
 
   @override
@@ -194,5 +214,5 @@ final class AssetProfile {
       'AssetProfile(animate: $animate, loop: $loop, '
       'restFrame: ${restFrame.name}, autoplayFirstFrame: $autoplayFirstFrame, cornerRadius: $cornerRadius, fit: ${fit.name}, '
       'halfFrameRate: $halfFrameRate, foreground: $foreground, '
-      'advanceFloor: $advanceFloor)';
+      'advanceFloor: $advanceFloor, rasterPreview: $rasterPreview)';
 }
