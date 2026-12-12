@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `LibraryPicker.statusBuilder`: a host draws the states without a grid
+  itself. It is given a sealed `LibraryPickerStatus`:
+  `LibraryPickerDenied` (with `ask`, the platform's way of asking for
+  access, and the host's `onCamera`), `LibraryPickerRestricted`,
+  `LibraryPickerNotAllowed`, or `LibraryPickerEmpty` (the empty album,
+  drawn in the grid's area under the header and banners). A null builder,
+  or a null from it, keeps the picker's own widgets.
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
   can show its press feedback. The builder gets a `ViewerBarButton` (label,
