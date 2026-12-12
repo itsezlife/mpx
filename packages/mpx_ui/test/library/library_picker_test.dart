@@ -101,6 +101,7 @@ final class PickerHarness {
     Key? pickerKey,
     ViewerPolicy? viewerPolicy,
     EdgeInsets chromeOverGrid = EdgeInsets.zero,
+    LibraryPickerStatusBuilder? statusBuilder,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -152,6 +153,7 @@ final class PickerHarness {
                       lookup: lookup,
                       gridBuilder: gridBuilder,
                       chromeOverGrid: chromeOverGrid,
+                      statusBuilder: statusBuilder,
                       key: pickerKey,
                       captures: captures,
                       opensFirstCapture: opensFirstCapture,
@@ -298,6 +300,103 @@ void main() {
       await PickerHarness.settle(tester);
       expect(find.byType(LibraryGrid), findsOneWidget);
       expect(cell(0), findsOneWidget);
+    });
+  });
+
+  group('status builder', () {
+    // A host's state: records each status it is given.
+    final statuses = <LibraryPickerStatus>[];
+    setUp(statuses.clear);
+    Widget? host(BuildContext context, LibraryPickerStatus status) {
+      statuses.add(status);
+      return Text(switch (status) {
+        LibraryPickerNotAllowed() => 'host not allowed',
+        LibraryPickerDenied() => 'host denied',
+        LibraryPickerRestricted() => 'host restricted',
+        LibraryPickerEmpty(:final album) => 'host empty ${album.id.value}',
+      }, key: const ValueKey('host-status'));
+    }
+
+    final hostStatus = find.byKey(const ValueKey('host-status'));
+
+    testWidgets('an empty album is drawn by the host under the header', (
+      tester,
+    ) async {
+      final h = PickerHarness(assets: 0);
+      await h.pump(tester, statusBuilder: host);
+      expect(find.text('No photos yet'), findsNothing);
+      final status = statuses.last as LibraryPickerEmpty;
+      expect(status.access, LibraryAccess.full);
+      expect(hostStatus, findsOneWidget);
+      expect(find.text('host empty ${status.album.id.value}'), findsOneWidget);
+      // The album switcher stays above it.
+      final switcher = find.byType(LibraryAlbumSwitcher);
+      expect(switcher, findsOneWidget);
+      expect(
+        tester.getRect(hostStatus).top,
+        greaterThanOrEqualTo(tester.getRect(switcher).bottom),
+      );
+    });
+
+    testWidgets(r'denied: the host asks the $Android way and opens the '
+        'camera', (tester) async {
+      final h = PickerHarness(access: LibraryAccess.denied);
+      await h.pump(tester, statusBuilder: host);
+      expect(hostStatus, findsOneWidget);
+      expect(find.text('Access to media'), findsNothing);
+      final status = statuses.last as LibraryPickerDenied;
+      expect(status.access, LibraryAccess.denied);
+      status.onCamera!();
+      expect(h.cameras, 1);
+      await status.ask();
+      expect(h.library.requestAccessCalls, 1);
+      expect(h.library.openSettingsCalls, 1, reason: 'still denied: settings');
+    });
+
+    testWidgets(r'denied on $IOS: the ask opens the settings', (tester) async {
+      final h = PickerHarness(access: LibraryAccess.denied);
+      await h.pump(tester, policy: LibraryGridPolicy.$IOS, statusBuilder: host);
+      await (statuses.last as LibraryPickerDenied).ask();
+      expect(h.library.requestAccessCalls, 0);
+      expect(h.library.openSettingsCalls, 1);
+    });
+
+    testWidgets('restricted reaches the host', (tester) async {
+      final h = PickerHarness(access: LibraryAccess.restricted);
+      await h.pump(tester, statusBuilder: host);
+      expect(statuses.last, isA<LibraryPickerRestricted>());
+      expect(find.text('host restricted'), findsOneWidget);
+      expect(find.text('Access is restricted'), findsNothing);
+    });
+
+    testWidgets('not allowed reaches the host', (tester) async {
+      final h = PickerHarness();
+      await h.pump(tester, mediaAllowed: false, statusBuilder: host);
+      expect(statuses.last, isA<LibraryPickerNotAllowed>());
+      expect(find.text('host not allowed'), findsOneWidget);
+      expect(find.text('Media is not allowed here'), findsNothing);
+    });
+
+    testWidgets("a null from the builder keeps the picker's own", (
+      tester,
+    ) async {
+      final h = PickerHarness(assets: 0);
+      await h.pump(
+        tester,
+        statusBuilder: (context, status) {
+          statuses.add(status);
+          return null;
+        },
+      );
+      expect(statuses.last, isA<LibraryPickerEmpty>());
+      expect(find.text('No photos yet'), findsOneWidget);
+    });
+
+    testWidgets('a full album never reaches the builder', (tester) async {
+      final h = PickerHarness();
+      await h.pump(tester, statusBuilder: host);
+      expect(statuses, isEmpty);
+      expect(find.byType(LibraryGrid), findsOneWidget);
     });
   });
 

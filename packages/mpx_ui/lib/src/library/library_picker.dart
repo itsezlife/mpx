@@ -13,6 +13,7 @@ import 'package:mpx_ui/src/library/library_grid.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_pages.dart';
+import 'package:mpx_ui/src/library/library_picker_status.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/library/picker_strip_controller.dart';
@@ -39,7 +40,8 @@ import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 /// [notAllowedText]. With [cameraDenied] `$IOS` shows a banner instead of
 /// the camera slot; `$Android` keeps the slot and tells its builder.
 /// Access and albums are read again when the app resumes. Strings,
-/// colours and the switcher's place ([headerBuilder]) come from the host.
+/// colours and the switcher's place ([headerBuilder]) come from the host;
+/// so can the states without a grid ([statusBuilder]).
 class LibraryPicker extends StatefulWidget {
   /// Creates the picker.
   const LibraryPicker({
@@ -85,8 +87,15 @@ class LibraryPicker extends StatefulWidget {
     this.captures,
     this.opensFirstCapture = true,
     this.onViewerClosed,
+    this.statusBuilder,
     super.key,
   });
+
+  /// Draws a state without a grid (denied, restricted, not allowed, an
+  /// empty album) in place of the picker's own: given the
+  /// [LibraryPickerStatus], with what acting on it takes. A null builder,
+  /// or a null from it, keeps the picker's own for that state.
+  final LibraryPickerStatusBuilder? statusBuilder;
 
   /// The host's captures (from its camera), oldest first: shown ahead of the
   /// album in the grid, newest first, and paged first in the viewer. The
@@ -566,30 +575,29 @@ class LibraryPickerState extends State<LibraryPicker> {
     final tokens = widget.tokens;
     final labels = widget.stateLabels;
     final ios = identical(widget.policy, LibraryGridPolicy.$IOS);
-    if (!widget.mediaAllowed) {
-      return _Message(text: widget.notAllowedText ?? '', tokens: tokens);
-    }
     final access = widget.library.access.value;
+    Widget? host(LibraryPickerStatus status) =>
+        widget.statusBuilder?.call(context, status);
+    if (!widget.mediaAllowed) {
+      return host(LibraryPickerNotAllowed(access: access)) ??
+          _Message(text: widget.notAllowedText ?? '', tokens: tokens);
+    }
     switch (access) {
       case LibraryAccess.notDetermined:
         return _Loading(tokens: tokens);
       case LibraryAccess.restricted:
-        return _Message(text: labels.restricted, tokens: tokens);
+        return host(const LibraryPickerRestricted()) ??
+            _Message(text: labels.restricted, tokens: tokens);
       case LibraryAccess.denied:
-        return _Denied(
-          ios: ios,
-          labels: labels,
-          tokens: tokens,
-          onCamera: widget.onCamera,
-          onAccess: ios
-              ? widget.library.openSettings
-              : () async {
-                  await widget.library.requestAccess();
-                  if (widget.library.access.value == LibraryAccess.denied) {
-                    await widget.library.openSettings();
-                  }
-                },
-        );
+        final ask = ios ? widget.library.openSettings : _askAccess;
+        return host(LibraryPickerDenied(ask: ask, onCamera: widget.onCamera)) ??
+            _Denied(
+              ios: ios,
+              labels: labels,
+              tokens: tokens,
+              onCamera: widget.onCamera,
+              onAccess: ask,
+            );
       case LibraryAccess.limited || LibraryAccess.partial || LibraryAccess.full:
         break;
     }
@@ -670,7 +678,8 @@ class LibraryPickerState extends State<LibraryPicker> {
                 album.count == 0 &&
                     pages.total == 0 &&
                     (widget.captures?.value.isEmpty ?? true)
-                ? _Message(text: labels.empty, tokens: tokens)
+                ? host(LibraryPickerEmpty(access: access, album: album)) ??
+                      _Message(text: labels.empty, tokens: tokens)
                 : ViewerOriginScope(
                     key: _origins,
                     source: _gallery,
@@ -691,6 +700,15 @@ class LibraryPickerState extends State<LibraryPicker> {
         ],
       ),
     );
+  }
+
+  // The system prompt; still denied after it, the app's settings, where
+  // access is granted.
+  Future<void> _askAccess() async {
+    await widget.library.requestAccess();
+    if (widget.library.access.value == LibraryAccess.denied) {
+      await widget.library.openSettings();
+    }
   }
 
   Future<void> _manage(BuildContext context) async {
