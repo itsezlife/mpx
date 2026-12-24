@@ -237,6 +237,148 @@ void main() {
     });
   });
 
+  group('an edited video', () {
+    const size = MediaDimensions(1280, 720);
+    const seconds = Duration(seconds: 5);
+
+    PreparationInput edited(
+      String name, {
+      GeometryPart? geometry,
+      AdjustPart? adjust,
+      VideoPart? video,
+      ExportSettings settings = const ExportSettings(),
+      RecipeAssetId? overlay,
+    }) => PreparationInput(
+      path(name),
+      edits: PreparationEdits(
+        recipe: EditRecipe(
+          source: const RecipeSource(size, duration: seconds),
+          geometry: geometry,
+          adjust: adjust,
+          video: video,
+        ),
+        settings: settings,
+        overlay: overlay,
+        directory: directory.path,
+      ),
+    );
+    final turned = GeometryPart.full(size).copyWith(quarterTurns: 1);
+
+    Matcher failsWith(String code) => throwsA(
+      isA<CaptureFailed>().having((error) => error.code, 'code', code),
+    );
+
+    test('reports the size as edited, its thumbnail from the result', () async {
+      final prepared = await preparer
+          .prepare(
+            edited('clip.mp4', geometry: turned),
+            const PreparationIntent.video(preset: CompressionPreset.low),
+            PreparationPolicy.$IOS,
+          )
+          .result;
+      expect(prepared.dimensions, const MediaDimensions(360, 640));
+      expect(prepared.isOriginal, isFalse);
+      expect(codec.posters.single.$1, prepared.path);
+    });
+
+    test('muted has no sound and plays as an animation', () async {
+      final prepared = await preparer
+          .prepare(
+            edited('clip.mp4', video: const VideoPart(muted: true)),
+            const PreparationIntent.video(preset: CompressionPreset.low),
+            PreparationPolicy.$IOS,
+          )
+          .result;
+      expect(prepared.hasAudio, isFalse);
+      expect(prepared.animated, isTrue);
+    });
+
+    test('takes the step of the settings before the intent, and is '
+        'compressed without either', () async {
+      for (final (chosen, intended, expected) in [
+        (CompressionPreset.tiny, CompressionPreset.low, 432),
+        (null, CompressionPreset.low, 640),
+        (null, null, 1280),
+      ]) {
+        final prepared = await preparer
+            .prepare(
+              edited(
+                'clip.mp4',
+                geometry: GeometryPart.full(size).copyWith(mirrored: true),
+                settings: ExportSettings(videoStep: chosen),
+              ),
+              PreparationIntent.video(preset: intended),
+              PreparationPolicy.$IOS,
+            )
+            .result;
+        expect(prepared.dimensions!.width, expected);
+      }
+    });
+
+    test('that is unchanged and has no step goes as it is', () async {
+      final prepared = await preparer
+          .prepare(
+            edited(
+              'silent.mp4',
+              video: const VideoPart(cover: VideoCover.frame(Duration.zero)),
+            ),
+            const PreparationIntent.video(),
+            PreparationPolicy.$Desktop,
+          )
+          .result;
+      expect(prepared.isOriginal, isTrue);
+      expect(transcoder.requests, isEmpty);
+    });
+
+    test('with colour changes is refused, not sent without them', () async {
+      await expectLater(
+        preparer
+            .prepare(
+              edited(
+                'clip.mp4',
+                adjust: AdjustPart(values: const {AdjustTool.contrast: 0.5}),
+              ),
+              const PreparationIntent.video(preset: CompressionPreset.low),
+              PreparationPolicy.$IOS,
+            )
+            .result,
+        failsWith(PreparationFailed.unsupportedEdits),
+      );
+      expect(transcoder.requests, isEmpty);
+    });
+
+    test('whose overlay is gone fails as a missing file', () async {
+      final input = edited('clip.mp4', overlay: RecipeAssetId('over.png'));
+      const intent = PreparationIntent.video(preset: CompressionPreset.low);
+      await expectLater(
+        preparer.prepare(input, intent, PreparationPolicy.$IOS).result,
+        failsWith(PreparationFailed.missingFile),
+      );
+
+      File(path('over.png')).writeAsBytesSync([1]);
+      await preparer.prepare(input, intent, PreparationPolicy.$IOS).result;
+      expect(transcoder.plans.single.overlayPath, path('over.png'));
+    });
+
+    test('is refused as a photo or a file', () async {
+      for (final intent in const [
+        PreparationIntent.photo(),
+        PreparationIntent.file(),
+      ]) {
+        await expectLater(
+          preparer
+              .prepare(
+                edited('photo.jpg', geometry: turned),
+                intent,
+                PreparationPolicy.$IOS,
+              )
+              .result,
+          failsWith(PreparationFailed.unsupportedEdits),
+        );
+      }
+    });
+  });
+
   group('as file', () {
     test('keeps the bytes and makes a thumbnail only', () async {
       final prepared = await preparer

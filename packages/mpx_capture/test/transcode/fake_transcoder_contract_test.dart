@@ -51,7 +51,10 @@ void main() {
             ),
           )
           .output;
-      expect(transcoder.plans.single, CompressionPreset.high.planFor(source));
+      expect(
+        transcoder.plans.single.compression,
+        CompressionPreset.high.planFor(source),
+      );
       expect(output.dimensions, const MediaDimensions(1280, 720));
       expect(output.headerRewritten, isTrue);
     });

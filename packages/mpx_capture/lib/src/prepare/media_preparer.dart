@@ -9,6 +9,7 @@ import 'package:mpx_capture/src/prepare/prepared_files_io.dart'
     if (dart.library.js_interop) 'package:mpx_capture/src/prepare/prepared_files_web.dart'
     as files;
 import 'package:mpx_capture/src/preset/compression_preset.dart';
+import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -120,9 +121,13 @@ final class MediaPreparer {
   int _count = 0;
   int _written = 0;
 
-  /// Starts preparing [input] as [intent] says, by [policy]. An input with
-  /// edits fails with the code [PreparationFailed.unsupportedEdits]: the
-  /// preparer applies none yet.
+  /// Starts preparing [input] as [intent] says, by [policy].
+  ///
+  /// The edits of a video are applied by [transcoder], in the same pass that
+  /// compresses it; the thumbnail is of the result. Edits it cannot apply,
+  /// and those of anything but a video (an edited still is a file of its own
+  /// by then), fail with the code [PreparationFailed.unsupportedEdits], and
+  /// edits with a file that is gone with [PreparationFailed.missingFile].
   ///
   /// With [thumbnailFile] a thumbnail the preparer made is also written as
   /// a file in [outputDirectory] and named by `PreparedMedia.thumbnailPath`
@@ -227,13 +232,7 @@ final class MediaPreparer {
       'waitedMs': item.age.inMilliseconds,
     });
     try {
-      // Without this the original would go out as if it had not been edited.
-      if (item.input.edits != null) {
-        throw const CaptureFailed(
-          'edits are not applied here',
-          code: PreparationFailed.unsupportedEdits,
-        );
-      }
+      if (item.input.edits case final edits?) _checkEdits(item, edits);
       await files.$ensureDirectory(outputDirectory);
       final media = switch (item.intent) {
         PreparationIntent$Photo(:final highQuality) => await _photo(
@@ -261,6 +260,22 @@ final class MediaPreparer {
       // By its type only: the text of an error from elsewhere (a file
       // system error) names the path it failed on.
       job._fail(CaptureFailed('${error.runtimeType}'), stackTrace);
+    }
+  }
+
+  // Without this the original would go out as if it had not been edited.
+  static void _checkEdits(_Pending item, PreparationEdits edits) {
+    if (!item.isVideo) {
+      throw const CaptureFailed(
+        'only the edits of a video are applied here',
+        code: PreparationFailed.unsupportedEdits,
+      );
+    }
+    if (!edits.files.every(files.$exists)) {
+      throw const CaptureFailed(
+        'a file of the edits is gone',
+        code: PreparationFailed.missingFile,
+      );
     }
   }
 
@@ -391,10 +406,13 @@ final class MediaPreparer {
     List<String> written,
   ) async {
     final path = item.input.path;
+    final edits = item.input.edits;
     final source = await transcoder.probe(path);
-    final poster = await _poster(item, path);
+    final plan = TranscodePlan.of(source, preset: preset, edits: edits);
+    // The poster of an edited video shows the edits, so it waits for them.
+    var poster = plan.isEdited ? null : await _poster(item, path);
     item.job._report(0.05);
-    if (preset == null) {
+    if (!plan.isEdited && (edits?.settings.videoStep ?? preset) == null) {
       return PreparedMedia(
         kind: PreparedKind.video,
         path: path,
@@ -412,7 +430,12 @@ final class MediaPreparer {
     final output = _nextOutput('mp4');
     written.add(output);
     final compression = transcoder.compress(
-      TranscodeRequest(sourcePath: path, outputPath: output, preset: preset),
+      TranscodeRequest(
+        sourcePath: path,
+        outputPath: output,
+        preset: preset,
+        edits: edits,
+      ),
     );
     item.job._compression = compression;
     if (item.job._cancelled) await compression.cancel();
@@ -421,6 +444,8 @@ final class MediaPreparer {
     );
     try {
       final result = await compression.output;
+      if (plan.isEdited) poster = await _poster(item, result.path);
+      final hasAudio = source.hasAudio && !plan.muted;
       return PreparedMedia(
         kind: PreparedKind.video,
         path: result.path,
@@ -431,8 +456,8 @@ final class MediaPreparer {
         duration: result.duration,
         thumbnail: poster?.bytes,
         thumbnailDimensions: poster?.dimensions,
-        hasAudio: source.hasAudio,
-        animated: !source.hasAudio,
+        hasAudio: hasAudio,
+        animated: !hasAudio,
       );
     } finally {
       await subscription.cancel();

@@ -1,0 +1,302 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_capture/mpx_capture.dart';
+import 'package:mpx_core/mpx_core.dart';
+
+const _size = MediaDimensions(1920, 1080);
+const _length = Duration(seconds: 10);
+
+SourceVideo _source({
+  MediaDimensions size = _size,
+  SourceCodec codec = SourceCodec.h264,
+  int? bitrate = 5000000,
+  double? frameRate = 30,
+  bool hasAudio = true,
+}) => SourceVideo(
+  dimensions: size,
+  duration: _length,
+  codec: codec,
+  videoBitrate: bitrate,
+  frameRate: frameRate,
+  hasAudio: hasAudio,
+);
+
+PreparationEdits _edits({
+  MediaDimensions size = _size,
+  GeometryPart? geometry,
+  AdjustPart? adjust,
+  CutoutPart? cutout,
+  EntitiesPart? entities,
+  VideoPart? video,
+  CompressionPreset? step,
+  bool overlay = false,
+}) => PreparationEdits(
+  recipe: EditRecipe(
+    source: RecipeSource(size),
+    geometry: geometry,
+    adjust: adjust,
+    cutout: cutout,
+    entities: entities,
+    video: video,
+  ),
+  settings: ExportSettings(videoStep: step),
+  overlay: overlay ? RecipeAssetId('over.png') : null,
+  directory: '/edits',
+);
+
+GeometryPart get _full => GeometryPart.full(_size);
+VideoTrim get _trim =>
+    VideoTrim(const Duration(seconds: 2), const Duration(seconds: 5));
+
+void main() {
+  test('without edits the plan is the preset applied to the source', () {
+    final source = _source();
+    for (final preset in CompressionPreset.values) {
+      final plan = TranscodePlan.of(source, preset: preset);
+      expect(plan.compression, preset.planFor(source));
+      expect(plan.duration, _length);
+      expect(plan.isEdited, isFalse);
+      expect(plan.frameRate, isNull);
+    }
+  });
+
+  group('samples are copied only when no pixel changes', () {
+    final fits = _source();
+    const top = CompressionPreset.veryHigh;
+    final rows =
+        <String, (SourceVideo, CompressionPreset?, PreparationEdits, bool)>{
+          'trim': (fits, top, _edits(video: VideoPart(trim: _trim)), true),
+          'mute': (
+            fits,
+            top,
+            _edits(video: const VideoPart(muted: true)),
+            true,
+          ),
+          'trim, no step': (
+            fits,
+            null,
+            _edits(video: VideoPart(trim: _trim)),
+            true,
+          ),
+          'trim, no step, unknown bitrate': (
+            _source(bitrate: null),
+            null,
+            _edits(video: VideoPart(trim: _trim)),
+            true,
+          ),
+          'trim, unknown bitrate': (
+            _source(bitrate: null),
+            top,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
+          'trim, too heavy for the step': (
+            _source(bitrate: 9000000),
+            top,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
+          'trim, too large for the step': (
+            fits,
+            CompressionPreset.high,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
+          'trim, another codec': (
+            _source(codec: SourceCodec.hevc),
+            null,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
+          'mirror': (
+            fits,
+            null,
+            _edits(geometry: _full.copyWith(mirrored: true)),
+            false,
+          ),
+          'overlay': (fits, null, _edits(overlay: true), false),
+        };
+    for (final MapEntry(key: name, value: (source, preset, edits, copied))
+        in rows.entries) {
+      test(name, () {
+        final plan = TranscodePlan.of(source, preset: preset, edits: edits);
+        expect(plan.compression.passthrough, copied);
+        expect(plan.isEdited, isTrue);
+        expect(plan.frameRate, copied ? isNull : 30);
+      });
+    }
+  });
+
+  group('the size', () {
+    final cropped = GeometryPart(
+      center: SourcePoint(960, 540),
+      size: SourceSize(801, 601),
+    );
+
+    test('is the kept rectangle, even, turned with the quarter turns', () {
+      MediaDimensions sizeOf(
+        GeometryPart geometry, [
+        CompressionPreset? step,
+      ]) => TranscodePlan.of(
+        _source(),
+        preset: step,
+        edits: _edits(geometry: geometry),
+      ).compression.size;
+
+      expect(sizeOf(cropped), const MediaDimensions(800, 600));
+      expect(
+        sizeOf(cropped.copyWith(quarterTurns: 1)),
+        const MediaDimensions(600, 800),
+      );
+      expect(
+        sizeOf(cropped.copyWith(quarterTurns: 2)),
+        const MediaDimensions(800, 600),
+      );
+      expect(
+        sizeOf(cropped, CompressionPreset.veryHigh),
+        const MediaDimensions(800, 600),
+        reason: 'never scaled up',
+      );
+      expect(
+        sizeOf(_full.copyWith(quarterTurns: 3), CompressionPreset.high),
+        const MediaDimensions(720, 1280),
+      );
+    });
+
+    test('takes the step chosen in the editor before the preset', () {
+      final plan = TranscodePlan.of(
+        _source(),
+        preset: CompressionPreset.high,
+        edits: _edits(
+          geometry: _full.copyWith(mirrored: true),
+          step: CompressionPreset.low,
+        ),
+      );
+      expect(plan.compression.size, const MediaDimensions(640, 360));
+      expect(plan.compression.videoBitrate, 700000);
+    });
+
+    test('with no step keeps the bitrate of the source', () {
+      final plan = TranscodePlan.of(
+        _source(bitrate: 20000000),
+        edits: _edits(geometry: cropped),
+      );
+      expect(plan.compression.videoBitrate, 20000000);
+    });
+  });
+
+  test('the geometry is in the pixels of the probed source', () {
+    final plan = TranscodePlan.of(
+      _source(),
+      edits: _edits(
+        size: const MediaDimensions(960, 540),
+        geometry: GeometryPart(
+          center: SourcePoint(300, 200),
+          size: SourceSize(400, 300),
+          quarterTurns: 1,
+        ),
+      ),
+    );
+    expect(plan.geometry!.center, SourcePoint(600, 400));
+    expect(plan.geometry!.size, SourceSize(800, 600));
+    expect(plan.compression.size, const MediaDimensions(600, 800));
+  });
+
+  group('time and sound', () {
+    test('a trim is held to the probed length', () {
+      final plan = TranscodePlan.of(
+        _source(),
+        edits: _edits(
+          video: VideoPart(
+            trim: VideoTrim(
+              const Duration(seconds: 8),
+              const Duration(seconds: 12),
+            ),
+          ),
+        ),
+      );
+      expect(plan.trim, VideoTrim(const Duration(seconds: 8), _length));
+      expect(plan.duration, const Duration(seconds: 2));
+    });
+
+    test('a trim of the whole video is none', () {
+      final plan = TranscodePlan.of(
+        _source(),
+        edits: _edits(
+          video: VideoPart(
+            trim: VideoTrim(Duration.zero, const Duration(seconds: 11)),
+          ),
+        ),
+      );
+      expect(plan.isEdited, isFalse);
+    });
+
+    test('muting a silent video changes nothing', () {
+      final plan = TranscodePlan.of(
+        _source(hasAudio: false),
+        edits: _edits(video: const VideoPart(muted: true)),
+      );
+      expect(plan.isEdited, isFalse);
+    });
+
+    test('frames are held to 59 a second, 25 when unknown', () {
+      for (final (rate, expected) in [
+        (24.0, 24.0),
+        (60.0, 59.0),
+        (240.0, 59.0),
+        (null, 25.0),
+      ]) {
+        final plan = TranscodePlan.of(
+          _source(frameRate: rate),
+          edits: _edits(geometry: _full.copyWith(mirrored: true)),
+        );
+        expect(plan.frameRate, expected, reason: '$rate');
+      }
+    });
+  });
+
+  test('the cover and the avatar still are not part of the video', () {
+    final plan = TranscodePlan.of(
+      _source(),
+      edits: _edits(
+        video: const VideoPart(
+          cover: VideoCover.frame(Duration(seconds: 1)),
+          avatarStart: Duration(seconds: 2),
+        ),
+      ),
+    );
+    expect(plan.isEdited, isFalse);
+  });
+
+  group('refuses what no video export draws yet:', () {
+    final host = EditEntity$Host(
+      id: const EntityId('1'),
+      placement: EntityPlacement(center: SourcePoint(10, 10)),
+      content: const HostContentKey('sticker'),
+      hint: HostContentHint.values.first,
+      baseSize: SourceSize(100, 100),
+      animated: true,
+    );
+    final rows = <String, PreparationEdits>{
+      'colour changes': _edits(
+        adjust: AdjustPart(values: const {AdjustTool.exposure: 0.4}),
+      ),
+      'moving content': _edits(entities: EntitiesPart([host]), overlay: true),
+    };
+    for (final MapEntry(key: name, value: edits) in rows.entries) {
+      test(name, () {
+        expect(
+          () => TranscodePlan.of(_source(), edits: edits),
+          throwsA(
+            isA<CaptureFailed>()
+                .having(
+                  (error) => error.code,
+                  'code',
+                  PreparationFailed.unsupportedEdits,
+                )
+                .having((error) => error.message, 'message', contains(name)),
+          ),
+        );
+      });
+    }
+  });
+}

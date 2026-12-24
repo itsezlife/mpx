@@ -13,13 +13,15 @@ final class TranscoderHarness {
   /// Creates a harness.
   ///
   /// [source] must be a video at least a second long whose long side is
-  /// above [CompressionPreset.veryLow]'s, so compressing it scales it down.
+  /// above [CompressionPreset.veryLow]'s, so compressing it scales it down;
+  /// not square, and with sound.
   const TranscoderHarness({
     required this.transcoder,
     required this.source,
     required this.notAVideo,
     required this.outputDirectory,
     this.reprobeOutputs = false,
+    this.appliesEdits = true,
   });
 
   /// The transcoder under test.
@@ -37,6 +39,10 @@ final class TranscoderHarness {
   /// Whether outputs are real videos the transcoder can probe again (true for
   /// platform transcoders; a fake writes stand-in bytes).
   final bool reprobeOutputs;
+
+  /// Whether the transcoder applies edits here; one that does not refuses
+  /// them.
+  final bool appliesEdits;
 }
 
 /// The contract every [Transcoder] meets; see its documentation.
@@ -170,6 +176,86 @@ abstract final class TranscoderContract {
           ),
         );
         await expectLater(job.output, throwsA(isA<CaptureFailed>()));
+        expect(File(path).existsSync(), isFalse);
+      });
+
+      Future<CaptureJob> edit(
+        String path, {
+        AdjustPart? adjust,
+        bool turned = false,
+      }) async {
+        final source = await harness.transcoder.probe(harness.source);
+        return harness.transcoder.compress(
+          TranscodeRequest(
+            sourcePath: harness.source,
+            outputPath: path,
+            preset: CompressionPreset.veryLow,
+            edits: PreparationEdits(
+              recipe: EditRecipe(
+                source: RecipeSource(
+                  source.dimensions,
+                  duration: source.duration,
+                ),
+                geometry: turned
+                    ? GeometryPart.full(
+                        source.dimensions,
+                      ).copyWith(quarterTurns: 1)
+                    : null,
+                adjust: adjust,
+                video: VideoPart(
+                  trim: VideoTrim(
+                    const Duration(milliseconds: 200),
+                    const Duration(milliseconds: 800),
+                  ),
+                  muted: true,
+                ),
+              ),
+              directory: harness.outputDirectory,
+            ),
+          ),
+        );
+      }
+
+      Matcher refusal() => throwsA(
+        isA<CaptureFailed>().having(
+          (error) => error.code,
+          'code',
+          PreparationFailed.unsupportedEdits,
+        ),
+      );
+
+      test('applies edits whole, or refuses them', () async {
+        final path = nextOutput();
+        final job = await edit(path, turned: true);
+        if (!harness.appliesEdits) {
+          await expectLater(job.output, refusal());
+          expect(File(path).existsSync(), isFalse);
+          return;
+        }
+        final output = await job.output;
+        final source = await harness.transcoder.probe(harness.source);
+        bool isWide(MediaDimensions size) => size.width > size.height;
+        expect(isWide(output.dimensions), !isWide(source.dimensions));
+        expect(output.duration, const Duration(milliseconds: 600));
+        expect(output.reencoded, isTrue);
+        if (harness.reprobeOutputs) {
+          final written = await harness.transcoder.probe(path);
+          expect(written.dimensions, output.dimensions);
+          expect(written.hasAudio, isFalse);
+          expect(
+            (written.duration - output.duration).inMilliseconds.abs(),
+            lessThan(50),
+          );
+        }
+      });
+
+      test('refuses an edit no export draws', () async {
+        final path = nextOutput();
+        final job = await edit(
+          path,
+          adjust: AdjustPart(values: const {AdjustTool.exposure: 0.5}),
+        );
+        await expectLater(job.output, refusal());
         expect(File(path).existsSync(), isFalse);
       });
     });

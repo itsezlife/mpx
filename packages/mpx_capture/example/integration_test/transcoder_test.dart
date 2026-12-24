@@ -34,6 +34,7 @@ void main() {
       notAVideo: notAVideo,
       outputDirectory: temp.path,
       reprobeOutputs: true,
+      appliesEdits: Platform.isIOS || Platform.isMacOS,
     ),
   );
 
