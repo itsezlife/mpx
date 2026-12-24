@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The corners of a sticker are chosen on the desktop: `CropPolicy.cornerRadii`,
+  `EditSession.setCornerRadius`, `EditorCropCorners`.
+- A video that cannot be encoded here is refused as it opens
+  (`VideoNotEncodable`), with a word of its own (`EditorLabels.notEncodable`).
+- `SessionQualityPreview`, `EditSurface.qualityPreview` and
+  `MediaEditor.open(qualityPreview:)`: the chosen quality is shown in an editor
+  of its own too.
+- A muted video, which goes as an animation, offers no cover.
+- `EditResult.uploadMargin`: what the editor held the estimated size with.
+- The colour sheet's tabs and fields and the typeface take a finger 44 high.
+- `FakeCutoutPicture` in `testing.dart`.
 - Colour and curves on videos are offered: `EditReach` has reached them. The
   enhance slider stays with photos.
 - What goes wrong in an edit is a diagnostics event, `EditOp`, also where the

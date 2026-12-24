@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `ExportSettings.cornerRadius` and `ExportSettings.outputOf`: the corners the
+  user chose for a picture that is cut to a rounded rectangle.
+- `PixelImage.straight`: its colours without the alpha multiplied in.
 - iOS and macOS: `MpxVideoCompositor` draws black until a video has its first
   picture. An export or a player with effects used to fail on a video whose
   picture begins later than its sound.
