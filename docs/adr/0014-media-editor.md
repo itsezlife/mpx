@@ -168,6 +168,18 @@ the frame asset of an animated entity.
   delete.
 - **What a brief fixes is no change**: a fixed frame and a video's length limit
   are in the recipe from the start and in what has-changes is held against.
+- **The field lays a text out in source pixels and is scaled to the screen.**
+  Laid out at the screen's scale, 12 of 8000 texts with the system's fonts
+  broke their lines elsewhere than the render, all with emoji, whose widths do
+  not grow evenly with the font size. `EntityTextFormat` gives both sides the
+  same style, strut, width, direction and language; the interface's text size
+  and bold setting do not reach either.
+- **The language of a text is the device's.** It picks the font of a Han
+  letter, and a render has no app around it to ask.
+- **A text's lines break inside its frame's sides in every style**, so another
+  style moves no word: the letters have `maxWidth` less the frame's inset.
+- **No typeface is shipped.** The six keys are families the systems have, so a
+  recipe looks a little different on another platform; it stays on its device.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.

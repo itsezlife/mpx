@@ -280,6 +280,36 @@ void main() {
     expect(stage.steps, 0);
   });
 
+  testWidgets('the shortcuts select all and paste, and a large paste gets '
+      'smaller letters', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => switch (call.method) {
+        'Clipboard.getData' => {'text': 'a\nb\nc\nd\ne\nf\ng\nh'},
+        'Clipboard.hasStrings' => {'value': true},
+        _ => null,
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final stage = _Stage(tester);
+    await stage.open();
+    await stage.edit();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pump();
+    expect(stage.field.textEditingValue.selection.textInside('abcd'), 'abcd');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+    await tester.pumpAndSettle();
+    expect(stage.says, 'a\nb\nc\nd\ne\nf\ng\nh');
+    expect((stage.tool.selected! as EditEntity$Text).size, lessThan(1 / 8));
+  });
+
   testWidgets('a text changed by another shows in the field', (tester) async {
     final stage = _Stage(tester);
     await stage.open();
