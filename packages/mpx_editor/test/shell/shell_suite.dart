@@ -8,10 +8,12 @@ import 'edit_policy_scope_test.dart' as edit_policy_scope_test;
 import 'edit_policy_test.dart' as edit_policy_test;
 import 'edit_scenario_test.dart' as edit_scenario_test;
 import 'edit_tool_sets_test.dart' as edit_tool_sets_test;
+import 'switch_guard_table_test.dart' as switch_guard_table_test;
 
 void main() {
   group('edit_policy_test', edit_policy_test.main);
   group('edit_policy_scope_test', edit_policy_scope_test.main);
   group('edit_scenario_test', edit_scenario_test.main);
   group('edit_tool_sets_test', edit_tool_sets_test.main);
+  group('switch_guard_table_test', switch_guard_table_test.main);
 }

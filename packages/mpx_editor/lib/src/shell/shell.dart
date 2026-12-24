@@ -3,6 +3,11 @@
 library;
 
 export 'edit_input_class_scope.dart';
+export 'edit_notice.dart';
 export 'edit_policy.dart';
 export 'edit_policy_scope.dart';
+export 'edit_popups.dart';
 export 'edit_scenario.dart';
+export 'edit_slots.dart';
+export 'edit_surface_controller.dart';
+export 'edit_surface_state.dart';

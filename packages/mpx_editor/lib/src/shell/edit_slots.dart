@@ -1,0 +1,98 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/entities/entities.dart';
+import 'package:mpx_editor/src/render/render.dart';
+import 'package:mpx_editor/src/shell/edit_popups.dart';
+import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
+
+/// What the host puts into the surface: its own bars around the picture, its
+/// content to lay over it, its face detector, and its say before changes are
+/// dropped.
+@immutable
+final class EditSlots {
+  /// Creates the slots; each may be left out.
+  const EditSlots({
+    this.top,
+    this.bottom,
+    this.hasOwnEnd = false,
+    this.pickEntity,
+    this.hasFace,
+    this.confirmDiscard,
+  });
+
+  /// At the top: a way back, a title, actions. Outside of the tools only.
+  final EditSlot? top;
+
+  /// Above the row of tools: a caption, a counter. Outside of the tools only;
+  /// the keyboard lifts it.
+  final EditSlot? bottom;
+
+  /// Whether the host's own bars have the buttons that close and finish the
+  /// edit (`EditSurfaceController.close` and `done`), so the row of tools
+  /// leaves them out.
+  final bool hasOwnEnd;
+
+  /// Asks the user for content of the host's; null when there is none to give,
+  /// and then the skin offers none.
+  final Future<EntityPick?> Function(EditContentRequest request)? pickEntity;
+
+  /// Whether a face is on the untouched photo. Asked once, when the photo is
+  /// open; the answer may come late. Without a detector, or when it fails, the
+  /// tool that softens skin is not offered.
+  final Future<bool> Function(EditSource photo)? hasFace;
+
+  /// Asks the user whether to drop changes, in place of the skin's own
+  /// prompt; true drops them.
+  final Future<bool> Function(EditDiscardReason reason)? confirmDiscard;
+}
+
+/// One bar of the host's.
+@immutable
+final class EditSlot {
+  /// Creates the bar.
+  const EditSlot({required this.extent, required this.builder});
+
+  /// Its height at rest without the safe area, which the surface adds: a frame
+  /// that is always on the picture keeps clear of it. It may get taller, as a
+  /// caption does, and then lies over the picture.
+  final double extent;
+
+  /// Builds it, as wide as the surface. The controller says what is edited.
+  final Widget Function(BuildContext context, EditSurfaceController surface)
+  builder;
+}
+
+/// The kinds of content a host is asked for.
+enum EditContentKind {
+  /// A sticker.
+  sticker,
+
+  /// An emoji.
+  emoji,
+
+  /// A photo.
+  photo,
+}
+
+/// The surface asks the host for content.
+@immutable
+final class EditContentRequest {
+  /// Creates the request.
+  const EditContentRequest({
+    required this.context,
+    required this.kind,
+    required this.addPhoto,
+  });
+
+  /// A place inside the surface: a route or a sheet pushed from it is over the
+  /// editor.
+  final BuildContext context;
+
+  /// What is asked for.
+  final EditContentKind kind;
+
+  /// Takes the bytes of an encoded photo and gives the name to answer with, in
+  /// `EntityPick.photo`.
+  final RecipeAssetId Function(Uint8List bytes, {String extension}) addPhoto;
+}
