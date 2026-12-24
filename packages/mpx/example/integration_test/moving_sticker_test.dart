@@ -1,4 +1,5 @@
-/// A sticker that moves, over a photo and over a video: played in the whole
+/// A sticker that moves, and an emoji that does in a text, over a photo and
+/// over a video: played in the whole
 /// editor at the width of a phone, exported, and the frames of the export held
 /// to the editor's. The Lottie renderer, the player and the transcoder are the
 /// real ones (`flutter test integration_test/moving_sticker_test.dart -d macos`).
@@ -23,6 +24,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_example/emoji_panel.dart';
 import 'package:mpx_example/moving_stickers.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
@@ -42,6 +44,7 @@ final class _Editor {
   final String name;
   final Directory directory = Directory.systemTemp.createTempSync('mpx_moving');
   final MovingStickers stickers = MovingStickers();
+  late final EmojiPanel emoji = EmojiPanel(stickers);
   final GlobalKey _boundary = GlobalKey();
   final GlobalKey<NavigatorState> _navigator = GlobalKey();
   late final EditFiles files = EditFiles.directory('${directory.path}/edits');
@@ -80,7 +83,7 @@ final class _Editor {
       encoder: const PlatformPixelEncoder(),
       saved: saved?.encoded,
       policy: (_) => EditPolicy.$Android,
-      slots: EditSlots(pickEntity: stickers.pick),
+      slots: EditSlots(pickEntity: stickers.pick, textPanel: emoji),
       entityPicture: stickers.pictureOf,
     );
     EditSurfaceController? surface;
@@ -104,6 +107,37 @@ final class _Editor {
           animated: true,
         ),
       );
+
+  /// Types a text whose middle character is the sticker, from the panel, and
+  /// leaves the tool.
+  Future<void> typeEmoji(
+    EditSurfaceController surface, {
+    bool playsInField = true,
+  }) async {
+    expect(surface.enter(EditTool.text), isTrue);
+    await until(() => surface.value.isResting);
+    final entities = surface.session.entities
+      ..addText()
+      ..restyle(size: entitiesSize, style: EntityTextStyle.filled);
+    await wait(300);
+    entities.editText('a');
+    expect(surface.toggleTextPanel(), isTrue);
+    await wait(600);
+    entities.insert('*', picture: const HostContentKey(_sticker));
+    await wait(100);
+    entities.insert('b');
+    await wait(500);
+    // The caret is there too: it blinks twice a second.
+    expect(await changes(), playsInField ? greaterThan(3) : lessThan(4));
+    expect(entities.value.part!.entities.last, isA<EditEntity$Text>());
+    entities.commitEdit();
+    await wait(300);
+    expect(emoji.isOpen.value, isFalse);
+    surface.accept();
+    await until(() => surface.value.tool == null && surface.value.isResting);
+  }
+
+  static const double entitiesSize = 2 / 9;
 
   Future<EditResult> done(EditSurfaceController surface) async {
     final clock = Stopwatch()..start();
@@ -344,6 +378,7 @@ final class _Editor {
 
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox());
+    emoji.dispose();
     stickers.dispose();
     directory.deleteSync(recursive: true);
   }
@@ -390,105 +425,115 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
       LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
-  testWidgets('over a photo it plays, goes as a loop and plays again', (
-    tester,
-  ) async {
-    final editor = _Editor(tester, 'photo');
-    addTearDown(editor.close);
-    final photo = await _drawnPhoto();
-    final item = EditItem.photo(EditSource.bytes(photo));
-    final surface = await editor.open(item);
-    expect(await editor.changes(), 0);
-    editor.addSticker(surface);
-    surface.session.crop.turn();
-    await editor.wait(500);
-    expect(await editor.changes(), greaterThan(3));
+  for (final inText in [false, true]) {
+    testWidgets('over a photo it plays, goes as a loop and plays again'
+        '${inText ? ', in a text' : ''}', (tester) async {
+      final editor = _Editor(tester, inText ? 'photo_text' : 'photo');
+      addTearDown(editor.close);
+      final photo = await _drawnPhoto();
+      final item = EditItem.photo(EditSource.bytes(photo));
+      final surface = await editor.open(item);
+      expect(await editor.changes(), 0);
+      if (inText) {
+        await editor.typeEmoji(surface);
+      } else {
+        editor.addSticker(surface);
+      }
+      surface.session.crop.turn();
+      await editor.wait(500);
+      expect(await editor.changes(), greaterThan(3));
 
-    final result = await editor.done(surface);
-    expect(result.becomesVideo, isTrue);
-    expect(result.motionLoss, isNull);
-    await editor.look(result);
+      final result = await editor.done(surface);
+      expect(result.becomesVideo, isTrue);
+      expect(result.motionLoss, isNull);
+      await editor.look(result);
 
-    final again = await editor.open(item, saved: result);
-    expect(await editor.changes(), greaterThan(3));
-    again.session.discard();
-    await editor.wait(600);
+      final again = await editor.open(item, saved: result);
+      expect(await editor.changes(), greaterThan(3));
+      again.session.discard();
+      await editor.wait(600);
 
-    final path = '${editor.directory.path}/photo.png';
-    File(path).writeAsBytesSync(photo);
-    final prepared = await editor.export(
-      path,
-      result,
-      intent: const PreparationIntent.photo(),
-    );
-    expect(prepared.hasAudio, isFalse);
-    final player = await _Player.open(editor.directory, {
-      _exported: prepared.path,
-    });
-    await editor.compare(
-      player.pool,
-      result,
-      sourceAt: (_) async => EditSource.bytes(photo),
-      most: 5,
-    );
-    await player.close();
-  });
-
-  testWidgets('over a video it plays while the video stands', (tester) async {
-    final editor = _Editor(tester, 'video');
-    addTearDown(editor.close);
-    final clip = File('${editor.directory.path}/clip.mp4')
-      ..writeAsBytesSync(
-        (await rootBundle.load('assets/media/clip.mp4')).buffer.asUint8List(),
+      final path = '${editor.directory.path}/photo.png';
+      File(path).writeAsBytesSync(photo);
+      final prepared = await editor.export(
+        path,
+        result,
+        intent: const PreparationIntent.photo(),
       );
-    final paths = {_original: clip.path};
-    final native = await _Player.open(editor.directory, paths);
-    addTearDown(native.close);
-    final player = PlayerVideoSurface(
-      pool: native.pool,
-      key: _original,
-      effects: true,
-    );
-    final surface = await editor.open(
-      EditItem.video(
-        surface: player,
-        source: await const PlatformTranscoder().probe(clip.path),
-        sourceBytes: clip.lengthSync(),
-      ),
-    );
-    player.pause();
-    await editor.until(() => !player.state.value.playing);
-    await editor.wait(600);
-    editor.addSticker(surface);
-    await editor.wait(500);
-    expect(await editor.changes(), greaterThan(3));
-    player.play();
-    await editor.wait(300);
-    expect(await editor.changes(), greaterThan(3));
+      expect(prepared.hasAudio, isFalse);
+      final player = await _Player.open(editor.directory, {
+        _exported: prepared.path,
+      });
+      await editor.compare(
+        player.pool,
+        result,
+        sourceAt: (_) async => EditSource.bytes(photo),
+        most: 5,
+      );
+      await player.close();
+    });
 
-    final result = await editor.done(surface);
-    expect(result.becomesVideo, isFalse);
-    await editor.look(result);
-    player.release();
+    testWidgets('over a video it plays and stands with the video'
+        '${inText ? ', in a text' : ''}', (tester) async {
+      final editor = _Editor(tester, inText ? 'video_text' : 'video');
+      addTearDown(editor.close);
+      final clip = File('${editor.directory.path}/clip.mp4')
+        ..writeAsBytesSync(
+          (await rootBundle.load('assets/media/clip.mp4')).buffer.asUint8List(),
+        );
+      final paths = {_original: clip.path};
+      final native = await _Player.open(editor.directory, paths);
+      addTearDown(native.close);
+      final player = PlayerVideoSurface(
+        pool: native.pool,
+        key: _original,
+        effects: true,
+      );
+      final surface = await editor.open(
+        EditItem.video(
+          surface: player,
+          source: await const PlatformTranscoder().probe(clip.path),
+          sourceBytes: clip.lengthSync(),
+        ),
+      );
+      player.pause();
+      await editor.until(() => !player.state.value.playing);
+      await editor.wait(600);
+      if (inText) {
+        await editor.typeEmoji(surface, playsInField: false);
+      } else {
+        editor.addSticker(surface);
+      }
+      await editor.wait(500);
+      expect(await editor.changes(), 0);
+      player.play();
+      await editor.wait(300);
+      expect(await editor.changes(), greaterThan(3));
 
-    final prepared = await editor.export(
-      clip.path,
-      result,
-      intent: const PreparationIntent.video(),
-    );
-    paths[_exported] = prepared.path;
-    final frames = native.pool.openFrames(_original);
-    final size = result.recipe.source.size;
-    await editor.compare(
-      native.pool,
-      result,
-      sourceAt: (time) async =>
-          EditSource.image((await frames.frameAt(time))!.image, size: size),
-      // Its 144 lines have half as many of colour: every edge is a little off.
-      most: 16,
-    );
-    frames.release();
-  });
+      final result = await editor.done(surface);
+      expect(result.becomesVideo, isFalse);
+      await editor.look(result);
+      player.release();
+
+      final prepared = await editor.export(
+        clip.path,
+        result,
+        intent: const PreparationIntent.video(),
+      );
+      paths[_exported] = prepared.path;
+      final frames = native.pool.openFrames(_original);
+      final size = result.recipe.source.size;
+      await editor.compare(
+        native.pool,
+        result,
+        sourceAt: (time) async =>
+            EditSource.image((await frames.frameAt(time))!.image, size: size),
+        // Its 144 lines have half as many of colour: every edge is a little off.
+        most: 16,
+      );
+      frames.release();
+    });
+  }
 }
 
 Future<Uint8List> _drawnPhoto() async {

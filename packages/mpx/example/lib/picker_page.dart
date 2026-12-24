@@ -6,6 +6,7 @@ import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_example/emoji_panel.dart';
 import 'package:mpx_example/moving_stickers.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
@@ -58,8 +59,9 @@ class _PickerPageState extends State<PickerPage> {
   static final bool _makesVideos =
       Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   final MovingStickers _stickers = MovingStickers();
+  late final EmojiPanel _emoji = EmojiPanel(_stickers);
   late final PickerEditor _editor = PickerEditor(
-    slots: EditSlots(pickEntity: _stickers.pick),
+    slots: EditSlots(pickEntity: _stickers.pick, textPanel: _emoji),
     entityPicture: _stickers.pictureOf,
     sourceOf: _originalOf,
     videoOf: widget.players == null ? null : _videoOf,
@@ -260,6 +262,7 @@ class _PickerPageState extends State<PickerPage> {
   @override
   void dispose() {
     _editor.dispose();
+    _emoji.dispose();
     _stickers.dispose();
     unawaited(_camera?.dispose());
     _scope.dispose();

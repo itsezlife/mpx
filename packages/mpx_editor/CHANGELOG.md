@@ -12,6 +12,13 @@
   `EditResult.motionLoss` and `EditNotice$MotionLost` say what was not kept: on
   the web and on desktops other than a Mac nothing moves. `MotionPolicy` has
   the sizes, lengths and the limit of bytes.
+- The host's emoji in a text: `EntitiesController.insert` takes a picture, one
+  character of the text for the caret, a selection, copying and undo. They move
+  in the field, in the preview and in what is sent. `EditSlots.textPanel` takes
+  the host's emoji panel, which has the keyboard's place and gives it back.
+- **Breaking:** `EntityTextField` takes `EditPreview.pictures` in place of a
+  `RenderContent`.
+- Over a video, what moves follows the video's time and stands when it does.
 - Scenarios (`EditScenario`), the tool table and its limits per platform
   (`EditToolTable`, `EditReach`), behaviour presets (`EditPolicy`,
   `EditPolicyScope`), and the look's `EditorTokens`, `EditorLabels` and

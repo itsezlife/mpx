@@ -23,13 +23,8 @@ final class MovingStickers {
 
   /// Asks the user for one of them: `EditSlots.pickEntity`.
   Future<EntityPick?> pick(EditContentRequest request) async {
-    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final files = await this.files();
     if (!request.context.mounted) return null;
-    final files = manifest.listAssets().where(
-      (path) =>
-          path.startsWith(_folder) &&
-          (path.endsWith('.json') || path.endsWith('.tgs')),
-    );
     return EditorSheet.show<EntityPick>(
       request.context,
       barrierLabel: 'Close',
@@ -53,6 +48,17 @@ final class MovingStickers {
         ],
       ),
     );
+  }
+
+  /// The Lottie files there are, by their asset's path.
+  Future<List<String>> files() async {
+    final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    return [
+      for (final path in manifest.listAssets())
+        if (path.startsWith(_folder) &&
+            (path.endsWith('.json') || path.endsWith('.tgs')))
+          path,
+    ];
   }
 
   /// The picture of [key], with the frames the editor asks for:

@@ -42,6 +42,7 @@ final surface = EditSurfaceController(
       builder: (context, surface) => const CaptionField(),
     ),
     pickEntity: (request) => pickSticker(request.context),
+    textPanel: emojiPanel, // an EditTextPanel: your emoji, for a text
   ),
 );
 
@@ -208,6 +209,19 @@ final edits = PreparationEdits(
   motion: result.motion, // becomesVideo: a photo goes as a short video
 );
 ```
+
+The host's emoji go into a text too, each as one character. `insert` puts one
+at the caret or over the selection, and it moves when the host's answer for its
+key does:
+
+```dart
+entities.insert('\u{1F986}', picture: const HostContentKey('emoji/7'));
+entities.deleteBack();
+```
+
+A panel that has the keyboard's place while a text is typed is an
+`EditTextPanel` in `EditSlots.textPanel`. The surface opens and closes it, and
+keeps clear of it or the keyboard, whichever is higher.
 
 A text is typed where it stands: lay `EntityTextField` over the canvas and
 show `entities.value.partUnderEdit` in the preview.

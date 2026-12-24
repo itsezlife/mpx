@@ -211,7 +211,20 @@ asset of an animated entity (held, below).
   picture slot answers with a `HostPicture`: a still, or a duration, a rate and
   a picture at a time. The editor plays it on the canvas's one ticker, at 30 a
   second and 512 pixels at most, and rests with nothing in view or with
-  reduced motion.
+  reduced motion. Over a video its clock is the video's, from the trimmed
+  start, as in the export: a loop stands when the video does.
+- **An emoji of the host's in a text is a picture of the recipe's range, with
+  no word on whether it moves**: the host's answer says so. In the field each
+  picture has a private-use character of its own, so deleting, selecting and
+  the field's own undo carry it along; a copy leaves as the letters it stands
+  for. In an export the letters are a still and the emoji are loops at their
+  characters' boxes. A frame never goes above its own emoji: a framed text over
+  something that moves costs the order (`MotionLoss.order`), a plain one does
+  not.
+- **The host's emoji panel is a slot** (`EditTextPanel`). The surface decides
+  when it opens and closes and keeps clear of the higher of panel and keyboard;
+  the panel holds its height until the keyboard is there. The text keeps its
+  focus and caret, and only the on-screen keyboard goes.
 - **Loops are beside the recipe, not in it** (`EditResult.motion`,
   `PreparationEdits.motion`). Done writes one file per content, at the size of
   its largest use on the output. The recipe keeps only the host's key, so a
