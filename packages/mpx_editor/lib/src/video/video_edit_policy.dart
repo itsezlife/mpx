@@ -10,6 +10,7 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 /// | [trimFrom] | any length | 1.5 s |
 /// | [seekInterval] | 100 ms | none |
 /// | [zoomHold] | no zoom | 250 ms |
+/// | [previewLength] | 5 s | 15 s |
 /// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 |
 ///
 /// macOS shares [$IOS]. Elsewhere a video is not edited.
@@ -25,6 +26,7 @@ final class VideoEditPolicy {
     this.playSlop = 8,
     this.coverFrom = const Duration(seconds: 20),
     this.uploadMargin = 1.1,
+    this.previewLength = const Duration(seconds: 5),
     this.ladder = VideoLadder.$Android,
   });
 
@@ -38,6 +40,7 @@ final class VideoEditPolicy {
     trimFrom: Duration(milliseconds: 1500),
     seekInterval: Duration.zero,
     zoomHold: Duration(milliseconds: 250),
+    previewLength: Duration(seconds: 15),
     ladder: VideoLadder.$IOS,
   );
 
@@ -82,11 +85,15 @@ final class VideoEditPolicy {
   /// only after the wait. A copied video is held as estimated.
   final double uploadMargin;
 
+  /// How much of the video is shown in a quality the user chooses; null to
+  /// show none. See `VideoQualityPreview`.
+  final Duration? previewLength;
+
   /// The quality steps.
   final VideoLadder ladder;
 
   /// This policy with the given fields replaced; [withoutZoom] drops
-  /// [zoomHold].
+  /// [zoomHold], [withoutPreview] drops [previewLength].
   VideoEditPolicy copyWith({
     Duration? minTrim,
     Duration? trimFrom,
@@ -97,6 +104,8 @@ final class VideoEditPolicy {
     double? playSlop,
     Duration? coverFrom,
     double? uploadMargin,
+    Duration? previewLength,
+    bool withoutPreview = false,
     VideoLadder? ladder,
   }) => VideoEditPolicy(
     minTrim: minTrim ?? this.minTrim,
@@ -107,6 +116,7 @@ final class VideoEditPolicy {
     playSlop: playSlop ?? this.playSlop,
     coverFrom: coverFrom ?? this.coverFrom,
     uploadMargin: uploadMargin ?? this.uploadMargin,
+    previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
     ladder: ladder ?? this.ladder,
   );
 
@@ -121,6 +131,7 @@ final class VideoEditPolicy {
       other.playSlop == playSlop &&
       other.coverFrom == coverFrom &&
       other.uploadMargin == uploadMargin &&
+      other.previewLength == previewLength &&
       other.ladder == ladder;
 
   @override
@@ -133,6 +144,7 @@ final class VideoEditPolicy {
     playSlop,
     coverFrom,
     uploadMargin,
+    previewLength,
     ladder,
   );
 }

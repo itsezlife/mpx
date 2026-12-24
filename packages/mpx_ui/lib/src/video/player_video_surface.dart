@@ -34,8 +34,20 @@ final class PlayerVideoSurface implements VideoSurface {
     required PlayerPool pool,
     required MediaKey key,
     bool effects = false,
-  }) : _lease = pool.lease(key, effects: effects),
-       frames = pool.openFrames(key) {
+  }) : this._(pool.lease(key, effects: effects), pool.openFrames(key));
+
+  /// Leases [key]'s player as a companion of the video that plays
+  /// (`PlayerPool.lease`): a silent picture that is gone once released. It can
+  /// tell the frame it stands still on.
+  factory PlayerVideoSurface.companion({
+    required PlayerPool pool,
+    required MediaKey key,
+  }) => PlayerVideoSurface._(
+    pool.lease(key, effects: true, isCompanion: true),
+    pool.openFrames(key),
+  );
+
+  PlayerVideoSurface._(this._lease, this.frames) {
     final PlayerState(:volume, :looping) = _lease.state.value;
     _foundVolume = volume;
     _foundLooping = looping;

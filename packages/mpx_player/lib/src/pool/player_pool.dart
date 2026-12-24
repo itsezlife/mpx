@@ -95,6 +95,13 @@ final class PlayerBudget {
 ///
 /// A player nobody wished a chain for never has one.
 ///
+/// ## Companions
+///
+/// A player leased as a companion shows a picture beside the video that plays:
+/// the same moment in another quality. It is always silent and plays without
+/// pausing anyone, and its engine, which the capacity counts, goes with its
+/// last lease: nobody comes back to it.
+///
 /// ## The sound owner
 ///
 /// The pool is the app's one audio owner: at most one player is audible
@@ -220,10 +227,20 @@ final class PlayerPool {
   /// With [effects] the lease has an effect chain ([PlayerLease.effects]),
   /// where the platform has them.
   ///
+  /// With [isCompanion] the player is one, see above; the first lease of a key
+  /// decides.
+  ///
   /// Throws a [StateError] after [dispose].
-  PlayerLease lease(MediaKey key, {bool effects = false}) {
+  PlayerLease lease(
+    MediaKey key, {
+    bool effects = false,
+    bool isCompanion = false,
+  }) {
     if (_disposed) throw StateError('PlayerPool.lease called after dispose.');
-    final player = _players.putIfAbsent(key, () => _Player(this, key));
+    final player = _players.putIfAbsent(
+      key,
+      () => _Player(this, key, isCompanion: isCompanion),
+    );
     player.leases++;
     player.touch();
     final warmth = !player.holdsEngine
@@ -287,8 +304,9 @@ final class PlayerPool {
   // sparing [keep], the player that just asked for its engine or to play.
   void _enforce({_Player? keep}) {
     if (_disposed) return;
-    final playing = _players.values.where((p) => p.isPlaying).toList()
-      ..sort(_byWarmth);
+    final playing =
+        _players.values.where((p) => p.isPlaying && !p.isCompanion).toList()
+          ..sort(_byWarmth);
     while (playing.length > _budget.active) {
       final coldest = playing.firstWhere(
         (p) => !identical(p, keep),
@@ -565,11 +583,15 @@ final class _PlayerEffectChain implements VideoEffectChain {
 }
 
 final class _Player {
-  _Player(this.pool, this.key);
+  _Player(this.pool, this.key, {required this.isCompanion})
+    : state = ValueNotifier(
+        isCompanion ? const PlayerState(volume: 0) : const PlayerState(),
+      );
 
   final PlayerPool pool;
   final MediaKey key;
-  final ValueNotifier<PlayerState> state = ValueNotifier(const PlayerState());
+  final bool isCompanion;
+  final ValueNotifier<PlayerState> state;
 
   PlayerEngine? _engine;
   // Whether [_engine] was made with an effect chain.
@@ -772,6 +794,7 @@ final class _Player {
   }
 
   void setVolume(double volume) {
+    if (isCompanion) return;
     touch();
     _engine?.setVolume(volume);
     if (_engine == null) state.value = state.value.copyWith(volume: volume);
@@ -783,7 +806,7 @@ final class _Player {
     touch();
     if (leases > 0) return;
     pause();
-    if (_engine == null) pool._forget(this);
+    if (_engine == null || isCompanion) pool._forget(this);
   }
 
   void releaseEngine() {
