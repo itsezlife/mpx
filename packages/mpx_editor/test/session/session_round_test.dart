@@ -52,7 +52,7 @@ void main() {
       ..acceptTool();
 
     session.enter(EditTool.brush);
-    for (final brush in PaintController.brushes) {
+    for (final brush in session.paint.brushes) {
       session.paint.setBrush(brush);
       driver
         ..holdStroke()

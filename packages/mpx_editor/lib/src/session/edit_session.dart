@@ -724,6 +724,8 @@ final class _Engines {
         source: source,
         paint: recipe.paint,
         policy: policy.paint,
+        kind: item.kind,
+        memory: memory,
         environment: environment,
       ),
       entities: EntitiesController(
