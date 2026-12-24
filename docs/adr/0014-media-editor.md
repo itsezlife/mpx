@@ -86,6 +86,19 @@ the frame asset of an animated entity.
   row names it: the video chain has no second pass.
 - **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
   `mpx_ui`, and the core has no surface of its own to keep a root for.
+- **The render is a fixed list of steps** (`mpx_editor`'s `render/steps`), one
+  file per tool, each drawing the picture below it with its own part applied.
+  The preview and the still run the same list over the same source space at
+  different sizes. A step that needs a file, a host's picture or a read-back
+  gets ready first and shows its last state meanwhile; the last value asked
+  for is never dropped. An edit that cannot be drawn fails the still.
+- **The geometry is not a step**: it moves the finished picture (`EditFrame`),
+  and the crop view, hit tests and the still share that one map.
+- **A still without alpha lies over white**, as an unedited still does when it
+  is prepared. A source is decoded at the size the result shows it in, and at
+  no more than 24 megapixels.
+- **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
+  PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
 
 ## Rejected

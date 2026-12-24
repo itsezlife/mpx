@@ -357,6 +357,7 @@ class MpxCapturePlugin :
                     call.argument<String>("output"),
                 )
             }
+            "pixelsEncode" -> PixelCodec.handle(call, result, preparation)
             "videoThumbnail" -> prepare(result) {
                 StillCodec.videoThumbnail(call.need("path"), call.need("maxSide"), call.need("quality"))
             }

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
+  platform, and as WebP on Android and in browsers that have it: the
+  implementation of `mpx_core`'s `PixelEncoder`.
 - An input with edits (`PreparationInput.edits`) is refused with the code
   `unsupportedEdits`: preparation applies none yet. `CaptureFailed` carries
   a `code`, `unreadable` unless given.
