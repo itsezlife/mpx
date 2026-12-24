@@ -3,6 +3,7 @@ PODS:
   - mpx_capture (0.0.1):
     - Flutter
     - FlutterMacOS
+    - mpx_core
   - mpx_core (0.0.1):
     - Flutter
     - FlutterMacOS
@@ -28,8 +29,8 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
-  mpx_capture: 94cc85d1c7410a320e2ade3781a33651e3e15246
-  mpx_core: 9ae8d0a68d78b47367b4bb8dd47d555532abb832
+  mpx_capture: 69eac42b668b78e2df95ac4933c790450bef5c8c
+  mpx_core: 711d889f9451225da18dd9200d806ce331157da6
   mpx_segmentation: 8b3b296b93f61e81686de30ffee2627daed2c763
 
 PODFILE CHECKSUM: 43a2f10921de2f868c5c2551cd688e5b14a6b9c4
