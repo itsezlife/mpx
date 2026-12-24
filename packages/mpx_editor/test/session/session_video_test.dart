@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -88,6 +90,31 @@ void main() {
     session.undo();
     expect(driver.recipe.isEmpty, isTrue);
     expect(video.value.range.end, _Video.duration);
+  });
+
+  test('a saved enhance, which no video draws, is not shown and not dropped: '
+      'the export is what refuses it', () async {
+    final chain = FakeVideoEffectChain();
+    final saved = EditRecipe(
+      source: const RecipeSource(_Video.size),
+      adjust: AdjustPart(
+        values: const {AdjustTool.exposure: 0.5, AdjustTool.enhance: 0.5},
+      ),
+    );
+    final driver = await SessionDriver.open(
+      item: _Video(
+        surface: FakeVideoSurface(size: _Video.size, effects: chain),
+      ).item,
+      brief: const EditBrief(tools: {..._tools, EditTool.adjust}),
+      saved: Uint8List.fromList(const EditRecipeBytesCodec().encode(saved)),
+    );
+    expect(driver.session.adjust.tools, isNot(contains(AdjustTool.enhance)));
+    expect(chain.adjust.value!.values.keys, [AdjustTool.exposure]);
+
+    driver.session.video!.toggleMute();
+    final result = (await driver.finish())!;
+
+    expect(result.recipe.adjust, saved.adjust);
   });
 
   test('the result has the recipe, the settings with the step that was shown, '

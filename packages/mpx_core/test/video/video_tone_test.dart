@@ -76,6 +76,16 @@ void main() {
     );
   });
 
+  // Drawn from each frame's own brightness it pulses and pumps: ADR 0014. A
+  // chain that takes it up must settle that first.
+  test('enhance is for stills: no video has it', () {
+    expect(VideoTone.support.tools, isNot(contains(AdjustTool.enhance)));
+    final part = AdjustPart(
+      values: const {AdjustTool.exposure: 0.5, AdjustTool.enhance: 0.5},
+    );
+    expect(VideoTone.support.of(part), isNot(part), reason: 'can be told');
+  });
+
   test('leaves grain out beside a tool it holds', () {
     final part = AdjustPart(
       values: const {AdjustTool.exposure: 0.5, AdjustTool.grain: 1},

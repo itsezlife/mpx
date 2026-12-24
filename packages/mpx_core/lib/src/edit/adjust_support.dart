@@ -21,6 +21,9 @@ final class AdjustSupport {
   /// What needs no other pixel of the picture, and so costs little on every
   /// frame of a video. Local contrast, detail and blur do; grain and skin are
   /// for stills.
+  ///
+  /// Local contrast has another reason too: learned anew from every frame, it
+  /// changes a still background whenever something moves beside it.
   static const AdjustSupport perPixel = AdjustSupport(
     tools: {
       AdjustTool.exposure,
