@@ -86,6 +86,12 @@ the frame asset of an animated entity.
   row names it: the video chain has no second pass.
 - **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
   `mpx_ui`, and the core has no surface of its own to keep a root for.
+- **The player-backed surface shares the pool's player** (`PlayerVideoSurface`
+  in `mpx_ui`): a video goes on in the editor where the viewer had it, and
+  the pool stays the one sound owner. A range loops by a timer aimed at its
+  end, so a frame or two past the end can show; it turns round 60 ms before
+  the video's own end, where the pass would end and the sound owner give the
+  platform's sound away. It has no edge to `mpx_editor`.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
 
 ## Rejected
