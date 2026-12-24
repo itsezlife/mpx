@@ -94,6 +94,9 @@ final class BrowserPump {
     ),
   );
 
+  /// What the host's own bars cover of the list.
+  EdgeInsets padding = EdgeInsets.zero;
+
   FileBrowserSkin get skin => FileBrowserSkin(
     style: harness.style,
     labels: testLabels,
@@ -131,6 +134,7 @@ final class BrowserPump {
       controller: browser,
       skin: skin,
       scrollController: scroll,
+      padding: padding,
       actions: actions,
       gallery: gallery,
       thumbnailOf: (file) {

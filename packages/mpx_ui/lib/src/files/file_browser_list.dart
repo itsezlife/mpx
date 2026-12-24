@@ -378,13 +378,14 @@ class _FilesView extends StatelessWidget {
     slivers: [
       SliverPadding(padding: EdgeInsets.only(top: list.padding.top)),
       ...slivers,
-      SliverPadding(
-        padding: EdgeInsets.only(
-          bottom: list.padding.bottom + _style.section.gap,
-        ),
-      ),
+      // A notice fills the rest and keeps the space free itself.
+      if (slivers.lastOrNull is! SliverFillRemaining)
+        SliverPadding(padding: EdgeInsets.only(bottom: _endSpace)),
     ],
   );
+
+  /// The free space under the last row: what the host's bars cover, and a gap.
+  double get _endSpace => list.padding.bottom + _style.section.gap;
 
   // --- What each level shows ---
 
@@ -568,7 +569,10 @@ class _FilesView extends StatelessWidget {
   Widget _notice(BuildContext context, FileBrowserNotice notice) =>
       SliverFillRemaining(
         hasScrollBody: false,
-        child: list.notice?.call(context, notice) ?? _stockNotice(notice),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: _endSpace),
+          child: list.notice?.call(context, notice) ?? _stockNotice(notice),
+        ),
       );
 
   Widget _stockNotice(FileBrowserNotice notice) => FileNotice(
