@@ -1,0 +1,114 @@
+import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
+import 'package:mpx_editor/src/session/session.dart';
+import 'package:mpx_editor/src/shell/edit_notice.dart';
+import 'package:mpx_editor/src/shell/edit_popups.dart';
+import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
+import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
+import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+
+/// What the edit surface looks like. The surface decides what there is, when
+/// it comes and what may be touched; a skin builds it.
+///
+/// Everything is built under the surface's text root and on a `Material`, and
+/// is rebuilt when the surface or its session changes. Its buttons call the
+/// surface's commands, which drop what is not in time, so a button needs no
+/// guard of its own; what an engine takes is the engine's to say.
+abstract class EditSkin {
+  /// For the skins.
+  const EditSkin();
+
+  /// Behind the picture.
+  Color get background;
+
+  /// How long the way between tools takes.
+  EditSwitchTiming get timing;
+
+  /// The height of the row of tools, and of the bar of an open tool.
+  double get barExtent;
+
+  /// Where the regions lie on a surface of [width].
+  EditSurfaceLayout layoutFor(EditWidthClass width) =>
+      const EditSurfaceLayout$Narrow();
+
+  /// The controls of [mode]: always the same object for the same mode.
+  EditModePanel panelOf(EditMode mode);
+
+  /// What enters the tools, and closes and finishes the edit where
+  /// `EditSlots.hasOwnEnd` does not say that the host's bars do.
+  Widget buildToolRow(BuildContext context, EditSurfaceController surface);
+
+  /// What leaves the open tool, with the panel's [actions] between.
+  Widget buildModeBar(
+    BuildContext context,
+    EditSurfaceController surface,
+    Widget? actions,
+  );
+
+  /// What lies over the picture and the bars while the session opens its item,
+  /// finishes, or could not open it: `surface.session.value` says which.
+  Widget buildCover(BuildContext context, EditSurfaceController surface);
+
+  /// The word to the user, as large as it needs.
+  Widget buildNotice(BuildContext context, EditNotice notice);
+
+  /// The prompt before changes are dropped, over the whole surface: it brings
+  /// its own barrier.
+  Widget buildDiscard(BuildContext context, EditPopup$Discard popup);
+}
+
+/// The controls of one mode: a region of the surface with everything a tool
+/// needs in it. A skin has one per mode.
+///
+/// It has no state: what there is to know is in the engines of
+/// `surface.session`, which outlive the panel, or in a widget it builds.
+abstract class EditModePanel {
+  /// For the panels.
+  const EditModePanel();
+
+  /// The room it takes. It is asked for again when the surface or its session
+  /// changes; the picture jumps to another answer while the tool is open, so
+  /// keep it the same.
+  EditPanelLayout layoutOf(
+    BuildContext context,
+    EditSurfaceController surface,
+  ) => const EditPanelLayout();
+
+  /// What the tool shows over the picture, in the canvas's coordinates: the
+  /// engine's scene. It comes and goes with the tool. Where it takes pointers
+  /// the canvas gets none, so put what is only painted under an
+  /// [IgnorePointer].
+  Widget? buildOverlay(BuildContext context, EditSurfaceController surface) =>
+      null;
+
+  /// The controls, as high as [EditPanelLayout.extent].
+  Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
+      null;
+
+  /// What goes between the two buttons that leave the tool: a reset, undo and
+  /// redo, tabs.
+  Widget? buildActions(BuildContext context, EditSurfaceController surface) =>
+      null;
+}
+
+/// The room a panel takes.
+@immutable
+final class EditPanelLayout {
+  /// Creates the room.
+  const EditPanelLayout({this.extent = 0, this.margin = EdgeInsets.zero});
+
+  /// The height of the controls.
+  final double extent;
+
+  /// Kept free around the picture, beside what bars and controls cover.
+  final EdgeInsets margin;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditPanelLayout &&
+      other.extent == extent &&
+      other.margin == margin;
+
+  @override
+  int get hashCode => Object.hash(extent, margin);
+}

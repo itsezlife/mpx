@@ -1,0 +1,521 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:mpx_editor/src/render/render.dart';
+import 'package:mpx_editor/src/session/session.dart';
+import 'package:mpx_editor/src/shell/edit_input_class_scope.dart';
+import 'package:mpx_editor/src/shell/edit_policy.dart';
+import 'package:mpx_editor/src/shell/edit_policy_scope.dart';
+import 'package:mpx_editor/src/shell/edit_popups.dart';
+import 'package:mpx_editor/src/shell/edit_skin.dart';
+import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
+import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
+import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/text/text.dart';
+
+/// The whole editor over [controller]: the picture, the tools, the host's
+/// bars, the notices and the prompts, in the look of [skin].
+///
+/// Mount it where the picture was, as large as the screen, or push it in a
+/// route (`MediaEditor.open` does). It never pops a route: what to do when the
+/// edit is over is up to who waits for [EditSurfaceController.ended]. Send the
+/// system's back to [EditSurfaceController.back].
+///
+/// Nothing of it lies on another host's overlay, and none of its texts depends
+/// on a `Scaffold` or a `Material` around it. Mounting it closes the keyboard;
+/// taking it away opens none.
+class EditSurface extends StatefulWidget {
+  /// Shows [controller] in the look of [skin].
+  const EditSurface({
+    required this.controller,
+    required this.skin,
+    this.policy,
+    this.padding = EdgeInsets.zero,
+    super.key,
+  });
+
+  /// The surface. The host's to make and to dispose.
+  final EditSurfaceController controller;
+
+  /// The look.
+  final EditSkin skin;
+
+  /// Changes the live preset of the environment, after an [EditPolicyScope]
+  /// around the surface.
+  final EditPolicy Function(EditPolicy preset)? policy;
+
+  /// Kept free around the picture outside of the tools: where the picture lay
+  /// in what the surface takes the place of, so that it does not jump. The
+  /// bars lie over the picture there.
+  final EdgeInsets padding;
+
+  @override
+  State<EditSurface> createState() => _EditSurfaceState();
+}
+
+class _EditSurfaceState extends State<EditSurface> {
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => EditInputClassScope(
+    child: EditorTextRoot.wrap(
+      context,
+      Material(
+        type: MaterialType.transparency,
+        child: _Surface(
+          surface: widget.controller,
+          skin: widget.skin,
+          policy: widget.policy,
+          padding: widget.padding,
+        ),
+      ),
+    ),
+  );
+}
+
+class _Surface extends StatefulWidget {
+  const _Surface({
+    required this.surface,
+    required this.skin,
+    required this.policy,
+    required this.padding,
+  });
+
+  final EditSurfaceController surface;
+  final EditSkin skin;
+  final EditPolicy Function(EditPolicy preset)? policy;
+  final EdgeInsets padding;
+
+  @override
+  State<_Surface> createState() => _SurfaceState();
+}
+
+class _SurfaceState extends State<_Surface>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  Duration _lastFrame = Duration.zero;
+
+  // The canvas and the host's bars move in the tree with the layout.
+  final GlobalKey _canvasKey = GlobalKey();
+  final GlobalKey _topKey = GlobalKey();
+  final GlobalKey _bottomKey = GlobalKey();
+
+  final FocusNode _slots = FocusNode(
+    debugLabel: 'EditSurface.slots',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  final FocusNode _bottomSlot = FocusNode(
+    debugLabel: 'EditSurface.bottomSlot',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+  bool _isTyping = false;
+
+  EditSurfaceController get _surface => widget.surface;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_onFrame);
+    FocusManager.instance.addListener(_followFocus);
+    _listen(_surface);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _applyPolicy();
+  }
+
+  @override
+  void didUpdateWidget(_Surface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.surface != _surface) {
+      _unlisten(oldWidget.surface);
+      _listen(_surface);
+    }
+    _applyPolicy();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_followFocus);
+    _unlisten(_surface);
+    _ticker.dispose();
+    _slots.dispose();
+    _bottomSlot.dispose();
+    super.dispose();
+  }
+
+  void _listen(EditSurfaceController surface) {
+    surface.needsFrames.addListener(_updateTicker);
+    surface.popups.addListener(_onPopup);
+    _updateTicker();
+  }
+
+  void _unlisten(EditSurfaceController surface) {
+    surface.needsFrames.removeListener(_updateTicker);
+    surface.popups.removeListener(_onPopup);
+  }
+
+  void _applyPolicy() {
+    _surface
+      ..policy = EditPolicyScope.resolve(context, policy: widget.policy)
+      ..timing = MediaQuery.disableAnimationsOf(context)
+          ? EditSwitchTiming.none
+          : widget.skin.timing;
+  }
+
+  void _updateTicker() {
+    if (_surface.needsFrames.value == _ticker.isActive) return;
+    if (_ticker.isActive) {
+      _ticker.stop();
+    } else {
+      _lastFrame = Duration.zero;
+      unawaited(_ticker.start());
+    }
+  }
+
+  void _onFrame(Duration elapsed) {
+    final passed = elapsed - _lastFrame;
+    _lastFrame = elapsed;
+    _surface.advance(passed);
+  }
+
+  void _onPopup() {
+    if (_surface.popups.value != null) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  // A caption of the host's that has the focus, and not one of its buttons.
+  void _followFocus() {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    final isTyping =
+        (_slots.hasFocus || _bottomSlot.hasFocus) &&
+        focused != null &&
+        focused.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (isTyping == _isTyping) return;
+    _isTyping = isTyping;
+    _surface.isTyping = isTyping;
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _surface.popups,
+    builder: (context, _) {
+      final popup = _surface.popups.value;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeFocus(
+            excluding: popup != null,
+            // What a tool puts over the picture by itself, a text's handles,
+            // lies on this overlay: under the popups.
+            child: Overlay.wrap(child: _buildEditor(context)),
+          ),
+          if (popup != null)
+            BlockSemantics(
+              child: _PopupHost(popup: popup, skin: widget.skin),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _buildEditor(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_surface, _surface.session]),
+    builder: (context, _) {
+      final skin = widget.skin;
+      final state = _surface.value;
+      final mode = state.mode;
+      final panel = mode == null ? null : skin.panelOf(mode);
+      final slots = _surface.slots;
+      final media = MediaQuery.of(context);
+      EditSurfaceMetrics metricsOf(EditPanelLayout? panel) =>
+          EditSurfaceMetrics(
+            safe: media.viewPadding,
+            keyboard: media.viewInsets.bottom,
+            bar: skin.barExtent,
+            top: slots.top?.extent ?? 0,
+            bottom: slots.bottom?.extent ?? 0,
+            panel: panel,
+            hasBars: panel == null || state.isHome,
+            resting: widget.padding,
+          );
+      final metrics = metricsOf(panel?.layoutOf(context, _surface));
+      final layout = skin.layoutFor(_surface.policy.environment.width);
+      final isEditing = _surface.session.value is EditSessionState$Editing;
+      final isOpen = panel != null && !state.isHome;
+
+      return ColoredBox(
+        color: skin.background,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The bars stay in reach while the item opens, to close it; the
+            // tools refuse.
+            layout.build(
+              context,
+              metrics,
+              EditSurfaceRegions(
+                bars: _surface.bars,
+                open: _surface.panel,
+                canvas: AbsorbPointer(
+                  key: _canvasKey,
+                  absorbing: !state.isResting || !isEditing,
+                  child: _Picture(
+                    surface: _surface,
+                    background: skin.background,
+                    padding: layout.paddingOf(metrics),
+                    resting: layout.paddingOf(metricsOf(null)),
+                    overlay: panel?.buildOverlay(context, _surface),
+                  ),
+                ),
+                top: slots.top == null
+                    ? null
+                    : Focus(
+                        key: _topKey,
+                        focusNode: _slots,
+                        child: slots.top!.builder(context, _surface),
+                      ),
+                bottom: slots.bottom == null
+                    ? null
+                    : Focus(
+                        key: _bottomKey,
+                        focusNode: _bottomSlot,
+                        child: slots.bottom!.builder(context, _surface),
+                      ),
+                toolRow: skin.buildToolRow(context, _surface),
+                modeBar: isOpen
+                    ? skin.buildModeBar(
+                        context,
+                        _surface,
+                        panel.buildActions(context, _surface),
+                      )
+                    : null,
+                controls: panel?.buildControls(context, _surface),
+              ),
+            ),
+            if (!isEditing) skin.buildCover(context, _surface),
+            _NoticeHost(surface: _surface, skin: skin, metrics: metrics),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+/// The canvas with the open tool's overlay, and the way of the picture from
+/// where it rests into the tool's frame.
+///
+/// The canvas is laid out once, for the tool; on the way it is moved and
+/// scaled as a whole, so the picture, the overlay and what the engines say of
+/// both stay one.
+class _Picture extends StatelessWidget {
+  const _Picture({
+    required this.surface,
+    required this.background,
+    required this.padding,
+    required this.resting,
+    required this.overlay,
+  });
+
+  final EditSurfaceController surface;
+  final Color background;
+  final EdgeInsets padding;
+  final EdgeInsets resting;
+  final Widget? overlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final canvas = surface.canvas;
+    final preview = surface.session.preview;
+    if (canvas == null || preview == null) return const SizedBox.expand();
+    final EditSurfaceController(:panel, :session) = surface;
+    final isCrop = surface.value.mode == EditMode.crop;
+    // The edges a cut leaves transparent are seen while nothing is worked on.
+    final clip = surface.value.tool == null
+        ? session.brief.outputFor(session.settings.value).clip
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        return ListenableBuilder(
+          listenable: Listenable.merge([panel, if (isCrop) session.crop.scene]),
+          child: EditCanvas(
+            controller: canvas,
+            preview: preview,
+            padding: padding,
+            clip: clip,
+            overlay: overlay == null
+                ? null
+                : ValueListenableBuilder(
+                    valueListenable: panel,
+                    child: overlay,
+                    builder: (context, share, child) =>
+                        Opacity(opacity: share, child: child),
+                  ),
+          ),
+          builder: (context, child) {
+            final share = surface.value.tool == null ? 1.0 : panel.value;
+            final from = _placeIn(resting.deflateRect(Offset.zero & size));
+            final to =
+                (isCrop ? session.crop.scene.value?.frame : null) ??
+                _placeIn(padding.deflateRect(Offset.zero & size));
+            final isOnTheWay = share < 1 && from != null && to != null;
+            // The crop places the picture, from the frame after it is given
+            // the canvas on.
+            final isPlaced = !isCrop || session.crop.scene.value != null;
+            return Opacity(
+              opacity: isPlaced ? 1 : 0,
+              child: Transform(
+                transform: isOnTheWay
+                    ? _way(to, Rect.lerp(from, to, share)!)
+                    : Matrix4.identity(),
+                child: CustomPaint(
+                  // The crop has the whole picture; at rest there is only
+                  // what is in its frame.
+                  foregroundPainter: isOnTheWay && isCrop
+                      ? _OutsidePainter(
+                          frame: to,
+                          color: background.withValues(
+                            alpha: background.a * (1 - share),
+                          ),
+                        )
+                      : null,
+                  child: child,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Rect? _placeIn(Rect area) {
+    if (area.width <= 0 || area.height <= 0) return null;
+    final size = surface.session.preview!.frame.size;
+    final fitted = applyBoxFit(BoxFit.contain, size, area.size).destination;
+    return Rect.fromCenter(
+      center: area.center,
+      width: fitted.width,
+      height: fitted.height,
+    );
+  }
+
+  static Matrix4 _way(Rect frame, Rect place) {
+    final scale = place.width / frame.width;
+    final move = place.center - frame.center * scale;
+    return Matrix4.identity()
+      ..translateByDouble(move.dx, move.dy, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1);
+  }
+}
+
+class _OutsidePainter extends CustomPainter {
+  _OutsidePainter({required this.frame, required this.color});
+
+  final Rect frame;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Far enough to be out of sight, whatever the way scales by.
+    final all = frame.expandToInclude(Offset.zero & size).inflate(10000);
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(all)
+        ..addRect(frame),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OutsidePainter oldDelegate) =>
+      oldDelegate.frame != frame || oldDelegate.color != color;
+}
+
+class _NoticeHost extends StatelessWidget {
+  const _NoticeHost({
+    required this.surface,
+    required this.skin,
+    required this.metrics,
+  });
+
+  final EditSurfaceController surface;
+  final EditSkin skin;
+  final EditSurfaceMetrics metrics;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: surface.notice,
+    builder: (context, notice, _) {
+      final EditSurfaceMetrics(:safe, :keyboard) = metrics;
+      final panel = metrics.panel;
+      final covered = panel == null
+          ? safe.bottom + metrics.bar + metrics.bottom
+          : skin
+                .layoutFor(surface.policy.environment.width)
+                .paddingOf(metrics)
+                .bottom;
+      return Positioned(
+        left: safe.left + 16,
+        right: safe.right + 16,
+        bottom: (covered > keyboard ? covered : keyboard) + 16,
+        child: AnimatedSwitcher(
+          duration: skin.timing.bars,
+          child: notice == null
+              ? const SizedBox.shrink()
+              : Semantics(
+                  key: ObjectKey(notice),
+                  liveRegion: true,
+                  child: skin.buildNotice(context, notice),
+                ),
+        ),
+      );
+    },
+  );
+}
+
+class _PopupHost extends StatelessWidget {
+  const _PopupHost({required this.popup, required this.skin});
+
+  final EditPopup popup;
+  final EditSkin skin;
+
+  @override
+  Widget build(BuildContext context) => FocusScope(
+    key: ObjectKey(popup),
+    autofocus: true,
+    child: switch (popup) {
+      final EditPopup$Discard popup => skin.buildDiscard(context, popup),
+      EditPopup$Built(
+        :final builder,
+        :final barrier,
+        :final isDismissible,
+        :final close,
+      ) =>
+        Stack(
+          fit: StackFit.expand,
+          children: [
+            ModalBarrier(
+              color: barrier,
+              dismissible: isDismissible,
+              onDismiss: close,
+            ),
+            Overlay.wrap(child: Builder(builder: builder)),
+          ],
+        ),
+    },
+  );
+}

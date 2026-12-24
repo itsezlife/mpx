@@ -1,0 +1,83 @@
+import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/src/session/session.dart';
+import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/colour_panel.dart';
+import 'package:mpx_editor/src/skin/crop_panel.dart';
+import 'package:mpx_editor/src/skin/cutout_panel.dart';
+import 'package:mpx_editor/src/skin/draw_panel.dart';
+import 'package:mpx_editor/src/skin/editor_bars.dart';
+import 'package:mpx_editor/src/skin/editor_cover.dart';
+import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_notice.dart';
+import 'package:mpx_editor/src/skin/editor_prompt.dart';
+import 'package:mpx_editor/src/skin/video_panel.dart';
+
+/// The preset look of the edit surface, in the host's [look].
+///
+/// A host changes a part by extending it: [panelOf] for one mode's controls,
+/// a `build` method for a bar.
+class EditorSkin extends EditSkin {
+  /// Creates the skin.
+  const EditorSkin([this.look = const EditorLook()]);
+
+  /// The colours, the words and the movements.
+  final EditorLook look;
+
+  @override
+  Color get background => look.tokens.background;
+
+  @override
+  EditSwitchTiming get timing => EditSwitchTiming(
+    bars: look.motion.bars,
+    picture: look.motion.picture,
+    curve: look.motion.curve,
+  );
+
+  @override
+  double get barExtent => look.tokens.barExtent;
+
+  // One file per panel.
+  @override
+  EditModePanel panelOf(EditMode mode) => switch (mode) {
+    EditMode.crop => EditorCropPanel(look),
+    EditMode.colour => EditorColourPanel(look),
+    EditMode.draw => EditorDrawPanel(look),
+    EditMode.cutout => EditorCutoutPanel(look),
+    EditMode.video => EditorVideoPanel(look),
+  };
+
+  @override
+  Widget buildToolRow(BuildContext context, EditSurfaceController surface) =>
+      EditorToolRow(
+        surface: surface,
+        look: look,
+        homeActions: surface.home == null || surface.canvas == null
+            ? null
+            : EditorCropActions(surface: surface, look: look),
+      );
+
+  @override
+  Widget buildModeBar(
+    BuildContext context,
+    EditSurfaceController surface,
+    Widget? actions,
+  ) => EditorModeBar(surface: surface, look: look, actions: actions);
+
+  @override
+  Widget buildCover(BuildContext context, EditSurfaceController surface) =>
+      EditorCover(surface: surface, look: look);
+
+  @override
+  Widget buildNotice(BuildContext context, EditNotice notice) =>
+      EditorNotice(notice: notice, look: look);
+
+  @override
+  Widget buildDiscard(BuildContext context, EditPopup$Discard popup) =>
+      EditorPrompt(
+        look: look,
+        title: look.labels.discardTitle,
+        text: look.labels.discardText,
+        proceed: look.labels.discard,
+        onAnswer: popup.answer,
+      );
+}

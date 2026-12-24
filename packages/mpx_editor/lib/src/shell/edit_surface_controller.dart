@@ -262,6 +262,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         }
         _failure = failure;
         _syncTool();
+      case EditSessionState$Finishing():
+        _failure = null;
       case _:
         break;
     }
@@ -471,7 +473,17 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // end, then comes what was not there before.
   void _go(EditTool? next) {
     _next = next;
-    _canvas?.resetZoom();
+    // The picture is whole again when the frame it goes to takes over.
+    _canvas
+      ?..policy = EditCanvasPolicy(
+        minZoom: _canvasPolicy.minZoom,
+        maxZoom: _canvasPolicy.maxZoom,
+        scrollStep: _canvasPolicy.scrollStep,
+        overpull: _canvasPolicy.overpull,
+        settle: value.tool == null ? timing.bars : timing.picture,
+        settleCurve: timing.curve,
+      )
+      ..resetZoom();
     _move(EditSurfacePhase.leaving);
   }
 
@@ -524,7 +536,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     if (_barsMove) _bars.value = share(timing.bars);
     if (value.tool != null) _panel.value = share(timing.picture);
     if (!isThere) return;
-    if (!isLeaving) return _move(EditSurfacePhase.resting);
+    if (!isLeaving) {
+      _canvas?.policy = _canvasPolicy;
+      return _move(EditSurfacePhase.resting);
+    }
     _canvas?.tool = null;
     _state.value = EditSurfaceState(
       tool: _next,
