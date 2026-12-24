@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/skin/editor_glyphs.dart';
 import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_motion.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
@@ -11,6 +12,7 @@ final class EditorLook {
   const EditorLook({
     this.tokens = const EditorTokens(),
     this.labels = const EditorLabels(),
+    this.glyphs = const EditorGlyphs(),
     this.motion = const EditorMotion(),
     this.colours = const ColorLabels(),
   });
@@ -20,6 +22,9 @@ final class EditorLook {
 
   /// The words.
   final EditorLabels labels;
+
+  /// The signs.
+  final EditorGlyphs glyphs;
 
   /// The movements.
   final EditorMotion motion;

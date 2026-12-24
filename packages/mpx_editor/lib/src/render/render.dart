@@ -3,6 +3,7 @@
 /// and each engine's view on it.
 library;
 
+export 'canvas/adjust_scene_painter.dart';
 export 'canvas/crop_frame_painter.dart';
 export 'canvas/crop_view.dart';
 export 'canvas/edit_canvas.dart';

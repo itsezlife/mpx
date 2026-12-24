@@ -8,6 +8,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
 import '../render/render_fixtures.dart';
+import 'skin_finders.dart';
 
 /// A host without a viewer: a page with a caption and a button that opens the
 /// editor.
@@ -79,7 +80,7 @@ extension on WidgetTester {
   Future<void> openEditor(_Host host) async {
     await tap(find.text('Edit'));
     await work();
-    expect(find.text('Draw').hitTestable(), findsOneWidget);
+    expect(findPress('Draw').hitTestable(), findsOneWidget);
   }
 
   Future<void> back() async {
@@ -96,13 +97,13 @@ void main() {
     await tester.openEditor(host);
     EditorTextCheck.expectRooted(tester);
 
-    await tester.tap(find.text('Draw'));
+    await tester.tap(findPress('Draw'));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(380, 260), const Offset(60, 30));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done').hitTestable());
+    await tester.tap(findPress('Done').hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done').hitTestable());
+    await tester.tap(findPress('Done').hitTestable());
     await tester.work();
     expect(editor, findsNothing);
     final result = host.results.single!;
@@ -111,7 +112,7 @@ void main() {
 
     host.saved = result;
     await tester.openEditor(host);
-    await tester.tap(find.text('Done').hitTestable());
+    await tester.tap(findPress('Done').hitTestable());
     await tester.work();
     expect(host.results.last, isNull, reason: 'nothing was changed');
   });
@@ -126,7 +127,7 @@ void main() {
     await tester.work();
     expect(editor, findsOneWidget);
     expect(host.results, [null]);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(findPress('Cancel'));
     await tester.pumpAndSettle();
     expect(host.results, [null, null]);
     await tester.openEditor(host);
@@ -136,7 +137,7 @@ void main() {
   testWidgets('back goes one level at a time', (tester) async {
     final host = await tester.host();
     await tester.openEditor(host);
-    await tester.tap(find.text('Draw'));
+    await tester.tap(findPress('Draw'));
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(380, 260), const Offset(60, 30));
     await tester.pumpAndSettle();
@@ -146,9 +147,9 @@ void main() {
     expect(find.byType(EditorPrompt), findsNothing);
     expect(editor, findsOneWidget);
     await tester.back();
-    await tester.tap(find.text('Discard'));
+    await tester.tap(findPress('Discard'));
     await tester.pumpAndSettle();
-    expect(find.text('Draw').hitTestable(), findsOneWidget);
+    expect(findPress('Draw').hitTestable(), findsOneWidget);
     await tester.back();
     expect(editor, findsNothing);
     expect(host.results, [null]);
@@ -162,7 +163,7 @@ void main() {
     expect(tester.testTextInput.isVisible, isTrue);
     await tester.openEditor(host);
     expect(tester.testTextInput.isVisible, isFalse);
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(findPress('Cancel'));
     await tester.pumpAndSettle();
     expect(editor, findsNothing);
     expect(tester.testTextInput.isVisible, isFalse);
@@ -175,8 +176,8 @@ void main() {
       ..scenario = EditScenario.avatarCropOnly;
     await tester.tap(find.text('Edit'));
     await tester.work();
-    expect(find.text('Rotate').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('Done'));
+    expect(findPress('Rotate').hitTestable(), findsOneWidget);
+    await tester.tap(findPress('Done'));
     await tester.work();
     final still = host.results.single!.still!;
     expect(still.size.width, still.size.height);
@@ -188,7 +189,7 @@ void main() {
     await tester.openEditor(host);
     final surface = tester.widget<EditSurface>(editor).controller;
     expect(surface.toolsOf(EditMode.cutout), [EditTool.cutout]);
-    expect(find.text('Cut out'), findsNothing);
+    expect(findPress('Cut out'), findsNothing);
   });
 
   testWidgets("the host's page is asked for content from inside", (
@@ -211,11 +212,11 @@ void main() {
       ),
     );
     await tester.openEditor(host);
-    await tester.tap(find.text('Draw'));
+    await tester.tap(findPress('Draw'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Stickers'));
+    await tester.ensureVisible(findPress('Stickers'));
     await tester.pump();
-    await tester.tap(find.text('Stickers'));
+    await tester.tap(findPress('Stickers'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('This one'));
     await tester.pumpAndSettle();
@@ -245,6 +246,6 @@ void main() {
       };
     await tester.openEditor(host);
     expect(calls, greaterThan(0));
-    expect(find.text('Adjust'), findsNothing);
+    expect(findPress('Adjust'), findsNothing);
   });
 }

@@ -1,0 +1,200 @@
+import 'package:flutter/material.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/policy/edit_tool.dart';
+import 'package:mpx_editor/src/skin/editor_glyph.dart';
+
+/// The signs of the editor; a host replaces the ones it has its own for.
+///
+/// Most are of the Material icon font, which an app has with
+/// `uses-material-design: true`.
+@immutable
+final class EditorGlyphs {
+  /// Creates the signs; the defaults are the preset look.
+  const EditorGlyphs({
+    this.close = const EditorGlyph.icon(Icons.close_rounded),
+    this.done = const EditorGlyph.icon(Icons.check_rounded),
+    this.undo = const EditorGlyph.icon(Icons.undo_rounded),
+    this.redo = const EditorGlyph.icon(Icons.redo_rounded),
+    this.reset = const EditorGlyph.icon(Icons.restart_alt_rounded),
+    this.frame = const EditorGlyph.path(_Paths.crop, strokeWidth: 1.7),
+    this.wheel = const EditorGlyph.icon(Icons.straighten_rounded),
+    this.turn = const EditorGlyph.icon(Icons.rotate_90_degrees_ccw_rounded),
+    this.mirror = const EditorGlyph.icon(Icons.flip_rounded),
+    this.ratios = const EditorGlyph.icon(Icons.aspect_ratio_rounded),
+    this.adjust = const EditorGlyph.icon(Icons.tune_rounded),
+    this.tints = const EditorGlyph.icon(Icons.palette_outlined),
+    this.blur = const EditorGlyph.icon(Icons.water_drop_outlined),
+    this.curves = const EditorGlyph.path(_Paths.curve, strokeWidth: 1.8),
+    this.blurOff = const EditorGlyph.path(_Paths.blurOff),
+    this.blurRadial = const EditorGlyph.icon(Icons.blur_circular_rounded),
+    this.blurLinear = const EditorGlyph.icon(Icons.blur_linear_rounded),
+    this.brush = const EditorGlyph.icon(Icons.brush_outlined),
+    this.shapes = const EditorGlyph.icon(Icons.category_outlined),
+    this.text = const EditorGlyph.icon(Icons.text_fields_rounded),
+    this.stickers = const EditorGlyph.icon(Icons.emoji_emotions_outlined),
+    this.trim = const EditorGlyph.icon(Icons.content_cut_rounded),
+    this.mute = const EditorGlyph.icon(Icons.volume_off_rounded),
+    this.quality = const EditorGlyph.icon(Icons.high_quality_outlined),
+    this.cover = const EditorGlyph.icon(Icons.image_outlined),
+    this.cutout = const EditorGlyph.icon(Icons.auto_fix_high_rounded),
+  });
+
+  // --- The bars ---
+
+  /// Closes the editor.
+  final EditorGlyph close;
+
+  /// Finishes the edit.
+  final EditorGlyph done;
+
+  /// Takes the last step back.
+  final EditorGlyph undo;
+
+  /// Makes it again.
+  final EditorGlyph redo;
+
+  /// Puts a tool back, where there is no room for the word.
+  final EditorGlyph reset;
+
+  // --- Crop ---
+
+  /// [EditTool.frame].
+  final EditorGlyph frame;
+
+  /// [EditTool.wheel].
+  final EditorGlyph wheel;
+
+  /// [EditTool.turn].
+  final EditorGlyph turn;
+
+  /// [EditTool.mirror].
+  final EditorGlyph mirror;
+
+  /// [EditTool.ratios].
+  final EditorGlyph ratios;
+
+  // --- Colour ---
+
+  /// [EditTool.adjust].
+  final EditorGlyph adjust;
+
+  /// The tints, where they have a tab.
+  final EditorGlyph tints;
+
+  /// [EditTool.blur].
+  final EditorGlyph blur;
+
+  /// [EditTool.curves].
+  final EditorGlyph curves;
+
+  /// No blur.
+  final EditorGlyph blurOff;
+
+  /// A blur around a circle.
+  final EditorGlyph blurRadial;
+
+  /// A blur beside a band.
+  final EditorGlyph blurLinear;
+
+  // --- Paint and entities ---
+
+  /// [EditTool.brush].
+  final EditorGlyph brush;
+
+  /// [EditTool.shapes].
+  final EditorGlyph shapes;
+
+  /// [EditTool.text].
+  final EditorGlyph text;
+
+  /// [EditTool.stickers].
+  final EditorGlyph stickers;
+
+  // --- Video ---
+
+  /// [EditTool.trim].
+  final EditorGlyph trim;
+
+  /// [EditTool.mute].
+  final EditorGlyph mute;
+
+  /// [EditTool.quality].
+  final EditorGlyph quality;
+
+  /// [EditTool.cover].
+  final EditorGlyph cover;
+
+  // --- Cutout ---
+
+  /// [EditTool.cutout].
+  final EditorGlyph cutout;
+
+  /// The sign of [tool].
+  EditorGlyph of(EditTool tool) => switch (tool) {
+    EditTool.frame => frame,
+    EditTool.wheel => wheel,
+    EditTool.turn => turn,
+    EditTool.mirror => mirror,
+    EditTool.ratios => ratios,
+    EditTool.adjust => adjust,
+    EditTool.blur => blur,
+    EditTool.curves => curves,
+    EditTool.brush => brush,
+    EditTool.shapes => shapes,
+    EditTool.text => text,
+    EditTool.stickers => stickers,
+    EditTool.trim => trim,
+    EditTool.mute => mute,
+    EditTool.quality => quality,
+    EditTool.cover => cover,
+    EditTool.cutout => cutout,
+  };
+
+  /// The sign of a blur of [shape], or of none.
+  EditorGlyph ofBlur(RegionalBlurShape? shape) => switch (shape) {
+    null => blurOff,
+    RegionalBlurShape.radial => blurRadial,
+    RegionalBlurShape.linear => blurLinear,
+  };
+}
+
+abstract final class _Paths {
+  // Two angles that cross, and an arrow that turns them.
+  static Path crop() => Path()
+    ..moveTo(22.6, 9)
+    ..lineTo(11.4, 9)
+    ..arcToPoint(
+      const Offset(8.4, 12),
+      radius: const Radius.circular(3),
+      clockwise: false,
+    )
+    ..lineTo(8.4, 22.8)
+    ..moveTo(5.6, 20.2)
+    ..lineTo(16.9, 20.2)
+    ..arcToPoint(
+      const Offset(19.9, 17.2),
+      radius: const Radius.circular(3),
+      clockwise: false,
+    )
+    ..lineTo(19.9, 6.3)
+    ..moveTo(3.6, 10.8)
+    ..arcToPoint(const Offset(14.2, 3.5), radius: const Radius.circular(8.4))
+    ..moveTo(11.4, 0.9)
+    ..lineTo(14.2, 3.5)
+    ..lineTo(11.4, 6.1);
+
+  // A wave across a line that makes room for it.
+  static Path curve() => Path()
+    ..moveTo(4.2, 8.4)
+    ..cubicTo(4.4, 2.4, 9.6, 2, 11, 8)
+    ..lineTo(12.8, 15.6)
+    ..cubicTo(14.2, 21.6, 19.4, 21.2, 19.6, 15.2)
+    ..moveTo(1.8, 11.8)
+    ..lineTo(8.8, 11.8)
+    ..moveTo(15, 11.8)
+    ..lineTo(22.2, 11.8);
+
+  static Path blurOff() => Path()
+    ..addRect(const Rect.fromLTWH(3, 3, 18, 2))
+    ..addRect(const Rect.fromLTWH(3, 19, 18, 2));
+}

@@ -14,6 +14,11 @@ final class EditorMotion {
     this.bars = const Duration(milliseconds: 200),
     this.picture = const Duration(milliseconds: 200),
     this.curve = Curves.easeInOutSine,
+    this.reset = const Duration(milliseconds: 150),
+    this.resetCurve = Curves.ease,
+    this.readout = const Duration(milliseconds: 250),
+    this.readoutCurve = Curves.decelerate,
+    this.choice = const Duration(milliseconds: 200),
   });
 
   /// How long the bars take to come or go.
@@ -24,6 +29,22 @@ final class EditorMotion {
 
   /// The curve of both.
   final Curve curve;
+
+  /// How long the button that resets a tool takes to come or go.
+  final Duration reset;
+
+  /// The curve of [reset].
+  final Curve resetCurve;
+
+  /// How long a slider's number takes to stand in place of its name, and the
+  /// name to come back.
+  final Duration readout;
+
+  /// The curve of [readout].
+  final Curve readoutCurve;
+
+  /// How long a round choice takes to fill or to empty.
+  final Duration choice;
 
   /// The whole of entering or leaving a tool.
   Duration get modeSwitch => bars + picture;
