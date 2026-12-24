@@ -14,6 +14,8 @@ struct CompressionRequest {
   let audioChannels: Int
   let passthrough: Bool
   let durationUs: Int64
+  /// What the user changed; nil when nothing.
+  let edit: VideoEdit?
 
   init(_ args: [String: Any]) throws {
     guard let job = args["job"] as? Int,
@@ -35,6 +37,7 @@ struct CompressionRequest {
     self.audioChannels = audioChannels
     self.passthrough = args["passthrough"] as? Bool ?? false
     self.durationUs = (args["durationUs"] as? NSNumber)?.int64Value ?? 0
+    self.edit = try VideoEdit(args)
   }
 }
 
@@ -103,8 +106,9 @@ final class CaptureTranscoder {
     } catch {
       throw CaptureError.failed("not a video: \(path) (\(error.localizedDescription))")
     }
-    let (natural, transform, rate, formats) = try await video.load(
-      .naturalSize, .preferredTransform, .estimatedDataRate, .formatDescriptions)
+    let (natural, transform, rate, frameRate, formats) = try await video.load(
+      .naturalSize, .preferredTransform, .estimatedDataRate, .nominalFrameRate,
+      .formatDescriptions)
     let duration = try await asset.load(.duration)
     let audio = try await asset.loadTracks(withMediaType: .audio)
     let display = CGRect(origin: .zero, size: natural).applying(transform)
@@ -122,6 +126,7 @@ final class CaptureTranscoder {
       "hasAudio": !audio.isEmpty,
     ]
     if rate > 0 { info["videoBitrate"] = Int(rate) }
+    if frameRate > 0 { info["frameRate"] = Double(frameRate) }
     return info
   }
 }
@@ -154,15 +159,18 @@ final class CompressionJob {
         let video = try await asset.loadTracks(withMediaType: .video).first
         let audio = try await asset.loadTracks(withMediaType: .audio).first
         guard let video else { throw CaptureError.failed("no video track") }
-        let (transform, frameRate) = try await video.load(.preferredTransform, .nominalFrameRate)
+        let (natural, transform, frameRate) = try await video.load(
+          .naturalSize, .preferredTransform, .nominalFrameRate)
         queue.async {
           do {
             try FileManager.default.removeItemIfExists(self.request.output)
             if self.request.passthrough {
-              try self.startExport(asset)
+              try self.startExport(asset, video: video, transform: transform)
             } else {
-              try self.startTranscode(
-                asset, video: video, audio: audio, transform: transform, frameRate: frameRate)
+              let track = VideoTrackShape(
+                id: video.trackID, naturalSize: natural, transform: transform,
+                frameRate: frameRate)
+              try self.startTranscode(asset, video: video, audio: audio, track: track)
             }
           } catch {
             self.fail(error)
@@ -189,8 +197,7 @@ final class CompressionJob {
   // MARK: - Re-encode
 
   private func startTranscode(
-    _ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?,
-    transform: CGAffineTransform, frameRate: Float
+    _ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, track: VideoTrackShape
   ) throws {
     if cancelled { return }
     let reader = try AVAssetReader(asset: asset)
@@ -200,23 +207,10 @@ final class CompressionJob {
     writer.shouldOptimizeForNetworkUse = true
     self.reader = reader
     self.writer = writer
+    let range = request.edit?.timeRange
+    if let range { reader.timeRange = range }
 
-    let videoOutput = AVAssetReaderTrackOutput(
-      track: video,
-      outputSettings: [
-        kCVPixelBufferPixelFormatTypeKey as String:
-          kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-      ])
-    videoOutput.alwaysCopiesSampleData = false
-    guard reader.canAdd(videoOutput) else { throw CaptureError.failed("cannot read video") }
-    reader.add(videoOutput)
-
-    // The plan's size is as displayed; the encoder works on the stored frame,
-    // which a quarter turn swaps.
-    let quarterTurn = abs(transform.b) == 1 && abs(transform.c) == 1
-    let encodedWidth = quarterTurn ? request.height : request.width
-    let encodedHeight = quarterTurn ? request.width : request.height
-    let fps = frameRate > 0 ? frameRate : 30
+    let fps = request.edit?.frameRate(of: track) ?? (track.frameRate > 0 ? track.frameRate : 30)
     let compression: [String: Any] = [
       AVVideoAverageBitRateKey: request.videoBitrate,
       AVVideoMaxKeyFrameIntervalDurationKey: 1.0,
@@ -225,22 +219,51 @@ final class CompressionJob {
       AVVideoExpectedSourceFrameRateKey: fps,
       AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC,
     ]
-    let videoInput = AVAssetWriterInput(
-      mediaType: .video,
-      outputSettings: [
-        AVVideoCodecKey: AVVideoCodecType.h264,
-        AVVideoWidthKey: encodedWidth,
-        AVVideoHeightKey: encodedHeight,
-        AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
-        AVVideoCompressionPropertiesKey: compression,
-      ])
-    videoInput.transform = transform
+    var settings: [String: Any] = [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
+      AVVideoCompressionPropertiesKey: compression,
+    ]
+    let videoOutput: AVAssetReaderOutput
+    if let edit = request.edit {
+      // Every frame is drawn upright at the output's size, so the encoder
+      // has nothing to scale and the track nothing to turn.
+      let composed = AVAssetReaderVideoCompositionOutput(
+        videoTracks: [video],
+        videoSettings: [
+          kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+      composed.videoComposition = try edit.composition(
+        over: track, width: request.width, height: request.height)
+      videoOutput = composed
+      settings[AVVideoWidthKey] = request.width
+      settings[AVVideoHeightKey] = request.height
+      settings[AVVideoColorPropertiesKey] = VideoEdit.outputColor
+    } else {
+      videoOutput = AVAssetReaderTrackOutput(
+        track: video,
+        outputSettings: [
+          kCVPixelBufferPixelFormatTypeKey as String:
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        ])
+      // The plan's size is as displayed; the encoder works on the stored
+      // frame, which a quarter turn swaps.
+      let quarterTurn = abs(track.transform.b) == 1 && abs(track.transform.c) == 1
+      settings[AVVideoWidthKey] = quarterTurn ? request.height : request.width
+      settings[AVVideoHeightKey] = quarterTurn ? request.width : request.height
+    }
+    videoOutput.alwaysCopiesSampleData = false
+    guard reader.canAdd(videoOutput) else { throw CaptureError.failed("cannot read video") }
+    reader.add(videoOutput)
+
+    let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    if request.edit == nil { videoInput.transform = track.transform }
     videoInput.expectsMediaDataInRealTime = false
     guard writer.canAdd(videoInput) else { throw CaptureError.failed("cannot write video") }
     writer.add(videoInput)
 
     var audioPair: (AVAssetReaderOutput, AVAssetWriterInput)?
-    if let audio {
+    if let audio, request.edit?.muted != true {
       let layout = channelLayout(request.audioChannels)
       let audioOutput = AVAssetReaderAudioMixOutput(
         audioTracks: [audio],
@@ -277,7 +300,7 @@ final class CompressionJob {
     guard writer.startWriting() else {
       throw CaptureError.failed(writer.error?.localizedDescription ?? "cannot start writing")
     }
-    writer.startSession(atSourceTime: .zero)
+    writer.startSession(atSourceTime: range?.start ?? .zero)
     startTimer()
 
     let group = DispatchGroup()
@@ -310,7 +333,9 @@ final class CompressionJob {
           return
         }
         if tracksPosition {
-          self.position = CMSampleBufferGetPresentationTimeStamp(sample)
+          self.position = CMTimeSubtract(
+            CMSampleBufferGetPresentationTimeStamp(sample),
+            self.request.edit?.timeRange?.start ?? .zero)
         }
         if !input.append(sample) {
           done = true
@@ -332,6 +357,8 @@ final class CompressionJob {
           (reader.error ?? writer.error)?.localizedDescription ?? "transcode failed"))
       return
     }
+    // Cuts the tail of the last frame and of the last sound packet.
+    if let end = request.edit?.timeRange?.end { writer.endSession(atSourceTime: end) }
     writer.finishWriting { [weak self] in
       guard let self else { return }
       self.queue.async {
@@ -348,15 +375,22 @@ final class CompressionJob {
 
   // MARK: - Passthrough
 
-  private func startExport(_ asset: AVAsset) throws {
+  private func startExport(
+    _ asset: AVAsset, video: AVAssetTrack, transform: CGAffineTransform
+  ) throws {
     if cancelled { return }
+    let range = request.edit?.timeRange
+    let input =
+      request.edit?.muted == true
+      ? try Self.withoutSound(asset, video: video, transform: transform) : asset
     guard
       let export = AVAssetExportSession(
-        asset: asset, presetName: AVAssetExportPresetPassthrough)
+        asset: input, presetName: AVAssetExportPresetPassthrough)
     else { throw CaptureError.failed("cannot remux") }
     export.outputURL = request.output
     export.outputFileType = .mp4
     export.shouldOptimizeForNetworkUse = true
+    if let range { export.timeRange = range }
     // A remux is a new file sent to other people, as a re-encode is: it
     // says nothing of where or when the source was shot. Left alone, the
     // session copies the source's items (the place, the capture date, the
@@ -380,6 +414,21 @@ final class CompressionJob {
         }
       }
     }
+  }
+
+  /// The video of `asset` alone, its samples untouched.
+  private static func withoutSound(
+    _ asset: AVAsset, video: AVAssetTrack, transform: CGAffineTransform
+  ) throws -> AVAsset {
+    let silent = AVMutableComposition()
+    guard
+      let track = silent.addMutableTrack(
+        withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)
+    else { throw CaptureError.failed("cannot leave the sound out") }
+    track.preferredTransform = transform
+    try track.insertTimeRange(
+      CMTimeRange(start: .zero, end: video.timeRange.end), of: video, at: .zero)
+    return silent
   }
 
   private static func remuxDate() -> AVMetadataItem {
