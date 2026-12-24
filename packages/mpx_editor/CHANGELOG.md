@@ -36,4 +36,9 @@
   `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
   draws them; host content comes through `RenderContent.entityPicture`. Every
   text is plain letters for now, and a picture inside a text is refused.
+- `EditSession` joins the tools without a widget: saved edits open again, one
+  undo over all tools, cancel per tool, and Done to an `EditResult` with its
+  files. `EditFiles` is where they go, with a fake and a contract suite in
+  `testing.dart`.
+- `EditRender.overlay` makes the image that is laid over a video.
 - Needs Flutter 3.41 or later.

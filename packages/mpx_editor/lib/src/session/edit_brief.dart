@@ -1,0 +1,50 @@
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/crop/crop.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
+import 'package:mpx_editor/src/video/video.dart';
+
+/// What a session is to make of its item: the tools, the frame, the file and
+/// the bounds.
+///
+/// A scenario with its tools resolved for one kind of item on one platform;
+/// a host without scenarios writes its own.
+@immutable
+final class EditBrief {
+  /// Creates the brief.
+  const EditBrief({
+    required this.tools,
+    this.frame = const CropFrame.free(),
+    this.output = const OutputSpec(),
+    this.hdOutput,
+    this.alwaysResult = false,
+    this.workingSide = 2560,
+    this.videoLimits = const VideoEditLimits(),
+  }) : assert(workingSide > 0, 'workingSide must be positive.');
+
+  /// The tools the user has; no other can be entered.
+  final Set<EditTool> tools;
+
+  /// The crop's frame.
+  final CropFrame frame;
+
+  /// The still to make.
+  final OutputSpec output;
+
+  /// The still to make in high quality; null where there is no such choice.
+  final OutputSpec? hdOutput;
+
+  /// Whether finishing without a change still makes a result.
+  final bool alwaysResult;
+
+  /// The longest side in pixels a photo is shown at while it is edited, and a
+  /// video's overlay is drawn at.
+  final int workingSide;
+
+  /// The bounds of a video.
+  final VideoEditLimits videoLimits;
+
+  /// The still to make under [settings].
+  OutputSpec outputFor(ExportSettings settings) =>
+      settings.photoHd ? hdOutput ?? output : output;
+}
