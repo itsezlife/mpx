@@ -76,6 +76,7 @@ import 'pipeline/pipeline_release_test.dart' as pipeline_release_test;
 import 'pipeline/pipeline_resolver_test.dart' as pipeline_resolver_test;
 import 'pixels/fake_animation_encoder_test.dart' as fake_animation_encoder_test;
 import 'pixels/fake_pixel_encoder_test.dart' as fake_pixel_encoder_test;
+import 'pixels/pixel_image_test.dart' as pixel_image_test;
 import 'placeholder/mini_thumbnail_test.dart' as mini_thumbnail_test;
 import 'placeholder/radial_progress_test.dart' as radial_progress_test;
 import 'placeholder/rect_placeholder_test.dart' as rect_placeholder_test;
@@ -123,6 +124,7 @@ import 'video/fake_video_effect_chain_test.dart'
 import 'video/fake_video_frame_reader_test.dart'
     as fake_video_frame_reader_test;
 import 'video/fake_video_surface_test.dart' as fake_video_surface_test;
+import 'video/late_picture_test.dart' as late_picture_test;
 import 'video/video_tone_test.dart' as video_tone_test;
 import 'widget/asset_cache_provider_test.dart' as asset_cache_provider_test;
 import 'widget/asset_view_round_test.dart' as asset_view_round_test;
@@ -250,11 +252,13 @@ void main() {
   group('adjust_support_test', adjust_support_test.main);
   group('fake_animation_encoder_test', fake_animation_encoder_test.main);
   group('fake_pixel_encoder_test', fake_pixel_encoder_test.main);
+  group('pixel_image_test', pixel_image_test.main);
   group('preparation_edits_test', preparation_edits_test.main);
   group('video_output_test', video_output_test.main);
   group('fake_subject_segmenter_test', fake_subject_segmenter_test.main);
   group('fake_video_effect_chain_test', fake_video_effect_chain_test.main);
   group('fake_video_frame_reader_test', fake_video_frame_reader_test.main);
   group('fake_video_surface_test', fake_video_surface_test.main);
+  group('late_picture_test', late_picture_test.main);
   group('video_tone_test', video_tone_test.main);
 }

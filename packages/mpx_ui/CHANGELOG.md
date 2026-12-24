@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A video this device cannot encode is told of once and offers no tools.
+- `PickerEditor.open` shows a video in the chosen quality, as the page does.
+- A zoomed picture on the picker's viewer asks for no frames while it lies
+  still; `ViewerController.whenPageRests`.
+- `FakePickerEditPage` and `FakeViewerVideoHost` in `testing.dart`.
 - `PickerEditor`: photos are edited on the picker's viewer page. Give one to
   `LibraryPicker.editor`; the page gets a row of tools, and edited items show
   edited, with a pencil, in the grid, the strip and `PickerSelectionPreview`.

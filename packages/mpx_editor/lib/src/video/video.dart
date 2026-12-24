@@ -7,5 +7,6 @@ export 'video_edit_controller.dart';
 export 'video_edit_policy.dart';
 export 'video_edit_state.dart';
 export 'video_ladder.dart';
+export 'video_not_encodable.dart';
 export 'video_quality_preview.dart';
 export 'video_strip.dart' show VideoStrip;

@@ -38,7 +38,8 @@ final class AdjustController implements ValueListenable<AdjustState> {
     bool hasFace = false,
     AdjustPolicy? policy,
     AdjustSupport support = AdjustReach.still,
-  }) : _policy = policy ?? AdjustPolicy.forEnvironment(_environment),
+  }) : _policy =
+           policy ?? AdjustPolicy.forEnvironment(EditEnvironment.forPlatform()),
        _support = support,
        _hasFace = hasFace {
     _section = sections.firstOrNull?.first ?? AdjustSection.tools;
@@ -46,12 +47,6 @@ final class AdjustController implements ValueListenable<AdjustState> {
     _reported = _part;
     _state = ValueNotifier(_buildState());
   }
-
-  static EditEnvironment get _environment => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   AdjustPolicy _policy;
   final AdjustSupport _support;

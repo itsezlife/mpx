@@ -94,8 +94,8 @@ asset of an animated entity (held, below).
   look of what a tool draws over the picture stays in `render`.
 - ***Can* is two values**: a scenario's row and `EditReach`, what the engines
   do per platform and kind of source. A host's scenario is read through the
-  same reach. `EditStage.landed` says how far the video work has come; a
-  milestone that completes a stage moves it.
+  same reach. `EditStage.landed` says how far the video work has come
+  (`videoColour`, the last one); a milestone that completes a stage moves it.
 - **No regional blur on video on any platform**, although the iOS reference's
   row names it: the video chain has no second pass.
 - **No enhance on video on any platform.** The references learn its table from
@@ -261,11 +261,23 @@ asset of an animated entity (held, below).
     learnt from each attempt; after five it is given up.
   - It is made when the files of the choice are (a quiet moment after the last
     tap), so a burst makes one. A failure is not told.
+  - An editor without a page (`PickerEditor.open`) has it as well:
+    `SessionQualityPreview` makes the files from the open session, and they go
+    with the visit.
   - It is no preparation: it has a seam of its own, and gives way to every
     export (ADR 0007).
 - **A tool that is open when its page goes is a tool left without accepting**:
   its change is not kept, as with leaving it by its own button, and the user is
   told (`EditNotice$NotFinished` with `EditLeftOpen`).
+- **A video this device plays and cannot encode is not edited**
+  (`SourceVideo.isEncodable`): any change would fail once it is sent. The
+  session refuses it as it opens (`VideoNotEncodable`), the user is told once,
+  and the picker offers it no tools from then on. It is known only once the
+  file was read, so the tools show until then.
+- **The corners of a sticker are a setting, not a step**
+  (`ExportSettings.cornerRadius`), as high quality is: the choices are
+  `CropPolicy.cornerRadii`, the desktop's alone, and the first is what it opens
+  with.
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it

@@ -212,6 +212,36 @@ void main() {
     expect(find.byType(ColorPickerSheet), findsOneWidget);
   });
 
+  testWidgets('a colour tried on a shape stays when the eyedropper is put away '
+      'without one: what is seen is what is made', (tester) async {
+    final driver = await tester.open();
+    await tester.tapNamed(_labels.addShape);
+    await tester.tapNamed(_labels.star);
+    await tester.tapNamed(_labels.colour);
+    await tester.tapNamed(const EditorLabels().allColours);
+    final sheet = tester.widget<ColorPickerSheet>(
+      find.byType(ColorPickerSheet),
+    );
+    const red = EditColor(0xFFFF0001);
+    sheet.controller.setHex('FF0001');
+    await tester.pump();
+    sheet.onEyedropper!();
+    await tester.pumpAndSettle();
+    for (var i = 0; driver.surface.samples.value == null && i < 100; i++) {
+      await tester.runAsync(SessionDriver.pump);
+      await tester.pump();
+    }
+    expect(driver.surface.samples.value, isNotNull);
+    driver.surface.endTaking(null);
+    await tester.pumpAndSettle();
+
+    expect(
+      driver.session.recipe.paint!.items.single,
+      isA<PaintShape>().having((shape) => shape.color, 'colour', red),
+    );
+    expect(driver.surface.palette.value.recents.first, red);
+  });
+
   group('shapes', () {
     testWidgets('one is added by its name, and changed for another', (
       tester,
@@ -318,7 +348,11 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
 
       final entities = driver.session.session.entities;
-      await tester.tapNamed('${_labels.typeface}, Default');
+      // Below the pill, which is lower than a finger's reach.
+      final typeface = find.bySemanticsLabel('${_labels.typeface}, Default');
+      expect(tester.getSize(typeface).height, 44);
+      await tester.tapAt(tester.getCenter(typeface) + const Offset(0, 20));
+      await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       final menu = tester.getRect(find.byType(SingleChildScrollView).last);
       expect(menu.bottom, lessThan(568 - 260));

@@ -123,7 +123,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
     const EditSessionState$Loading(),
   );
   final ValueNotifier<EditRecipe?> _recipe = ValueNotifier(null);
-  final ExportSettings _openedSettings;
+  // With what a tool chose for the user, which is no change of theirs.
+  ExportSettings _openedSettings;
   final ValueNotifier<ExportSettings> _settings;
   final Completer<EditSessionState> _loaded = Completer();
   final Completer<EditResult?> _result = Completer();
@@ -142,6 +143,10 @@ final class EditSession implements ValueListenable<EditSessionState> {
   bool _isApplying = false;
   // The finishing that counts; one that was taken back has another token.
   CancellationToken? _finishing;
+  // What the last Done writes. One taken back before may end later, and must
+  // leave alone what both write under one name: the user's own pictures.
+  Set<RecipeAssetId> _writing = const {};
+  Future<void> _dropped = Future.value();
 
   // --- What it is -------------------------------------------------------------
 
@@ -249,8 +254,9 @@ final class EditSession implements ValueListenable<EditSessionState> {
         textLook: textLook,
         suggestedAngle: suggestedAngle,
       );
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (!_isLoading) return;
+      EditOp.notOpened.report(error, stackTrace, what: 'session');
       _state.value = EditSessionState$Failed(error);
       _complete(null);
     }
@@ -275,6 +281,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
         }
         return _open(preview);
       case EditItem$Video(:final surface, :final source):
+        // Any change of it would fail once it is sent.
+        if (!source.isEncodable) throw VideoNotEncodable(source.codec);
         final state = surface.state;
         await _Wait.until(
           state,
@@ -337,6 +345,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
         EditPreview$Video() || null => null,
       },
     );
+    _openCorners(engines.crop);
     // What the brief fixes (the frame, a video's length) is on the item from
     // the start, and so no change of the user's.
     _opened = recipe
@@ -539,6 +548,26 @@ final class EditSession implements ValueListenable<EditSessionState> {
     }
   }
 
+  // Those of an earlier edit, or the first the user could choose.
+  void _openCorners(CropController crop) {
+    final radii = crop.cornerRadii;
+    if (radii.isEmpty) return;
+    final radius = _settings.value.cornerRadius ?? radii.first;
+    _openedSettings = _settings.value = _settings.value.withCornerRadius(
+      radius,
+    );
+    crop.setCornerRadius(radius);
+  }
+
+  /// Rounds the corners the picture is cut to by [radius], one of
+  /// `CropController.cornerRadii`. A setting as [setPhotoHd] is; nothing where
+  /// there is no choice.
+  void setCornerRadius(double radius) {
+    if (!_isEditing || !crop.cornerRadii.contains(radius)) return;
+    _settings.value = _settings.value.withCornerRadius(radius);
+    crop.setCornerRadius(radius);
+  }
+
   /// Takes the [bytes] of an encoded picture the recipe will name, such as a
   /// photo to lay over the picture, and gives their name.
   ///
@@ -661,12 +690,13 @@ final class EditSession implements ValueListenable<EditSessionState> {
 
   bool get _hasOtherSettings =>
       _settings.value.photoHd != _openedSettings.photoHd ||
+      _settings.value.cornerRadius != _openedSettings.cornerRadius ||
       (video != null && video!.chosenStep != _openedSettings.videoStep);
 
   Future<void> _finish(CancellationToken token) async {
     bool isCurrent() => !_isDisposed && identical(_finishing, token);
     _state.value = const EditSessionState$Finishing();
-    final written = <RecipeAssetId>{};
+    final written = _writing = {};
     try {
       final result = await _make(
         written,
@@ -680,16 +710,23 @@ final class EditSession implements ValueListenable<EditSessionState> {
       if (isCurrent()) {
         _close(result);
       } else {
-        await _drop(written);
+        await _dropFinish(written);
       }
-    } on Object catch (error) {
-      await _drop(written);
+    } on Object catch (error, stackTrace) {
+      await _dropFinish(written);
       if (!isCurrent()) return;
+      EditOp.notFinished.report(error, stackTrace, what: 'session');
       _finishing = null;
       _failure = error;
       _editAgain();
     }
   }
+
+  Future<void> _dropFinish(Set<RecipeAssetId> written) =>
+      _dropped = _drop(switch (_writing) {
+        final own when identical(own, written) => written,
+        final next => written.difference(next),
+      });
 
   // Makes the files of the result. Each name goes into [written] before the
   // file is begun, so a half-written one is known too. The loops it has go
@@ -715,16 +752,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     try {
       await files.delete(written);
     } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription(
-            'while deleting the files of an edit that was not finished',
-          ),
-        ),
-      );
+      EditOp.fileNotDeleted.report(error, stackTrace);
     }
   }
 }
@@ -819,6 +847,8 @@ final class _ResultMaking {
         motion: motion,
         animationFile: animated?.$1,
         animation: animated?.$2,
+        uploadMargin: (_session.policy.videoHere ?? VideoEditPolicy.$Android)
+            .uploadMargin,
         motionLoss: switch (scene) {
           null => null,
           _ when animated != null => null,
@@ -927,6 +957,7 @@ final class _ResultMaking {
           : _session._assets[name];
       if (bytes == null || cancellation.isCancelled) continue;
       written.add(name);
+      await _session._dropped;
       await _files.write(name, bytes);
     }
   }
@@ -1096,14 +1127,7 @@ final class _ResultMaking {
       if (cancellation.isCancelled) rethrow;
       // Too much for the limit is an answer; anything else is worth a look.
       if (error.code != AnimationEncodeFailed.tooLarge) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'mpx_editor',
-            context: ErrorDescription('while encoding an animation'),
-          ),
-        );
+        EditOp.animationNotEncoded.report(error, stackTrace);
       }
       return null;
     } finally {
@@ -1250,8 +1274,7 @@ final class _Engines {
             source: source,
             sourceBytes: sourceBytes,
             policy:
-                policy.video ??
-                VideoEditPolicy.forEnvironment(environment) ??
+                policy.videoHere ??
                 (throw UnsupportedError('No video is edited here.')),
             limits: brief.videoLimits,
             memory: memory,

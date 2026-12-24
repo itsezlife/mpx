@@ -1,7 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color_codec.dart';
-import 'package:mpx_editor/src/policy/editor_memory.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 
 /// The colours that are remembered in the host's [EditorMemory]: the last ones
 /// chosen by hand, and the one of a tool that has a single colour.
@@ -36,29 +35,15 @@ final class ColorMemory {
   /// Keeps [colors] as the last ones chosen.
   Future<void> keepRecents(List<EditColor> colors) => _write(_recents, colors);
 
-  Future<List<EditColor>?> _read(String key) => _guarded('read', () async {
-    final kept = await store?.read(key);
-    return kept == null ? null : const ColorListCodec().decode(kept);
-  });
+  Future<List<EditColor>?> _read(String key) =>
+      EditOp.memoryFailed.guard(what: 'colour', () async {
+        final kept = await store?.read(key);
+        return kept == null ? null : const ColorListCodec().decode(kept);
+      });
 
-  Future<void> _write(String key, List<EditColor> colors) => _guarded(
-    'keep',
-    () async => store?.write(key, const ColorListCodec().encode(colors)),
-  );
-
-  static Future<T?> _guarded<T>(String what, Future<T?> Function() call) async {
-    try {
-      return await call();
-    } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while trying to $what a colour'),
-        ),
+  Future<void> _write(String key, List<EditColor> colors) =>
+      EditOp.memoryFailed.guard(
+        what: 'colour',
+        () async => store?.write(key, const ColorListCodec().encode(colors)),
       );
-      return null;
-    }
-  }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/testing.dart';
@@ -161,12 +162,17 @@ void main() {
 
   testWidgets('files that cannot be made are told, and the next change makes '
       'them', (tester) async {
+    final recorder = RecordingDiagnostics.install();
     final d = PickerEditorDriver(hasVideos: true);
     await d.showVideo(tester);
     d.files.failure = Exception('full');
     d.tools.toggleMute();
     await d.until(tester, () => d.editor.notice.value != null);
     expect(d.editor.notice.value, isA<EditNotice$NotFinished>());
+    expect(
+      recorder.errors.single,
+      isMpxEvent(op: EditOp.notFinished, fields: {'what': 'video'}),
+    );
     expect(d.changes, isEmpty);
     d.files.failure = null;
     d.tools.moveHandle(VideoHandle.end, _s * 8);
@@ -350,12 +356,17 @@ void main() {
   testWidgets('a video that cannot be opened is told once, and goes as it is', (
     tester,
   ) async {
+    final recorder = RecordingDiagnostics.install();
     final d = PickerEditorDriver(hasVideos: true)..failure = Exception('gone');
     const policy = EditPolicy.$Android;
     expect(d.editor.hasControls(_video, policy), isTrue);
     d.editor.show(_video, policy: policy);
     await d.until(tester, () => d.desk.hasFailed);
     expect(d.editor.notice.value, isA<EditNotice$NotOpened>());
+    expect(
+      recorder.errors.single,
+      isMpxEvent(op: EditOp.notOpened, fields: {'what': 'video'}),
+    );
     expect(d.editor.hasControls(_video, policy), isFalse);
     d.enter(asset: _video);
     await d.untilIdle(tester);

@@ -8,7 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart'
-    show VideoFrameReaderContract, VideoFrameReaderHarness;
+    show
+        RecordingDiagnostics,
+        VideoFrameReaderContract,
+        VideoFrameReaderHarness,
+        isMpxEvent;
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
@@ -184,10 +188,19 @@ void main() {
   });
 
   test('a source found later is tried again', () async {
+    final recorder = RecordingDiagnostics.install();
     final reader = backend.openFrames(const MediaKey.remote('late'));
     await expectLater(
       reader.frameAt(Duration.zero),
       throwsA(isA<VideoFrameFailed>()),
+    );
+    expect(
+      recorder.events.single,
+      isMpxEvent(
+        op: PlayerOp.frameNotRead,
+        level: MpxEventLevel.warning,
+        fields: {'milliseconds': 0, 'exact': true},
+      ),
     );
 
     sources[const MediaKey.remote('late')] = [_sourceOf('late')];

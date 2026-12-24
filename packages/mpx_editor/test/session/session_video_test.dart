@@ -74,16 +74,16 @@ void main() {
 
     video.moveHandle(VideoHandle.end, const Duration(seconds: 30));
     session.crop.turn();
-    video.toggleMute();
     video.openCover()!
       ..moveTo(const Duration(seconds: 5))
       ..confirm();
+    video.toggleMute();
     expect(driver.recipe.video!.cover, isNotNull);
 
     session.undo();
-    expect(video.value.part!.cover, isNull);
-    session.undo();
     expect(video.value.isMuted, isFalse);
+    session.undo();
+    expect(video.value.part!.cover, isNull);
     expect(driver.recipe.geometry, isNotNull);
     session.undo();
     expect(driver.recipe.geometry, isNull);
@@ -128,6 +128,7 @@ void main() {
     expect(result.recipe.video!.muted, isTrue);
     expect(result.settings.videoStep, step);
     expect(result.overlay, isNull);
+    expect(result.uploadMargin, VideoEditPolicy.$Android.uploadMargin);
     expect(result.files, {result.stillFile});
     expect(result.still!.size, _Video.size);
   });

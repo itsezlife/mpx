@@ -33,6 +33,7 @@ export 'src/feed/feed_signals.dart';
 export 'src/feed/feed_slot.dart';
 export 'src/frames/player_frame_reader.dart';
 export 'src/player/player_diagnostics.dart';
+export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
 export 'src/pool/player_pool.dart';
 export 'src/source/player_source.dart';

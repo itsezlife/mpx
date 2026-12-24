@@ -68,7 +68,7 @@ final class EntitiesController
   }) : _look = look ?? const EntityTextLook(),
        _colors = ColorMemory(memory),
        _measureText = measureText {
-    final place = environment ?? _thisPlatform;
+    final place = environment ?? EditEnvironment.forPlatform();
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
     _environment = policy == null ? place : null;
     _painters = EntityTextPainters(source, typefaces: _policy.typefaces);
@@ -84,12 +84,6 @@ final class EntitiesController
     if (color == null || _isDisposed || _hasChosenColor) return;
     _look = _look.copyWith(color: color);
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// Two clicks closer together than this are a double click.
   static const Duration _doubleTap = Duration(milliseconds: 300);
@@ -825,17 +819,8 @@ final class EntitiesController
   // A finger needs what a mouse does not. Not in the middle of something:
   // another policy would end it.
   void _pointWith(CanvasPointer pointer) {
-    final environment = _environment;
-    final input = EditInputClass.fromKind(pointer.kind);
-    if (environment == null || input == null) return;
-    if (input == environment.input || _press != null || _gesture != null) {
-      return;
-    }
-    final next = EditEnvironment(
-      platform: environment.platform,
-      width: environment.width,
-      input: input,
-    );
+    final next = _environment?.pointedWith(pointer.kind);
+    if (next == null || _press != null || _gesture != null) return;
     _environment = next;
     _follow(EntitiesPolicy.forEnvironment(next));
   }

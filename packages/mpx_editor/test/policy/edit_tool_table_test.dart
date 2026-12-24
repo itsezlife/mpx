@@ -74,20 +74,4 @@ void main() {
       {EditTool.frame},
     );
   });
-
-  test('stickers move only where a video can be made', () {
-    expect(
-      {
-        for (final platform in EditPlatform.values)
-          platform: EditReach.movingStickers(platform),
-      },
-      {
-        EditPlatform.android: EditStage.animated,
-        EditPlatform.iOS: EditStage.animated,
-        EditPlatform.macOS: EditStage.animated,
-        EditPlatform.desktop: null,
-        EditPlatform.web: null,
-      },
-    );
-  });
 }

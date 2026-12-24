@@ -336,9 +336,11 @@ final class PickerEditor {
   };
 
   /// What [asset] is for the tools; null for what is not edited here: an
-  /// animated picture, and a video without [videoOf].
+  /// animated picture, a video without [videoOf], and one that turned out to be
+  /// more than this device can encode, which the user was told.
   EditSourceKind? kindOf(LibraryAsset asset) => switch (asset.kind) {
     _ when asset.has(LibraryAssetSubtype.animated) => null,
+    _ when _fixed.contains(PickerCaptureKeys.keyOf(asset)) => null,
     LibraryAssetKind.photo => EditSourceKind.photo,
     LibraryAssetKind.video when videoOf != null => EditSourceKind.video,
     _ => null,
@@ -522,11 +524,15 @@ final class PickerEditor {
           textLook: textLook,
           policy: policy,
           skin: skin,
+          qualityPreview: (session) => _previewIn(visit, session),
         );
         if (result != null) _take(visit, result);
       }
-    } on Object catch (error) {
-      if (!visit.isOver) tell(EditNotice$NotOpened(error));
+    } on Object catch (error, stackTrace) {
+      if (!visit.isOver) {
+        EditOp.notOpened.report(error, stackTrace, what: 'item');
+        tell(EditNotice$NotOpened(error));
+      }
     }
     _end(visit);
     return _isDisposed ? null : _results.value[key];
@@ -622,7 +628,7 @@ final class PickerEditor {
     final desk = PickerVideoDesk(
       asset: asset,
       slots: slots,
-      onNotice: tell,
+      onNotice: (notice) => _tellOf(key, notice),
       onSaved: (result) => _store(key, result),
       excerpts: excerpts,
       editsOf: () => _editsOf(key),
@@ -661,12 +667,32 @@ final class PickerEditor {
     return desk;
   }
 
+  // For an editor of its own, which has no desk.
+  SessionQualityPreview _previewIn(_Visit visit, EditSession session) =>
+      visit.preview = SessionQualityPreview(
+        session: session,
+        previewOf: (video) => switch (visit.video) {
+          final opened? => PickerVideoDesk.previewOf(
+            opened,
+            video,
+            excerpts: excerpts,
+          ),
+          null => null,
+        },
+        editsOf: _editsIn,
+        onSaved: (result) => visit.made.addAll(result.files),
+      );
+
+  PreparationEdits? _editsOf(MediaKey key) => switch (_results.value[key]) {
+    final result? => _editsIn(result),
+    null => null,
+  };
+
   // Null in a browser, which has no paths.
-  PreparationEdits? _editsOf(MediaKey key) {
-    final result = _results.value[key];
+  PreparationEdits? _editsIn(EditResult result) {
     final name = RecipeAssetId('excerpt');
     final path = files.pathOf(name);
-    if (result == null || path == null) return null;
+    if (path == null) return null;
     return PreparationEdits(
       recipe: result.recipe,
       settings: result.settings,
@@ -690,6 +716,16 @@ final class PickerEditor {
       }
     }
     _shown.tell();
+  }
+
+  // The videos that go as they are, whatever the user would.
+  final Set<MediaKey> _fixed = {};
+
+  void _tellOf(MediaKey key, EditNotice notice) {
+    if (notice case EditNotice$NotOpened(error: VideoNotEncodable())) {
+      _fixed.add(key);
+    }
+    tell(notice);
   }
 
   // --- A visit ----------------------------------------------------------------
@@ -721,6 +757,20 @@ final class PickerEditor {
     SchedulerBinding.instance
       ..addPostFrameCallback((_) => visit.dispose())
       ..scheduleFrame();
+    unawaited(_sweep(visit));
+  }
+
+  // What was made for a preview only; the item may have some of it.
+  Future<void> _sweep(_Visit visit) async {
+    final preview = visit.preview;
+    if (preview == null) return;
+    final kept = _results.value[visit.key]?.files;
+    await preview.close();
+    _delete(
+      visit.made
+          .difference(kept ?? const {})
+          .difference(_results.value[visit.key]?.files ?? const {}),
+    );
   }
 
   Future<EditItem> _itemOf(_Visit visit, EditSourceKind kind) async {
@@ -787,8 +837,9 @@ final class PickerEditor {
     try {
       session = await _load(visit);
       await visit.page?.whenAtRest();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (!visit.isOver) {
+        EditOp.notOpened.report(error, stackTrace, what: 'item');
         tell(EditNotice$NotOpened(error));
         _end(visit);
       }
@@ -914,8 +965,11 @@ final class PickerEditor {
         }
         _take(visit, result);
       }
-    } on Object catch (error) {
-      if (!visit.isOver) tell(EditNotice$NotFinished(error));
+    } on Object catch (error, stackTrace) {
+      if (!visit.isOver) {
+        EditOp.notFinished.report(error, stackTrace, what: 'photo');
+        tell(EditNotice$NotFinished(error));
+      }
     }
     _end(visit);
   }
@@ -977,14 +1031,7 @@ final class PickerEditor {
     if (names.isEmpty) return;
     unawaited(
       files.delete(names).onError<Object>((error, stackTrace) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'mpx_ui',
-            context: ErrorDescription('while deleting the files of an edit'),
-          ),
-        );
+        EditOp.fileNotDeleted.report(error, stackTrace);
       }),
     );
   }
@@ -1023,6 +1070,10 @@ final class _Visit {
   EditSession? session;
   EditSurfaceController? surface;
 
+  // Of an editor of its own, with the files made for it.
+  SessionQualityPreview? preview;
+  final Set<RecipeAssetId> made = {};
+
   bool isHolding = false;
   bool isFinishing = false;
   bool endsItself = true;
@@ -1036,6 +1087,12 @@ final class _Visit {
     EditSessionState$Finishing() => desk == null,
     _ => false,
   };
+
+  // An excerpt reads the original.
+  Future<void> _giveBack(PickerEditVideo video) async {
+    if (preview case final preview?) await preview.close();
+    video.onRelease?.call();
+  }
 
   VoidCallback? _listener;
 
@@ -1060,7 +1117,7 @@ final class _Visit {
     session = null;
     source?.onRelease?.call();
     source = null;
-    video?.onRelease?.call();
+    if (video case final video?) unawaited(_giveBack(video));
     video = null;
   }
 }

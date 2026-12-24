@@ -7,6 +7,7 @@ import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/column/column_parts.dart';
+import 'package:mpx_editor/src/skin/crop_corners.dart';
 import 'package:mpx_editor/src/skin/crop_wheel.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
@@ -138,6 +139,18 @@ class EditorCropPanel extends EditModePanel {
           width: double.infinity,
           onPressed: crop.mirror,
         ),
+      if (EditorCropCorners.isOffered(surface))
+        EditorCropCorners(
+          surface: surface,
+          look: look,
+          builder: (open) => EditorGlyphButton(
+            glyph: glyphs.corners,
+            label: labels.corners,
+            tokens: tokens,
+            width: double.infinity,
+            onPressed: open,
+          ),
+        ),
       if (crop.value.reset case final reset when reset != CropReset.none)
         EditorGlyphButton(
           glyph: glyphs.reset,
@@ -227,6 +240,20 @@ class _Column extends StatelessWidget {
                   ],
                 ),
               ),
+            if (EditorCropCorners.isOffered(surface))
+              EditorColumnPart(
+                look: look,
+                child: EditorCropCorners(
+                  surface: surface,
+                  look: look,
+                  builder: (open) => EditorCell(
+                    look: look,
+                    glyph: look.glyphs.corners,
+                    label: labels.corners,
+                    onPressed: open,
+                  ),
+                ),
+              ),
             EditorColumnPart(
               look: look,
               child: EditorCell(
@@ -305,6 +332,17 @@ class _ActionsState extends State<_Actions> {
                 tokens: tokens,
                 isAccented: crop.value.ratio != null,
                 onPressed: () => unawaited(_pickRatio()),
+              ),
+            if (EditorCropCorners.isOffered(widget.surface))
+              EditorCropCorners(
+                surface: widget.surface,
+                look: widget.look,
+                builder: (open) => EditorGlyphButton(
+                  glyph: glyphs.corners,
+                  label: labels.corners,
+                  tokens: tokens,
+                  onPressed: open,
+                ),
               ),
             Flexible(
               child: TweenAnimationBuilder(

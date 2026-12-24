@@ -3,13 +3,14 @@ package dev.mpx.player
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaDataSource
-import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.inspector.MediaExtractorCompat
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.abs
@@ -19,6 +20,7 @@ import kotlin.math.max
  * The platform's frame readers ([PlayerFrameHostApi]), one per open video.
  * Every call is on the main thread.
  */
+@UnstableApi
 internal class MpxFrameReaders(private val context: Context) : PlayerFrameHostApi {
     private val readers = HashMap<Long, MpxFrameReader>()
     private var nextId = 1L
@@ -58,14 +60,20 @@ internal class MpxFrameReaders(private val context: Context) : PlayerFrameHostAp
 
 /**
  * Reads single frames of one video, one at a time: the time of the frame from
- * the media extractor ([SampleTimes]), its picture from the metadata
- * retriever, which applies the track's rotation and gives standard range.
+ * its samples ([SampleTimes]), its picture from the metadata retriever, which
+ * applies the track's rotation and gives standard range.
+ *
+ * The samples are read as the player reads them, not by the platform's
+ * extractor: the two round times and read edit lists differently, and asked
+ * for the time of the frame a player stands on, that one may give the frame
+ * before.
  *
  * Both are opened at the first frame and kept, on the reader's own thread;
  * reads block there while bytes are missing. A cancel wakes them, and what was
  * open is opened again for the next frame: a retriever whose source failed is
  * not to be trusted.
  */
+@UnstableApi
 internal class MpxFrameReader(
     private val context: Context,
     private val source: NativePlayerSource,
@@ -93,7 +101,7 @@ internal class MpxFrameReader(
     // What the thread keeps open between frames.
     private class Open(
         val retriever: MediaMetadataRetriever,
-        val extractor: MediaExtractor,
+        val extractor: MediaExtractorCompat,
         val sources: List<MediaDataSource>,
         val longSide: Int,
     )
@@ -175,7 +183,7 @@ internal class MpxFrameReader(
     private fun open(): Open {
         val sources = ArrayList<MediaDataSource>()
         val retriever = MediaMetadataRetriever()
-        val extractor = MediaExtractor()
+        val extractor = MediaExtractorCompat(context)
         try {
             val file = source.fileUrl
             if (file != null) {
@@ -216,7 +224,7 @@ internal class MpxFrameReader(
 
     private fun letGo(
         retriever: MediaMetadataRetriever,
-        extractor: MediaExtractor,
+        extractor: MediaExtractorCompat,
         sources: List<MediaDataSource>,
     ) {
         extractor.release()
@@ -242,14 +250,14 @@ internal class MpxFrameReader(
     // The key frame nearest to [position], or null when it is further than a
     // strip can stand: a video of few key frames would fill it with one
     // picture.
-    private fun keyFrameNear(extractor: MediaExtractor, position: Long): Long? {
-        extractor.seekTo(position, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+    private fun keyFrameNear(extractor: MediaExtractorCompat, position: Long): Long? {
+        extractor.seekTo(position, MediaExtractorCompat.SEEK_TO_CLOSEST_SYNC)
         val time = extractor.sampleTime
         return time.takeIf { it >= 0 && abs(it - position) <= NEARBY_US }
     }
 
-    private fun shownAt(extractor: MediaExtractor, position: Long): Long? {
-        extractor.seekTo(position, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+    private fun shownAt(extractor: MediaExtractorCompat, position: Long): Long? {
+        extractor.seekTo(position, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
         return SampleTimes.shownAt(position, { extractor.sampleTime }, { extractor.advance() })
     }
 

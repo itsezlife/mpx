@@ -56,11 +56,30 @@ void main() {
       expect(paint.needsFrames.value, isFalse);
     });
 
-    test('goes on when the finger lifts, whatever is touched meanwhile', () {
+    test('goes on when the finger lifts, and is there at once for the next '
+        'touch, which counts', () {
       driver
         ..down(middle)
         ..wait(520)
-        ..up(middle);
+        ..up(middle)
+        ..wait(10);
+      expect(paint.value.phase, const PaintPhase$Finishing());
+      expect(driver.steps, 0);
+
+      driver.draw(const Offset(50, 150), const Offset(90, 150));
+      final [fill as PaintItem$Stroke, stroke as PaintItem$Stroke] =
+          driver.items;
+      expect(fill.size, greaterThan(4472));
+      expect(stroke.path.points.length, greaterThan(1));
+      expect(driver.steps, 2);
+      expect(paint.value.isReady, isTrue);
+    });
+
+    test('under the finger that made it takes every other touch, which does '
+        'nothing', () {
+      driver
+        ..down(middle)
+        ..wait(520);
       for (var id = 2; id < 7; id++) {
         expect(driver.down(const Offset(50, 150), id: id), isTrue);
         driver
@@ -76,10 +95,11 @@ void main() {
 
       expect(driver.items, hasLength(1));
       expect(driver.steps, 1);
-      // The one that is still down does nothing.
+      // Those that are still down do nothing.
       driver
         ..move(const Offset(50, 190), id: 5)
-        ..up(const Offset(50, 190), 5);
+        ..up(const Offset(50, 190), 5)
+        ..up(middle);
       expect(paint.value.isReady, isTrue);
       driver.draw(const Offset(50, 150), const Offset(90, 150));
       expect(driver.items, hasLength(2));
@@ -362,17 +382,17 @@ void main() {
       expect(driver.steps, 1);
     });
 
-    test('a burst of strokes: one that begins while a head grows is dropped, '
-        'and never joins the last one', () {
+    test('a burst of strokes: each is there, and the next one ends the head '
+        'that grows', () {
       for (var i = 0; i < 6; i++) {
         driver
           ..draw(from, to)
           ..wait(100);
       }
+      expect(driver.items, hasLength(6));
       driver.wait(500);
 
-      // The strokes take 80 ms each: every third is after the head.
-      expect(driver.items.length, inInclusiveRange(2, 3));
+      expect(driver.steps, 6);
       expect(
         driver.items,
         everyElement(
@@ -383,8 +403,52 @@ void main() {
           ),
         ),
       );
-      expect(driver.steps, driver.items.length);
     });
+
+    const red = EditColor(0xFFFF0001);
+    for (final (name, command, check)
+        in <
+          (
+            String,
+            void Function(PaintController paint),
+            bool Function(PaintState state),
+          )
+        >[
+          (
+            'the brush',
+            (paint) => paint.setBrush(PaintBrush.marker),
+            (state) => state.brush == PaintBrush.marker,
+          ),
+          (
+            'the colour',
+            (paint) => paint.setColor(red),
+            (state) => state.tool.color == red,
+          ),
+          (
+            'the size',
+            (paint) => paint.setSize(0.9),
+            (state) => state.tool.size == 0.9,
+          ),
+          (
+            'a shape',
+            (paint) => paint.addShape(PaintShapeKind.ellipse),
+            (state) => state.shape != null,
+          ),
+          ('clear', (paint) => paint.clear(), (state) => state.paint == null),
+        ]) {
+      test('$name is taken while a head grows, which is there at once', () {
+        driver.draw(from, to);
+        final steps = driver.steps;
+        command(paint);
+        expect(check(paint.value), isTrue);
+        expect(driver.steps, greaterThan(steps));
+        final arrow = driver.events.whereType<PaintEvent$Step>().first.paint!;
+        expect(
+          (arrow.items.single as PaintItem$Stroke).brush,
+          PaintBrush.arrow,
+        );
+      });
+    }
 
     test('a dot has none, and does not wait', () {
       driver.tap(from);

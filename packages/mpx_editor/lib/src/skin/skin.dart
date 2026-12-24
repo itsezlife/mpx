@@ -6,6 +6,7 @@ export 'colour_panel.dart';
 export 'column/column_bars.dart';
 export 'column/column_parts.dart';
 export 'column/draw_column.dart';
+export 'crop_corners.dart';
 export 'crop_panel.dart';
 export 'crop_wheel.dart';
 export 'cutout_panel.dart';

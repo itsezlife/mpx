@@ -32,6 +32,10 @@ abstract final class MediaEditor {
   /// [slots] and [entityPicture] are the host's part, [look] or a whole [skin]
   /// what it looks like, [policy] how it behaves, as in [EditSurface.policy].
   ///
+  /// [qualityPreview] makes what shows a video in the quality the user
+  /// chooses, once per call and before the session is loaded. The host closes
+  /// it when the call completes, before the video's player goes.
+  ///
   /// Opening closes the keyboard and nothing opens it again. The system's
   /// back goes one level back in the editor. A second call while an editor is
   /// open on the same navigator is dropped and returns null.
@@ -52,6 +56,7 @@ abstract final class MediaEditor {
     EditPolicy Function(EditPolicy preset)? policy,
     EditorLook look = const EditorLook(),
     EditSkin? skin,
+    SessionQualityPreview Function(EditSession session)? qualityPreview,
     bool useRootNavigator = false,
   }) async {
     final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
@@ -90,6 +95,7 @@ abstract final class MediaEditor {
           skin: skin ?? EditorSkin(look),
           scope: scope,
           policy: policy,
+          qualityPreview: qualityPreview?.call(surface.session),
           duration: MediaQuery.maybeDisableAnimationsOf(context) ?? false
               ? Duration.zero
               : look.motion.picture,
@@ -110,6 +116,7 @@ class _EditorRoute extends PageRoute<void> {
     required this.skin,
     required this.scope,
     required this.policy,
+    required this.qualityPreview,
     required this.duration,
     required this.onGone,
   });
@@ -119,6 +126,7 @@ class _EditorRoute extends PageRoute<void> {
   final EditSkin skin;
   final EditPolicy Function(EditPolicy preset)? scope;
   final EditPolicy Function(EditPolicy preset)? policy;
+  final SessionQualityPreview? qualityPreview;
   final Duration duration;
   final VoidCallback onGone;
 
@@ -182,6 +190,7 @@ class _EditorRoute extends PageRoute<void> {
         controller: surface,
         skin: skin,
         policy: policy,
+        qualityPreview: qualityPreview,
       )) {
         final editor when scope != null => EditPolicyScope(
           policy: scope!,

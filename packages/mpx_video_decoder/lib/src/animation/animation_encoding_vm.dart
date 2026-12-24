@@ -35,7 +35,7 @@ Future<EncodedAnimation> $encodeAnimation(
   final answers = ReceivePort();
   SendPort? commands;
   var isCancelled = false;
-  cancellation?.onCancel(() {
+  final forget = cancellation?.onCancel(() {
     isCancelled = true;
     commands?.send(null);
   });
@@ -67,6 +67,7 @@ Future<EncodedAnimation> $encodeAnimation(
     }
     throw const AnimationEncodeFailed(AnimationEncodeFailed.encoder);
   } finally {
+    forget?.call();
     answers.close();
   }
 }

@@ -741,7 +741,7 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
   }
 
   Future<void> _settle(ViewerController? viewer) async {
-    await viewer?.whenAtRest();
+    await viewer?.whenPageRests();
     _isSettling = false;
     if (!mounted || viewer != null && !viewer.isOpen) return;
     final editor = _editor!;

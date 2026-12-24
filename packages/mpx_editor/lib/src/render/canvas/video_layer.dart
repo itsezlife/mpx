@@ -50,6 +50,63 @@ class VideoLayer extends StatelessWidget {
   }
 }
 
+/// A finished excerpt of the video, in the place of the result on the canvas
+/// of [controller]. It takes no fingers.
+class ExcerptLayer extends StatelessWidget {
+  /// Shows [surface].
+  const ExcerptLayer({
+    required this.controller,
+    required this.surface,
+    required this.padding,
+    super.key,
+  });
+
+  /// The canvas it lies on.
+  final EditCanvasController controller;
+
+  /// The excerpt.
+  final VideoSurface surface;
+
+  /// What the host's bars cover.
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ClipRect(
+      child: CustomSingleChildLayout(
+        delegate: _ExcerptPlace(controller, padding),
+        child: Builder(builder: surface.buildPicture),
+      ),
+    ),
+  );
+}
+
+class _ExcerptPlace extends SingleChildLayoutDelegate {
+  _ExcerptPlace(this.controller, this.padding)
+    : super(
+        relayout: Listenable.merge([controller.view, controller.placement]),
+      );
+
+  final EditCanvasController controller;
+  final EdgeInsets padding;
+
+  Rect _placeOn(Size size) => controller.placement.value == null
+      ? controller.viewOn(size, padding: padding)?.result ?? Rect.zero
+      : Rect.zero;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.tight(_placeOn(constraints.biggest).size);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) =>
+      _placeOn(size).topLeft;
+
+  @override
+  bool shouldRelayout(_ExcerptPlace oldDelegate) =>
+      oldDelegate.controller != controller || oldDelegate.padding != padding;
+}
+
 /// Where the video lies on a canvas of some size.
 @immutable
 final class _Place {

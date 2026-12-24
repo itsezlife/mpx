@@ -204,6 +204,10 @@ class VideoExportTest {
         // Decoding order: the frame wanted comes after later ones.
         val reordered = listOf(0L, 133_333L, 66_666L, 33_333L, 100_000L, 266_666L)
         assertEquals(33_333, shown(50_000, reordered))
+        // An edit list leaves the frames before zero out.
+        assertEquals(0, shown(20_000, listOf(-66_666L, -33_333L, 0L, 33_333L)))
+        // Before the first frame there is none: the asked time stands.
+        assertEquals(20_000, shown(20_000, listOf(-33_333L, 66_666L, 100_000L)))
         assertEquals(100_000, shown(120_000, reordered))
         // Nothing before the start: there is no frame to go back to.
         assertEquals(10, shown(10, listOf(20L, 30L)))

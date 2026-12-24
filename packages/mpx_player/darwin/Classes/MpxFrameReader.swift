@@ -181,7 +181,7 @@ final class MpxFrameReader {
     let tolerance = request.exact ? CMTime.zero : MpxFrameReader.nearby
     generator.requestedTimeToleranceBefore = tolerance
     generator.requestedTimeToleranceAfter = tolerance
-    let time = MpxFrameReader.clamp(request.positionUs, to: track.timeRange)
+    let time = MpxFrameReader.clamp(request.positionUs, to: track)
     generator.generateCGImagesAsynchronously(forTimes: [NSValue(time: time)]) {
       [weak self] _, image, actual, result, error in
       guard let self else { return }
@@ -210,10 +210,14 @@ final class MpxFrameReader {
     job.finish(result)
   }
 
-  // The time inside the picture's own track: past its last frame (a longer
-  // sound track, the end itself) the generator fails instead of giving it.
-  private static func clamp(_ positionUs: Int64, to range: CMTimeRange) -> CMTime {
+  // The time inside a piece of the picture's own track: past its last frame (a
+  // longer sound track, the end itself) and in a gap of its edit list, as a
+  // picture that begins late starts with, the generator fails. The frame
+  // before shows there, or the first one where none is.
+  private static func clamp(_ positionUs: Int64, to track: AVAssetTrack) -> CMTime {
     let time = CMTime(value: positionUs, timescale: microseconds)
+    let pieces = track.segments.filter { !$0.isEmpty }.map { $0.timeMapping.target }
+    let range = pieces.last { $0.start <= time } ?? pieces.first ?? track.timeRange
     let last = CMTimeSubtract(range.end, CMTime(value: 1, timescale: microseconds))
     return CMTimeMaximum(range.start, CMTimeMinimum(time, last))
   }

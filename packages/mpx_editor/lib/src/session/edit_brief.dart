@@ -64,5 +64,5 @@ final class EditBrief {
 
   /// The still to make under [settings].
   OutputSpec outputFor(ExportSettings settings) =>
-      settings.photoHd ? hdOutput ?? output : output;
+      settings.outputOf(output, hd: hdOutput);
 }

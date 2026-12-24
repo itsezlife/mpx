@@ -340,14 +340,7 @@ class _CoverStage extends StatelessWidget {
       await picker.pickImage(() => pick!(context));
     } on Object catch (error, stackTrace) {
       // The choice stays open; the host told its user, or nothing was to say.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while the host was asked for a cover'),
-        ),
-      );
+      EditOp.hostFailed.report(error, stackTrace, what: 'cover');
     }
   }
 

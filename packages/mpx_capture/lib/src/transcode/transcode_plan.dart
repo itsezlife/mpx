@@ -49,7 +49,9 @@ final class TranscodePlan {
   /// Throws a [CaptureFailed] with the code
   /// [PreparationFailed.unsupportedEdits] when the recipe holds something no
   /// video export draws: a colour tool for stills only (one outside
-  /// [VideoTone.support]), a cutout.
+  /// [VideoTone.support]), a cutout. With [PreparationFailed.unsupported] when
+  /// the frames of [source] would have to be encoded and this device cannot
+  /// ([SourceVideo.isEncodable]).
   factory TranscodePlan.of(
     SourceVideo source, {
     CompressionPreset? preset,
@@ -57,6 +59,12 @@ final class TranscodePlan {
     VideoTrim? excerpt,
   }) {
     final whole = TranscodePlan._whole(source, preset, edits);
+    if (!source.isEncodable && !whole.compression.passthrough) {
+      throw const CaptureFailed(
+        'this device cannot encode the video',
+        code: PreparationFailed.unsupported,
+      );
+    }
     return excerpt == null ? whole : whole._excerpt(excerpt, source);
   }
 

@@ -54,6 +54,13 @@ final class LocalMedia {
   /// [named] in HLG.
   static const MediaKey namedHdr = MediaKey.remote('named_hlg');
 
+  /// Grey, 320 x 180, with a white flash; its picture begins at 500 ms, its
+  /// sound at 0.
+  static const MediaKey late = MediaKey.remote('late_empty_edit');
+
+  /// The like without an edit list: its first frame is at 67 ms.
+  static const MediaKey lateUnlisted = MediaKey.remote('late_no_edit_list');
+
   /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
@@ -90,6 +97,8 @@ final class LocalMedia {
         'named',
         'named_turned',
         'named_hlg',
+        'late_empty_edit',
+        'late_no_edit_list',
       ])
         name: await asset('$name.mp4'),
       'garbage': Uint8List.fromList(

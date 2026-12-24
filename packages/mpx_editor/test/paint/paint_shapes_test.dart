@@ -7,6 +7,22 @@ import 'package:mpx_editor/mpx_editor.dart';
 import 'paint_driver.dart';
 
 void main() {
+  test('a colour that was only tried is a step once the shape is let go '
+      'of', () {
+    final driver = PaintDriver();
+    const red = EditColor(0xFFFF0001);
+    driver.paint
+      ..addShape(PaintShapeKind.ellipse)
+      ..setColor(red, isDone: false);
+    expect(driver.steps, 1);
+    driver.paint
+      ..releaseShape()
+      ..releaseShape();
+    expect(driver.steps, 2);
+    final step = driver.events.last as PaintEvent$Step;
+    expect((step.paint!.items.single as PaintShape).color, red);
+  });
+
   late PaintDriver driver;
   late PaintController paint;
 

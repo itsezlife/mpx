@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// The words of the editor, shown and read by screen readers; the host's own
 /// in its language.
@@ -19,6 +20,7 @@ final class EditorLabels {
     this.discardText = 'Are you sure you want to discard all changes?',
     this.discard = 'Discard',
     this.notOpened = 'This item cannot be opened',
+    this.notEncodable = 'This device cannot edit this video',
     this.notRestored = 'The earlier edit could not be opened',
     this.notFinished = 'Could not finish the edit',
     this.videoTooLarge = 'The video is too large to send',
@@ -36,6 +38,11 @@ final class EditorLabels {
     this.ratioFree = 'Free',
     this.ratioOriginal = 'Original',
     this.ratioSquare = 'Square',
+    this.corners = 'Corners',
+    this.cornersLarge = 'Large',
+    this.cornersMedium = 'Medium',
+    this.cornersSmall = 'Small',
+    this.cornersNone = 'None',
     this.adjust = 'Adjust',
     this.tints = 'Tints',
     this.blur = 'Blur',
@@ -130,6 +137,15 @@ final class EditorLabels {
   /// Over an item that could not be opened.
   final String notOpened;
 
+  /// A video this device cannot make another one of.
+  final String notEncodable;
+
+  /// The word for an item that was not opened because of [error].
+  String notOpenedFor(Object error) => switch (error) {
+    VideoNotEncodable() => notEncodable,
+    _ => notOpened,
+  };
+
   /// The saved edit was left out.
   final String notRestored;
 
@@ -184,6 +200,21 @@ final class EditorLabels {
 
   /// The ratio 1:1.
   final String ratioSquare;
+
+  /// The choice of the corners a picture is cut to.
+  final String corners;
+
+  /// The roundest of the [corners], from a quarter of the shorter side.
+  final String cornersLarge;
+
+  /// Those from a sixth.
+  final String cornersMedium;
+
+  /// Any smaller.
+  final String cornersSmall;
+
+  /// Square ones.
+  final String cornersNone;
 
   // --- Colour ---
 
@@ -454,5 +485,13 @@ final class EditorLabels {
     CropRatio$Original() => ratioOriginal,
     CropRatio$Of(width: 1, height: 1) => ratioSquare,
     CropRatio$Of(:final width, :final height) => '$width:$height',
+  };
+
+  /// The name of corners of [radius], a fraction of the shorter side.
+  String nameOfCorners(double radius) => switch (radius) {
+    0 => cornersNone,
+    < 1 / 6 => cornersSmall,
+    < 1 / 4 => cornersMedium,
+    _ => cornersLarge,
   };
 }

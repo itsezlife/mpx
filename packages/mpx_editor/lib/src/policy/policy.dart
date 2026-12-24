@@ -5,6 +5,7 @@
 library;
 
 export 'edit_environment.dart';
+export 'edit_op.dart';
 export 'edit_reach.dart';
 export 'edit_tool.dart';
 export 'edit_tool_table.dart';

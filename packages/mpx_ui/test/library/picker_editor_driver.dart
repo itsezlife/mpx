@@ -10,35 +10,7 @@ import 'package:mpx_library/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
-
-/// A page that notes what the editor asks of it.
-final class FakeEditPage implements PickerEditPage {
-  bool canBeHeld = true;
-  void Function()? onBack;
-  int holds = 0;
-  int releases = 0;
-  final List<(MediaKey, EditedPicture?)> prepared = [];
-
-  bool get isHeld => holds > releases;
-
-  @override
-  bool hold(void Function() onBack) {
-    if (!canBeHeld) return false;
-    this.onBack = onBack;
-    holds++;
-    return true;
-  }
-
-  @override
-  void release() => releases++;
-
-  @override
-  Future<void> whenAtRest() async {}
-
-  @override
-  Future<void> prepare(MediaKey key, EditedPicture? picture) async =>
-      prepared.add((key, picture));
-}
+import 'package:mpx_ui/testing.dart';
 
 /// A [PickerEditor] over drawn photos of a fake library's sizes, kept in
 /// memory.
@@ -109,6 +81,7 @@ final class PickerEditorDriver {
         videoBitrate: 8000000,
         frameRate: 25,
         hasAudio: true,
+        isEncodable: isEncodable,
       ),
       sourceBytes: asset.byteSize,
       path: '/clip.mp4',
@@ -119,6 +92,9 @@ final class PickerEditorDriver {
       },
     );
   }
+
+  /// Whether the device makes other videos of those opened.
+  bool isEncodable = true;
 
   final FakePlayerBackend backend = FakePlayerBackend(
     videoSize: const ui.Size(1920, 1080),
@@ -155,7 +131,7 @@ final class PickerEditorDriver {
   late final PickerEditor editor;
   final FakeEditFiles files = FakeEditFiles();
   final FakePixelEncoder pixels = FakePixelEncoder();
-  final FakeEditPage page = FakeEditPage();
+  final FakePickerEditPage page = FakePickerEditPage();
   final List<LibraryAsset> opened = [];
   final List<(MediaKey, EditResult?)> changes = [];
 

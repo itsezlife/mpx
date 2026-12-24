@@ -28,12 +28,12 @@ class EditorCover extends StatelessWidget {
       EditSessionState$Loading() => IgnorePointer(
         child: Center(child: spinner),
       ),
-      EditSessionState$Failed() => IgnorePointer(
+      EditSessionState$Failed(:final error) => IgnorePointer(
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: Text(
-              labels.notOpened,
+              labels.notOpenedFor(error),
               textAlign: TextAlign.center,
               style: DefaultTextStyle.of(
                 context,

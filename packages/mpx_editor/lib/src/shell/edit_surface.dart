@@ -18,6 +18,7 @@ import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
 import 'package:mpx_editor/src/text/text.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// The whole editor over [controller]: the picture, the tools, the host's
 /// bars, the notices and the prompts, in the look of [skin].
@@ -40,6 +41,7 @@ class EditSurface extends StatefulWidget {
     this.background,
     this.toolRow,
     this.coverDelay = Duration.zero,
+    this.qualityPreview,
     super.key,
   });
 
@@ -71,6 +73,11 @@ class EditSurface extends StatefulWidget {
   /// takes no touch from the first moment.
   final Duration coverDelay;
 
+  /// Shows a video in the quality the user chose in place of its picture,
+  /// outside of the crop; null shows none. The same one for as long as the
+  /// surface is there.
+  final ValueListenable<QualityPreviewPhase>? qualityPreview;
+
   @override
   State<EditSurface> createState() => _EditSurfaceState();
 }
@@ -96,6 +103,7 @@ class _EditSurfaceState extends State<EditSurface> {
           background: widget.background ?? widget.skin.background,
           toolRow: widget.toolRow,
           coverDelay: widget.coverDelay,
+          qualityPreview: widget.qualityPreview,
         ),
       ),
     ),
@@ -111,6 +119,7 @@ class _Surface extends StatefulWidget {
     required this.background,
     required this.toolRow,
     required this.coverDelay,
+    required this.qualityPreview,
   });
 
   final EditSurfaceController surface;
@@ -120,6 +129,7 @@ class _Surface extends StatefulWidget {
   final Color background;
   final Widget? toolRow;
   final Duration coverDelay;
+  final ValueListenable<QualityPreviewPhase>? qualityPreview;
 
   @override
   State<_Surface> createState() => _SurfaceState();
@@ -345,6 +355,7 @@ class _SurfaceState extends State<_Surface>
                         ? layout.betweenOf(metricsOf(null))
                         : layout.paddingOf(metricsOf(null)),
                     overlay: panel?.buildOverlay(context, _surface),
+                    qualityPreview: widget.qualityPreview,
                     skin: skin,
                   ),
                 ),
@@ -444,9 +455,14 @@ class _Picture extends StatelessWidget {
     required this.padding,
     required this.resting,
     required this.overlay,
+    required this.qualityPreview,
     required this.skin,
   });
 
+  static const ValueListenable<QualityPreviewPhase> _noPreview =
+      AlwaysStoppedAnimation(QualityPreviewPhase$Idle());
+
+  final ValueListenable<QualityPreviewPhase>? qualityPreview;
   final EditSurfaceController surface;
   final Color background;
   final EdgeInsets padding;
@@ -471,12 +487,17 @@ class _Picture extends StatelessWidget {
         final size = constraints.biggest;
         return ListenableBuilder(
           listenable: Listenable.merge([panel, if (isCrop) session.crop.scene]),
-          child: EditCanvas(
-            controller: canvas,
-            preview: preview,
-            padding: padding,
-            clip: clip,
-            overlay: ValueListenableBuilder(
+          child: ValueListenableBuilder(
+            valueListenable: qualityPreview ?? _noPreview,
+            builder: (context, quality, overlay) => EditCanvas(
+              controller: canvas,
+              preview: preview,
+              padding: padding,
+              clip: clip,
+              excerpt: quality.excerpt,
+              overlay: overlay,
+            ),
+            child: ValueListenableBuilder(
               valueListenable: surface.samples,
               builder: (context, samples, _) => samples == null
                   ? ValueListenableBuilder(

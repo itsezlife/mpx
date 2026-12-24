@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/render/render.dart';
@@ -17,6 +18,13 @@ final class FakeEditFiles implements EditFiles {
 
   /// Fails every write with this, while it is set.
   Exception? failure;
+
+  /// Whether writes wait, each for its own completer in [held].
+  bool hold = false;
+
+  /// The writes that began while [hold] was set, in order: complete one to let
+  /// it go on.
+  final List<Completer<void>> held = [];
 
   /// Where [pathOf] says the files are, for what is only told of them; none
   /// is there.
@@ -40,6 +48,11 @@ final class FakeEditFiles implements EditFiles {
 
   @override
   Future<void> write(RecipeAssetId name, Uint8List bytes) async {
+    if (hold) {
+      final gate = Completer<void>();
+      held.add(gate);
+      await gate.future;
+    }
     if (failure case final failure?) throw failure;
     writes.add(name);
     files[name] = bytes;

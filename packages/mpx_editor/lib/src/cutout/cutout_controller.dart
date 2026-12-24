@@ -64,17 +64,14 @@ final class CutoutController
     CutoutPolicy? policy,
     EditEnvironment? environment,
   }) : policy =
-           policy ?? CutoutPolicy.forEnvironment(environment ?? _thisPlatform),
+           policy ??
+           CutoutPolicy.forEnvironment(
+             environment ?? EditEnvironment.forPlatform(),
+           ),
        _part = part,
        _reported = part {
     _state = ValueNotifier(_buildState());
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// How far a finger may go and still be a tap, in logical pixels.
   static const double _tapReach = 18;
@@ -232,7 +229,7 @@ final class CutoutController
       final still = await picture!.readStill();
       if (!isCurrent()) return;
       if (!_hasTransparency(still)) found = await segmenter.segment(still);
-    } on SegmentationFailed catch (error) {
+    } on SegmentationFailed catch (error, stackTrace) {
       if (!isCurrent()) return;
       if (error.code == SegmentationFailed.unavailable &&
           segmenter.availability.value is! SegmentationAvailability$Available) {
@@ -241,17 +238,11 @@ final class CutoutController
         return _followSegmenter();
       }
       // As where nothing is found: the mask is worked by hand.
+      EditOp.subjectsNotSought.report(error, stackTrace);
     } on Object catch (error, stackTrace) {
       // The picture may have gone with whoever had it.
       if (!isCurrent()) return;
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while looking for subjects to cut out'),
-        ),
-      );
+      EditOp.subjectsNotSought.report(error, stackTrace);
     }
     if (!isCurrent()) return;
     if (found != null && found.instances.isNotEmpty) {

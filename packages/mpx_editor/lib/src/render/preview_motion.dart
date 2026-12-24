@@ -233,7 +233,8 @@ final class MovingPicture {
 
   ui.Image? _frame;
   int _index = 0;
-  bool _isWaiting = false;
+  int _reads = 0;
+  int _seeks = 0;
   bool _hasFailed = false;
   bool _isDisposed = false;
   bool _isReleased = false;
@@ -245,7 +246,7 @@ final class MovingPicture {
 
   void _ask(Duration time, int side) {
     final loop = _loop;
-    if (loop == null || _isWaiting || _hasFailed || _isDisposed) return;
+    if (loop == null || _reads > 0 || _hasFailed || _isDisposed) return;
     final index = loop.frameAt(time);
     if (index == _index) return;
     if (index == 0) {
@@ -259,41 +260,36 @@ final class MovingPicture {
     final loop = _loop;
     if (loop == null || !moves) return;
     final index = loop.frameAt(time);
+    // One that was given up may still be under way: the last one counts.
+    final seek = ++_seeks;
     if (index == _index) return;
     if (index == 0) return _show(0, null);
-    _isWaiting = true;
+    final image = await _read(loop.timeOf(index), side);
+    if (_isDisposed || seek != _seeks) return image.dispose();
+    _show(index, image);
+  }
+
+  // The picture stays for as long as one of its frames is on its way.
+  Future<ui.Image> _read(Duration time, int side) async {
+    _reads++;
     try {
-      final image = await _picture.frameAt(loop.timeOf(index), side);
-      if (_isDisposed) return image.dispose();
-      _show(index, image);
+      return await _picture.frameAt(time, side);
     } finally {
-      _isWaiting = false;
-      if (_isDisposed) _release();
+      _reads--;
+      if (_isDisposed && _reads == 0) _release();
     }
   }
 
   Future<void> _load(int index, Duration time, int side) async {
-    _isWaiting = true;
     try {
-      final image = await _picture.frameAt(time, side);
-      _isWaiting = false;
+      final image = await _read(time, side);
       if (_isDisposed) return image.dispose();
       _show(index, image);
     } on Object catch (error, stackTrace) {
-      _isWaiting = false;
       _hasFailed = true;
       // It goes on standing still. The export asks again, and fails with it.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while drawing a frame of host content'),
-        ),
-      );
+      EditOp.hostFailed.report(error, stackTrace, what: 'frame');
       if (!_isDisposed) _onChanged();
-    } finally {
-      if (_isDisposed) _release();
     }
   }
 
@@ -310,7 +306,7 @@ final class MovingPicture {
     _isDisposed = true;
     first.dispose();
     _frame?.dispose();
-    if (!_isWaiting) _release();
+    if (_reads == 0) _release();
   }
 
   void _release() {

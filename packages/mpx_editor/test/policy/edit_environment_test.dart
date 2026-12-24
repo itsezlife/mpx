@@ -24,6 +24,25 @@ void main() {
     );
   });
 
+  test('another kind of pointer gives the environment for it; the same kind, '
+      'or one that says nothing, none', () {
+    const desk = EditEnvironment(
+      platform: EditPlatform.web,
+      width: EditWidthClass.wide,
+      input: EditInputClass.pointer,
+    );
+    expect(
+      desk.pointedWith(PointerDeviceKind.stylus),
+      const EditEnvironment(
+        platform: EditPlatform.web,
+        width: EditWidthClass.wide,
+        input: EditInputClass.touch,
+      ),
+    );
+    expect(desk.pointedWith(PointerDeviceKind.trackpad), isNull);
+    expect(desk.pointedWith(PointerDeviceKind.unknown), isNull);
+  });
+
   test('a window is narrow up to 800 pixels', () {
     expect(EditWidthClass.fromWidth(390), EditWidthClass.narrow);
     expect(EditWidthClass.fromWidth(800), EditWidthClass.narrow);

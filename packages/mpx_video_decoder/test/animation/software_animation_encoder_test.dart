@@ -237,6 +237,7 @@ void main() {
         frameRate: 30,
       );
       final path = write(loop);
+      final recorder = RecordingDiagnostics.install();
       Future<void> expectCode(
         String code, {
         Duration duration = const Duration(milliseconds: 100),
@@ -256,6 +257,16 @@ void main() {
         duration: const Duration(minutes: 1),
       );
       await expectCode(AnimationEncodeFailed.unwritable, output: 'nowhere/out');
+      expect(
+        [for (final event in recorder.events) (event.op, event.fields['code'])],
+        [
+          (
+            VideoDecodeOp.animationNotEncoded,
+            AnimationEncodeFailed.unsupported,
+          ),
+          (VideoDecodeOp.animationNotEncoded, AnimationEncodeFailed.unwritable),
+        ],
+      );
     });
   });
 }

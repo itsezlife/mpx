@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
-import 'dart:typed_data';
 
 import 'package:mpx_core/mpx_core.dart';
 import 'package:web/web.dart' as web;
@@ -43,7 +42,7 @@ final class PlatformPixelEncoder$JS implements PixelEncoder {
     try {
       blob = await _blob(
         web.ImageData(
-          _straight(pixels.rgba, alpha: alpha && format.hasAlpha).toJS,
+          pixels.straight(alpha: alpha && format.hasAlpha).toJS,
           pixels.size.width,
           pixels.size.height.toJS,
         ),
@@ -95,24 +94,5 @@ final class PlatformPixelEncoder$JS implements PixelEncoder {
     void onBlob(web.Blob? blob) => done.complete(blob);
     canvas.toBlob(onBlob.toJS, type, quality.toJS);
     return done.future;
-  }
-
-  // A canvas takes colours without the alpha multiplied in. Opaque, the
-  // multiplied ones are already what shows over black.
-  static Uint8ClampedList _straight(Uint8List rgba, {required bool alpha}) {
-    // Clamped and rounded by the list itself.
-    final straight = Uint8ClampedList.fromList(rgba);
-    for (var at = 0; at < straight.length; at += 4) {
-      final a = straight[at + 3];
-      if (a == 255) continue;
-      if (!alpha) {
-        straight[at + 3] = 255;
-      } else if (a != 0) {
-        for (var channel = at; channel < at + 3; channel++) {
-          straight[channel] = (straight[channel] * 255 + a ~/ 2) ~/ a;
-        }
-      }
-    }
-    return straight;
   }
 }

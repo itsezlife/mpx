@@ -87,7 +87,7 @@ final class PaintController
          tools: tools,
          fillsShapes: fillsShapes,
          memory: memory,
-         environment: environment ?? _thisPlatform,
+         environment: environment ?? EditEnvironment.forPlatform(),
        );
 
   PaintController._({
@@ -112,12 +112,6 @@ final class PaintController
       unawaited(_recall(brush: brush, tools: tools, fillsShapes: fillsShapes));
     }
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// The brushes for a picture of [kind], in their order. The blur brush is
   /// for photos only: over moving frames it would have to blur each of them.
@@ -253,10 +247,19 @@ final class PaintController
 
   // --- Commands ---------------------------------------------------------------
 
+  // Whether nothing is under a finger. What only has to finish is there at
+  // once: the user has gone on.
+  bool _isFree() {
+    if (_gesture case _Finish(:final item) when _pointers.isEmpty) {
+      _commit(item);
+    }
+    return _gesture == null;
+  }
+
   /// Takes [brush] in hand, and lets go of a shape, selected or chosen.
   /// Nothing for one that is not among [brushes].
   void setBrush(PaintBrush brush) {
-    if (_gesture != null || !brushes.contains(brush)) return;
+    if (!_isFree() || !brushes.contains(brush)) return;
     _brush = brush;
     _armed = null;
     _select(null);
@@ -269,7 +272,7 @@ final class PaintController
   /// While the user still chooses, [isDone] is false: it shows, but makes no
   /// step of the history yet.
   void setColor(EditColor color, {bool isDone = true}) {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
     if (_brush.usesColor || _selected != null) {
       _setTool(_ink, _tools[_ink]!.copyWith(color: color));
     }
@@ -285,7 +288,7 @@ final class PaintController
   /// Sets the size of the brush in hand, 0 to 1, and the line of the selected
   /// shape; [isDone] as for [setColor].
   void setSize(double size, {bool isDone = true}) {
-    if (_gesture != null || !size.isFinite) return;
+    if (!_isFree() || !size.isFinite) return;
     final brush = _selected == null ? _brush : _ink;
     _setTool(brush, _tools[brush]!.copyWith(size: size));
     _restyle((shape) => PaintShapeEdit.restyle(shape, thickness: _width(_ink)));
@@ -299,7 +302,7 @@ final class PaintController
 
   /// Sets whether shapes are filled, the selected one too.
   void setFillsShapes({required bool fills}) {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
     _fillsShapes = fills;
     _restyle((shape) => PaintShapeEdit.restyle(shape, filled: fills));
     _report();
@@ -312,7 +315,7 @@ final class PaintController
   /// large as usual where a click is; until then the shape is
   /// [PaintState.armed]. Elsewhere, and with [atOnce], it is [addShape].
   void chooseShape(PaintShapeKind kind, {bool atOnce = false}) {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
     if (atOnce || !_policy.drawsShapes) {
       _armed = null;
       return addShape(kind);
@@ -325,7 +328,7 @@ final class PaintController
   /// Takes back the choice of a shape to draw. Returns whether there was one,
   /// so that a key that goes a step back knows whether it did.
   bool disarmShape() {
-    if (_gesture != null || _armed == null) return false;
+    if (!_isFree() || _armed == null) return false;
     _armed = null;
     _publish();
     return true;
@@ -337,7 +340,7 @@ final class PaintController
   /// of taps on a button leaves one shape, and a second choice is not a second
   /// shape.
   void addShape(PaintShapeKind kind) {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
     final replaced = _isFresh ? _selected : null;
     if (replaced == null && isFull) {
       _pending.add(const PaintEvent$Full());
@@ -360,7 +363,9 @@ final class PaintController
   /// Lets go of the selected shape. It stays, and where the policy does not
   /// let it be taken again it is final.
   void releaseShape() {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
+    // A colour or a size that was only tried is seen, so it counts.
+    _report();
     _select(null);
     _publish();
   }
@@ -386,7 +391,7 @@ final class PaintController
   /// nothing where the policy has no copies.
   void duplicateShape() {
     final (selected, duplicate) = (_selected, _policy.duplicate);
-    if (_gesture != null || selected == null || duplicate == null) return;
+    if (!_isFree() || selected == null || duplicate == null) return;
     if (isFull) {
       _pending.add(const PaintEvent$Full());
       return _publish();
@@ -417,7 +422,7 @@ final class PaintController
   /// Takes the selected shape away.
   void removeShape() {
     final selected = _selected;
-    if (_gesture != null || selected == null) return;
+    if (!_isFree() || selected == null) return;
     _items = [..._items]..removeAt(selected);
     _select(null);
     _report();
@@ -426,7 +431,7 @@ final class PaintController
 
   /// Takes everything away, as one step.
   void clear() {
-    if (_gesture != null) return;
+    if (!_isFree()) return;
     _items = const [];
     _select(null);
     _report();
@@ -468,8 +473,9 @@ final class PaintController
   bool pointerDown(CanvasPointer pointer) {
     final view = _view;
     if (view == null || !pointer.position.isFinite) return false;
-    if (_gesture is _Finish) {
-      // Kept from the canvas too: what is finishing is over in a moment.
+    if (!_isFree() && _gesture is _Finish) {
+      // Under the finger that drew it, and kept from the canvas too: it is over
+      // in a moment.
       _pointers[pointer.id] = pointer.position;
       return true;
     }
@@ -689,7 +695,7 @@ final class PaintController
   bool startTransform(Offset focus) {
     final (view, selected) = (_view, _selected);
     // Nor may the canvas zoom under what is finishing.
-    if (_gesture is _Finish) return true;
+    if (!_isFree() && _gesture is _Finish) return true;
     if (view == null || selected == null || _gesture != null) return false;
     if (!focus.isFinite || !_holds(selected, focus, view)) return false;
     _gesture = _Reshape(
@@ -1233,11 +1239,13 @@ final class PaintController
 
   // --- Memory -----------------------------------------------------------------
 
+  static const String _remembered = 'brushes';
+
   Future<void> _recall({
     required PaintBrush? brush,
     required Map<PaintBrush, PaintTool> tools,
     required bool? fillsShapes,
-  }) => _guarded('read the brushes\' settings', () async {
+  }) => EditOp.memoryFailed.guard(what: _remembered, () async {
     final kept = await memory!.read(_memoryKey);
     if (kept == null || _isDisposed || _isSet) return;
     final settings = const PaintSettingsCodec().decode(kept);
@@ -1261,8 +1269,8 @@ final class PaintController
       fillsShapes: _fillsShapes,
     );
     unawaited(
-      _guarded(
-        'keep the brushes\' settings',
+      EditOp.memoryFailed.guard(
+        what: _remembered,
         () => memory.write(
           _memoryKey,
           const PaintSettingsCodec().encode(settings),
@@ -1271,39 +1279,13 @@ final class PaintController
     );
   }
 
-  // A preference that cannot be read or kept must not stop an edit.
-  static Future<void> _guarded(
-    String what,
-    Future<void> Function() call,
-  ) async {
-    try {
-      await call();
-    } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while trying to $what'),
-        ),
-      );
-    }
-  }
-
   // --- Inside -----------------------------------------------------------------
 
   // Another input class has other reaches. Not in the middle of a gesture:
   // another policy would end it.
   void _pointWith(CanvasPointer pointer) {
-    final environment = _environment;
-    final input = EditInputClass.fromKind(pointer.kind);
-    if (environment == null || input == null || _gesture != null) return;
-    if (input == environment.input) return;
-    final next = EditEnvironment(
-      platform: environment.platform,
-      width: environment.width,
-      input: input,
-    );
+    final next = _environment?.pointedWith(pointer.kind);
+    if (next == null || _gesture != null) return;
     _environment = next;
     _follow(PaintPolicy.forEnvironment(next));
   }

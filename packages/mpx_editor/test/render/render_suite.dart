@@ -18,6 +18,7 @@ import 'canvas/video_on_canvas_test.dart' as video_on_canvas_test;
 import 'edit_frame_test.dart' as edit_frame_test;
 import 'edit_picture_test.dart' as edit_picture_test;
 import 'edit_preview_test.dart' as edit_preview_test;
+import 'edit_render_retention_test.dart' as edit_render_retention_test;
 import 'edit_render_test.dart' as edit_render_test;
 import 'frame_loop_writer_test.dart' as frame_loop_writer_test;
 import 'geometry_golden_test.dart' as geometry_golden_test;
@@ -54,6 +55,7 @@ void main() {
   group('edit_frame_test', edit_frame_test.main);
   group('edit_picture_test', edit_picture_test.main);
   group('edit_preview_test', edit_preview_test.main);
+  group('edit_render_retention_test', edit_render_retention_test.main);
   group('edit_render_test', edit_render_test.main);
   group('frame_loop_writer_test', frame_loop_writer_test.main);
   group('geometry_golden_test', geometry_golden_test.main);

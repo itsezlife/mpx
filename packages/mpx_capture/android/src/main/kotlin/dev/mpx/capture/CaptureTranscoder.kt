@@ -117,11 +117,13 @@ class CaptureTranscoder(
         running = current
         val request = current.request
         File(request.output).delete()
-        if (request.edit == null || request.passthrough) {
+        if (request.passthrough) {
             return attempt(current) { launch(current, item(request, source = null)) }
         }
         reader.execute {
-            val read = runCatching { item(request, readSource(request)) }
+            val read = runCatching {
+                item(request, if (request.edit == null) null else readSource(request))
+            }
             main.post {
                 // A cancel may have come first.
                 if (!current.finished) attempt(current) { launch(current, read.getOrThrow()) }
@@ -217,10 +219,12 @@ class CaptureTranscoder(
         val sequence = EditedMediaItemSequence.Builder(item.build()).build()
         return Composition.Builder(sequence)
             .setHdrMode(
-                if (export.toneMap) {
-                    Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
-                } else {
-                    Composition.HDR_MODE_KEEP_HDR
+                when {
+                    !export.toneMap -> Composition.HDR_MODE_KEEP_HDR
+                    HdrToSdr.here == HdrToSdr.DECODER ->
+                        Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_MEDIACODEC
+                    // Without a way it fails on an HDR source, and no other.
+                    else -> Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
                 },
             )
             .build()
@@ -275,7 +279,7 @@ class CaptureTranscoder(
             extractor.seekTo(startUs, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
             return VideoExport.shownAt(
                 startUs,
-                generateSequence(extractor.sampleTime.takeIf { it >= 0 }) {
+                generateSequence(extractor.sampleTime.takeIf { extractor.sampleTrackIndex >= 0 }) {
                     if (extractor.advance()) extractor.sampleTime else null
                 },
             )
@@ -369,7 +373,10 @@ class CaptureTranscoder(
     }
 
     companion object {
-        /** What the Dart `SourceVideo` reads: display size, duration, codec, bitrate, frame rate, audio. */
+        /**
+         * What the Dart `SourceVideo` reads: display size, duration, codec,
+         * bitrate, frame rate, audio, whether it can be encoded here.
+         */
         fun probe(path: String): Map<String, Any?> {
             if (!File(path).canRead()) throw CaptureException.failed("cannot read $path")
             val extractor = MediaExtractor()
@@ -417,6 +424,7 @@ class CaptureTranscoder(
                         "videoBitrate" to videoBitrate(format, audio, retriever),
                         "frameRate" to frameRate(format),
                         "hasAudio" to (audio != null),
+                        "encodable" to (!isHdr(format) || HdrToSdr.here != HdrToSdr.NONE),
                     )
                 } finally {
                     retriever.release()
@@ -425,6 +433,13 @@ class CaptureTranscoder(
                 extractor.release()
             }
         }
+
+        private fun isHdr(video: MediaFormat): Boolean =
+            video.containsKey(MediaFormat.KEY_COLOR_TRANSFER) &&
+                when (video.getInteger(MediaFormat.KEY_COLOR_TRANSFER)) {
+                    MediaFormat.COLOR_TRANSFER_ST2084, MediaFormat.COLOR_TRANSFER_HLG -> true
+                    else -> false
+                }
 
         // An integer from the platform's own extractors, a float elsewhere.
         private fun frameRate(video: MediaFormat): Double? {

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- iOS and macOS: an edited video whose picture begins later than its sound is
+  exported, black until its first frame; it used to fail.
+- Android: an HDR video is encoded on devices whose shaders cannot read it, by
+  the decoder from Android 12. Where there is no way, it fails with
+  `unsupported` before it starts, and `SourceVideo.isEncodable` says so.
+- Testing: `TranscoderHarness.lateSources` runs the contract over videos whose
+  picture begins late.
 - `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
   platform, and as WebP on Android and in browsers that have it: the
   implementation of `mpx_core`'s `PixelEncoder`.

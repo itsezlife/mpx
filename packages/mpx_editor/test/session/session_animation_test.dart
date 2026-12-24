@@ -291,12 +291,12 @@ void main() {
       host.encoder.failure = const AnimationEncodeFailed(
         AnimationEncodeFailed.encoder,
       );
-      final reported = <Object>[];
-      final before = FlutterError.onError;
-      FlutterError.onError = (details) => reported.add(details.exception);
-      addTearDown(() => FlutterError.onError = before);
+      final recorder = RecordingDiagnostics.install();
       await expectStill(host, await host.sticker(), plays: true);
-      expect(reported, [host.encoder.failure]);
+      expect(
+        recorder.events.single,
+        isMpxEvent(op: EditOp.animationNotEncoded, error: host.encoder.failure),
+      );
       expect(host.files, hasLength(1));
     });
   });

@@ -47,7 +47,9 @@ final class PublishJob {
   /// failed item goes back to where it failed, keeping a finished
   /// preparation and every journaled upload (a failed upload goes on from
   /// the parts it sent), and a job failed at the publish stage publishes
-  /// again with the same idempotency key and uploads nothing.
+  /// again with the same idempotency key and uploads nothing. An item whose
+  /// prepared file is gone is prepared again, from its source and with its
+  /// edits.
   ///
   /// Also takes every failed item of a running job (per-item policy) back
   /// to work. Answers false when there is nothing to retry: an unknown or
@@ -64,7 +66,12 @@ final class PublishJob {
   /// (`PublishItem.pageSource`) too; on the VM it is written to a file
   /// first.
   ///
-  /// Answers false for an item that has not failed or a completed job.
+  /// An item that is prepared with edits (`PreparationInput.edits`) takes no
+  /// [source]: the file would be sent without them. Retried without one, it is
+  /// made again; where that fails it stays failed.
+  ///
+  /// Answers false for an item that has not failed, a completed job, or a
+  /// [source] that is not taken.
   bool retryItem(String itemId, {SourceBytes? source}) =>
       _jobs.retryItem(id, itemId, source: source);
 

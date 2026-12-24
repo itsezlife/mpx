@@ -31,6 +31,7 @@ void main() {
         source: source,
         notAVideo: notAVideo,
         outputDirectory: temp.path,
+        lateSources: [source],
       );
     });
 

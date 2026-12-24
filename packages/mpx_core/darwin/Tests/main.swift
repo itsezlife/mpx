@@ -92,12 +92,192 @@ func draw(_ arguments: [String]) throws {
   try pixels.write(to: URL(fileURLWithPath: output))
 }
 
+/// Writes a video of a second at `url`: 25 frames as bright all over as the
+/// frame's number and 100, the first of them at `first` milliseconds.
+func write(_ url: URL, first: Int64) throws {
+  let size = 64
+  let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+  let input = AVAssetWriterInput(
+    mediaType: .video,
+    outputSettings: [
+      AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size, AVVideoHeightKey: size,
+    ])
+  let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+    assetWriterInput: input,
+    sourcePixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferWidthKey as String: size, kCVPixelBufferHeightKey as String: size,
+    ])
+  writer.add(input)
+  writer.startWriting()
+  writer.startSession(atSourceTime: .zero)
+  for number in 0..<25 {
+    while !input.isReadyForMoreMediaData { usleep(1000) }
+    var buffer: CVPixelBuffer?
+    CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
+    CVPixelBufferLockBaseAddress(buffer!, [])
+    memset(
+      CVPixelBufferGetBaseAddress(buffer!), Int32(100 + number),
+      CVPixelBufferGetDataSize(buffer!))
+    CVPixelBufferUnlockBaseAddress(buffer!, [])
+    let time = CMTime(value: first + Int64(number) * 40, timescale: 1000)
+    adaptor.append(buffer!, withPresentationTime: time)
+  }
+  input.markAsFinished()
+  let done = DispatchSemaphore(value: 0)
+  writer.finishWriting { done.signal() }
+  done.wait()
+  try expect(writer.status == .completed, "no video: \(String(describing: writer.error))")
+}
+
+/// The green of the middle pixel.
+func brightness(of buffer: CVPixelBuffer) -> Int {
+  CVPixelBufferLockBaseAddress(buffer, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+  let rows = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self)
+  let y = CVPixelBufferGetHeight(buffer) / 2, x = CVPixelBufferGetWidth(buffer) / 2
+  return Int(rows[y * CVPixelBufferGetBytesPerRow(buffer) + x * 4 + 1])
+}
+
+func composition(over track: AVAssetTrack, maxFrameRate: Float) throws -> AVVideoComposition {
+  let shape = MpxVideoTrack(track)
+  return try MpxVideoCompositor.composition(
+    over: shape, drawing: MpxVideoDrawing(map: MpxVideoFrameMap(of: shape)),
+    size: shape.uprightSize, maxFrameRate: maxFrameRate)
+}
+
+/// Reads a video whose picture begins at `first` milliseconds through the
+/// compositor, from `start` on: black until then and not after.
+func lead(first: Int64, start: Int64, maxFrameRate: Float, in folder: String) throws {
+  let url = URL(fileURLWithPath: "\(folder)/lead_\(first)_\(start)_\(maxFrameRate).mp4")
+  try write(url, first: first)
+  let asset = AVURLAsset(url: url)
+  let track = asset.tracks(withMediaType: .video)[0]
+  let reader = try AVAssetReader(asset: asset)
+  reader.timeRange = CMTimeRange(
+    start: CMTime(value: start, timescale: 1000), end: .positiveInfinity)
+  let output = AVAssetReaderVideoCompositionOutput(
+    videoTracks: [track],
+    videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+  output.videoComposition = try composition(over: track, maxFrameRate: maxFrameRate)
+  reader.add(output)
+  reader.startReading()
+  var count = 0
+  while let sample = output.copyNextSampleBuffer() {
+    let time = CMSampleBufferGetPresentationTimeStamp(sample)
+    let shown = brightness(of: CMSampleBufferGetImageBuffer(sample)!)
+    let isBlack = time < CMTime(value: first, timescale: 1000)
+    if count == 0 {
+      try expect(time.seconds * 1000 <= Double(start) + 0.5, "begins at \(time.seconds)")
+    }
+    try expect(isBlack ? shown == 0 : shown > 80, "\(shown) at \(time.seconds)")
+    count += 1
+  }
+  try expect(reader.status == .completed, "stopped: \(String(describing: reader.error))")
+  try expect(count > 10, "\(count) frames")
+}
+
+/// The frame at any time of such a video, cut to begin at `cut` milliseconds of
+/// it, is the one a reader gives there.
+func frame(first: Int64, cut: Int64, in folder: String) throws {
+  let url = URL(fileURLWithPath: "\(folder)/frame_\(first)_\(cut).mp4")
+  try write(url, first: first)
+  let whole = AVURLAsset(url: url)
+  let short = URL(fileURLWithPath: "\(folder)/frame_\(first)_\(cut)_cut.mp4")
+  let export = AVAssetExportSession(asset: whole, presetName: AVAssetExportPresetPassthrough)!
+  export.outputURL = short
+  export.outputFileType = .mp4
+  export.timeRange = CMTimeRange(start: CMTime(value: cut, timescale: 1000), end: whole.duration)
+  let done = DispatchSemaphore(value: 0)
+  export.exportAsynchronously { done.signal() }
+  done.wait()
+  try expect(export.status == .completed, "not cut: \(String(describing: export.error))")
+  for (asset, name) in [(whole, "whole"), (AVURLAsset(url: short), "cut")] {
+    let track = asset.tracks(withMediaType: .video)[0]
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    reader.add(output)
+    reader.startReading()
+    var times: [CMTime] = []
+    while let sample = output.copyNextSampleBuffer() {
+      if CMSampleBufferGetImageBuffer(sample) == nil { continue }
+      times.append(CMSampleBufferGetPresentationTimeStamp(sample))
+    }
+    try expect(times.count > 10, "\(name): \(times.count) frames")
+    let start = track.segments.first { !$0.isEmpty }!.timeMapping.target.start
+    for time in times where time >= start {
+      for later: Int64 in [0, 15, 30] {
+        let at = time + CMTime(value: later, timescale: 1000)
+        if at >= track.timeRange.end { continue }
+        let begins = MpxVideoCompositor.frameTime(at: at, in: track)
+        let expected = times.last { $0 <= at }!
+        try expect(
+          abs((begins - expected).seconds) < 0.001,
+          "\(name): at \(at.seconds) it is \(begins.seconds), not \(expected.seconds)")
+      }
+    }
+  }
+}
+
+/// Plays such a video, and seeks back to where it has no picture yet.
+func play(first: Int64, in folder: String) throws {
+  let url = URL(fileURLWithPath: "\(folder)/play.mp4")
+  try write(url, first: first)
+  let asset = AVURLAsset(url: url)
+  let item = AVPlayerItem(asset: asset)
+  item.videoComposition = try composition(
+    over: asset.tracks(withMediaType: .video)[0], maxFrameRate: .infinity)
+  let output = AVPlayerItemVideoOutput(
+    outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+  item.add(output)
+  let player = AVPlayer(playerItem: item)
+  player.actionAtItemEnd = .pause
+
+  // The newest frame there is once `isDone`, or after some seconds.
+  func shown(until isDone: (Int?) -> Bool) throws -> Int? {
+    var newest: Int?
+    let limit = Date().addingTimeInterval(10)
+    while !isDone(newest), Date() < limit {
+      RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+      try expect(item.status != .failed, "failed: \(String(describing: item.error))")
+      let now = output.itemTime(forHostTime: CACurrentMediaTime())
+      if output.hasNewPixelBuffer(forItemTime: now),
+        let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil)
+      {
+        newest = brightness(of: buffer)
+      }
+    }
+    return newest
+  }
+  let opened = try shown { $0 != nil }
+  try expect(opened == 0, "opens on \(String(describing: opened))")
+  player.play()
+  let last = CMTime(value: first + 24 * 40, timescale: 1000)
+  let played = try shown { ($0 ?? 0) > 80 && player.currentTime() >= last }
+  try expect((played ?? 0) > 80, "played to \(String(describing: played))")
+  player.pause()
+  player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+  let back = try shown { $0 == 0 }
+  try expect(back == 0, "back at the start shows \(String(describing: back))")
+}
+
 do {
   let arguments = Array(CommandLine.arguments.dropFirst())
   switch arguments.first {
   case "timing": try timing(arguments[1])
   case "unpack": try unpack(arguments[1], into: arguments[2])
   case "draw": try draw(Array(arguments.dropFirst()))
+  case "lead":
+    try lead(
+      first: Int64(try number(arguments[1])), start: Int64(try number(arguments[2])),
+      maxFrameRate: Float(try number(arguments[3])), in: arguments[4])
+  case "frame":
+    try frame(
+      first: Int64(try number(arguments[1])), cut: Int64(try number(arguments[2])),
+      in: arguments[3])
+  case "play": try play(first: Int64(try number(arguments[1])), in: arguments[2])
   default: throw Failed(message: "unknown: \(arguments)")
   }
 } catch {

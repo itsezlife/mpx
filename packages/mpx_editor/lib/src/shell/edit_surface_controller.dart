@@ -294,14 +294,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       if (!_isDisposed) session.adjust.hasFace = hasFace;
     } on Object catch (error, stackTrace) {
       // The edit goes on without the one tool.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while the host looked for a face'),
-        ),
-      );
+      EditOp.hostFailed.report(error, stackTrace, what: 'face');
     }
   }
 

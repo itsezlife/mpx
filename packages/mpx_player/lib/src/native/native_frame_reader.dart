@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
+import 'package:mpx_player/src/player/player_op.dart';
 
 /// A source ready for the platform, and what withdraws it (null when nothing
 /// was published for it).
@@ -66,9 +67,11 @@ final class NativeFrameReader implements PlayerFrameReader {
       return request.answer;
     }
     _waiting.add(request);
-    cancellation?.onCancel(() => _cancel(request));
+    final forget = cancellation?.onCancel(() => _cancel(request));
     if (_running == null) unawaited(_drain());
-    return request.answer;
+    return forget == null
+        ? request.answer
+        : request.answer.whenComplete(forget);
   }
 
   void _cancel(_FrameRequest request) {
@@ -204,6 +207,16 @@ final class _FrameRequest {
 
   void fail(Object error, StackTrace stackTrace) {
     if (isDone) return;
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.warning,
+      PlayerOp.frameNotRead,
+      fields: () => {
+        'milliseconds': position.inMilliseconds,
+        'exact': precision == VideoFramePrecision.exact,
+      },
+      error: error,
+      stackTrace: stackTrace,
+    );
     // The platform's own words are the cause; every failure to read is one
     // code, since nothing a caller can do depends on which it was.
     _completer.completeError(

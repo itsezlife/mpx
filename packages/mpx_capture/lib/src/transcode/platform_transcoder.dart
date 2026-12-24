@@ -57,6 +57,7 @@ final class PlatformTranscoder implements Transcoder {
       videoBitrate: map['videoBitrate'] as int?,
       frameRate: (map['frameRate'] as num?)?.toDouble(),
       hasAudio: map['hasAudio'] as bool? ?? false,
+      isEncodable: map['encodable'] as bool? ?? true,
     );
   }
 

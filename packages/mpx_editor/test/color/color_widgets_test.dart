@@ -130,6 +130,34 @@ void main() {
       }
     });
 
+    testWidgets('its tabs and fields are taken 20 from their middle', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tapAt(
+        tester.getCenter(find.text('Sliders')) + const Offset(0, 20),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsNWidgets(4));
+      for (final away in const [Offset(0, 20), Offset(0, -20)]) {
+        for (var i = 0; i < 4; i++) {
+          final field = find.byType(TextField).at(i);
+          await tester.tapAt(tester.getCenter(field) + away);
+          await tester.pump();
+          final text = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          expect(
+            tester.widget<EditableText>(text).focusNode.hasFocus,
+            isTrue,
+            reason: 'field $i, $away',
+          );
+        }
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('gives each colour on the way, and the last one however it is '
         'closed', (tester) async {
       await open(tester);

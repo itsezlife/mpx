@@ -76,20 +76,21 @@ final class CropController
          motion: motion,
          hasWheel: hasWheel,
          suggestedAngle: suggestedAngle,
-         environment: environment ?? _thisPlatform,
+         environment: environment ?? EditEnvironment.forPlatform(),
        );
 
   CropController._({
     required this.source,
     required GeometryPart? geometry,
-    required this.frame,
+    required CropFrame frame,
     required this.kind,
     required CropPolicy? policy,
     required CropMotion? motion,
     required bool? hasWheel,
     required this.suggestedAngle,
     required EditEnvironment environment,
-  }) : _policy = policy ?? CropPolicy.forEnvironment(environment),
+  }) : _asked = frame,
+       _policy = policy ?? CropPolicy.forEnvironment(environment),
        _environment = policy == null ? environment : null,
        motion = motion ?? CropMotion.forEnvironment(environment),
        _wheelChoice = hasWheel {
@@ -98,12 +99,6 @@ final class CropController
     _grid.rest(_gridAtRest);
     _state = ValueNotifier(_buildState());
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// Scrolls closer together than this are one.
   static const Duration _scrollThrottle = Duration(milliseconds: 20);
@@ -115,7 +110,27 @@ final class CropController
   final MediaDimensions source;
 
   /// The frame the scenario asks for.
-  final CropFrame frame;
+  CropFrame get frame => _asked;
+  CropFrame _asked;
+
+  /// The corners a user may choose for a frame with round ones, as
+  /// [CropShape$RoundedRect.radius]; empty where there is no choice.
+  List<double> get cornerRadii => switch (frame.shape) {
+    CropShape$RoundedRect() => _policy.cornerRadii,
+    CropShape$Rect() || CropShape$Ellipse() => const [],
+  };
+
+  /// Draws a frame with round corners with those of [radius]; another frame
+  /// has none to change.
+  void setCornerRadius(double radius) {
+    if (frame case CropFrame(:final ratio?, shape: CropShape$RoundedRect())) {
+      _asked = CropFrame.locked(
+        ratio: ratio,
+        shape: CropShape.roundedRect(radius),
+      );
+      _publish();
+    }
+  }
 
   /// What is cropped.
   final EditSourceKind kind;
@@ -540,16 +555,9 @@ final class CropController
   // A finger needs larger handles than a mouse. Not in the middle of a
   // gesture: another policy would end it.
   void _pointWith(CanvasPointer pointer) {
-    final environment = _environment;
-    final input = EditInputClass.fromKind(pointer.kind);
-    if (environment == null || input == null) return;
-    if (input == environment.input || _pointers.isNotEmpty) return;
+    final next = _environment?.pointedWith(pointer.kind);
+    if (next == null || _pointers.isNotEmpty) return;
     if (_phase is! CropPhase$Idle) return;
-    final next = EditEnvironment(
-      platform: environment.platform,
-      width: environment.width,
-      input: input,
-    );
     _environment = next;
     _follow(CropPolicy.forEnvironment(next));
   }

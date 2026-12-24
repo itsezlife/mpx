@@ -112,6 +112,11 @@ final class ViewerController extends ChangeNotifier {
     }
   }
 
+  /// Completes when no page and no dismiss drag is on its way, whatever the
+  /// picture on the page is zoomed to, or when the viewer goes. It asks for no
+  /// frame.
+  Future<void> whenPageRests() async => _viewer?._whenPageRests();
+
   /// Decodes the picture of [item] as the page shown would draw it and keeps
   /// it, so that the gallery can put [item] in the place of the one shown with
   /// no frame without a picture. Completes when it is there, when it cannot be
@@ -673,6 +678,7 @@ class MediaViewerState extends State<MediaViewer>
 
   @override
   void dispose() {
+    _endMoves();
     _closeRequested = true;
     _syncSystemBars();
     _controls.removeListener(_syncSystemBars);
@@ -846,6 +852,35 @@ class MediaViewerState extends State<MediaViewer>
 
   bool get _atPage =>
       _drag == 0 && _pages.position.value == _pages.page && !_pages.isSettling;
+
+  // What moves a page or the drag of a dismiss, the drag's end by a spring.
+  late final Listenable _moves = Listenable.merge([
+    _pages,
+    _pages.position,
+    _springBack,
+  ]);
+  Completer<void>? _pageRests;
+
+  Future<void> _whenPageRests() async {
+    if (_atPage) return;
+    if (_pageRests == null) {
+      _pageRests = Completer();
+      _moves.addListener(_onMove);
+    }
+    return _pageRests!.future;
+  }
+
+  void _onMove() {
+    if (_atPage) _endMoves();
+  }
+
+  void _endMoves() {
+    final rests = _pageRests;
+    if (rests == null) return;
+    _pageRests = null;
+    _moves.removeListener(_onMove);
+    rests.complete();
+  }
 
   bool get _atRest {
     final page = _pageKeys[_index]?.currentState;

@@ -43,7 +43,7 @@ abstract final class SaveFileCopy {
     final done = Completer<bool>();
     SendPort? control;
     var cancelled = false;
-    cancellation.onCancel(() {
+    final forget = cancellation.onCancel(() {
       cancelled = true;
       control?.send(null);
     });
@@ -82,6 +82,7 @@ abstract final class SaveFileCopy {
       );
       return await done.future;
     } finally {
+      forget();
       inbox.close();
     }
   }

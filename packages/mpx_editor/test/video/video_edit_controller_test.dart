@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -10,6 +10,17 @@ import 'video_driver.dart';
 
 void main() {
   group('mute', () {
+    test('takes the choice of a cover away, and gives it back with the '
+        'sound', () {
+      final driver = VideoDriver(limits: const VideoEditLimits(hasCover: true));
+      expect(driver.value.canCover, isTrue);
+      driver.tools.toggleMute();
+      expect(driver.value.canCover, isFalse);
+      expect(driver.tools.openCover(), isNull);
+      driver.tools.toggleMute();
+      expect(driver.value.canCover, isTrue);
+    });
+
     test('silences the video, one step a tap', () {
       final driver = VideoDriver();
       for (var tap = 0; tap < 3; tap++) {
@@ -117,16 +128,19 @@ void main() {
     });
 
     test('a memory that fails is reported and changes nothing', () async {
-      final reported = <FlutterErrorDetails>[];
-      final handler = FlutterError.onError;
-      FlutterError.onError = reported.add;
-      addTearDown(() => FlutterError.onError = handler);
+      final recorder = RecordingDiagnostics.install();
       final driver = VideoDriver(
         memory: FakeEditorMemory()..failure = Exception('full'),
       );
       driver.tools.selectStep(CompressionPreset.side480);
       await pumpEventQueue();
-      expect(reported, hasLength(2));
+      expect(recorder.events, hasLength(2));
+      expect(
+        recorder.events,
+        everyElement(
+          isMpxEvent(op: EditOp.memoryFailed, fields: {'what': 'quality'}),
+        ),
+      );
       expect(driver.value.quality.step, CompressionPreset.side480);
     });
   });

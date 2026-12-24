@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `ExportSettings.cornerRadius` and `ExportSettings.outputOf`: the corners the
+  user chose for a picture that is cut to a rounded rectangle.
+- `PixelImage.straight`: its colours without the alpha multiplied in.
+- iOS and macOS: `MpxVideoCompositor.frameTime`: when the frame that shows at a
+  time begins.
+- iOS and macOS: `MpxVideoCompositor` draws black until a video has its first
+  picture. An export or a player with effects used to fail on a video whose
+  picture begins later than its sound.
+- `SourceVideo.isEncodable` is false for a video this device can play and not
+  encode; `PreparationFailed.unsupported` is the code for it.
 - `EditRecipe` describes every edit of a picture or a video as one immutable
   value over the untouched original. It has six parts, each usable alone:
   `GeometryPart`, `AdjustPart`, `PaintPart`, `EntitiesPart`, `CutoutPart` and
@@ -12,6 +22,9 @@
   newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
   what the user chose about the file, `OutputSpec` what the host wants of an
   exported still.
+- `CancellationToken.onCancel` returns a function that takes the callback back.
+  Call it when the work has ended: a token that serves many pieces of work held
+  each one's data for its whole life.
 - `AnimationEncoder.encodeAnimation`: the seam through which rendered frames
   become an animated file with transparency (WebM), held to a limit of bytes.
   Optional: `isAvailable` says whether there is an encoder.

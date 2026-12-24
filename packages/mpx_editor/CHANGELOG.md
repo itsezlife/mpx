@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- The corners of a sticker are chosen on the desktop: `CropPolicy.cornerRadii`,
+  `EditSession.setCornerRadius`, `EditorCropCorners`.
+- A video that cannot be encoded here is refused as it opens
+  (`VideoNotEncodable`), with a word of its own (`EditorLabels.notEncodable`).
+- `SessionQualityPreview`, `EditSurface.qualityPreview` and
+  `MediaEditor.open(qualityPreview:)`: the chosen quality is shown in an editor
+  of its own too.
+- A muted video, which goes as an animation, offers no cover.
+- `EditResult.uploadMargin`: what the editor held the estimated size with.
+- The colour sheet's tabs and fields and the typeface take a finger 44 high.
+- `FakeCutoutPicture` in `testing.dart`.
+- Colour and curves on videos are offered: `EditReach` has reached them. The
+  enhance slider stays with photos.
+- What goes wrong in an edit is a diagnostics event, `EditOp`, also where the
+  edit goes on without it. It was a `FlutterError` before, or nothing.
+- **Breaking:** `EditReach.movingStickers` is gone: `MotionPolicy.isSupported`
+  says whether content moves in a result.
+- A stroke, a brush, a colour or a size chosen while an arrow's head still grows
+  counts: the arrow is there at once. A colour tried on a shape stays when the
+  eyedropper is put away without one.
+- Done, taken back and tapped again at once: the first attempt no longer deletes
+  the user's own pictures in the second one's result.
 - **Breaking:** `EntityPicture` answers with a `HostPicture`: wrap an image in
   `HostPicture.still`. `HostPicture.animated` (a duration, a frame rate and a
   picture at a time) plays in the editor.

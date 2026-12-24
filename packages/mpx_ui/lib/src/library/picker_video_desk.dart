@@ -250,11 +250,14 @@ final class PickerVideoDesk extends ChangeNotifier {
           Error.throwWithStackTrace(error, StackTrace.current);
         }
       }
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       session?.dispose();
       session = null;
       _hasFailed = true;
-      if (!_cancellation.isCancelled) onNotice(EditNotice$NotOpened(error));
+      if (!_cancellation.isCancelled) {
+        EditOp.notOpened.report(error, stackTrace, what: 'video');
+        onNotice(EditNotice$NotOpened(error));
+      }
     }
     if (session == null || _cancellation.isCancelled) {
       session?.dispose();
@@ -274,7 +277,8 @@ final class PickerVideoDesk extends ChangeNotifier {
     ) when !_video!.surface.state.value.playing) {
       _video!.surface.seekTo(start);
     }
-    _preview = _previewOf(video);
+    _preview = previewOf(_video!, video, excerpts: excerpts)
+      ?..addListener(_onPreview);
     session.addListener(_follow);
     session.recipe.addListener(_follow);
     video.addListener(_follow);
@@ -282,9 +286,14 @@ final class PickerVideoDesk extends ChangeNotifier {
     _follow(isNews: true);
   }
 
-  VideoQualityPreview? _previewOf(VideoEditController video) {
-    final PickerEditVideo(:path, :players) = _video!;
-    final excerpts = this.excerpts;
+  /// What shows [video] in a chosen quality, where [excerpts] are made of it;
+  /// null where [opened] has no file or no players for them.
+  static VideoQualityPreview? previewOf(
+    PickerEditVideo opened,
+    VideoEditController video, {
+    required VideoExcerpts? excerpts,
+  }) {
+    final PickerEditVideo(:path, :players) = opened;
     if (excerpts == null || path == null || players == null) return null;
     return VideoQualityPreview(
       video: video,
@@ -301,17 +310,11 @@ final class PickerVideoDesk extends ChangeNotifier {
           release: () => _afterFrame(surface.release),
         );
       },
-    )..addListener(_onPreview);
+    );
   }
 
   void _onPreview() {
-    final excerpt = switch (_preview!.value) {
-      QualityPreviewPhase$Aiming(:final surface) => (surface, isShown: false),
-      QualityPreviewPhase$Showing(:final surface) => (surface, isShown: true),
-      QualityPreviewPhase$Idle() ||
-      QualityPreviewPhase$Chosen() ||
-      QualityPreviewPhase$Making() => null,
-    };
+    final excerpt = _preview!.value.excerpt;
     if (excerpt == _excerpt) return;
     _excerpt = excerpt;
     if (!_isDisposed) notifyListeners();
@@ -420,8 +423,11 @@ final class PickerVideoDesk extends ChangeNotifier {
       _savedStep = step;
       onSaved(result);
       return true;
-    } on Object catch (error) {
-      if (!_cancellation.isCancelled) onNotice(EditNotice$NotFinished(error));
+    } on Object catch (error, stackTrace) {
+      if (!_cancellation.isCancelled) {
+        EditOp.notFinished.report(error, stackTrace, what: 'video');
+        onNotice(EditNotice$NotFinished(error));
+      }
       return false;
     }
   }
