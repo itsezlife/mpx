@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mpx_editor/src/skin/window/window_video_tokens.dart';
 
 /// The measures of the window form: where the picture and the bars lie, and
 /// what is on a bar. The bars' colours and height are those of `EditorTokens`.
@@ -29,6 +30,7 @@ final class EditorWindowTokens {
     this.wordScale = 1.3,
     this.wordHover = const Color(0x18000000),
     this.backdrop = const EditorBackdropTokens(),
+    this.video = const EditorWindowVideoTokens(),
   });
 
   /// Kept free around the picture, to the window's edges and, at the bottom, to
@@ -98,6 +100,9 @@ final class EditorWindowTokens {
   /// What is behind the picture where the background lets it through.
   final EditorBackdropTokens backdrop;
 
+  /// A video, and where the picture and the bars lie with one.
+  final EditorWindowVideoTokens video;
+
   /// These tokens with the given fields replaced.
   EditorWindowTokens copyWith({
     EdgeInsets? around,
@@ -121,6 +126,7 @@ final class EditorWindowTokens {
     double? wordScale,
     Color? wordHover,
     EditorBackdropTokens? backdrop,
+    EditorWindowVideoTokens? video,
   }) => EditorWindowTokens(
     around: around ?? this.around,
     barWidth: barWidth ?? this.barWidth,
@@ -143,6 +149,7 @@ final class EditorWindowTokens {
     wordScale: wordScale ?? this.wordScale,
     wordHover: wordHover ?? this.wordHover,
     backdrop: backdrop ?? this.backdrop,
+    video: video ?? this.video,
   );
 
   @override
@@ -168,7 +175,8 @@ final class EditorWindowTokens {
       other.wordInset == wordInset &&
       other.wordScale == wordScale &&
       other.wordHover == wordHover &&
-      other.backdrop == backdrop;
+      other.backdrop == backdrop &&
+      other.video == video;
 
   @override
   int get hashCode => Object.hashAll([
@@ -193,6 +201,7 @@ final class EditorWindowTokens {
     wordScale,
     wordHover,
     backdrop,
+    video,
   ]);
 }
 

@@ -11,6 +11,7 @@ import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/video/video_quality_sign.dart';
 import 'package:mpx_editor/src/skin/video/video_quality_steps.dart';
+import 'package:mpx_editor/src/skin/video/video_timeline.dart';
 import 'package:mpx_editor/src/skin/video/video_track_view.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 import 'package:mpx_editor/src/video/video.dart';
@@ -254,7 +255,7 @@ class _TimelineStage extends StatelessWidget {
       ),
       child: tools.contains(EditTool.trim)
           ? EditorVideoTrackView(
-              source: _TimelineSource(video, labels),
+              source: EditorVideoTimeline(video, labels),
               look: look,
             )
           : null,
@@ -508,96 +509,6 @@ class _WordButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The timeline: what is kept of the video between two handles, and the one
-/// that plays.
-@immutable
-final class _TimelineSource implements EditorVideoTrackSource {
-  const _TimelineSource(this.video, this.labels);
-
-  final VideoEditController video;
-  final EditorLabels labels;
-
-  @override
-  Listenable get changes =>
-      Listenable.merge([video, video.surface.state, video.surface.standingAt]);
-
-  @override
-  ValueListenable<VideoStrip?> get strip => video.strip;
-
-  @override
-  bool get hasHandles => video.value.canTrim;
-
-  @override
-  (double, double)? get kept {
-    final VideoTrim(:start, :end) = video.value.range;
-    return switch ((video.xOf(start), video.xOf(end))) {
-      (final start?, final end?) when hasHandles => (start, end),
-      _ => null,
-    };
-  }
-
-  // A trim handle that is held shows the frame under it; the play handle
-  // would lie over it.
-  @override
-  double? get playhead => switch (video.value.phase) {
-    VideoEditPhase$Dragging(handle: VideoHandle.start || VideoHandle.end) =>
-      null,
-    _ => video.xOf(video.playhead),
-  };
-
-  @override
-  bool get isPlaying =>
-      video.value.phase is! VideoEditPhase$Dragging &&
-      video.surface.state.value.playing;
-
-  @override
-  List<EditorTrackHandle> get handles {
-    final VideoTrim(:start, :end) = video.value.range;
-    return [
-      if (hasHandles) _handle(VideoHandle.start, labels.trimStart, start),
-      _handle(VideoHandle.play, labels.position, video.playhead),
-      if (hasHandles) _handle(VideoHandle.end, labels.trimEnd, end),
-    ];
-  }
-
-  EditorTrackHandle _handle(VideoHandle handle, String label, Duration time) {
-    final duration = video.source.duration;
-    Duration after(int direction) {
-      final to = time + duration * (direction / 20);
-      if (to < Duration.zero) return Duration.zero;
-      return to > duration ? duration : to;
-    }
-
-    return EditorTrackHandle(
-      label: label,
-      value: EditorLabels.timeOf(time),
-      valueAfter: (direction) => EditorLabels.timeOf(after(direction)),
-      x: video.xOf(time),
-      onStep: (direction) => video.moveHandle(handle, after(direction)),
-    );
-  }
-
-  @override
-  void layout(Rect? place, {required double pixelRatio}) =>
-      video.layout(place, pixelRatio: pixelRatio);
-
-  @override
-  bool pointerDown(int pointer, double x) => video.pointerDown(pointer, x);
-
-  @override
-  void pointerMove(int pointer, double x) => video.pointerMove(pointer, x);
-
-  @override
-  void pointerUp(int pointer) => video.pointerUp(pointer);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _TimelineSource && identical(other.video, video);
-
-  @override
-  int get hashCode => identityHashCode(video);
 }
 
 /// The strip a cover is chosen on, with one handle.

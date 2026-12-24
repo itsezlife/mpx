@@ -1,8 +1,10 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 import 'package:mpx_editor/src/render/edit_preview.dart';
 
@@ -51,15 +53,20 @@ class VideoLayer extends StatelessWidget {
 }
 
 /// A finished excerpt of the video, in the place of the result on the canvas
-/// of [controller]. It takes no fingers.
+/// of [controller], or in the [crop]'s frame. It takes no fingers.
 class ExcerptLayer extends StatelessWidget {
   /// Shows [surface].
   const ExcerptLayer({
     required this.controller,
     required this.surface,
     required this.padding,
+    this.crop,
     super.key,
   });
+
+  /// The crop, while it places the picture; null has no excerpt while a tool
+  /// does.
+  final ValueListenable<CropScene?>? crop;
 
   /// The canvas it lies on.
   final EditCanvasController controller;
@@ -74,7 +81,7 @@ class ExcerptLayer extends StatelessWidget {
   Widget build(BuildContext context) => IgnorePointer(
     child: ClipRect(
       child: CustomSingleChildLayout(
-        delegate: _ExcerptPlace(controller, padding),
+        delegate: _ExcerptPlace(controller, padding, crop),
         child: Builder(builder: surface.buildPicture),
       ),
     ),
@@ -82,17 +89,23 @@ class ExcerptLayer extends StatelessWidget {
 }
 
 class _ExcerptPlace extends SingleChildLayoutDelegate {
-  _ExcerptPlace(this.controller, this.padding)
+  _ExcerptPlace(this.controller, this.padding, this.crop)
     : super(
-        relayout: Listenable.merge([controller.view, controller.placement]),
+        relayout: Listenable.merge([
+          controller.view,
+          controller.placement,
+          crop,
+        ]),
       );
+
+  final ValueListenable<CropScene?>? crop;
 
   final EditCanvasController controller;
   final EdgeInsets padding;
 
   Rect _placeOn(Size size) => controller.placement.value == null
       ? controller.viewOn(size, padding: padding)?.result ?? Rect.zero
-      : Rect.zero;
+      : crop?.value?.frame ?? Rect.zero;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -104,7 +117,9 @@ class _ExcerptPlace extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_ExcerptPlace oldDelegate) =>
-      oldDelegate.controller != controller || oldDelegate.padding != padding;
+      oldDelegate.controller != controller ||
+      oldDelegate.padding != padding ||
+      oldDelegate.crop != crop;
 }
 
 /// Where the video lies on a canvas of some size.

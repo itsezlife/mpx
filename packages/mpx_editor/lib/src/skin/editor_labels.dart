@@ -91,6 +91,9 @@ final class EditorLabels {
     this.trimStart = 'Start',
     this.trimEnd = 'End',
     this.position = 'Position',
+    this.play = 'Play',
+    this.pause = 'Pause',
+    this.qualityWhole = 'Original',
     this.describeVideo = videoLine,
     this.cutout = 'Cut out',
     this.cutoutHint = 'Tap an object to cut it out',
@@ -367,6 +370,16 @@ final class EditorLabels {
   /// The handle that plays.
   final String position;
 
+  /// A click on the picture of a video that stands.
+  final String play;
+
+  /// A click on the picture of a video that plays.
+  final String pause;
+
+  /// The quality step that leaves a video as large as it is; the others are
+  /// their height, as `720p`.
+  final String qualityWhole;
+
   /// What will be sent, in a line.
   final String Function(VideoOutput output) describeVideo;
 
@@ -388,6 +401,11 @@ final class EditorLabels {
         ? '${time.inHours}:${two(time.inMinutes % 60)}:$seconds'
         : '${time.inMinutes}:$seconds';
   }
+
+  /// [time] with its tenths, as `0:08.4`: for what is cut to less than a
+  /// second.
+  static String exactTimeOf(Duration time) =>
+      '${timeOf(time)}.${time.inMilliseconds ~/ 100 % 10}';
 
   /// [bytes] in KB, MB or GB with one decimal, in steps of 1024.
   static String bytesOf(int bytes) {
@@ -582,6 +600,9 @@ final class EditorLabels {
     String? trimStart,
     String? trimEnd,
     String? position,
+    String? play,
+    String? pause,
+    String? qualityWhole,
     String Function(VideoOutput output)? describeVideo,
     String? cutout,
     String? cutoutHint,
@@ -673,6 +694,9 @@ final class EditorLabels {
     trimStart: trimStart ?? this.trimStart,
     trimEnd: trimEnd ?? this.trimEnd,
     position: position ?? this.position,
+    play: play ?? this.play,
+    pause: pause ?? this.pause,
+    qualityWhole: qualityWhole ?? this.qualityWhole,
     describeVideo: describeVideo ?? this.describeVideo,
     cutout: cutout ?? this.cutout,
     cutoutHint: cutoutHint ?? this.cutoutHint,

@@ -227,6 +227,41 @@ final class VideoQuality {
       'VideoQuality(${step.name} of ${steps.length}, ${access.name})';
 }
 
+/// A quality step as a control names it: `VideoEditController.stepChoices`.
+@immutable
+final class VideoStepChoice {
+  /// Creates the choice.
+  const VideoStepChoice({
+    required this.step,
+    required this.side,
+    required this.isWhole,
+  });
+
+  /// The step.
+  final CompressionPreset step;
+
+  /// The shorter side of what it makes, as such a size is called: a video of
+  /// 848 by 477 is one of 480.
+  final int side;
+
+  /// Whether it leaves the picture as large as it is after the crop.
+  final bool isWhole;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoStepChoice &&
+      other.step == step &&
+      other.side == side &&
+      other.isWhole == isWhole;
+
+  @override
+  int get hashCode => Object.hash(step, side, isWhole);
+
+  @override
+  String toString() =>
+      'VideoStepChoice(${step.name}, $side${isWhole ? ', whole' : ''})';
+}
+
 /// Why the video cannot be finished now.
 @immutable
 sealed class VideoEditRefusal {

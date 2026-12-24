@@ -202,15 +202,18 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   Future<EditResult?> get ended => _ended.future;
 
   /// The tool the surface rests in, its bars around it: the crop, when the
-  /// brief fixes the frame, which is then always on the picture, and for a
-  /// photo where the policy says so ([EditPolicy.restsInCrop]). Null when it
-  /// rests with no tool.
+  /// brief fixes the frame, which is then always on the picture, and where the
+  /// policy says so ([EditPolicy.restsInCrop]); there a video without a crop
+  /// rests in the first of its own tools. Null when it rests with no tool.
   EditTool? get home {
     final EditBrief(:frame, :tools) = session.brief;
-    final rests =
-        frame.isLocked ||
-        (_restsInCrop ?? policy.restsInCrop) && session.item is EditItem$Photo;
-    return rests && tools.contains(EditTool.frame) ? EditTool.frame : null;
+    final restsInCrop = _restsInCrop ?? policy.restsInCrop;
+    if (tools.contains(EditTool.frame)) {
+      return frame.isLocked || restsInCrop ? EditTool.frame : null;
+    }
+    return restsInCrop && session.item is EditItem$Video
+        ? toolsOf(EditMode.video).firstOrNull
+        : null;
   }
 
   /// The tools of [mode] the user has, in the order of [EditTool]; empty when

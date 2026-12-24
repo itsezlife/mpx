@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/skin/window/window_tokens.dart';
 
@@ -572,6 +573,9 @@ final class EditorVideoTokens {
     this.frame = const Color(0xFFFFFFFF),
     this.gripColor = const Color(0xFF000000),
     this.playheadShade = const Color(0x26000000),
+    this.playheadLine = 2 / 3,
+    this.framesUnderHandles = true,
+    this.cursor = MouseCursor.defer,
     this.fill = const Color(0x7F000000),
     this.word = const TextStyle(fontSize: 14, color: Color(0xFFCDCDCD)),
     this.stepRest = const Color(0x66FFFFFF),
@@ -635,6 +639,15 @@ final class EditorVideoTokens {
   /// Around the play handle.
   final Color playheadShade;
 
+  /// How thick [playheadShade] is.
+  final double playheadLine;
+
+  /// Whether the first and the last frame go on under the handles beside them.
+  final bool framesUnderHandles;
+
+  /// The pointer over the timeline.
+  final MouseCursor cursor;
+
   /// The plates of the buttons.
   final Color fill;
 
@@ -690,6 +703,9 @@ final class EditorVideoTokens {
     Color? frame,
     Color? gripColor,
     Color? playheadShade,
+    double? playheadLine,
+    bool? framesUnderHandles,
+    MouseCursor? cursor,
     Color? fill,
     TextStyle? word,
     Color? stepRest,
@@ -718,6 +734,9 @@ final class EditorVideoTokens {
     frame: frame ?? this.frame,
     gripColor: gripColor ?? this.gripColor,
     playheadShade: playheadShade ?? this.playheadShade,
+    playheadLine: playheadLine ?? this.playheadLine,
+    framesUnderHandles: framesUnderHandles ?? this.framesUnderHandles,
+    cursor: cursor ?? this.cursor,
     fill: fill ?? this.fill,
     word: word ?? this.word,
     stepRest: stepRest ?? this.stepRest,
@@ -750,6 +769,9 @@ final class EditorVideoTokens {
       other.frame == frame &&
       other.gripColor == gripColor &&
       other.playheadShade == playheadShade &&
+      other.playheadLine == playheadLine &&
+      other.framesUnderHandles == framesUnderHandles &&
+      other.cursor == cursor &&
       other.fill == fill &&
       other.word == word &&
       other.stepRest == stepRest &&
@@ -780,6 +802,9 @@ final class EditorVideoTokens {
     frame,
     gripColor,
     playheadShade,
+    playheadLine,
+    framesUnderHandles,
+    cursor,
     fill,
     word,
     stepRest,

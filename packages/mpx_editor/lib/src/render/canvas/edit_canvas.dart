@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color_samples.dart';
+import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/render/canvas/canvas_recognizer.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 import 'package:mpx_editor/src/render/canvas/video_layer.dart';
@@ -25,6 +27,7 @@ class EditCanvas extends StatefulWidget {
     this.clip,
     this.overlay,
     this.excerpt,
+    this.excerptIn,
     super.key,
   });
 
@@ -49,8 +52,13 @@ class EditCanvas extends StatefulWidget {
 
   /// The finished result of a video as another surface shows it, laid where
   /// the picture lies: over it, or beneath, where its frames come all the
-  /// same. Not while a tool places the whole picture itself.
+  /// same. While a tool places the whole picture itself, only with
+  /// [excerptIn].
   final (VideoSurface surface, {bool isShown})? excerpt;
+
+  /// The crop, whose frame is the place of the [excerpt] while it places the
+  /// picture; null for none there.
+  final ValueListenable<CropScene?>? excerptIn;
 
   /// The canvas's pixels as [controller] shows [preview] now, for an
   /// `Eyedropper` laid over it: the picture with every edit, over black. Not
@@ -238,6 +246,7 @@ class _EditCanvasState extends State<EditCanvas>
           controller: _canvas,
           surface: surface,
           padding: widget.padding,
+          crop: widget.excerptIn,
         ),
         null => null,
       };

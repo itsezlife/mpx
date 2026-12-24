@@ -20,6 +20,7 @@ import 'package:mpx_editor/src/skin/window/window_backdrop.dart';
 import 'package:mpx_editor/src/skin/window/window_crop_bar.dart';
 import 'package:mpx_editor/src/skin/window/window_draw_bars.dart';
 import 'package:mpx_editor/src/skin/window/window_tool_bar.dart';
+import 'package:mpx_editor/src/skin/window/window_video_bars.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The preset look of the edit surface, in the host's [look].
@@ -29,7 +30,8 @@ import 'package:mpx_editor/src/surface/surface.dart';
 /// [layoutOf] says where the parts lie.
 ///
 /// The parts of the window form are `EditorWindowCropBar` where the surface
-/// rests and `EditorWindowModeBar`, `EditorWindowDrawBar` and the panels'
+/// rests, for a video `EditorWindowVideoBar` and `EditorWindowVideoControls`,
+/// and `EditorWindowModeBar`, `EditorWindowDrawBar` and the panels'
 /// controls in a tool. A part of a host's own is a widget in place of one:
 ///
 /// ```dart
@@ -100,6 +102,15 @@ class EditorSkin extends EditSkin {
   EditSurfaceLayout layoutOf(EditSurfaceController surface) =>
       switch (look.formOf(surface)) {
         EditorForm.phone => const EditSurfaceLayout$Narrow(),
+        EditorForm.window when _isVideo(surface) && surface.home != null =>
+          EditSurfaceLayout$Window(
+            around: look.tokens.window.video.around,
+            width: look.tokens.window.video.barWidth,
+            side: look.tokens.window.video.barSide,
+            floor: look.tokens.window.video.barFloor,
+            gap: look.tokens.window.barGap,
+            travel: look.tokens.window.barTravel,
+          ),
         EditorForm.window => EditSurfaceLayout$Window(
           around: look.tokens.window.around,
           width: look.tokens.window.barWidth,
@@ -122,6 +133,9 @@ class EditorSkin extends EditSkin {
   bool _isColumn(EditSurfaceController surface) =>
       look.formOf(surface) == EditorForm.column;
 
+  bool _isVideo(EditSurfaceController surface) =>
+      surface.session.item is EditItem$Video;
+
   // One file per panel.
   @override
   EditModePanel panelOf(EditMode mode) => switch (mode) {
@@ -141,6 +155,8 @@ class EditorSkin extends EditSkin {
     switch (look.formOf(surface)) {
       case EditorForm.column:
         return EditorColumnTools(surface: surface, look: look, modes: modes);
+      case EditorForm.window when surface.home != null && _isVideo(surface):
+        return EditorWindowVideoBar(surface: surface, look: look, modes: modes);
       case EditorForm.window when surface.home != null:
         return EditorWindowCropBar(surface: surface, look: look, modes: modes);
       case EditorForm.window:
@@ -187,6 +203,8 @@ class EditorSkin extends EditSkin {
         return EditorWindowCropBar(surface: surface, look: look);
       case (EditorForm.window, EditMode.draw):
         return EditorWindowDrawBar(surface: surface, look: look);
+      case (EditorForm.window, EditMode.video):
+        return EditorWindowVideoBar(surface: surface, look: look);
       case (EditorForm.window, _):
         return EditorWindowModeBar(
           surface: surface,

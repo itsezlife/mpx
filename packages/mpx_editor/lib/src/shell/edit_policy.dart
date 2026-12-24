@@ -26,7 +26,7 @@ enum EditUndoScope {
 /// | Undo and redo | in paint | in paint | in paint | everywhere |
 /// | Asks when a changed tool is cancelled | colour, paint, text, stickers | no | no | no |
 /// | Asks when a changed editor is closed | no | yes | no | yes |
-/// | A photo rests in the crop | no | no | yes | no |
+/// | Rests in the crop | no | no | yes | no |
 /// | Keys | standard | standard | desktop | standard |
 ///
 /// Only behaviour differs between them: what it looks like, and how the parts
@@ -131,9 +131,9 @@ final class EditPolicy {
   /// one it opened with.
   final bool asksOnClose;
 
-  /// Whether a photo rests in the crop, with its frame on the picture and the
-  /// bars around it, when no other tool is open. One whose frame is fixed does
-  /// on every platform.
+  /// Whether the editor rests in the crop, with its frame on the picture and
+  /// the bars around it, when no other tool is open. An item whose frame is
+  /// fixed does on every platform.
   ///
   /// It is read once, when the item is open.
   final bool restsInCrop;

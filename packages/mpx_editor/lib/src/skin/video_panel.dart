@@ -3,10 +3,12 @@ import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/video/video_controls.dart';
-import 'package:mpx_editor/src/skin/window/window_bar.dart';
+import 'package:mpx_editor/src/skin/window/window_video_controls.dart';
+import 'package:mpx_editor/src/skin/window/window_video_picture.dart';
 
 /// The video tools where the editor has a surface of its own: the quick
-/// controls over the bar, and in it what will be sent.
+/// controls over the bar, and in it what will be sent. A window has its own
+/// controls, which say that themselves.
 class EditorVideoPanel extends EditModePanel {
   /// Creates the panel.
   const EditorVideoPanel(this.look);
@@ -14,29 +16,34 @@ class EditorVideoPanel extends EditModePanel {
   /// The look.
   final EditorLook look;
 
+  bool _isWindow(EditSurfaceController surface) =>
+      look.formOf(surface) == EditorForm.window;
+
   @override
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
   ) => EditPanelLayout(
-    extent:
-        EditorVideoControls.extentOf(look) +
-        (look.formOf(surface) == EditorForm.window
-            ? look.tokens.window.controls.vertical
-            : 0),
+    extent: _isWindow(surface)
+        ? EditorWindowVideoControls.extentOf(surface, look)
+        : EditorVideoControls.extentOf(look),
   );
+
+  @override
+  Widget? buildOverlay(BuildContext context, EditSurfaceController surface) =>
+      _isWindow(surface) && surface.session.video != null
+      ? EditorWindowVideoPicture(surface: surface, look: look)
+      : null;
 
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
       switch (surface.videoControls) {
-        final controls? when look.formOf(surface) == EditorForm.window =>
-          EditorWindowPlate(
-            look: look,
-            padding: look.tokens.window.controls,
-            child: EditorVideoControls(controls: controls, look: look),
-          ),
-        final controls? => EditorVideoControls(controls: controls, look: look),
         null => null,
+        _ when _isWindow(surface) => EditorWindowVideoControls(
+          surface: surface,
+          look: look,
+        ),
+        final controls => EditorVideoControls(controls: controls, look: look),
       };
 
   @override

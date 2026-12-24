@@ -38,6 +38,7 @@ final class EditorGlyphs {
     this.sound = const EditorGlyph.icon(Icons.volume_up_rounded),
     this.quality = const EditorGlyph.icon(Icons.high_quality_outlined),
     this.cover = const EditorGlyph.icon(Icons.image_outlined),
+    this.play = const EditorGlyph.icon(Icons.play_arrow_rounded),
     this.cutout = const EditorGlyph.icon(Icons.auto_fix_high_rounded),
     this.undoCut = const EditorGlyph.icon(Icons.auto_fix_off_rounded),
     this.erase = const EditorGlyph.path(_Paths.eraser, strokeWidth: 1.7),
@@ -143,6 +144,9 @@ final class EditorGlyphs {
   /// [EditTool.cover].
   final EditorGlyph cover;
 
+  /// Over a video that was paused.
+  final EditorGlyph play;
+
   // --- Cutout ---
 
   /// [EditTool.cutout].
@@ -217,6 +221,7 @@ final class EditorGlyphs {
     EditorGlyph? sound,
     EditorGlyph? quality,
     EditorGlyph? cover,
+    EditorGlyph? play,
     EditorGlyph? cutout,
     EditorGlyph? undoCut,
     EditorGlyph? erase,
@@ -250,6 +255,7 @@ final class EditorGlyphs {
     sound: sound ?? this.sound,
     quality: quality ?? this.quality,
     cover: cover ?? this.cover,
+    play: play ?? this.play,
     cutout: cutout ?? this.cutout,
     undoCut: undoCut ?? this.undoCut,
     erase: erase ?? this.erase,

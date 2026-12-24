@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// The durations and curves of the editor's look.
 @immutable
@@ -22,11 +23,15 @@ final class EditorMotion {
     this.videoStage = const Duration(milliseconds: 200),
     this.loopTurn = const Duration(milliseconds: 200),
     this.stripFrame = const Duration(milliseconds: 350),
+    this.cover = const VideoCoverTiming(),
+    this.qualityStep = const Duration(milliseconds: 120),
+    this.qualityStepCurve = Curves.linear,
   });
 
   /// The motion in a window.
   static const EditorMotion $Desktop = EditorMotion(
     switching: EditSwitchTiming.$Desktop,
+    stripFrame: Duration.zero,
   );
 
   /// How long a route with the editor takes to come and to go.
@@ -79,6 +84,16 @@ final class EditorMotion {
   /// How long a frame of a video's strip takes to fade in.
   final Duration stripFrame;
 
+  /// What shows in a window that the play handle chooses the cover.
+  final VideoCoverTiming cover;
+
+  /// How long the mark of the chosen quality takes to the next step in a
+  /// window.
+  final Duration qualityStep;
+
+  /// The curve of [qualityStep].
+  final Curve qualityStepCurve;
+
   /// This motion with the given fields replaced.
   EditorMotion copyWith({
     Duration? opening,
@@ -96,6 +111,9 @@ final class EditorMotion {
     Duration? videoStage,
     Duration? loopTurn,
     Duration? stripFrame,
+    VideoCoverTiming? cover,
+    Duration? qualityStep,
+    Curve? qualityStepCurve,
   }) => EditorMotion(
     opening: opening ?? this.opening,
     backdrop: backdrop ?? this.backdrop,
@@ -112,5 +130,8 @@ final class EditorMotion {
     videoStage: videoStage ?? this.videoStage,
     loopTurn: loopTurn ?? this.loopTurn,
     stripFrame: stripFrame ?? this.stripFrame,
+    cover: cover ?? this.cover,
+    qualityStep: qualityStep ?? this.qualityStep,
+    qualityStepCurve: qualityStepCurve ?? this.qualityStepCurve,
   );
 }

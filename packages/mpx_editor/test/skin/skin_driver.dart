@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,7 @@ extension SkinTester on WidgetTester {
     TextDirection direction = TextDirection.ltr,
     EditorSkin skin = const EditorSkin(),
     EditPolicy Function(EditPolicy preset)? policy,
+    ValueListenable<QualityPreviewPhase>? quality,
   }) async {
     view
       ..physicalSize = Size(width, height)
@@ -71,7 +73,12 @@ extension SkinTester on WidgetTester {
           child: Directionality(textDirection: direction, child: child!),
         ),
         home: EditorTextCheck.unrooted(
-          EditSurface(controller: driver.surface, skin: skin, policy: policy),
+          EditSurface(
+            controller: driver.surface,
+            skin: skin,
+            policy: policy,
+            qualityPreview: quality,
+          ),
         ),
       ),
     );

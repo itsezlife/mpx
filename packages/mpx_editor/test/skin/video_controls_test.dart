@@ -341,7 +341,6 @@ void main() {
       WidgetTester tester, {
       VideoEditLimits limits = const VideoEditLimits(hasCover: true),
       double width = 390,
-      bool isWindow = false,
     }) async {
       const size = MediaDimensions(1920, 1080);
       final driver = (await tester.runAsync(
@@ -368,41 +367,11 @@ void main() {
               videoLimits: limits,
             ),
           ),
-          policy: isWindow ? EditPolicy.$Desktop : null,
         ),
       ))!;
-      await tester.showSkin(
-        driver,
-        width: width,
-        skin: EditorSkin(isWindow ? EditorLook.$Desktop : const EditorLook()),
-        policy: isWindow ? (_) => EditPolicy.$Desktop : null,
-      );
+      await tester.showSkin(driver, width: width);
       return driver;
     }
-
-    testWidgets('in a window they are entered from a bar with the tools, '
-        'and lie on a second bar', (tester) async {
-      for (final width in [420.0, 1200.0]) {
-        final driver = await open(tester, width: width, isWindow: true);
-        // Only a photo rests in the crop.
-        expect(find.byType(EditorWindowToolBar), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        await tester.goInto(driver, EditTool.trim);
-        expect(tester.takeException(), isNull);
-        final plate = tester.getRect(
-          find.ancestor(
-            of: find.byType(EditorVideoControls),
-            matching: find.byType(EditorWindowPlate),
-          ),
-        );
-        final bar = tester.getRect(find.byType(EditorWindowModeBar));
-        expect((plate.left, plate.right), (bar.left, bar.right));
-        expect(plate.bottom, bar.top - 6);
-        await tester.tap(findPress('Cancel').hitTestable());
-        await tester.pumpAndSettle();
-        expect(driver.surface.value.tool, isNull);
-      }
-    });
 
     testWidgets('the video tools are the controls, and back closes what is '
         'open in them first', (tester) async {

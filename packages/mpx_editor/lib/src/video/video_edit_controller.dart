@@ -344,9 +344,44 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
         .fittedTo(size);
   }
 
-  /// What sending the video at [step], one of the offered, would make of it:
-  /// for a name of the step.
-  VideoOutput outputAt(CompressionPreset step) => _outputOf(step, _part);
+  /// What a size is called by; one a few lines beside it is called the same.
+  static const List<int> _namedSides = [240, 360, 480, 540, 720, 1080, 1440];
+
+  /// The steps that make a difference now, lowest first, for controls that
+  /// name them: of the offered ones that make the same size, after a crop, only
+  /// the first is there.
+  List<VideoStepChoice> get stepChoices {
+    final part = _part;
+    final whole = _outputOf(null, part).compression.size;
+    final choices = <VideoStepChoice>[];
+    MediaDimensions? last;
+    for (final step in _offered) {
+      final size = _outputOf(step, part).compression.size;
+      if (size == last) continue;
+      last = size;
+      final side = math.min(size.width, size.height);
+      choices.add(
+        VideoStepChoice(
+          step: step,
+          side: _namedSides.firstWhere(
+            (named) => (side - named).abs() <= named * 0.02,
+            orElse: () => side,
+          ),
+          isWhole: size == whole,
+        ),
+      );
+    }
+    return choices;
+  }
+
+  /// Which of [stepChoices] the video goes at.
+  int get stepChoice {
+    final step = value.quality.step.maxSide;
+    return math.max(
+      0,
+      stepChoices.lastIndexWhere((choice) => choice.step.maxSide <= step),
+    );
+  }
 
   // --- Playing ----------------------------------------------------------------
 
@@ -822,7 +857,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     }
   }
 
-  VideoOutput _outputOf(CompressionPreset step, VideoPart? part) =>
+  VideoOutput _outputOf(CompressionPreset? step, VideoPart? part) =>
       VideoOutput.of(
         _source,
         step: step,

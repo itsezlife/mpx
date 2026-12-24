@@ -13,6 +13,8 @@ import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
 import 'package:mpx_editor/src/skin/window/window_bar.dart';
+import 'package:mpx_editor/src/skin/window/window_video_controls.dart';
+import 'package:mpx_editor/src/skin/window/window_video_picture.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The crop's controls: the frame over the picture, the wheel between the
@@ -30,27 +32,46 @@ class EditorCropPanel extends EditModePanel {
       surface.session.crop.hasWheel ||
       surface.home == null && look.formOf(surface) != EditorForm.window;
 
+  // A video that rests in the crop of a window has its controls with it.
+  bool _hasVideo(EditSurfaceController surface) =>
+      look.formOf(surface) == EditorForm.window &&
+      surface.home != null &&
+      surface.videoControls != null;
+
   @override
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
   ) => EditPanelLayout(
-    extent: _hasRow(surface) ? look.tokens.wheel.extent : 0,
+    extent: _hasVideo(surface)
+        ? EditorWindowVideoControls.extentOf(surface, look)
+        : _hasRow(surface)
+        ? look.tokens.wheel.extent
+        : 0,
     margin: EdgeInsets.all(look.tokens.cropMargin),
     fillsColumn: true,
   );
 
   @override
-  Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>
-      IgnorePointer(
-        child: CustomPaint(
-          painter: CropFramePainter(
-            surface.session.crop,
-            tokens: look.tokens.cropFrame,
-          ),
-          size: Size.infinite,
+  Widget buildOverlay(BuildContext context, EditSurfaceController surface) {
+    final frame = IgnorePointer(
+      child: CustomPaint(
+        painter: CropFramePainter(
+          surface.session.crop,
+          tokens: look.tokens.cropFrame,
         ),
-      );
+        size: Size.infinite,
+      ),
+    );
+    if (!_hasVideo(surface)) return frame;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        frame,
+        EditorWindowVideoPicture(surface: surface, look: look),
+      ],
+    );
+  }
 
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
@@ -59,6 +80,10 @@ class EditorCropPanel extends EditModePanel {
           surface: surface,
           look: look,
           wheel: surface.session.crop.hasWheel ? _buildWheel(surface) : null,
+        ),
+        _ when _hasVideo(surface) => EditorWindowVideoControls(
+          surface: surface,
+          look: look,
         ),
         _ when !_hasRow(surface) => null,
         EditorForm.phone => _buildWheel(surface),

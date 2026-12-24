@@ -36,9 +36,42 @@ class EditorWindowCropBar extends StatelessWidget {
 
   // What the crop does is done to the crop that is open, not to one that
   // leaves.
-  VoidCallback _inCrop(VoidCallback command) => () {
+  static VoidCallback _inCrop(
+    EditSurfaceController surface,
+    VoidCallback command,
+  ) => () {
     if (surface.value.isResting) command();
   };
+
+  /// The mirror and the turn for a bar of [surface], where no wheel has them
+  /// beside it. They follow the session's crop.
+  static List<Widget> turnsOf(
+    EditSurfaceController surface, {
+    required EditorLook look,
+  }) {
+    final EditSurfaceController(:session) = surface;
+    final crop = session.crop;
+    final tools = session.brief.tools;
+    final EditorLook(:labels, :glyphs) = look;
+    if (crop.hasWheel) return const [];
+    return [
+      if (tools.contains(EditTool.mirror))
+        EditorWindowGlyph(
+          glyph: glyphs.mirror,
+          label: labels.mirror,
+          look: look,
+          isOn: crop.value.geometry?.mirrored ?? false,
+          onPressed: _inCrop(surface, crop.mirror),
+        ),
+      if (tools.contains(EditTool.turn))
+        EditorWindowGlyph(
+          glyph: glyphs.turn,
+          label: labels.turn,
+          look: look,
+          onPressed: _inCrop(surface, crop.turn),
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,37 +86,30 @@ class EditorWindowCropBar extends StatelessWidget {
       builder: (context, _) => EditorWindowEnds(
         surface: surface,
         look: look,
-        children: _buildTools(crop),
+        children: _buildTools(),
       ),
     );
   }
 
-  List<Widget> _buildTools(CropController crop) {
+  List<Widget> _buildTools() => [
+    ...turnsOf(surface, look: look),
+    ...EditorWindowToolBar.toolsOf(surface, look: look, modes: modes),
+    ...choicesOf(surface, look: look),
+  ];
+
+  /// The ratios, the corners and the reset for a bar of [surface], those there
+  /// are. They follow the session's crop and settings.
+  static List<Widget> choicesOf(
+    EditSurfaceController surface, {
+    required EditorLook look,
+  }) {
     final EditSurfaceController(:session) = surface;
+    final crop = session.crop;
     final tools = session.brief.tools;
     final EditorLook(:tokens, :labels, :glyphs) = look;
     final small = tokens.window.menuGlyph;
-    final CropState(:geometry, :reset) = crop.value;
+    final reset = crop.value.reset;
     return [
-      // A wheel has them beside it.
-      if (!crop.hasWheel) ...[
-        if (tools.contains(EditTool.mirror))
-          EditorWindowGlyph(
-            glyph: glyphs.mirror,
-            label: labels.mirror,
-            look: look,
-            isOn: geometry?.mirrored ?? false,
-            onPressed: _inCrop(crop.mirror),
-          ),
-        if (tools.contains(EditTool.turn))
-          EditorWindowGlyph(
-            glyph: glyphs.turn,
-            label: labels.turn,
-            look: look,
-            onPressed: _inCrop(crop.turn),
-          ),
-      ],
-      ...EditorWindowToolBar.toolsOf(surface, look: look, modes: modes),
       if (tools.contains(EditTool.ratios) && crop.ratios.length > 1)
         EditorCropRatios(
           surface: surface,
@@ -94,7 +120,7 @@ class EditorWindowCropBar extends StatelessWidget {
             look: look,
             size: small,
             isOn: crop.value.ratio != null,
-            onPressed: _inCrop(open),
+            onPressed: _inCrop(surface, open),
           ),
         ),
       if (EditorCropCorners.isOffered(surface))
@@ -110,7 +136,7 @@ class EditorWindowCropBar extends StatelessWidget {
                 (session.settings.value.cornerRadius ??
                     crop.cornerRadii.first) !=
                 crop.cornerRadii.first,
-            onPressed: _inCrop(open),
+            onPressed: _inCrop(surface, open),
           ),
         ),
       if (reset != CropReset.none)
@@ -118,7 +144,7 @@ class EditorWindowCropBar extends StatelessWidget {
           glyph: glyphs.reset,
           label: reset == CropReset.auto ? labels.auto : labels.reset,
           look: look,
-          onPressed: _inCrop(crop.reset),
+          onPressed: _inCrop(surface, crop.reset),
         ),
     ];
   }

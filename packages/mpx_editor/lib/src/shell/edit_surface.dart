@@ -77,9 +77,8 @@ class EditSurface extends StatefulWidget {
   /// takes no touch from the first moment.
   final Duration coverDelay;
 
-  /// Shows a video in the quality the user chose in place of its picture,
-  /// outside of the crop; null shows none. The same one for as long as the
-  /// surface is there.
+  /// Shows a video in the quality the user chose in place of its picture; null
+  /// shows none. The same one for as long as the surface is there.
   final ValueListenable<QualityPreviewPhase>? qualityPreview;
 
   @override
@@ -488,9 +487,6 @@ class _Picture extends StatelessWidget {
     required this.skin,
   });
 
-  static const ValueListenable<QualityPreviewPhase> _noPreview =
-      AlwaysStoppedAnimation(QualityPreviewPhase$Idle());
-
   final ValueListenable<QualityPreviewPhase>? qualityPreview;
   final EditSurfaceController surface;
   final Color background;
@@ -519,14 +515,24 @@ class _Picture extends StatelessWidget {
             picture,
             if (isCrop) session.crop.scene,
           ]),
-          child: ValueListenableBuilder(
-            valueListenable: qualityPreview ?? _noPreview,
-            builder: (context, quality, overlay) => EditCanvas(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              qualityPreview,
+              if (isCrop && qualityPreview != null) session.crop,
+            ]),
+            builder: (context, overlay) => EditCanvas(
               controller: canvas,
               preview: preview,
               padding: padding,
               clip: clip,
-              excerpt: quality.excerpt,
+              // Of the crop it was made with, not of one under way.
+              excerpt: switch (qualityPreview?.value.excerpt) {
+                (final surface, isShown: _)
+                    when isCrop && !session.crop.value.isReady =>
+                  (surface, isShown: false),
+                final excerpt => excerpt,
+              },
+              excerptIn: isCrop ? session.crop.scene : null,
               overlay: overlay,
             ),
             child: ValueListenableBuilder(

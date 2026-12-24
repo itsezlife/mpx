@@ -22,6 +22,7 @@ import 'video_controls_test.dart' as video_controls_test;
 import 'window_backdrop_test.dart' as window_backdrop_test;
 import 'window_bar_test.dart' as window_bar_test;
 import 'window_skin_test.dart' as window_skin_test;
+import 'window_video_test.dart' as window_video_test;
 
 void main() {
   group('avatar_test', avatar_test.main);
@@ -42,4 +43,5 @@ void main() {
   group('window_backdrop_test', window_backdrop_test.main);
   group('window_bar_test', window_bar_test.main);
   group('window_skin_test', window_skin_test.main);
+  group('window_video_test', window_video_test.main);
 }

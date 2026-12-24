@@ -16,6 +16,7 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 /// | [movesRange] | no | no | yes |
 /// | [coversByHead] | no | no | yes |
 /// | [coverFrom] | 20 s | 20 s | any length |
+/// | [clickSlop] | no click | no click | 10 |
 /// | [keepsQualityOpen] | no | no | yes |
 /// | [previewLength] | 5 s | 15 s | 15 s |
 /// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 | as iOS |
@@ -38,6 +39,7 @@ final class VideoEditPolicy {
     this.coversByHead = false,
     this.coverFrom = const Duration(seconds: 20),
     this.uploadMargin = 1.1,
+    this.clickSlop,
     this.keepsQualityOpen = false,
     this.previewLength = const Duration(seconds: 5),
     this.ladder = VideoLadder.$Android,
@@ -71,6 +73,7 @@ final class VideoEditPolicy {
     movesRange: true,
     coversByHead: true,
     coverFrom: Duration.zero,
+    clickSlop: 10,
     keepsQualityOpen: true,
     previewLength: Duration(seconds: 15),
     ladder: VideoLadder.$IOS,
@@ -138,6 +141,11 @@ final class VideoEditPolicy {
   /// only after the wait. A copied video is held as estimated.
   final double uploadMargin;
 
+  /// How far a pointer may go, in logical pixels, in a click on the picture
+  /// that plays or pauses the video; null where a click does nothing. It holds
+  /// for skins that have such a click: the window form's.
+  final double? clickSlop;
+
   /// Whether the quality steps are always at hand: one that is chosen is shown
   /// without `VideoEditController.openQuality`, until something else is
   /// changed.
@@ -151,7 +159,8 @@ final class VideoEditPolicy {
   final VideoLadder ladder;
 
   /// This policy with the given fields replaced; [withoutZoom] drops
-  /// [zoomHold], [withoutPreview] drops [previewLength].
+  /// [zoomHold], [withoutPreview] drops [previewLength],
+  /// [withoutClick] drops [clickSlop].
   VideoEditPolicy copyWith({
     Duration? minTrim,
     Duration? trimFrom,
@@ -167,6 +176,8 @@ final class VideoEditPolicy {
     bool? coversByHead,
     Duration? coverFrom,
     double? uploadMargin,
+    double? clickSlop,
+    bool withoutClick = false,
     bool? keepsQualityOpen,
     Duration? previewLength,
     bool withoutPreview = false,
@@ -185,6 +196,7 @@ final class VideoEditPolicy {
     coversByHead: coversByHead ?? this.coversByHead,
     coverFrom: coverFrom ?? this.coverFrom,
     uploadMargin: uploadMargin ?? this.uploadMargin,
+    clickSlop: withoutClick ? null : clickSlop ?? this.clickSlop,
     keepsQualityOpen: keepsQualityOpen ?? this.keepsQualityOpen,
     previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
     ladder: ladder ?? this.ladder,
@@ -206,6 +218,7 @@ final class VideoEditPolicy {
       other.coversByHead == coversByHead &&
       other.coverFrom == coverFrom &&
       other.uploadMargin == uploadMargin &&
+      other.clickSlop == clickSlop &&
       other.keepsQualityOpen == keepsQualityOpen &&
       other.previewLength == previewLength &&
       other.ladder == ladder;
@@ -225,6 +238,7 @@ final class VideoEditPolicy {
     coversByHead,
     coverFrom,
     uploadMargin,
+    clickSlop,
     keepsQualityOpen,
     previewLength,
     ladder,

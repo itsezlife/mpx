@@ -168,21 +168,39 @@ void main() {
     });
   });
 
-  test('each step tells the size it would make, after the crop', () {
-    final driver = VideoDriver(policy: VideoEditPolicy.$IOS)
-      ..tools.setPicture(
-        geometry: GeometryPart(
-          center: SourcePoint(500, 500),
-          size: SourceSize(800, 800),
+  group('the steps by name', () {
+    List<(int, bool)> named(VideoDriver driver) => [
+      for (final choice in driver.tools.stepChoices)
+        (choice.side, choice.isWhole),
+    ];
+
+    test('are called as such a size is, and the last leaves it whole', () {
+      expect(
+        named(
+          VideoDriver(
+            policy: VideoEditPolicy.$Desktop,
+            size: const MediaDimensions(1280, 720),
+          ),
         ),
+        [(270, false), (360, false), (480, false), (720, true)],
       );
-    expect(
-      [
-        for (final step in driver.value.quality.steps)
-          driver.tools.outputAt(step).compression.size.height,
-      ],
-      [480, 640, 800, 800, 800],
-    );
+    });
+
+    test('that make the same after a crop are one', () {
+      final driver = VideoDriver(policy: VideoEditPolicy.$Desktop)
+        ..tools.setPicture(
+          geometry: GeometryPart(
+            center: SourcePoint(500, 500),
+            size: SourceSize(800, 800),
+          ),
+        );
+      expect(named(driver), [(480, false), (640, false), (800, true)]);
+      expect(driver.tools.stepChoice, 2);
+      driver.tools.selectStep(driver.value.quality.steps.last);
+      expect(driver.tools.stepChoice, 2);
+      driver.tools.selectStep(driver.value.quality.steps.first);
+      expect(driver.tools.stepChoice, 0);
+    });
   });
 
   group('the size', () {

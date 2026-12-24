@@ -85,6 +85,7 @@ class EditorVideoTrackView extends StatefulWidget {
   const EditorVideoTrackView({
     required this.source,
     required this.look,
+    this.tokens,
     super.key,
   });
 
@@ -93,6 +94,11 @@ class EditorVideoTrackView extends StatefulWidget {
 
   /// The look.
   final EditorLook look;
+
+  /// The measures and colours; those of [look] when null.
+  final EditorVideoTokens? tokens;
+
+  EditorVideoTokens get _tokens => tokens ?? look.tokens.video;
 
   @override
   State<EditorVideoTrackView> createState() => _EditorVideoTrackViewState();
@@ -136,6 +142,7 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
   @override
   void didUpdateWidget(EditorVideoTrackView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget._tokens != widget._tokens) _tell();
     if (oldWidget.source == widget.source) return;
     _unlisten(oldWidget.source);
     _letGo(oldWidget.source);
@@ -196,8 +203,7 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
       _isTelling = false;
       final size = _size;
       if (!mounted || size == null) return;
-      final EditorVideoTokens(:side, :handle, :top, :strip) =
-          widget.look.tokens.video;
+      final EditorVideoTokens(:side, :handle, :top, :strip) = widget._tokens;
       _views[_source.strip] = this;
       _source.layout(
         Rect.fromLTRB(
@@ -239,7 +245,7 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
         _size = size;
         _tell();
       }
-      return RawGestureDetector(
+      final track = RawGestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         gestures: {
@@ -261,13 +267,14 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
               painter: _TrackPainter(
                 source: _source,
                 clock: _clock,
-                tokens: widget.look.tokens.video,
+                tokens: widget._tokens,
                 handles: _source.handles,
               ),
             ),
           ),
         ),
       );
+      return MouseRegion(cursor: widget._tokens.cursor, child: track);
     },
   );
 }
@@ -380,9 +387,17 @@ class _TrackPainter extends CustomPainter {
     final plate = Rect.fromLTRB(side, top, size.width - side, top + strip);
     if (plate.width <= 2 * handle) return;
     final corners = Radius.circular(radius);
+    final frames = tokens.framesUnderHandles
+        ? plate
+        : Rect.fromLTRB(
+            plate.left + handle,
+            plate.top,
+            plate.right - handle,
+            plate.bottom,
+          );
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(plate, corners));
+      ..clipRRect(RRect.fromRectAndRadius(frames, corners));
     _paintFrames(canvas, plate);
     canvas.restore();
 
@@ -496,7 +511,7 @@ class _TrackPainter extends CustomPainter {
     );
     canvas
       ..drawRRect(
-        place.inflate(2 / 3),
+        place.inflate(tokens.playheadLine),
         Paint()
           ..color = tokens.playheadShade.withValues(
             alpha: tokens.playheadShade.a * share,
