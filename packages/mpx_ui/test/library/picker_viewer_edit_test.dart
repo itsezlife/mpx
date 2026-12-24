@@ -143,6 +143,43 @@ Future<void> _back(WidgetTester tester) =>
     Navigator.of(tester.element(find.byType(MediaViewer))).maybePop();
 
 void main() {
+  testWidgets('a zoomed picture asks for no frames once it is told of its '
+      'item', (tester) async {
+    final h = await _Host.open(tester, hasVideos: true);
+    tester
+        .stateList<ViewerPhotoPageState>(find.byType(ViewerPhotoPage))
+        .forEach((page) => page.zoomTo(3));
+    await h.frames(12);
+    expect(
+      tester
+          .stateList<ViewerPhotoPageState>(find.byType(ViewerPhotoPage))
+          .any((page) => page.zoom == 3),
+      isTrue,
+    );
+    h.viewer.widget.controller!.controlsVisible = false;
+    await h.frames(20);
+
+    var frames = 0;
+    for (var i = 0; i < 60; i++) {
+      if (tester.binding.hasScheduledFrame) frames++;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(frames, 0);
+  });
+
+  testWidgets('a zoomed video has its controls all the same', (tester) async {
+    final h = await _Host.open(tester, index: 3, hasVideos: true);
+    await h.until(() => h.edit.editor.desk.value?.isOpen ?? false);
+    h.edit.editor.closeDesk();
+    await h.frames(4);
+    tester
+        .stateList<ViewerPhotoPageState>(find.byType(ViewerPhotoPage))
+        .forEach((page) => page.zoomTo(3));
+    await h.frames(12);
+    h.viewer.widget.controller!.controlsVisible = false;
+    await h.until(() => h.edit.editor.desk.value?.isOpen ?? false);
+  });
+
   testWidgets('without an editor there is no row and nothing is held', (
     tester,
   ) async {
