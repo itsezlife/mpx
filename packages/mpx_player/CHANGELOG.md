@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Android: seeks of a paused player wait for each other's frame, and only the
+  last one asked for meanwhile is made. In a quick row of them no frame reached
+  the screen, and the picture could stay on an old one.
+- Android: frames of a video from the gallery (`content://`) are read. Its file was
+  closed before the first one, and a timeline stayed empty.
 - iOS and macOS: a paused player with effects, or of a turned video, no longer
   stays on its old frame after some seeks. It did after playing, for one frame
   about a second ahead, until the next play or seek.

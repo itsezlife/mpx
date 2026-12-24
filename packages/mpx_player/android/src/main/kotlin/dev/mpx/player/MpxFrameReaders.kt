@@ -189,7 +189,9 @@ internal class MpxFrameReader(
             if (file != null) {
                 val uri = Uri.parse(file)
                 retriever.setDataSource(context, uri)
-                extractor.setDataSource(context, uri, null)
+                // Not the call with a context: of a gallery's video it closes the
+                // file at once and reads it after that.
+                extractor.setDataSource(uri, 0)
             } else {
                 retriever.setDataSource(cached(sources))
                 extractor.setDataSource(cached(sources))
