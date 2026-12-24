@@ -1,12 +1,13 @@
 import 'package:meta/meta.dart';
 import 'package:mpx_core/src/preparation/compression_preset.dart';
+import 'package:mpx_core/src/preparation/preparation_edits.dart';
 
 /// One item to prepare for upload: a local file (an object URL on the web)
-/// and, when known, its MIME type and size.
+/// and, when known, its MIME type and size, and the edits to apply to it.
 @immutable
 final class PreparationInput {
   /// Describes the file at [path].
-  const PreparationInput(this.path, {this.mimeType, this.byteSize});
+  const PreparationInput(this.path, {this.mimeType, this.byteSize, this.edits});
 
   /// Absolute path of the file; on the web, an object URL of its blob.
   final String path;
@@ -18,18 +19,29 @@ final class PreparationInput {
   /// Its MIME type, when the host knows it.
   final String? mimeType;
 
+  /// The edits to apply to the file, or null to send what it holds. [path]
+  /// is the untouched original either way.
+  ///
+  /// The user's own choice of quality comes first: a video goes at
+  /// `edits.settings.videoStep`, and at the intent's preset when no step was
+  /// chosen. Without either it keeps the source's size, and the edits still
+  /// apply.
+  final PreparationEdits? edits;
+
   @override
   bool operator ==(Object other) =>
       other is PreparationInput &&
       other.path == path &&
       other.byteSize == byteSize &&
-      other.mimeType == mimeType;
+      other.mimeType == mimeType &&
+      other.edits == edits;
 
   @override
-  int get hashCode => Object.hash(path, byteSize, mimeType);
+  int get hashCode => Object.hash(path, byteSize, mimeType, edits);
 
   @override
-  String toString() => 'PreparationInput($path)';
+  String toString() =>
+      'PreparationInput($path${edits == null ? '' : ', edited'})';
 }
 
 /// How the host wants an item sent.

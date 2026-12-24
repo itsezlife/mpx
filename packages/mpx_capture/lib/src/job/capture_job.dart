@@ -141,9 +141,10 @@ sealed class CaptureException implements Exception {
   final String message;
 
   /// The diagnostics-safe reason this stands for: `unreadable` for a file
-  /// the platform could not read or write, `permissionDenied`, `cancelled`.
+  /// the platform could not read or write (or [CaptureFailed]'s own code),
+  /// `permissionDenied`, `cancelled`.
   String get failureCode => switch (this) {
-    CaptureFailed() => 'unreadable',
+    CaptureFailed(:final code) => code,
     CapturePermissionDenied() => 'permissionDenied',
     CaptureCancelled() => 'cancelled',
   };
@@ -171,7 +172,10 @@ final class CapturePermissionDenied extends CaptureException {
 /// output; the output file is gone.
 final class CaptureFailed extends CaptureException {
   /// Creates the error with the platform's [message].
-  const CaptureFailed(super.message);
+  const CaptureFailed(super.message, {this.code = 'unreadable'});
+
+  /// The short, stable reason, free of user content.
+  final String code;
 
   @override
   String toString() => 'CaptureFailed: $message';

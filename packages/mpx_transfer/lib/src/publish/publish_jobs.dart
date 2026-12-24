@@ -764,17 +764,18 @@ final class PublishJobs {
   /// file's path, size and time; null where the file cannot be read (the
   /// web has no file times), so the item is not looked up.
   Future<ReuseKey?> _reuseKeyOf(PublishItem item) async {
-    final (path, intent) = switch (item.source) {
+    final (path, intent, edits) = switch (item.source) {
       PublishSource$Prepare(:final input, :final intent) => (
         input.path,
         intent,
+        input.edits,
       ),
-      PublishSource$Prepared(:final media) => (media.path, null),
-      PublishSource$Remote() => (null, null),
+      PublishSource$Prepared(:final media) => (media.path, null, null),
+      PublishSource$Remote() => (null, null, null),
     };
     if (path == null) return null;
     if (item.fingerprint case final fingerprint?) {
-      return ReuseKey.host(fingerprint, preparation: intent);
+      return ReuseKey.host(fingerprint, preparation: intent, edits: edits);
     }
     final stat = await _uploads.stat(path);
     if (stat == null) return null;
@@ -783,6 +784,7 @@ final class PublishJobs {
       size: stat.size,
       modified: stat.modified,
       preparation: intent,
+      edits: edits,
     );
   }
 
