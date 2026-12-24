@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `LibraryAlbumSwitcher`: its own album list takes the covers' cache from
+  around the switcher; it broke where the app's navigator had none above it.
+- `FileBrowserList`: an empty, no-results or no-access state stands in the
+  middle of what `padding` leaves free; the host's bars covered its words.
 - `FileRow` and `FileBadge`: a file as a row (its thumbnail or a tile in the
   colour of its extension's family, the name cut in the middle, a subtitle,
   a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`

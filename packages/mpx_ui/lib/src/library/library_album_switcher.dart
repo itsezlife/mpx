@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
@@ -190,6 +191,9 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
     if (box == null) return;
     final anchor = box.localToGlobal(Offset.zero) & box.size;
     final text = MpxTextRoot.styleOf(context);
+    // The route stands beside this widget's own, not under it: the covers'
+    // cache may be provided between the two.
+    final cache = AssetCacheProvider.maybeOf(context);
     _opening = true;
     final chosen = await Navigator.of(context).push<LibraryAlbum>(
       PageRouteBuilder<LibraryAlbum>(
@@ -198,17 +202,22 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
         barrierColor: const Color(0x33000000),
         transitionDuration: const Duration(milliseconds: 150),
         reverseTransitionDuration: const Duration(milliseconds: 100),
-        pageBuilder: (context, _, _) => MpxTextRoot.over(
-          text,
-          _AlbumMenu(
+        pageBuilder: (context, _, _) {
+          final menu = _AlbumMenu(
             anchor: anchor,
             albums: albums,
             selected: selected,
             labels: labels,
             tokens: tokens,
             ios: _ios,
-          ),
-        ),
+          );
+          return MpxTextRoot.over(
+            text,
+            cache == null
+                ? menu
+                : AssetCacheProvider(scope: cache, child: menu),
+          );
+        },
         transitionsBuilder: (context, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
+import 'package:mpx_ui/src/files/file_notice.dart';
 import 'package:mpx_ui/testing.dart';
 
 import 'file_browser_harness.dart';
@@ -143,6 +144,17 @@ void main() {
       expect(find.text('Card'), findsOneWidget);
       expect(find.text('Recent files'), findsNothing);
       expect(find.text('No recent files'), findsNothing);
+    });
+
+    testWidgets('a state without files stands clear of what covers the bottom, '
+        'and the list has nowhere to scroll', (tester) async {
+      final browser = BrowserPump(tester);
+      browser.harness.recents = [FakeRecentFiles()];
+      browser.padding = const EdgeInsets.only(bottom: 200);
+      await browser.show();
+      final notice = tester.getRect(find.byType(FileNotice));
+      expect(notice.bottom, lessThanOrEqualTo(browser.size.height - 200));
+      expect(browser.scroll.position.maxScrollExtent, 0);
     });
 
     testWidgets('a burst on a host\'s action runs it once', (tester) async {
