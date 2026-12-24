@@ -56,6 +56,7 @@ void main() {
     bool enabled = true,
     Widget? trailing,
     bool tappable = true,
+    FilePressBuilder? press,
   }) => FileRow(
     name: name,
     subtitle: subtitle,
@@ -64,6 +65,7 @@ void main() {
     enabled: enabled,
     trailing: trailing,
     style: _style,
+    press: press,
     onTap: tappable ? () => taps++ : null,
     onLongPress: tappable ? () => longPresses++ : null,
   );
@@ -241,6 +243,73 @@ void main() {
     await tester.pumpAndSettle();
     expect((taps, longPresses), (0, 1));
     expect(pressOf(tester), 0);
+  });
+
+  testWidgets('a host\'s press builder takes the place of the highlight', (
+    tester,
+  ) async {
+    late FilePress given;
+    await pump(
+      tester,
+      row(
+        press: (context, press) {
+          given = press;
+          return GestureDetector(
+            key: const ValueKey('ink'),
+            behavior: HitTestBehavior.opaque,
+            onTap: press.onTap,
+            onLongPress: press.onLongPress,
+            child: press.child,
+          );
+        },
+      ),
+    );
+    expect(press, findsNothing);
+    expect(
+      rectOf(tester, find.byKey(const ValueKey('ink'))),
+      const Rect.fromLTWH(0, 0, 400, 64),
+    );
+    expect(given.radius, BorderRadius.zero);
+    await tester.tap(find.byType(FileRow));
+    await tester.longPress(find.byType(FileRow));
+    expect((taps, longPresses), (1, 1));
+  });
+
+  testWidgets('a host\'s press builder leaves the row one button', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pump(
+      tester,
+      row(
+        press: (context, press) =>
+            GestureDetector(onTap: press.onTap, child: press.child),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.byType(FileRow)),
+      matchesSemantics(
+        label: 'report.pdf, 1.5 MB',
+        isButton: true,
+        hasSelectedState: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        hasTapAction: true,
+        hasLongPressAction: true,
+        children: [],
+      ),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('a row nobody can press asks for no press feedback', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      row(tappable: false, press: (_, _) => fail('nothing to press')),
+    );
+    expect(find.text('report.pdf'), findsOneWidget);
   });
 
   testWidgets('the trailing slot takes its own taps', (tester) async {

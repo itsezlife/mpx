@@ -41,8 +41,13 @@
 /// files and a host's search: the stack of levels, the search, the sort and
 /// what is picked, each a listenable of its own. The picks go into a
 /// `FileBrowserSelection` (`OrderedFileSelection` by default), and what
-/// concerns the host comes to it as a `FileBrowserEvent`. `FileGalleryLevel`
-/// draws its gallery level: the library grid, picking items as files.
+/// concerns the host comes to it as a `FileBrowserEvent`.
+///
+/// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
+/// that browser in the measures of its policy, with the host's
+/// `FileBrowserSkin`: its `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
+/// press feedback (`FilePressBuilder`). A builder gives the gallery level:
+/// `FileGalleryLevel`, the library grid picking items as files.
 library;
 
 export 'src/feed/feed_clip.dart';
@@ -51,18 +56,25 @@ export 'src/feed/feed_pager_view.dart';
 export 'src/files/file_badge.dart';
 export 'src/files/file_browser_controller.dart';
 export 'src/files/file_browser_event.dart';
+export 'src/files/file_browser_glyph.dart';
+export 'src/files/file_browser_header.dart';
 export 'src/files/file_browser_level.dart';
+export 'src/files/file_browser_list.dart';
 export 'src/files/file_browser_op.dart';
 export 'src/files/file_browser_policy.dart';
 export 'src/files/file_browser_recents.dart' hide FileRecentsReader;
 export 'src/files/file_browser_search.dart'
     hide FileSearchReader, FileSearchScope;
+export 'src/files/file_browser_search_field.dart' hide FileSearchInput;
 export 'src/files/file_browser_selection.dart';
+export 'src/files/file_browser_skin.dart';
+export 'src/files/file_browser_style.dart';
 export 'src/files/file_browser_taps.dart';
 export 'src/files/file_gallery_level.dart';
 export 'src/files/file_gallery_selection.dart';
 export 'src/files/file_level_transition.dart';
 export 'src/files/file_pick.dart';
+export 'src/files/file_press.dart';
 export 'src/files/file_row.dart';
 export 'src/files/file_row_style.dart';
 export 'src/files/file_size_labels.dart';

@@ -6,6 +6,8 @@
   colour of its extension's family, the name cut in the middle, a subtitle,
   a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`
   and `$IOS` and the host's `FileRowTokens`.
+- `FileRow.press`, a `FilePressBuilder`: a host puts its own ink on the row in
+  place of the stock highlight.
 - `MiddleElidedText`: a text cut in the middle, by grapheme, at most a given
   number of lines. `FileSizeLabels`: a file size in the host's units.
 - `FileBrowserPolicy.$Android` and `$IOS`: how a file browser behaves, as
@@ -21,6 +23,17 @@
   delivered, a refusal with its reason, selecting begun and ended, a level
   lost. `resumePicking` takes picks again after a deliver the host could not
   finish.
+- `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
+  browser drawn, in an Android and an iOS look by its policy. Roots, a host's
+  own rows (`FileBrowserAction`), recent files, folders and search results on
+  cards; placeholders while files load; empty, no-results and no-access states
+  a host may replace; both levels drawn while one gives way to the other, and
+  each opened where it was scrolled to. The gallery level is built by the
+  host. `FileBrowserSkin` holds the host's `FileBrowserLabels`,
+  `FileBrowserTokens`, glyphs and press feedback.
+- `FileBrowserPolicy` holds the measures of the header, the search field, the
+  sections, the folder rows, the placeholders and the notices; the iOS row is
+  59 high, and an iOS level is pushed in half a second.
 - `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
   a library item taken as a file), with `OrderedFileSelection` as the default
   and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says

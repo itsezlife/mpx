@@ -58,22 +58,22 @@ final class FileRowStyle {
 
   /// iOS's values.
   static const FileRowStyle $IOS = FileRowStyle(
-    height: 53,
+    height: 59,
     badgeExtent: 40,
     badgeStart: 12,
     badgeTop: 10,
-    badgeRadius: 6,
+    badgeRadius: 12,
     extensionStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
     textStart: 65,
-    textTop: 9,
-    textGap: 3,
-    endInset: 8,
+    textTop: 11,
+    textGap: 1,
+    endInset: 24,
     nameStyle: TextStyle(
       fontSize: 16,
       fontWeight: FontWeight.w600,
       height: 19 / 16,
     ),
-    subtitleStyle: TextStyle(fontSize: 14, height: 17 / 14),
+    subtitleStyle: TextStyle(fontSize: 14, height: 16 / 14),
     checkExtent: 21,
     checkFrame: 24,
     checkStart: 34,

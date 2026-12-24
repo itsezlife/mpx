@@ -24,12 +24,14 @@ sealed class FileLevelTransition {
 
   /// The new level slides over the old one from the trailing edge, a full
   /// width; the old one moves away under it by
-  /// [FileLevelTransition$Push.coveredShift].
+  /// [FileLevelTransition$Push.coveredShift] and darkens by
+  /// [FileLevelTransition$Push.coveredDim].
   const factory FileLevelTransition.push({
     required Duration duration,
     required Duration reverseDuration,
     required Curve curve,
     required double coveredShift,
+    double coveredDim,
   }) = FileLevelTransition$Push;
 
   /// How long entering a level takes.
@@ -69,9 +71,13 @@ final class FileLevelTransition$Push extends FileLevelTransition {
     required super.reverseDuration,
     required super.curve,
     required this.coveredShift,
+    this.coveredDim = 0,
   });
 
   /// How far the old level moves toward the leading edge, as a fraction of
   /// the width.
   final double coveredShift;
+
+  /// How much black lies over the old level once it is covered, from 0 to 1.
+  final double coveredDim;
 }

@@ -5,7 +5,7 @@ import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 
 /// Longer than any preset's level change.
-const Duration settled = Duration(milliseconds: 400);
+const Duration settled = Duration(milliseconds: 550);
 
 /// A file called [name], modified on [day] of a month.
 IntakeFile fileNamed(String name, {int size = 10, int day = 1}) => IntakeFile(
