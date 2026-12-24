@@ -312,7 +312,8 @@ store.
   highlights, shadows, vignette, grain, sharpen, skin, tints, a regional blur
   and tone curves, with compare and reset and an `AdjustPolicy` preset per
   platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
-  face: set `hasFace` from your detector
+  face: set `hasFace` from your detector. A video has no enhance, grain,
+  sharpen, skin or blur
 - `PaintController`: pen, arrow, marker, neon, eraser and, for a photo, blur,
   each with its own colour and size; a stylus's pressure; shapes with handles.
   `PaintPolicy` presets say per platform what a hand can do besides: rest to

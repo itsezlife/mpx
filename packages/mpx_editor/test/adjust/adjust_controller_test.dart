@@ -391,6 +391,32 @@ void main() {
       );
     });
 
+    test('enhance: for a photo under every preset, for a video under none', () {
+      for (final policy in const [
+        AdjustPolicy.$Android,
+        AdjustPolicy.$IOS,
+        AdjustPolicy.$Desktop,
+        AdjustPolicy.$Web,
+      ]) {
+        for (final (kind, offered) in const [
+          (EditSourceKind.photo, true),
+          (EditSourceKind.video, false),
+          (EditSourceKind.animation, false),
+        ]) {
+          final driver = AdjustDriver(policy, support: AdjustReach.of(kind));
+          addTearDown(driver.adjust.dispose);
+          driver.adjust.setValue(AdjustTool.enhance, 1);
+
+          expect(
+            driver.adjust.tools.contains(AdjustTool.enhance),
+            offered,
+            reason: '$kind',
+          );
+          expect(driver.state.part, offered ? isNotNull : isNull);
+        }
+      }
+    });
+
     test('a part that has it already keeps it', () {
       final part = AdjustPart(values: const {AdjustTool.sharpen: 0.5});
       final driver = on(part: part);
