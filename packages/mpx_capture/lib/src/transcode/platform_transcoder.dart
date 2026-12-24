@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/platform/capture_channel.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_capture/testing.dart';
+import 'package:mpx_core/mpx_core.dart' show SourceCodec;
 
 /// The platform round video recorder against the shared contract. Needs a
 /// camera and a microphone, and asks for access on the first run: grant it,
