@@ -94,11 +94,13 @@ void main() {
     web: 0,
     read: (on) {
       final driver = on(geometry: half);
-      driver.crop.pointerDown(1, _inside);
+      driver.crop.pointerDown(const CanvasPointer(1, _inside));
       var way = 0;
       while (driver.phase is CropPhase$Idle && way < 50) {
         way++;
-        driver.crop.pointerMove(1, _inside + Offset(way.toDouble(), 0));
+        driver.crop.pointerMove(
+          CanvasPointer(1, _inside + Offset(way.toDouble(), 0)),
+        );
       }
       return way - 1;
     },
@@ -162,7 +164,7 @@ void main() {
     read: (on) {
       double zoom(CropFrame frame) {
         final driver = on(frame: frame)
-          ..crop.scroll(1)
+          ..crop.scroll(Offset.zero, const Offset(0, 1))
           ..pass(300);
         final height = driver.part.size.height;
         return (3000 / height * 100).round() / 100;

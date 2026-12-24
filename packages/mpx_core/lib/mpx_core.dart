@@ -84,6 +84,7 @@ export 'src/edit/recipe_keys.dart';
 export 'src/edit/restored_recipe.dart';
 export 'src/edit/source_space.dart';
 export 'src/edit/stroke_path.dart';
+export 'src/edit/tone_values.dart';
 export 'src/edit/video_part.dart';
 export 'src/identity/media_descriptor.dart';
 export 'src/identity/media_key.dart';

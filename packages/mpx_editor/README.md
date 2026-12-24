@@ -4,8 +4,9 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop and the video tools without their views and the render of the geometry;
-> the other tools and the editor itself follow.
+> crop, the colour tools, the entities and the video tools without their views,
+> and the render of the first three; the other tools and the editor itself
+> follow.
 
 ## Install
 
@@ -84,6 +85,33 @@ crop
 final geometry = crop.value.geometry;
 ```
 
+The colour tools work the same way. Draw what `shown` says and the picture
+follows every move of a slider:
+
+```dart
+final adjust = AdjustController(part: preview.recipe.adjust);
+adjust.addListener(() {
+  preview.recipe = preview.recipe.withAdjust(adjust.value.shown);
+});
+adjust.setValue(AdjustTool.contrast, 0.3);
+```
+
+Texts, the host's stickers and photos are one more controller. The host
+names its content by a key and gives its picture when the render asks:
+
+```dart
+final entities = EntitiesController(source: const MediaDimensions(4000, 3000));
+await entities.pick(() async => EntityPick.host(
+  content: const HostContentKey('sticker/42'),
+  size: SourceSize(512, 512),
+));
+final part = entities.value.part;
+
+final content = RenderContent(
+  entityPicture: (key, maxSide) => stickerImage(key.value, maxSide),
+);
+```
+
 The video tools work on a `VideoSurface` and what a transcoder read from the
 file:
 
@@ -122,6 +150,12 @@ handles at `xOf`, and passes pointers on.
 - `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
   wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
   presets per platform
+- `AdjustController`: exposure, contrast, saturation, warmth, fade,
+  highlights, shadows, vignette, grain and tints; sliders, hold to compare and
+  reset, with an `AdjustPolicy` preset per platform
+- `EntitiesController`: move, scale and turn with one or two fingers, a
+  trackpad or handles, snapping, a menu, texts in place, with
+  `EntitiesPolicy` presets per platform
 - `VideoEditController`: trim with three handles, a strip that zooms in,
   playback inside the trim, mute, quality steps, cover and avatar still, and
   the size of the result against an upload limit

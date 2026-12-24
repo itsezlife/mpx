@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
 /// An edited still from end to end, on the device's own decoder, GPU and
@@ -133,6 +134,55 @@ void main() {
     // Red over blue, turned an eighth clockwise: red at the top right.
     expectColor(pixels, 380, 130, red);
     expectColor(pixels, 130, 380, blue);
+  });
+
+  test("colours are the formulas', on the device's own GPU", () async {
+    const size = MediaDimensions(64, 48);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    for (var index = 0; index < 192; index++) {
+      canvas.drawRect(
+        ui.Rect.fromLTWH(index % 16 * 4, index ~/ 16 * 4, 4, 4),
+        ui.Paint()
+          ..isAntiAlias = false
+          ..color = ui.Color.fromARGB(
+            255,
+            index * 73 % 256,
+            index * 151 % 256,
+            index * 199 % 256,
+          ),
+      );
+    }
+    final image = await recorder.endRecording().toImage(64, 48);
+    addTearDown(image.dispose);
+    Future<PixelImage> still(AdjustPart? adjust) async {
+      final result = await EditRender.still(
+        source: EditSource.image(image),
+        recipe: EditRecipe(source: const RecipeSource(size), adjust: adjust),
+        output: const OutputSpec(format: StillFormat.png),
+        encoder: const PlatformPixelEncoder(),
+        outputPath: '${directory.path}/colours.png',
+      );
+      return decode(result.path!);
+    }
+
+    final untouched = await still(null);
+    for (final tool in AdjustReach.still.tools) {
+      for (final value in [if (tool.signed) -1.0, 1.0]) {
+        final part = AdjustPart(values: {tool: value});
+        final actual = await still(part);
+        final expected = ToneReference(
+          ToneValues.of(part),
+          source: size,
+        ).apply(untouched);
+        var most = 0;
+        for (var index = 0; index < actual.rgba.length; index++) {
+          final difference = (actual.rgba[index] - expected.rgba[index]).abs();
+          if (difference > most) most = difference;
+        }
+        expect(most, lessThanOrEqualTo(2), reason: '${tool.name} $value');
+      }
+    }
   });
 
   test('a photo past the limit comes out at 2560', () async {

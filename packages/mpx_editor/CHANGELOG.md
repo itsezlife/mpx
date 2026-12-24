@@ -21,3 +21,13 @@
 - `EditorMemory` is where a host keeps the choices the editor opens with
   again, first the last video quality. `testing.dart` has a fake and a
   contract suite.
+- The colour tools without their view: `AdjustController` and its
+  `AdjustPolicy` presets. `EditPreview` and `EditRender.still` draw exposure,
+  contrast, saturation, warmth, fade, highlights, shadows, vignette, grain and
+  tints in one shader; curves, blur, sharpen, enhance and skin are still
+  refused.
+- Texts, host content and photos over the picture: `EntitiesController`, its
+  `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
+  draws them; host content comes through `RenderContent.entityPicture`. Every
+  text is plain letters for now, and a picture inside a text is refused.
+- Needs Flutter 3.41 or later.

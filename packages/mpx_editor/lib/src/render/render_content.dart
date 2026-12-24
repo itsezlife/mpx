@@ -5,8 +5,8 @@ import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 
 /// Gives the picture of host content [key], no longer than [maxSide] pixels
-/// where the host can choose; the receiver disposes it. Null when the host
-/// has none.
+/// where the host can choose; the receiver disposes it. For content that moves
+/// it is the first frame. Null when the host has none.
 typedef EntityPicture =
     Future<ui.Image?> Function(HostContentKey key, int maxSide);
 

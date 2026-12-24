@@ -7,6 +7,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'adjust/adjust_suite.dart' as adjust;
+import 'canvas/canvas_suite.dart' as canvas;
 import 'crop/crop_suite.dart' as crop;
 import 'cutout/cutout_suite.dart' as cutout;
 import 'entities/entities_suite.dart' as entities;
@@ -23,6 +24,7 @@ import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
   group('adjust', adjust.main);
+  group('canvas', canvas.main);
   group('crop', crop.main);
   group('cutout', cutout.main);
   group('entities', entities.main);
