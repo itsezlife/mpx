@@ -26,23 +26,29 @@ void main() {
   ]) {
     group(name, () {
       test('a large paste gets smaller letters', () {
-        final tool = _editing(policy.copyWith(minTextSize: 0.1 / 9))
-          ..editText('a\nb\nc\nd');
+        final tool = _editing(
+          policy.copyWith(
+            minTextSize: 0.1 / 9,
+            textSize: 1 / 9,
+            textByShorterSide: false,
+          ),
+        )..editText('a\nb\nc\nd');
         expect(_size(tool), closeTo(shrunk, 1e-4));
       });
 
       test('no smaller than the smallest', () {
         final tool = _editing(policy)..editText('line\n' * 40);
-        expect(_size(tool), closeTo(policy.minTextSize, 1e-5));
+        expect(_size(tool), closeTo(policy.textSizesOn(_source).least, 1e-5));
       });
 
       test('a paste that fits and what is typed do not', () {
         final tool = _editing(policy)..editText('aa\nbb');
-        expect(_size(tool), closeTo(1 / 9, 1e-5));
+        final first = policy.textSizesOn(_source).first;
+        expect(_size(tool), closeTo(first, 1e-5));
         for (var i = 0; i < 12; i++) {
           tool.editText('${(tool.selected! as EditEntity$Text).text}\nc');
         }
-        expect(_size(tool), closeTo(1 / 9, 1e-5));
+        expect(_size(tool), closeTo(first, 1e-5));
       });
     });
   }

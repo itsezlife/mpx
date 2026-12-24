@@ -5,6 +5,14 @@
 - In a window the play handle of a video stays while an end or what is kept is
   held, whole inside what is kept (`EditorVideoTokens.keepsPlayhead`,
   `VideoEditController.stoodAt`). It went for as long.
+- Desktops: a new text is 1/15 of the picture's shorter side high, and may be as
+  small as 1/50 of it (`EntitiesPolicy.textSize`, `minTextSize`,
+  `textByShorterSide`, `textSizesOn`). It was 1/9 of the width everywhere, which
+  is large on a picture that lies. Phones and the web keep that.
+- `MediaEditor.open` without a `textLook` starts a text with the policy's size
+  and the last colour that was chosen, as an `EditSession` does.
+- In a window the button of the host's emoji keeps its sign while they are open:
+  no keyboard comes back there.
 - The play handle follows the finger on every frame. It moved only when the
   player told something, about ten times a second.
 - `VideoEditPolicy.$Android` seeks with every move (`seekInterval` is zero): the

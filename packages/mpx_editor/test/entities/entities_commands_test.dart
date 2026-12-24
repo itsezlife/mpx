@@ -329,6 +329,32 @@ void main() {
       expect(changed.align, EntityTextAlign.end);
     });
 
+    test('starts as large as the policy says, on any shape of a picture', () {
+      const shapes = [
+        MediaDimensions(1600, 900),
+        MediaDimensions(900, 1600),
+        MediaDimensions(3000, 600),
+      ];
+      for (final MediaDimensions(:width, :height) in shapes) {
+        final shorter = width < height ? width : height;
+        for (final (policy, pixels) in [
+          (EntitiesPolicy.$Android, width / 9),
+          (EntitiesPolicy.$IOS, width / 9),
+          (EntitiesPolicy.$Web, width / 9),
+          (EntitiesPolicy.$Desktop, shorter / 15),
+        ]) {
+          final entities = EntitiesController(
+            source: MediaDimensions(width, height),
+            policy: policy,
+          )..addText();
+          addTearDown(entities.dispose);
+          final text = entities.selected! as EditEntity$Text;
+          expect(text.size * width, closeTo(pixels, .01), reason: '$policy');
+          expect(text.style, EntityTextStyle.filled);
+        }
+      }
+    });
+
     test('the next one looks like the last choices', () {
       final driver = EntitiesDriver(_android)
         ..tool.restyle(

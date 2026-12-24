@@ -65,12 +65,12 @@ final class EntitiesController
     EntityTextLook? look,
     EditorMemory? memory,
     EntityTextMeasure? measureText,
-  }) : _look = look ?? const EntityTextLook(),
-       _colors = ColorMemory(memory),
+  }) : _colors = ColorMemory(memory),
        _measureText = measureText {
     final place = environment ?? EditEnvironment.forPlatform();
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
     _environment = policy == null ? place : null;
+    _look = look ?? EntityTextLook(size: _policy.textSizesOn(source).first);
     _painters = EntityTextPainters(source, typefaces: _policy.typefaces);
     _entities = [...?part?.entities];
     _reported = _part;
@@ -99,7 +99,7 @@ final class EntitiesController
   late EntitiesPolicy _policy;
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
-  EntityTextLook _look;
+  late EntityTextLook _look;
   final ColorMemory _colors;
   bool _hasChosenColor = false;
 
@@ -1332,7 +1332,7 @@ final class EntitiesController
     final EntityPasteFit(:heightShare, :step) = _policy.pasteFit;
     final most =
         _visible.height * heightShare / (_shown.scale * text.placement.scale);
-    final least = math.min(text.size, _policy.minTextSize);
+    final least = math.min(text.size, _policy.textSizesOn(source).least);
     var size = text.size;
     var fitted = text;
     for (
@@ -1422,8 +1422,10 @@ final class EntitiesController
     );
   }
 
-  double _textSize(double size) =>
-      size.clamp(_policy.minTextSize, _policy.maxTextSize).toDouble();
+  double _textSize(double size) {
+    final (:least, :most, first: _) = _policy.textSizesOn(source);
+    return size.clamp(least, most).toDouble();
+  }
 
   // --- Between the canvas and the picture -------------------------------------
 

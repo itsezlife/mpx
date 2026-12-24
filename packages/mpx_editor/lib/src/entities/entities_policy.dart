@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas_snapping.dart';
@@ -63,6 +65,7 @@ final class EntityPasteFit {
 /// | [frameInset] | 12 | 12 | 0 | 12 |
 /// | [handleStep]: Shift on a handle | nothing | nothing | turns by 45° | nothing |
 /// | [pasteFit] | at once | at once | by tenths | by tenths |
+/// | [textSize] | 1/9 of the width | 1/9 of the width | 1/15 of the shorter side | 1/9 of the width |
 @immutable
 final class EntitiesPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -89,6 +92,8 @@ final class EntitiesPolicy {
     this.textStyles = EntityTextStyle.values,
     this.minTextSize = 0.5 / 9,
     this.maxTextSize = 2 / 9,
+    this.textSize = 1 / 9,
+    this.textByShorterSide = false,
     this.textMargin = 20,
     this.pasteFit = const EntityPasteFit(),
     this.typefaces = EntityTypefaces.system,
@@ -124,6 +129,9 @@ final class EntitiesPolicy {
     contentScale: 1,
     contentByHeight: true,
     handleStep: 45,
+    minTextSize: 1 / 50,
+    textSize: 1 / 15,
+    textByShorterSide: true,
     menuOn: {EntityMenuTrigger.secondary},
     textMenu: [
       EntityCommand.style,
@@ -222,11 +230,35 @@ final class EntitiesPolicy {
   /// The styles a text may have, in the order one button cycles them.
   final List<EntityTextStyle> textStyles;
 
-  /// The smallest font size, as a fraction of the source's width.
+  /// The smallest font size, as a fraction of the source's side that
+  /// [textByShorterSide] says.
   final double minTextSize;
 
-  /// The largest font size, as a fraction of the source's width.
+  /// The largest font size, as a fraction of the same side.
   final double maxTextSize;
+
+  /// The font size a new text starts at, as a fraction of the same side.
+  final double textSize;
+
+  /// Whether the font sizes are shares of the source's shorter side instead of
+  /// its width: a text is then as large on a picture that lies as on one that
+  /// stands.
+  final bool textByShorterSide;
+
+  /// The font sizes on [source], as fractions of its width, as a text has
+  /// them.
+  ({double least, double most, double first}) textSizesOn(
+    MediaDimensions source,
+  ) {
+    final share = textByShorterSide
+        ? math.min(source.width, source.height) / source.width
+        : 1.0;
+    return (
+      least: minTextSize * share,
+      most: maxTextSize * share,
+      first: textSize * share,
+    );
+  }
 
   /// How much narrower than the source a text with its frame stays, in source
   /// pixels.
@@ -276,6 +308,8 @@ final class EntitiesPolicy {
     List<EntityTextStyle>? textStyles,
     double? minTextSize,
     double? maxTextSize,
+    double? textSize,
+    bool? textByShorterSide,
     double? textMargin,
     EntityPasteFit? pasteFit,
     EntityTypefaces? typefaces,
@@ -302,6 +336,8 @@ final class EntitiesPolicy {
     textStyles: textStyles ?? this.textStyles,
     minTextSize: minTextSize ?? this.minTextSize,
     maxTextSize: maxTextSize ?? this.maxTextSize,
+    textSize: textSize ?? this.textSize,
+    textByShorterSide: textByShorterSide ?? this.textByShorterSide,
     textMargin: textMargin ?? this.textMargin,
     pasteFit: pasteFit ?? this.pasteFit,
     typefaces: typefaces ?? this.typefaces,
@@ -332,6 +368,8 @@ final class EntitiesPolicy {
       listEquals(other.textStyles, textStyles) &&
       other.minTextSize == minTextSize &&
       other.maxTextSize == maxTextSize &&
+      other.textSize == textSize &&
+      other.textByShorterSide == textByShorterSide &&
       other.textMargin == textMargin &&
       other.pasteFit == pasteFit &&
       other.typefaces == typefaces &&
@@ -360,6 +398,8 @@ final class EntitiesPolicy {
     Object.hashAll(textStyles),
     minTextSize,
     maxTextSize,
+    textSize,
+    textByShorterSide,
     textMargin,
     pasteFit,
     typefaces,

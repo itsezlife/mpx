@@ -191,14 +191,17 @@ final class EditorDrawActions {
       case EditorDrawSection.stickers:
         return null;
       case EditorDrawSection.text:
-        final EntitiesPolicy(:minTextSize, :maxTextSize) = _entities.policy;
+        final (:least, :most, first: _) = _textSizes;
         final size = switch (_entities.selected) {
           EditEntity$Text(:final size) => size,
           _ => _entities.look.size,
         };
-        return ((size - minTextSize) / (maxTextSize - minTextSize)).clamp(0, 1);
+        return ((size - least) / (most - least)).clamp(0, 1);
     }
   }
+
+  ({double least, double most, double first}) get _textSizes =>
+      _entities.policy.textSizesOn(_entities.source);
 
   /// Sets the [size]; more of the same change comes until it [isDone].
   void setSize(double size, {bool isDone = true}) {
@@ -209,11 +212,8 @@ final class EditorDrawActions {
       case EditorDrawSection.stickers:
         break;
       case EditorDrawSection.text:
-        final EntitiesPolicy(:minTextSize, :maxTextSize) = _entities.policy;
-        _entities.restyle(
-          size: minTextSize + (maxTextSize - minTextSize) * share,
-          isDone: isDone,
-        );
+        final (:least, :most, first: _) = _textSizes;
+        _entities.restyle(size: least + (most - least) * share, isDone: isDone);
     }
   }
 
