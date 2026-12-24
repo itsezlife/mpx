@@ -369,6 +369,17 @@ final class FileBrowserController {
     }
   }
 
+  /// The user goes on picking after a deliver: taps act again, and the next
+  /// deliver is told.
+  ///
+  /// A browser delivers once and then ignores taps, so that a burst of them
+  /// finishes the host once. A host that could not finish with what
+  /// [FileBrowserEvent.delivered] gave it, and leaves the browser open, calls
+  /// this, also from the event itself; without it nothing can be picked any
+  /// more. Not for a host that is finishing: a second tap would deliver
+  /// again. Nothing when nothing was delivered.
+  void resumePicking() => _delivered = false;
+
   /// Stops listening and drops every answer still to come.
   void dispose() {
     if (_disposed) return;

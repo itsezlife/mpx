@@ -19,7 +19,8 @@
   `FileSearchSource`, opens the system file picker, and carries out what the
   policy says about each tap. The host hears `FileBrowserEvent`s: a pick
   delivered, a refusal with its reason, selecting begun and ended, a level
-  lost.
+  lost. `resumePicking` takes picks again after a deliver the host could not
+  finish.
 - `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
   a library item taken as a file), with `OrderedFileSelection` as the default
   and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says

@@ -244,6 +244,8 @@ final browser = FileBrowserController(
   leaves a level, and answers false when back is the host's.
 - `tap`, `longPress`, `select` and `tapAsset` do what the policy's table says
   and answer the outcome. On `offerSelect` the host shows a menu.
+- After a deliver the browser ignores taps. A host that could not finish and
+  keeps it open calls `resumePicking`.
 - Each part (`levels`, `recents`, `search`, `sort`, `selecting`, ...) is a
   listenable of its own.
 - A host with a selection of its own implements `FileBrowserSelection`.
