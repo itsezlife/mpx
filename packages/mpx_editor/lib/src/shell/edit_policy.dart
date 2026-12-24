@@ -47,6 +47,7 @@ final class EditPolicy {
     this.recentColours = ColorPalette.standardRecents,
     this.turnedOn = const {},
     this.turnedOff = const {},
+    this.video,
   });
 
   /// Android's behaviour.
@@ -155,6 +156,11 @@ final class EditPolicy {
   /// The tools the host turns off.
   final Set<EditTool> turnedOff;
 
+  /// How the video tools answer; null for the preset of the [environment]
+  /// ([VideoEditPolicy.forEnvironment]). It is read once, when the item is
+  /// opened.
+  final VideoEditPolicy? video;
+
   /// The tools to show for a [kind] of source in [scenario]. Empty when the
   /// source cannot be edited here and goes as it is.
   Set<EditTool> toolsFor(EditScenario scenario, EditSourceKind kind) => scenario
@@ -191,6 +197,7 @@ final class EditPolicy {
   EditSessionPolicy get session => EditSessionPolicy(
     environment: environment,
     undoCrossesTools: undo == EditUndoScope.everywhere,
+    video: video,
   );
 
   /// This policy with the given fields replaced.
@@ -205,6 +212,7 @@ final class EditPolicy {
     List<EditColor>? recentColours,
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
+    VideoEditPolicy? video,
   }) => EditPolicy(
     environment: environment ?? this.environment,
     undo: undo ?? this.undo,
@@ -216,6 +224,7 @@ final class EditPolicy {
     recentColours: recentColours ?? this.recentColours,
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
+    video: video ?? this.video,
   );
 
   static bool _sameKeys(
@@ -237,7 +246,8 @@ final class EditPolicy {
       listEquals(other.colours, colours) &&
       listEquals(other.recentColours, recentColours) &&
       setEquals(other.turnedOn, turnedOn) &&
-      setEquals(other.turnedOff, turnedOff);
+      setEquals(other.turnedOff, turnedOff) &&
+      other.video == video;
 
   @override
   int get hashCode => Object.hash(
@@ -251,5 +261,6 @@ final class EditPolicy {
     Object.hashAll(recentColours),
     Object.hashAllUnordered(turnedOn),
     Object.hashAllUnordered(turnedOff),
+    video,
   );
 }
