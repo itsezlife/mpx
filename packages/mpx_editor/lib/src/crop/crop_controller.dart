@@ -1,8 +1,9 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/crop/crop_frame.dart';
 import 'package:mpx_editor/src/crop/crop_grid_fade.dart';
 import 'package:mpx_editor/src/crop/crop_motion.dart';
@@ -31,39 +32,66 @@ import 'package:mpx_editor/src/policy/edit_tool.dart';
 /// final part = crop.value.geometry;
 /// ```
 ///
-/// That much works on its own. A canvas adds a screen to it: it gives the
-/// place for the frame ([layout]), draws [scene], passes pointers on
-/// ([pointerDown] and the ones after it) and, while [needsFrames], calls
-/// [advance] once per frame. Without a [layout] there is nothing to move
-/// across, so every command ends at once.
+/// That much works on its own. A canvas adds a screen to it: as a
+/// [CanvasTool] it gets the place for the frame, pointers and time from it,
+/// and `CropView` draws its [scene]. Without a canvas (or a [layout]) there is
+/// nothing to move across, so every command ends at once.
 ///
 /// The [value] is for the controls around the canvas. What happens once (a
 /// finished step, a notch of the wheel) comes through [addEventListener].
 ///
 /// While a movement or another gesture runs, input is dropped, not queued: a
 /// burst of taps on a button is one turn.
-final class CropController implements ValueListenable<CropState> {
+final class CropController
+    with CanvasTool
+    implements ValueListenable<CropState> {
   /// Creates the crop of a picture of [source] size, upright, from
   /// [geometry] (null for the whole picture).
   ///
   /// Under a fixed [frame] the crop always has its ratio, so [value] may hold
   /// a geometry where none was given.
   ///
-  /// [policy] and [motion] are the platform's when null. [hasWheel] is the
+  /// [policy] and [motion] are the presets of [environment] when null, and
+  /// that is this platform's when null. A policy that was not given goes on
+  /// following what the user points with. [hasWheel] is the
   /// policy's when null; a host that offers the wheel as a tool says so here.
   /// [suggestedAngle] levels the picture; where the policy offers it, an
   /// untouched picture can take it with [reset].
   CropController({
-    required this.source,
+    required MediaDimensions source,
     GeometryPart? geometry,
-    this.frame = const CropFrame.free(),
-    this.kind = EditSourceKind.photo,
+    CropFrame frame = const CropFrame.free(),
+    EditSourceKind kind = EditSourceKind.photo,
     CropPolicy? policy,
     CropMotion? motion,
     bool? hasWheel,
-    this.suggestedAngle,
-  }) : _policy = policy ?? CropPolicy.forEnvironment(_environment),
-       motion = motion ?? CropMotion.forEnvironment(_environment),
+    EditAngle? suggestedAngle,
+    EditEnvironment? environment,
+  }) : this._(
+         source: source,
+         geometry: geometry,
+         frame: frame,
+         kind: kind,
+         policy: policy,
+         motion: motion,
+         hasWheel: hasWheel,
+         suggestedAngle: suggestedAngle,
+         environment: environment ?? _thisPlatform,
+       );
+
+  CropController._({
+    required this.source,
+    required GeometryPart? geometry,
+    required this.frame,
+    required this.kind,
+    required CropPolicy? policy,
+    required CropMotion? motion,
+    required bool? hasWheel,
+    required this.suggestedAngle,
+    required EditEnvironment environment,
+  }) : _policy = policy ?? CropPolicy.forEnvironment(environment),
+       _environment = policy == null ? environment : null,
+       motion = motion ?? CropMotion.forEnvironment(environment),
        _wheelChoice = hasWheel {
     _adopt(geometry);
     _reported = _published;
@@ -71,7 +99,7 @@ final class CropController implements ValueListenable<CropState> {
     _state = ValueNotifier(_buildState());
   }
 
-  static EditEnvironment get _environment => EditEnvironment(
+  static EditEnvironment get _thisPlatform => EditEnvironment(
     platform: EditPlatform.from(defaultTargetPlatform),
     width: EditWidthClass.narrow,
     input: EditInputClass.forPlatform(defaultTargetPlatform),
@@ -97,9 +125,12 @@ final class CropController implements ValueListenable<CropState> {
 
   final bool? _wheelChoice;
   CropPolicy _policy;
+  // What the policy is the preset of; null when it is the host's.
+  EditEnvironment? _environment;
 
   late final ValueNotifier<CropState> _state;
   final ValueNotifier<CropScene?> _scene = ValueNotifier(null);
+  final ValueNotifier<Float64List?> _placementOnCanvas = ValueNotifier(null);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final ObserverList<ValueChanged<CropEvent>> _listeners = ObserverList();
   final List<CropEvent> _pending = [];
@@ -134,13 +165,22 @@ final class CropController implements ValueListenable<CropState> {
   /// movement.
   ValueListenable<CropScene?> get scene => _scene;
 
-  /// Whether time moves something: while true, call [advance] every frame.
+  /// The [scene]'s matrix.
+  @override
+  ValueListenable<Float64List?> get placement => _placementOnCanvas;
+
+  @override
   ValueListenable<bool> get needsFrames => _needsFrames;
 
-  /// How the crop answers. Another policy (a browser's input class changed)
-  /// ends what is going on.
+  /// How the crop answers. Another policy ends what is going on; one that was
+  /// set stays, whatever the user points with.
   CropPolicy get policy => _policy;
   set policy(CropPolicy policy) {
+    _environment = null;
+    _follow(policy);
+  }
+
+  void _follow(CropPolicy policy) {
     if (policy == _policy) return;
     _finish();
     _policy = policy;
@@ -195,6 +235,7 @@ final class CropController implements ValueListenable<CropState> {
   void dispose() {
     _state.dispose();
     _scene.dispose();
+    _placementOnCanvas.dispose();
     _needsFrames.dispose();
   }
 
@@ -357,7 +398,10 @@ final class CropController implements ValueListenable<CropState> {
     _publish();
   }
 
-  /// Lets [elapsed] pass since the last call.
+  @override
+  void viewChanged(CanvasView? view) => layout(view?.area);
+
+  @override
   void advance(Duration elapsed) {
     if (!_needsFrames.value) return;
     _advanceMovement(elapsed);
@@ -396,15 +440,19 @@ final class CropController implements ValueListenable<CropState> {
   final Map<int, Offset> _origins = {};
   _Drag? _drag;
 
-  /// A pointer came down. Returns whether the crop took it; the others may
-  /// go to something else, and their moves are ignored.
+  /// A pointer came down. Returns whether the crop took it.
   ///
   /// A handle is held at once. Elsewhere one pointer pans once it passes the
   /// slop, and a second one zooms, if the picture is what moves; when the
   /// frame is, only a pointer inside it counts. A second pointer beside a
-  /// held handle, and a third one, are not taken.
-  bool pointerDown(int pointer, Offset position) {
-    if (_area == null || !position.isFinite) return false;
+  /// held handle, a third one and a mouse's right button are not taken.
+  @override
+  bool pointerDown(CanvasPointer pointer) {
+    final CanvasPointer(:id, :position) = pointer;
+    if (_area == null || !position.isFinite || pointer.isSecondary) {
+      return false;
+    }
+    _pointWith(pointer);
     _endScroll();
     final handle = _pointers.isEmpty ? handleAt(position) : null;
     final isTaken = switch (_phase) {
@@ -422,8 +470,8 @@ final class CropController implements ValueListenable<CropState> {
       return false;
     }
     _fillWait = null;
-    _pointers[pointer] = position;
-    _origins[pointer] = position;
+    _pointers[id] = position;
+    _origins[id] = position;
     if (handle != null) {
       _startResize(handle, position);
     } else if (_pointers.length == 2) {
@@ -433,10 +481,11 @@ final class CropController implements ValueListenable<CropState> {
     return true;
   }
 
-  /// A taken pointer moved to [position].
-  void pointerMove(int pointer, Offset position) {
-    if (!_pointers.containsKey(pointer) || !position.isFinite) return;
-    _pointers[pointer] = position;
+  @override
+  void pointerMove(CanvasPointer pointer) {
+    final CanvasPointer(:id, :position) = pointer;
+    if (!_pointers.containsKey(id) || !position.isFinite) return;
+    _pointers[id] = position;
     switch (_drag) {
       case final _Resize drag:
         _resizeTo(drag, position);
@@ -449,10 +498,10 @@ final class CropController implements ValueListenable<CropState> {
       case null:
         if (_phase is! CropPhase$Idle) {
           // What the finger does during a movement is not a pan to catch up.
-          _origins[pointer] = position;
+          _origins[id] = position;
           return;
         }
-        final origin = _origins[pointer]!;
+        final origin = _origins[id]!;
         final way = position - origin;
         if (way.distance <= _policy.panSlop) return;
         final drag = _startMove(
@@ -463,8 +512,14 @@ final class CropController implements ValueListenable<CropState> {
     _publish();
   }
 
-  /// A taken pointer went up, or the system took it away.
-  void pointerUp(int pointer) {
+  @override
+  void pointerUp(CanvasPointer pointer) => _lift(pointer.id);
+
+  /// The same as an end: a crop left half way is still what the user sees.
+  @override
+  void pointerCancel(int pointer) => _lift(pointer);
+
+  void _lift(int pointer) {
     if (_pointers.remove(pointer) == null) return;
     _origins.remove(pointer);
     if (_drag is _Move && _pointers.isNotEmpty) {
@@ -477,7 +532,44 @@ final class CropController implements ValueListenable<CropState> {
     _publish();
   }
 
-  /// A trackpad gesture began at [focus]. Returns whether the crop took it.
+  // A finger needs larger handles than a mouse. Not in the middle of a
+  // gesture: another policy would end it.
+  void _pointWith(CanvasPointer pointer) {
+    final environment = _environment;
+    final input = EditInputClass.fromKind(pointer.kind);
+    if (environment == null || input == null) return;
+    if (input == environment.input || _pointers.isNotEmpty) return;
+    if (_phase is! CropPhase$Idle) return;
+    final next = EditEnvironment(
+      platform: environment.platform,
+      width: environment.width,
+      input: input,
+    );
+    _environment = next;
+    _follow(CropPolicy.forEnvironment(next));
+  }
+
+  /// The cursor over a handle, or over a place that moves something.
+  @override
+  MouseCursor hover(CanvasPointer? pointer) {
+    if (pointer == null || _area == null) return MouseCursor.defer;
+    _pointWith(pointer);
+    return switch (handleAt(pointer.position)) {
+      CropHandle.topLeft ||
+      CropHandle.bottomRight => SystemMouseCursors.resizeUpLeftDownRight,
+      CropHandle.topRight ||
+      CropHandle.bottomLeft => SystemMouseCursors.resizeUpRightDownLeft,
+      CropHandle.top || CropHandle.bottom => SystemMouseCursors.resizeUpDown,
+      CropHandle.left || CropHandle.right => SystemMouseCursors.resizeLeftRight,
+      null
+          when manner == CropManner.pictureUnderFrame ||
+              _frame.contains(pointer.position) =>
+        SystemMouseCursors.move,
+      null => MouseCursor.defer,
+    };
+  }
+
+  @override
   bool startTransform(Offset focus) {
     if (_area == null || manner != CropManner.pictureUnderFrame) return false;
     if (_pointers.isNotEmpty || !_takesCommand() || !focus.isFinite) {
@@ -488,15 +580,21 @@ final class CropController implements ValueListenable<CropState> {
     return true;
   }
 
-  /// The trackpad gesture is at [pan] and [scale], both since its start.
-  void updateTransform({Offset pan = Offset.zero, double scale = 1}) {
+  /// The trackpad gesture is at [pan] and [scale], both since its start; the
+  /// picture is not turned by hand.
+  @override
+  void updateTransform({
+    Offset pan = Offset.zero,
+    double scale = 1,
+    double rotation = 0,
+  }) {
     final drag = _drag;
     if (drag is! _Move || _pointers.isNotEmpty || !pan.isFinite) return;
     _moveTo(drag, drag.focus + pan, scale: scale);
     _publish();
   }
 
-  /// The trackpad gesture ended.
+  @override
   void endTransform() {
     if (_drag is! _Move || _pointers.isNotEmpty) return;
     _endDrag();
@@ -817,14 +915,16 @@ final class CropController implements ValueListenable<CropState> {
   // Since the last scroll that counted; null when none is going on.
   Duration? _sinceScroll;
 
-  /// A scroll by [delta] over the canvas: down zooms in, up zooms out, one
-  /// step each. Returns whether the crop took it.
-  bool scroll(double delta) {
+  /// A scroll over the canvas: down zooms in, up zooms out, one step each.
+  /// Returns whether the crop took it.
+  @override
+  bool scroll(Offset position, Offset delta) {
+    final way = delta.dy;
     if (_area == null ||
         !_policy.scrollZooms ||
         manner != CropManner.pictureUnderFrame ||
-        delta == 0 ||
-        !delta.isFinite) {
+        way == 0 ||
+        !way.isFinite) {
       return false;
     }
     final since = _sinceScroll;
@@ -838,7 +938,7 @@ final class CropController implements ValueListenable<CropState> {
       return true;
     }
     _sinceScroll = Duration.zero;
-    final factor = (delta < 0 ? 0.9 : 1.1)
+    final factor = (way < 0 ? 0.9 : 1.1)
         .clamp(_least(_pose), _most(_pose))
         .toDouble();
     _pose = _pose.copyWith(size: _pose.size / factor);
@@ -1144,7 +1244,13 @@ final class CropController implements ValueListenable<CropState> {
   }
 
   void _publish() {
-    _scene.value = _buildScene();
+    final scene = _buildScene();
+    _scene.value = scene;
+    // A list is equal to itself only: without this a grid's fade would draw
+    // the picture again.
+    if (!listEquals(_placementOnCanvas.value, scene?.matrix)) {
+      _placementOnCanvas.value = scene?.matrix;
+    }
     _needsFrames.value =
         _area != null &&
         (_movement != null ||

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 // The folders of lib/src from the bottom layer up. A folder may import the
 // layers under its own; the ones in one layer do not know each other.
 const _layers = [
-  {'policy', 'text'},
+  {'policy', 'text', 'canvas'},
   _engines,
   {'render'},
   {'session'},
