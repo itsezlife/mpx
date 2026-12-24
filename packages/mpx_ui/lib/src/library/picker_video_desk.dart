@@ -340,13 +340,19 @@ final class PickerVideoDesk extends ChangeNotifier {
   // --- The end ----------------------------------------------------------------
 
   /// The page goes: what is finished is saved, then everything is given back.
+  /// What was done in a tool that is open is lost, and told.
   Future<void> close() async {
     if (_isClosing) return closed;
     _isClosing = true;
     if (isOpen) {
       _session!.video!.closeOpen();
       if (_isInTool) {
-        // Not accepted.
+        // Not accepted, so it does not count.
+        if (_session!.value case EditSessionState$Editing(
+          hasToolChanges: true,
+        )) {
+          onNotice(const EditNotice$NotFinished(EditLeftOpen()));
+        }
         _session!.cancelTool();
         isInTool = false;
       }

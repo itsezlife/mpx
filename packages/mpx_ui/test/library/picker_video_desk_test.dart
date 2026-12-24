@@ -13,6 +13,8 @@ final LibraryAsset _video = PickerEditorDriver.video();
 final LibraryAsset _other = PickerEditorDriver.video(1);
 final MediaKey _key = PickerEditorDriver.keyOf(_video);
 
+typedef _Act = void Function(PickerEditorDriver d);
+
 /// What the user did that is not saved yet.
 enum _Change {
   none,
@@ -242,6 +244,11 @@ void main() {
             ..leave(d.page)
             ..closeDesk();
           await d.until(tester, () => d.lent == 0);
+          expect(
+            d.editor.notice.value,
+            const EditNotice$NotFinished(EditLeftOpen()),
+          );
+          await tester.pump(EditSurfaceController.noticeTime);
         } else {
           d.surface.cancel();
           await d.until(tester, () => d.state is PickerEditState$Open);
@@ -258,6 +265,64 @@ void main() {
         expect(recipe.video!.muted, isTrue);
         expect(d.page.isHeld, isFalse);
       }
+    });
+
+    testWidgets('says so when its change is lost, and only then', (
+      tester,
+    ) async {
+      for (final (name, act, isLost) in <(String, _Act, bool)>[
+        ('a change in the tool', (d) => d.draw(), true),
+        ('nothing changed', (d) {}, false),
+        (
+          'accepted, on its way out',
+          (d) => d
+            ..draw()
+            ..surface.accept(),
+          false,
+        ),
+        (
+          'taken back',
+          (d) => d
+            ..draw()
+            ..surface.session.undo(),
+          false,
+        ),
+      ]) {
+        // Whichever the host tells of first.
+        for (final isDeskFirst in [false, true]) {
+          final d = PickerEditorDriver(hasVideos: true);
+          await d.showVideo(tester);
+          await d.goInto(tester, asset: _video);
+          act(d);
+          if (isDeskFirst) {
+            d.editor
+              ..closeDesk()
+              ..leave(d.page);
+          } else {
+            d.editor
+              ..leave(d.page)
+              ..closeDesk();
+          }
+          await d.until(tester, () => d.lent == 0);
+          expect(
+            d.editor.notice.value,
+            isLost ? isA<EditNotice$NotFinished>() : isNull,
+            reason: '$name, desk first: $isDeskFirst',
+          );
+          await tester.pump(EditSurfaceController.noticeTime);
+        }
+      }
+    });
+
+    testWidgets('dropped with its item, it is no loss', (tester) async {
+      final d = PickerEditorDriver(hasVideos: true);
+      await d.showVideo(tester);
+      await d.goInto(tester, asset: _video);
+      d
+        ..draw()
+        ..editor.drop(_key);
+      await d.until(tester, () => d.editor.desk.value?.isOpen ?? false);
+      expect(d.editor.notice.value, isNull);
     });
 
     testWidgets('closes the quality steps or the choice of a cover first', (

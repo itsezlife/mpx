@@ -541,8 +541,9 @@ final class PickerEditor {
     if (asset != null) show(asset, policy: policy!);
   }
 
-  /// The [page] goes: a tool open on it ends without a result, and what the
-  /// user finished is made without the page. A video on it is let go with
+  /// The [page] goes: a tool open on it ends without a result, which the user
+  /// is told when it had changes ([EditLeftOpen]), and what the user finished
+  /// is made without the page. A video on it is let go with
   /// [closeDesk].
   void leave(PickerEditPage page) {
     if (_visit case final visit? when identical(visit.page, page)) {
@@ -562,6 +563,12 @@ final class PickerEditor {
             ..isHolding = false;
           _state.value = PickerEditState$Busy(visit.key);
         case _:
+          // Not at once: a page tells of this while it is torn down.
+          if (visit.isLosing) {
+            scheduleMicrotask(
+              () => tell(const EditNotice$NotFinished(EditLeftOpen())),
+            );
+          }
           _end(visit);
       }
     }
@@ -991,6 +998,15 @@ final class _Visit {
   bool isFinishing = false;
   bool endsItself = true;
   bool isOver = false;
+
+  /// Whether ending it now loses something the user did. A video on the page
+  /// keeps what was accepted, and a photo's visit is one edit.
+  bool get isLosing => switch (surface?.session.value) {
+    EditSessionState$Editing(:final hasChanges, :final hasToolChanges) =>
+      desk == null ? hasChanges : hasToolChanges,
+    EditSessionState$Finishing() => desk == null,
+    _ => false,
+  };
 
   VoidCallback? _listener;
 
