@@ -200,6 +200,7 @@ final class VideoQualityPreview
     final player = _player = _open(file);
     _phase.value = QualityPreviewPhase$Aiming(range, player.surface);
     _startup = Duration.zero;
+    _starts = 0;
     _lead = _leadFrom;
     _tries = 0;
     _await();
@@ -273,6 +274,7 @@ final class VideoQualityPreview
   Duration _lead = _leadFrom;
   // How long the player takes from the command to the first frame that moves.
   Duration _startup = Duration.zero;
+  int _starts = 0;
   Duration _last = Duration.zero;
 
   void _tick() {
@@ -376,7 +378,8 @@ final class VideoQualityPreview
     if (!_video.surface.state.value.playing) return _await();
     _isRunning = true;
     excerpt.play();
-    _next = _startTimer(_settleTime, () {
+    // Counted from when it should move: before that nothing is to be seen.
+    _next = _startTimer(_startup + _settleTime, () {
       if (!_video.surface.state.value.playing || _isOver(range, excerpt)) {
         return _await();
       }
@@ -384,7 +387,9 @@ final class VideoQualityPreview
       // Finer at first: how long a start takes is learnt from each.
       final most = _tries < _attempts - 1 ? _tolerance ~/ 2 : _tolerance;
       if (ahead.abs() <= most) return _show(range, excerpt);
-      _startup -= ahead;
+      // The mean of the starts so far: one takes longer than the next, and to
+      // follow the last alone swings between them.
+      _startup -= ahead ~/ ++_starts;
       if (_startup < Duration.zero) _startup = Duration.zero;
       if (_startup > _leadFrom) _startup = _leadFrom;
       _aim(range, excerpt);

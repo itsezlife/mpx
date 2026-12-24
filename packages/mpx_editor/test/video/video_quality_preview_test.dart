@@ -37,6 +37,10 @@ final class _Driver {
 
   /// How long an excerpt's player takes to move once it is told to.
   Duration startup = Duration.zero;
+
+  /// How long each next start takes, in turn, in place of [startup].
+  List<Duration> startups = const [];
+  int _starts = 0;
   final Map<FakeVideoSurface, Duration> _delays = {};
 
   QualityPreviewPlayer _open(String path) {
@@ -89,9 +93,15 @@ final class _Driver {
       original.advance(step);
       for (final player in open.toList()) {
         if (!player.state.value.playing) {
-          _delays[player] = startup;
-        } else if ((_delays[player] ?? Duration.zero) > Duration.zero) {
-          _delays[player] = _delays[player]! - step;
+          _delays.remove(player);
+        } else if (!_delays.containsKey(player)) {
+          _delays[player] = startups.isEmpty
+              ? startup
+              : startups[_starts++ % startups.length];
+        }
+        if (!player.state.value.playing) continue;
+        if (_delays[player] case final left? when left > Duration.zero) {
+          _delays[player] = left - step;
         } else {
           player.advance(step);
         }
@@ -381,6 +391,19 @@ void main() {
         d.preview.dispose();
       });
     }
+
+    test('playing, with a player that starts now sooner, now later', () async {
+      final d = _Driver()..startups = [_ms * 190, _ms * 120];
+      d.choose();
+      d.begin();
+      d.original.play();
+      await d.make();
+      for (var i = 0; i < 100 && !d.isShowing; i++) {
+        d.pass(_ms * 50);
+      }
+      expect(d.isShowing, isTrue);
+      expect(d.gap.abs(), lessThanOrEqualTo(_ms * 40));
+    });
 
     test('one that is never there is given up without a word', () async {
       final d = _Driver(isSlow: true)
