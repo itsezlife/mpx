@@ -29,3 +29,7 @@ dependencies:
   # The library grid reads the media library (ADR 0011).
   mpx_library:
     path: ../mpx_library
+
+dev_dependencies:
+  # The file browser's controller waits (a debounce, a level change).
+  fake_async: ^1.3.3

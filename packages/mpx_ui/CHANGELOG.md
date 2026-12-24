@@ -13,6 +13,17 @@
   search field and button, debounces, sort, subtitles, the level transition,
   rows and sections). `outcomeOf` is the tap table: what a
   `FileBrowserTrigger` does in a `FileBrowserState`.
+- `FileBrowserController`: a file browser without widgets. It walks the roots
+  and folders of a `FileSource` level by level (scroll offsets kept, pages,
+  sort), shows recent files, searches the shown files and the host's
+  `FileSearchSource`, opens the system file picker, and carries out what the
+  policy says about each tap. The host hears `FileBrowserEvent`s: a pick
+  delivered, a refusal with its reason, selecting begun and ended, a level
+  lost.
+- `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
+  a library item taken as a file), with `OrderedFileSelection` as the default
+  and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says
+  which files may be picked.
 
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
