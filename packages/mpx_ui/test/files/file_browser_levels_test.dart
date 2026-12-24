@@ -35,6 +35,13 @@ final class _Unruly extends Fake implements FileSource {
   Listenable changesOf(FileRootId root) => _inner.changesOf(root);
 }
 
+const FileRoot _usb = FileRoot(
+  id: FileRootId('usb'),
+  kind: FileRootKind.removableStorage,
+  reach: FileReach.walked(),
+  name: 'Drive',
+);
+
 void main() {
   late BrowserHarness harness;
   setUp(() => harness = BrowserHarness());
@@ -294,6 +301,23 @@ void main() {
       });
     });
 
+    test('stays while a level change runs, whatever the burst', () {
+      harness.run((time) {
+        harness.controller.open(card);
+        time.flushMicrotasks();
+        final asked = harness.source.pageRequests.length;
+        for (var i = 0; i < 3; i++) {
+          harness.controller.toggleSort();
+        }
+        time.flushMicrotasks();
+        expect(harness.controller.sort.value, FileSort.date);
+        expect(harness.source.pageRequests, hasLength(asked));
+        time.elapse(settled);
+        harness.controller.toggleSort();
+        expect(harness.controller.sort.value, FileSort.name);
+      });
+    });
+
     test('is not switched where the policy offers none', () {
       harness.policy = FileBrowserPolicy.$IOS;
       harness.run((time) {
@@ -302,6 +326,25 @@ void main() {
       });
     });
   });
+
+  test(
+    'a root the host does not offer is left out, also when it comes later',
+    () {
+      harness.offersRoot = (root) => switch (root.reach) {
+        FileReach$MediaLibrary() => false,
+        FileReach$Walked() || FileReach$SystemPicker() => true,
+      };
+      harness.run((time) {
+        expect(harness.controller.roots.value, [card, systemFiles]);
+        harness.source
+          ..removeRoot(gallery.id)
+          ..addRoot(gallery)
+          ..addRoot(_usb);
+        time.flushMicrotasks();
+        expect(harness.controller.roots.value, [card, systemFiles, _usb]);
+      });
+    },
+  );
 
   group('a level that cannot be shown', () {
     test('empty is a phase of its own', () {

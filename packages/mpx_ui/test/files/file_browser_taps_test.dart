@@ -199,8 +199,8 @@ void main() {
           final blank = fileNamed('blank.png', size: 0);
           expect(controller.tap(blank), FileBrowserOutcome.refuse);
           expect(refusals(), [
-            (FilePick.file(a), FileRefusal.filtered),
-            (FilePick.file(blank), FileRefusal.empty),
+            (FilePick.file(a), const FileRefusal.filtered()),
+            (FilePick.file(blank), const FileRefusal.empty()),
           ]);
           expect(harness.selection.isEmpty, isTrue);
         });
@@ -211,7 +211,10 @@ void main() {
         ..selection = OrderedFileSelection(cap: 1)
         ..run((time) {
           final controller = harness.controller..tap(a);
-          expect(controller.refusalOf(FilePick.file(b)), FileRefusal.cap);
+          expect(
+            controller.refusalOf(FilePick.file(b)),
+            const FileRefusal.cap(),
+          );
           expect(controller.refusalOf(FilePick.file(a)), isNull);
           expect(controller.tap(b), FileBrowserOutcome.refuse);
           expect(controller.tap(a), FileBrowserOutcome.toggle);
@@ -288,7 +291,9 @@ void main() {
           harness.controller.open(systemFiles);
           time.flushMicrotasks();
           expect(selected(), [FilePick.file(a), FilePick.file(b)]);
-          expect(refusals(), [(FilePick.file(empty), FileRefusal.empty)]);
+          expect(refusals(), [
+            (FilePick.file(empty), const FileRefusal.empty()),
+          ]);
           expect(harness.eventsOf<FileBrowserEvent$Delivered>(), isEmpty);
         });
       }

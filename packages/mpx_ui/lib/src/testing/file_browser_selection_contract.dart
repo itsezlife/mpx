@@ -32,10 +32,12 @@ abstract final class FileBrowserSelectionContract {
         var told = 0;
         selection.addListener(() => told++);
         expect(selection.isEmpty, isTrue);
-        for (final pick in picks) {
+        for (final (index, pick) in picks.indexed) {
           expect(selection.refusalOf(pick), isNull);
+          expect(selection.orderOf(pick), isNull);
           expect(selection.toggle(pick), isA<FileToggle$Selected>());
           expect(selection.contains(pick), isTrue);
+          expect(selection.orderOf(pick), index + 1);
         }
         expect(selection.picks, picks);
         expect(selection.isEmpty, isFalse);
@@ -44,6 +46,12 @@ abstract final class FileBrowserSelectionContract {
         expect(selection.toggle(picks.first), isA<FileToggle$Deselected>());
         expect(selection.contains(picks.first), isFalse);
         expect(selection.picks, picks.skip(1));
+        expect(selection.orderOf(picks.first), isNull);
+        expect(
+          [for (final pick in picks.skip(1)) selection.orderOf(pick)],
+          [for (var place = 1; place < picks.length; place++) place],
+          reason: 'the ones after it move up',
+        );
         expect(told, picks.length + 1);
       });
 
@@ -58,6 +66,7 @@ abstract final class FileBrowserSelectionContract {
           isA<FileToggle$Refused>().having((r) => r.reason, 'reason', reason),
         );
         expect(selection.contains(pick), isFalse);
+        expect(selection.orderOf(pick), isNull);
         expect(selection.isEmpty, isTrue);
         expect(told, 0);
       });

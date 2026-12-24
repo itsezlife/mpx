@@ -42,7 +42,7 @@ final class FileBrowserController {
   /// [recents] are the sources of recent files, the preferred first;
   /// [search] is the host's own search. [singleSelect] opens it for one
   /// file, delivered by the first tap. [filter] says which files may be
-  /// picked.
+  /// picked, and [offersRoot] which of the source's roots are listed.
   FileBrowserController({
     required this.source,
     required this.intake,
@@ -50,6 +50,7 @@ final class FileBrowserController {
     this.policy = FileBrowserPolicy.$Android,
     this.filter = const FileFilter.any(),
     this.singleSelect = false,
+    this.offersRoot,
     this.pageSize = 60,
     this.onEvent,
     List<RecentFiles> recents = const [],
@@ -97,6 +98,11 @@ final class FileBrowserController {
   /// Whether the browser was opened for one file.
   final bool singleSelect;
 
+  /// Whether a root of [source] is on offer; null offers every one. For a
+  /// host that has no place for one of them (the gallery without a media
+  /// library behind it).
+  final bool Function(FileRoot root)? offersRoot;
+
   /// Entries, and recent files, per page.
   final int pageSize;
 
@@ -108,7 +114,7 @@ final class FileBrowserController {
   static const int _searchPage = 1000;
 
   final ValueNotifier<List<FileBrowserLevel>> _levels = ValueNotifier(
-    List.unmodifiable([FileBrowserLevel$Root()]),
+    List.unmodifiable([FileBrowserLevel.root()]),
   );
   final ValueNotifier<FileLevelChange?> _change = ValueNotifier(null);
   final ValueNotifier<List<FileRoot>?> _roots = ValueNotifier(null);
@@ -142,7 +148,7 @@ final class FileBrowserController {
   /// The level change that runs, or null.
   ValueListenable<FileLevelChange?> get change => _change;
 
-  /// The roots on offer; null until they are read.
+  /// The roots on offer, by [offersRoot]; null until they are read.
   ValueListenable<List<FileRoot>?> get roots => _roots;
 
   /// The recent files.
@@ -174,7 +180,7 @@ final class FileBrowserController {
 
   /// Where the browser stands, as the policy is asked about it.
   FileBrowserState get state => FileBrowserState(
-    atRoot: level is FileBrowserLevel$Root,
+    atRoot: level.isRoot,
     searchOpen: _search.value.isOpen,
     hasSelection: !selection.isEmpty,
     selectMode: _selectMode,
@@ -188,7 +194,7 @@ final class FileBrowserController {
   /// A tap on [root]: enters it, or opens the system file picker, by its
   /// reach.
   FileBrowserOutcome open(FileRoot root) {
-    if (level is! FileBrowserLevel$Root) return FileBrowserOutcome.nothing;
+    if (!level.isRoot) return FileBrowserOutcome.nothing;
     final outcome = policy.outcomeOf(switch (root.reach) {
       FileReach$Walked() => const FileBrowserTrigger.folderTap(),
       FileReach$MediaLibrary() => const FileBrowserTrigger.galleryRootTap(),
@@ -199,26 +205,38 @@ final class FileBrowserController {
         _watch(root.id);
         _enterFolder(root, FolderPath.top, root.name);
       case FileBrowserOutcome.enterGallery:
-        _go([..._levels.value, FileBrowserLevel$Gallery(root)], forward: true);
+        _go([..._levels.value, FileBrowserLevel.gallery(root)], forward: true);
       case FileBrowserOutcome.openSystemPicker:
         unawaited(pickFromSystem(root));
-      default:
+      case FileBrowserOutcome.nothing ||
+          FileBrowserOutcome.toggle ||
+          FileBrowserOutcome.deliver ||
+          FileBrowserOutcome.offerSelect ||
+          FileBrowserOutcome.startSelecting ||
+          FileBrowserOutcome.stopSelecting ||
+          FileBrowserOutcome.join ||
+          FileBrowserOutcome.refuse ||
+          FileBrowserOutcome.closeSearch ||
+          FileBrowserOutcome.leaveLevel ||
+          FileBrowserOutcome.hostBack:
+        break;
     }
     return outcome;
   }
 
   /// A tap on [folder] of the shown level: enters it.
   FileBrowserOutcome enter(FileEntry$Folder folder) {
-    final level = this.level;
-    if (level is! FileBrowserLevel$Folder) return FileBrowserOutcome.nothing;
-    final outcome = policy.outcomeOf(
-      const FileBrowserTrigger.folderTap(),
-      state,
-    );
-    if (outcome == FileBrowserOutcome.enterLevel) {
-      _enterFolder(level.root, folder.path, folder.name);
+    if (level case FileBrowserLevel$Folder(:final root)) {
+      final outcome = policy.outcomeOf(
+        const FileBrowserTrigger.folderTap(),
+        state,
+      );
+      if (outcome == FileBrowserOutcome.enterLevel) {
+        _enterFolder(root, folder.path, folder.name);
+      }
+      return outcome;
     }
-    return outcome;
+    return FileBrowserOutcome.nothing;
   }
 
   /// Goes back: closes the search, else leaves the level. False when there
@@ -231,7 +249,18 @@ final class FileBrowserController {
         closeSearch();
       case FileBrowserOutcome.leaveLevel:
         _backTo(_levels.value.length - 1);
-      default:
+      case FileBrowserOutcome.nothing ||
+          FileBrowserOutcome.toggle ||
+          FileBrowserOutcome.deliver ||
+          FileBrowserOutcome.offerSelect ||
+          FileBrowserOutcome.startSelecting ||
+          FileBrowserOutcome.stopSelecting ||
+          FileBrowserOutcome.enterLevel ||
+          FileBrowserOutcome.enterGallery ||
+          FileBrowserOutcome.openSystemPicker ||
+          FileBrowserOutcome.join ||
+          FileBrowserOutcome.refuse:
+        break;
     }
     return true;
   }
@@ -252,10 +281,12 @@ final class FileBrowserController {
 
   /// Asks the user again for the shown level's root.
   Future<void> requestAccess() async {
-    final reader = _readers[level];
     // While the answer is awaited the level loads, so a burst asks once.
-    if (reader?.value is! FileLevelPhase$NoAccess) return;
-    await reader?.read(_sort.value, ask: true);
+    if (_readers[level]
+        case final FileLevelReader reader &&
+            FileLevelReader(value: FileLevelPhase$NoAccess())) {
+      await reader.read(_sort.value, ask: true);
+    }
   }
 
   /// Reads the roots, the recent files and the shown level again; what they
@@ -267,9 +298,11 @@ final class FileBrowserController {
     _readLevels();
   }
 
-  /// Switches the sort; nothing where the policy offers none.
+  /// Switches the sort; nothing where the policy offers none, or during a
+  /// level change. Of a burst the last one counts: an older reading is
+  /// dropped.
   void toggleSort() {
-    if (!policy.offersSort) return;
+    if (!policy.offersSort || _change.value != null) return;
     _sort.value = switch (_sort.value) {
       FileSort.date => FileSort.name,
       FileSort.name => FileSort.date,
@@ -283,8 +316,15 @@ final class FileBrowserController {
   /// Opens the search over the shown level. The host's source takes part at
   /// the root only. Nothing on the gallery level, or during a level change.
   void openSearch() {
-    if (_change.value != null || level is FileBrowserLevel$Gallery) return;
-    _search.open(asksSource: level is FileBrowserLevel$Root);
+    if (_change.value != null) return;
+    switch (level) {
+      case FileBrowserLevel$Root():
+        _search.open(asksSource: true);
+      case FileBrowserLevel$Folder():
+        _search.open(asksSource: false);
+      case FileBrowserLevel$Gallery():
+        break;
+    }
   }
 
   /// The search field holds [text] now; nothing while the search is closed.
@@ -313,7 +353,7 @@ final class FileBrowserController {
   /// then the selection's own reasons. Null for a selected one.
   FileRefusal? refusalOf(FilePick pick) => switch (pick) {
     _ when selection.contains(pick) => null,
-    _ when !filter.takes(pick) => FileRefusal.filtered,
+    _ when !filter.takes(pick) => const FileRefusal.filtered(),
     _ => selection.refusalOf(pick),
   };
 
@@ -426,7 +466,7 @@ final class FileBrowserController {
       path: path,
       pageSize: pageSize,
     );
-    final level = FileBrowserLevel$Folder(
+    final level = FileBrowserLevel.folder(
       root: root,
       path: path,
       name: name,
@@ -448,7 +488,7 @@ final class FileBrowserController {
         ..close();
     }
     _go(levels.sublist(0, depth), forward: false);
-    if (level is FileBrowserLevel$Root) _unwatch();
+    if (level.isRoot) _unwatch();
     if (_stale.remove(level)) _read(level);
   }
 
@@ -472,14 +512,19 @@ final class FileBrowserController {
   // Goes back from a shown level that could not be listed; held while a
   // level change runs, and asked again when it ends.
   void _leaveIfLost() {
-    final level = this.level;
-    if (_change.value != null || level is! FileBrowserLevel$Folder) return;
-    if (level.phase.value case FileLevelPhase$Failed(:final failure)) {
+    if (_change.value != null) return;
+    if (level
+        case final FileBrowserLevel$Folder lost &&
+            FileBrowserLevel$Folder(
+              phase: ValueListenable(
+                value: FileLevelPhase$Failed(:final failure),
+              ),
+            )) {
       _backTo(switch (failure) {
         FileRootUnavailable() => 1,
         FileLevelUnreadable() => _levels.value.length - 1,
       });
-      _tell(FileBrowserEvent.levelLost(level, failure));
+      _tell(FileBrowserEvent.levelLost(lost, failure));
     }
   }
 
@@ -501,7 +546,7 @@ final class FileBrowserController {
   }
 
   void _loadMore({int? limit}) {
-    if (level is FileBrowserLevel$Root) {
+    if (level.isRoot) {
       unawaited(_recents.loadMore(limit: limit));
     } else if (_readers[level] case final reader?) {
       unawaited(reader.loadMore(limit: limit));
@@ -523,7 +568,10 @@ final class FileBrowserController {
       roots = const [];
     }
     if (_disposed || reading != _rootsReading) return;
-    _roots.value = roots;
+    _roots.value = switch (offersRoot) {
+      null => roots,
+      final offers => [...roots.where(offers)],
+    };
   }
 
   void _watch(FileRootId root) {
@@ -549,64 +597,53 @@ final class FileBrowserController {
     _search.refresh();
   }
 
-  void _refreshCanGoBack() => _canGoBack.value =
-      _search.value.isOpen || level is! FileBrowserLevel$Root;
+  void _refreshCanGoBack() =>
+      _canGoBack.value = _search.value.isOpen || !level.isRoot;
 
-  void _refreshSearchOffered() {
-    final (int files, bool loading) = switch (level) {
-      FileBrowserLevel$Root() => switch (_recents.value) {
-        FileRecentsPhase$Loading() => (0, true),
-        FileRecentsPhase$Ready(:final files) => (files.length, false),
-        FileRecentsPhase$None() || FileRecentsPhase$Failed() => (0, false),
-      },
-      FileBrowserLevel$Folder(:final phase) => switch (phase.value) {
-        FileLevelPhase$Loading() => (0, true),
-        // Folders come first: what is not read yet counts as files.
-        FileLevelPhase$Ready(:final entries, :final total) => (
-          total - entries.whereType<FileEntry$Folder>().length,
-          false,
-        ),
-        FileLevelPhase$Empty() ||
-        FileLevelPhase$Failed() ||
-        FileLevelPhase$NoAccess() => (0, false),
-      },
-      FileBrowserLevel$Gallery() => (0, false),
-    };
-    _searchOffered.value =
-        level is! FileBrowserLevel$Gallery &&
-        policy.searchButton.shows(
-          atRoot: level is FileBrowserLevel$Root,
-          files: files,
-          loading: loading,
-          selecting: state.isSelecting,
-        );
-  }
-
-  FileSearchScope _searchScope() => switch (level) {
+  // The files the shown level has, for whoever counts or searches them.
+  _ShownFiles _shownFiles() => switch (level) {
     FileBrowserLevel$Root() => switch (_recents.value) {
-      FileRecentsPhase$Loading() => (files: const [], complete: false),
-      FileRecentsPhase$Ready(:final files, :final kind, :final hasMore) => (
-        files: files,
-        // Files sent before are the host's to search in full.
-        complete: !hasMore || kind == RecentFilesKind.sent,
-      ),
+      FileRecentsPhase$Loading() => _ShownFiles.loading,
+      FileRecentsPhase$Ready(:final files, :final kind, :final hasMore) =>
+        _ShownFiles(
+          files,
+          count: files.length,
+          // Files sent before are the host's to search in full.
+          complete: !hasMore || kind == RecentFilesKind.sent,
+        ),
       FileRecentsPhase$None() ||
-      FileRecentsPhase$Failed() => (files: const [], complete: true),
+      FileRecentsPhase$Failed() => _ShownFiles.nothing,
     },
     FileBrowserLevel$Folder(:final phase) => switch (phase.value) {
-      FileLevelPhase$Loading() => (files: const [], complete: false),
-      FileLevelPhase$Ready(:final entries, :final hasMore) => (
-        files: [
-          for (final entry in entries)
-            if (entry case FileEntry$File(:final file)) file,
-        ],
-        complete: !hasMore,
-      ),
+      FileLevelPhase$Loading() => _ShownFiles.loading,
+      FileLevelPhase$Ready(:final entries, :final total, :final hasMore) =>
+        _ShownFiles.of(entries, total: total, complete: !hasMore),
       FileLevelPhase$Empty() ||
       FileLevelPhase$Failed() ||
-      FileLevelPhase$NoAccess() => (files: const [], complete: true),
+      FileLevelPhase$NoAccess() => _ShownFiles.nothing,
     },
-    FileBrowserLevel$Gallery() => (files: const [], complete: true),
+    FileBrowserLevel$Gallery() => _ShownFiles.nothing,
+  };
+
+  void _refreshSearchOffered() {
+    final shown = _shownFiles();
+    _searchOffered.value = switch (level) {
+      FileBrowserLevel$Gallery() => false,
+      FileBrowserLevel$Root() ||
+      FileBrowserLevel$Folder() => policy.searchButton.shows(
+        atRoot: level.isRoot,
+        files: shown.count,
+        loading: shown.isLoading,
+        selecting: state.isSelecting,
+      ),
+    };
+  }
+
+  FileSearchScope _searchScope() => switch (_shownFiles()) {
+    _ShownFiles(:final files, :final complete) => (
+      files: files,
+      complete: complete,
+    ),
   };
 
   void _completeSearchScope() => _loadMore(limit: _searchPage);
@@ -637,8 +674,20 @@ final class FileBrowserController {
       case FileBrowserOutcome.deliver:
         _deliver([pick]);
       case FileBrowserOutcome.refuse:
-        _tell(FileBrowserEvent.refused(pick, refusal ?? FileRefusal.other));
-      default:
+        if (refusal case final reason?) {
+          _tell(FileBrowserEvent.refused(pick, reason));
+        }
+      case FileBrowserOutcome.nothing ||
+          FileBrowserOutcome.offerSelect ||
+          FileBrowserOutcome.stopSelecting ||
+          FileBrowserOutcome.enterLevel ||
+          FileBrowserOutcome.enterGallery ||
+          FileBrowserOutcome.openSystemPicker ||
+          FileBrowserOutcome.join ||
+          FileBrowserOutcome.closeSearch ||
+          FileBrowserOutcome.leaveLevel ||
+          FileBrowserOutcome.hostBack:
+        break;
     }
     return outcome;
   }
@@ -705,4 +754,54 @@ final class FileBrowserController {
   }
 
   void _tell(FileBrowserEvent event) => onEvent?.call(event);
+}
+
+/// The files of the shown level: the recent ones at the root, a folder's own
+/// in it.
+final class _ShownFiles {
+  const _ShownFiles(
+    this.files, {
+    required this.count,
+    required this.complete,
+    this.isLoading = false,
+  });
+
+  /// The files among a folder's [entries], of which there are [total].
+  factory _ShownFiles.of(
+    List<FileEntry> entries, {
+    required int total,
+    required bool complete,
+  }) {
+    final files = [
+      for (final entry in entries)
+        if (entry case FileEntry$File(:final file)) file,
+    ];
+    return _ShownFiles(
+      files,
+      // Folders come first: what is not read yet counts as files.
+      count: total - (entries.length - files.length),
+      complete: complete,
+    );
+  }
+
+  static const _ShownFiles nothing = _ShownFiles([], count: 0, complete: true);
+
+  static const _ShownFiles loading = _ShownFiles(
+    [],
+    count: 0,
+    complete: false,
+    isLoading: true,
+  );
+
+  /// The files read so far.
+  final List<IntakeFile> files;
+
+  /// How many there are, the ones not read yet too.
+  final int count;
+
+  /// Whether they are being read for the first time.
+  final bool isLoading;
+
+  /// Whether [files] are all a search has to look at.
+  final bool complete;
 }

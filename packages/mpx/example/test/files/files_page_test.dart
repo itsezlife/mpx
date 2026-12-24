@@ -86,7 +86,7 @@ void main() {
     await tap(tester, find.text('notes.txt'));
     expect(find.text('Selected 1: notes.txt'), findsOneWidget);
     await tap(tester, find.text('nothing.txt'));
-    expect(find.text('Not picked: empty'), findsOneWidget);
+    expect(find.text('The file is empty'), findsOneWidget);
     await tap(tester, find.text('Gallery'));
     await tap(tester, cell(0));
     expect(find.textContaining('Selected 2: notes.txt, '), findsOneWidget);

@@ -167,6 +167,38 @@ final class _Host {
   }
 }
 
+/// A host's selection that holds one thing no pick can name, picked first.
+final class _WithOneElsewhere implements FileBrowserSelection {
+  final OrderedFileSelection _files = OrderedFileSelection();
+
+  @override
+  List<FilePick> get picks => _files.picks;
+
+  @override
+  bool get isEmpty => false;
+
+  @override
+  bool contains(FilePick pick) => _files.contains(pick);
+
+  @override
+  int? orderOf(FilePick pick) => switch (_files.orderOf(pick)) {
+    final order? => order + 1,
+    null => null,
+  };
+
+  @override
+  FileRefusal? refusalOf(FilePick pick) => _files.refusalOf(pick);
+
+  @override
+  FileToggle toggle(FilePick pick) => _files.toggle(pick);
+
+  @override
+  void addListener(VoidCallback listener) => _files.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _files.removeListener(listener);
+}
+
 Offset _checkOf(WidgetTester tester, int index) =>
     tester.getRect(_cell(index)).topRight + const Offset(-15, 15);
 
@@ -240,6 +272,17 @@ void main() {
       h.browser.tap(fileNamed('b.txt'));
       expect(h.picks, hasLength(3));
       await h.enter(tester);
+      expect(tester.widget<LibraryGridCell>(_cell(2)).order, 2);
+    });
+
+    testWidgets('are numbered by the selection, which may hold more than it '
+        'can name', (tester) async {
+      final h = _Host()..selection = _WithOneElsewhere();
+      await h.pump(tester);
+      await h.enter(tester);
+      await tester.tap(_cell(2));
+      await _Host.settle(tester);
+      expect(h.picks, [_pick(2)]);
       expect(tester.widget<LibraryGridCell>(_cell(2)).order, 2);
     });
 
@@ -363,8 +406,8 @@ void main() {
       await tester.tapAt(_checkOf(tester, 1));
       await _Host.settle(tester);
       expect(h.refusals, [
-        (_pick(3), FileRefusal.filtered),
-        (_pick(1), FileRefusal.cap),
+        (_pick(3), const FileRefusal.filtered()),
+        (_pick(1), const FileRefusal.cap()),
       ]);
       expect(h.picks, [_pick(0)]);
     });

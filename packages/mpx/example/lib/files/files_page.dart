@@ -174,7 +174,14 @@ class _FilesPageState extends State<FilesPage> {
         // A picker would close here; the demo stays open for the next pick.
         _browser?.resumePicking();
       case FileBrowserEvent$Refused(:final reason):
-        _say('Not picked: ${reason.name}');
+        _say(switch (reason) {
+          FileRefusal$Unreadable() => 'The file cannot be read',
+          FileRefusal$Filtered() => 'Not a file of this kind',
+          FileRefusal$Empty() => 'The file is empty',
+          FileRefusal$TooLarge() => 'The file is too large',
+          FileRefusal$Cap() => 'No more files can be picked',
+          FileRefusal$Host() => 'Not picked',
+        });
       case FileBrowserEvent$LevelLost():
         _say('The folder cannot be opened');
       case FileBrowserEvent$SystemPickFailed():

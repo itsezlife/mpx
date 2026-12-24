@@ -47,6 +47,9 @@ final class FileToggle$Refused extends FileToggle {
 /// - [isEmpty] is false whenever the selection holds anything, also what
 ///   [picks] cannot name (picked elsewhere): a tap then marks a file
 ///   instead of delivering it alone.
+/// - [orderOf] counts everything selected, so that an order number is the
+///   same wherever the pick is shown: a selection that holds more than
+///   [picks] names counts that too, and never makes up a pick for it.
 /// - [refusalOf] answers why selecting a pick would be refused now, and null
 ///   for one that would be taken or is selected.
 /// - [toggle] lets a selected pick go, always; a refused one changes
@@ -63,14 +66,20 @@ abstract interface class FileBrowserSelection implements Listenable {
   /// Whether [pick] is selected.
   bool contains(FilePick pick);
 
-  /// Why selecting [pick] would be refused now, or null.
+  /// The 1-based place of [pick] among everything selected, or null when it
+  /// is not selected.
+  int? orderOf(FilePick pick);
+
+  /// Why selecting [pick] would be refused now, or null. A reason of the
+  /// host's own is a [FileRefusal.host].
   FileRefusal? refusalOf(FilePick pick);
 
   /// Selects [pick] when it is not selected, lets it go when it is.
   FileToggle toggle(FilePick pick);
 }
 
-/// A host's check of a pick before it is selected: null takes it.
+/// A host's check of a pick before it is selected: null takes it, and a
+/// [FileRefusal.host] refuses it for the host's own reason.
 typedef FileGate = FileRefusal? Function(FilePick pick);
 
 /// The default [FileBrowserSelection]: in the order picked, with the host's
@@ -105,14 +114,24 @@ final class OrderedFileSelection extends ChangeNotifier
   bool contains(FilePick pick) => _picks.contains(pick);
 
   @override
+  int? orderOf(FilePick pick) =>
+      switch (_picks.toList(growable: false).indexOf(pick)) {
+        -1 => null,
+        final index => index + 1,
+      };
+
+  @override
   FileRefusal? refusalOf(FilePick pick) {
     if (_picks.contains(pick)) return null;
     if (gate?.call(pick) case final refused?) return refused;
     final size = pick.size;
-    if (size == 0) return FileRefusal.empty;
-    if ((size, maxBytes) case (final size?, final most?) when size > most)
-      return FileRefusal.tooLarge;
-    if (cap case final cap? when _picks.length >= cap) return FileRefusal.cap;
+    if (size == 0) return const FileRefusal.empty();
+    if ((size, maxBytes) case (final size?, final most?) when size > most) {
+      return const FileRefusal.tooLarge();
+    }
+    if (cap case final cap? when _picks.length >= cap) {
+      return const FileRefusal.cap();
+    }
     return null;
   }
 

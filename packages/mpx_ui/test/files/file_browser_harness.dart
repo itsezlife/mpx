@@ -79,6 +79,7 @@ final class BrowserHarness {
   FileBrowserPolicy policy = FileBrowserPolicy.$Android;
   FileFilter filter = const FileFilter.any();
   bool singleSelect = false;
+  bool Function(FileRoot root)? offersRoot;
   int pageSize = 60;
 
   final List<FileBrowserEvent> events = [];
@@ -102,6 +103,7 @@ final class BrowserHarness {
           policy: policy,
           filter: filter,
           singleSelect: singleSelect,
+          offersRoot: offersRoot,
           pageSize: pageSize,
           onEvent: events.add,
         );
