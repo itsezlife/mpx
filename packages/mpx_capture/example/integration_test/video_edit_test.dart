@@ -30,7 +30,7 @@ void main() {
   const transcoder = PlatformTranscoder();
   const frame = MediaDimensions(640, 360);
   final overlayId = RecipeAssetId('overlay.png');
-  final applies = Platform.isIOS || Platform.isMacOS;
+  final applies = Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   // Keeps the outputs, to look at them.
   const keep = bool.fromEnvironment('KEEP_OUTPUTS');
 
@@ -390,6 +390,122 @@ void main() {
     });
   });
 
+  // The mean colour of a square of [side] pixels about (x, y).
+  Future<List<double>> colorAt(ui.Image image, int x, int y, int side) async {
+    final data = (await image.toByteData())!;
+    final sum = [0.0, 0.0, 0.0];
+    for (var row = y - side ~/ 2; row < y + side ~/ 2; row++) {
+      for (var column = x - side ~/ 2; column < x + side ~/ 2; column++) {
+        final at = (row * image.width + column) * 4;
+        for (var channel = 0; channel < 3; channel++) {
+          sum[channel] += data.getUint8(at + channel);
+        }
+      }
+    }
+    return [for (final value in sum) value / (side * side)];
+  }
+
+  // Means over a flat area, which a frame's mean difference would hide: a
+  // half-transparent colour mixed with its alpha counted twice comes out
+  // about 60 darker in red here, and an overlay sampled over its empty
+  // neighbours gets a dark rim.
+  for (final (scale, name) in [
+    (1.0, 'its own size'),
+    (2.0, 'twice its size'),
+    (0.5, 'half its size'),
+  ]) {
+    test('an overlay drawn at $name keeps its colours', () async {
+      final overlay = await drawOverlay(frame, scale: scale);
+      final output = await export(
+        'pattern.mp4',
+        overlay: await saveOverlay(overlay),
+      );
+      final expected = await preview(
+        await sourceFrame(0),
+        output,
+        overlay: overlay,
+      );
+      final actual = await firstFrame(output.path);
+      for (final (place, x, y, side) in [
+        ('opaque', 170, 90, 24),
+        ('half', 240, 210, 24),
+        ('rim of the opaque part', 120, 90, 6),
+        ('rim of the half part', 320, 210, 6),
+        ('beside it', 420, 210, 24),
+      ]) {
+        final a = await colorAt(expected, x, y, side);
+        final b = await colorAt(actual, x, y, side);
+        debugPrint('VIDEO_EDIT overlay x$scale $place $a $b');
+        for (var channel = 0; channel < 3; channel++) {
+          expect(b[channel], closeTo(a[channel], 12), reason: '$place: $a $b');
+        }
+      }
+    });
+  }
+
+  test('progress grows to the end, one report is final', () async {
+    final job = transcoder.compress(
+      TranscodeRequest(
+        sourcePath: await asset('pattern.mp4'),
+        outputPath: '${temp.path}/out_${outputs++}.mp4',
+        preset: null,
+        edits: PreparationEdits(
+          recipe: EditRecipe(
+            source: const RecipeSource(frame),
+            geometry: GeometryPart.full(frame).copyWith(quarterTurns: 1),
+          ),
+          overlay: await saveOverlay(await drawOverlay(frame)),
+          directory: temp.path,
+        ),
+      ),
+    );
+    final reports = <CaptureProgress>[];
+    job.progress.listen(reports.add);
+    await job.output;
+    expect(reports.where((report) => report.isFinal), hasLength(1));
+    expect(reports.last.isFinal, isTrue);
+    expect(reports.map((report) => report.fraction), isSorted);
+  });
+
+  // Early, while the edit's files are read, and later, while it is encoded.
+  for (final wait in [Duration.zero, const Duration(milliseconds: 60)]) {
+    test('a cancel after ${wait.inMilliseconds} ms leaves no file, and the '
+        'next export runs', () async {
+      final path = '${temp.path}/cancelled_${outputs++}.mp4';
+      final job = transcoder.compress(
+        TranscodeRequest(
+          sourcePath: await asset('pattern_60fps.mp4'),
+          outputPath: path,
+          preset: null,
+          edits: PreparationEdits(
+            recipe: EditRecipe(
+              source: const RecipeSource(frame),
+              geometry: GeometryPart.full(frame).copyWith(mirrored: true),
+              video: VideoPart(
+                trim: VideoTrim(
+                  const Duration(milliseconds: 105),
+                  const Duration(seconds: 1),
+                ),
+              ),
+            ),
+            overlay: await saveOverlay(await drawOverlay(frame, scale: 2)),
+            directory: temp.path,
+          ),
+        ),
+      );
+      final ended = expectLater(job.output, throwsA(isA<CaptureCancelled>()));
+      await Future<void>.delayed(wait);
+      await job.cancel();
+      await ended;
+      expect(File(path).existsSync(), isFalse);
+      await export(
+        'pattern.mp4',
+        geometry: GeometryPart.full(frame).copyWith(mirrored: true),
+      );
+      expect(File(path).existsSync(), isFalse);
+    });
+  }
+
   group('trim and sound', () {
     final trim = VideoTrim(
       const Duration(milliseconds: 700),
@@ -432,6 +548,10 @@ void main() {
         output,
         await preview(await sourceFrame(21), output, geometry: geometry),
       );
+      final probed = await transcoder.probe(output.path);
+      expect(output.duration, const Duration(milliseconds: 785));
+      expect(probed.duration.inMilliseconds, closeTo(785, 40));
+      expect(probed.hasAudio, isTrue);
     });
 
     test('a trim of the end alone copies the samples', () async {
@@ -493,6 +613,19 @@ void main() {
     expect(probed.hasAudio, isTrue);
   });
 
+  test('an HDR source that is only compressed is SDR H.264 too', () async {
+    final output = await transcoder
+        .compress(
+          TranscodeRequest(
+            sourcePath: await asset('pattern_hlg.mp4'),
+            outputPath: '${temp.path}/out_${outputs++}.mp4',
+            preset: CompressionPreset.tiny,
+          ),
+        )
+        .output;
+    expect((await transcoder.probe(output.path)).codec, SourceCodec.h264);
+  });
+
   test('an HDR source comes out as SDR H.264', () async {
     final output = await export(
       'pattern_hlg.mp4',
@@ -529,3 +662,10 @@ void main() {
     expect(File(path).existsSync(), isFalse);
   });
 }
+
+final Matcher isSorted = predicate<Iterable<double>>((values) {
+  final list = values.toList();
+  return [
+    for (var i = 1; i < list.length; i++) list[i] >= list[i - 1],
+  ].every((grows) => grows);
+}, 'never goes back');
