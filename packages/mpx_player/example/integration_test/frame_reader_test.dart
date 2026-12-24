@@ -118,10 +118,7 @@ void main() {
       for (final key in [LocalMedia.late, LocalMedia.lateUnlisted]) {
         final frames = media.backend.openFrames(key);
         addTearDown(frames.release);
-        for (final asked in const [
-          Duration.zero,
-          Duration(milliseconds: 30),
-        ]) {
+        for (final asked in const [Duration.zero, Duration(milliseconds: 30)]) {
           final frame = (await frames.frameAt(asked))!;
           final grey = await GreyFrame.of(frame.image);
           expect(frame.time, asked, reason: '$key');
