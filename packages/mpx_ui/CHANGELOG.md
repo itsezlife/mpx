@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `FileRow` and `FileBadge`: a file as a row (its thumbnail or a tile in the
+  colour of its extension's family, the name cut in the middle, a subtitle,
+  a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`
+  and `$IOS` and the host's `FileRowTokens`.
+- `MiddleElidedText`: a text cut in the middle, by grapheme, at most a given
+  number of lines. `FileSizeLabels`: a file size in the host's units.
+- `FileBrowserPolicy.$Android` and `$IOS`: how a file browser behaves, as
+  values a host changes with `copyWith` (what a tap and a system pick do, the
+  search field and button, debounces, sort, subtitles, the level transition,
+  rows and sections). `outcomeOf` is the tap table: what a
+  `FileBrowserTrigger` does in a `FileBrowserState`.
+
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
   can show its press feedback. The builder gets a `ViewerBarButton` (label,
