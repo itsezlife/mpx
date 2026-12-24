@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/host_picture.dart';
 
 /// What plays in a preview: the host's animated pictures, each at the frame of
@@ -21,10 +22,10 @@ final class PreviewMotion extends ChangeNotifier {
   PreviewMotion({bool isHeld = false}) : _isHeld = isHeld;
 
   /// The most frames a second a picture is asked for.
-  static const int maxRate = 30;
+  static const int maxRate = MotionPolicy.rate;
 
   /// The longest side a frame is asked for. An export makes them no larger.
-  static const int maxSide = 512;
+  static const int maxSide = MotionPolicy.side;
 
   // The sides asked for: a pinch does not make each frame another size, which
   // a host may keep a buffer for.

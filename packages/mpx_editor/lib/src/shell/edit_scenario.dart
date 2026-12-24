@@ -102,6 +102,7 @@ final class EditScenario {
   static const EditScenario wallpaper = EditScenario(
     name: 'wallpaper',
     tools: _wallpaperTools,
+    limits: EditLimits(photoMoves: false),
     alwaysResult: true,
   );
 
@@ -181,6 +182,7 @@ final class EditLimits {
     this.uploadLimit,
     this.alwaysMuted = false,
     this.hasAvatarStart = false,
+    this.photoMoves = true,
   }) : assert(workingSide > 0, 'workingSide must be positive.');
 
   /// The longest side a photo is worked on at, in pixels.
@@ -207,6 +209,10 @@ final class EditLimits {
   /// is no cover to choose apart from it.
   final bool hasAvatarStart;
 
+  /// Whether a photo with something that moves over it may go as a short video;
+  /// otherwise it stays a still, and what moves stands.
+  final bool photoMoves;
+
   /// These limits with the given fields replaced: a host adds its
   /// [uploadLimit] to a shipped scenario's.
   EditLimits copyWith({
@@ -217,6 +223,7 @@ final class EditLimits {
     int? uploadLimit,
     bool? alwaysMuted,
     bool? hasAvatarStart,
+    bool? photoMoves,
   }) => EditLimits(
     workingSide: workingSide ?? this.workingSide,
     minDuration: minDuration ?? this.minDuration,
@@ -225,6 +232,7 @@ final class EditLimits {
     uploadLimit: uploadLimit ?? this.uploadLimit,
     alwaysMuted: alwaysMuted ?? this.alwaysMuted,
     hasAvatarStart: hasAvatarStart ?? this.hasAvatarStart,
+    photoMoves: photoMoves ?? this.photoMoves,
   );
 
   @override
@@ -236,7 +244,8 @@ final class EditLimits {
       other.maxBytes == maxBytes &&
       other.uploadLimit == uploadLimit &&
       other.alwaysMuted == alwaysMuted &&
-      other.hasAvatarStart == hasAvatarStart;
+      other.hasAvatarStart == hasAvatarStart &&
+      other.photoMoves == photoMoves;
 
   @override
   int get hashCode => Object.hash(
@@ -247,6 +256,7 @@ final class EditLimits {
     uploadLimit,
     alwaysMuted,
     hasAvatarStart,
+    photoMoves,
   );
 
   @override

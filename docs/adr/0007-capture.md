@@ -168,7 +168,7 @@ native AAC, which stays LGPL.
   compression plan and what the recipe changes, built in Dart and sent flat;
   its wire form and the order a native side applies it in are documented on
   `TranscodePlanEncoder`. Edits no export draws (a colour tool for stills,
-  a cutout, moving content) are refused while the plan is built, and `PlatformTranscoder`
+  a cutout) are refused while the plan is built, and `PlatformTranscoder`
   refuses every edit on a platform whose native side does not read them.
 - Samples are copied when nothing changes a pixel and the source is H.264 at
   or under the step. A trim of the start ends that: a copied one would play

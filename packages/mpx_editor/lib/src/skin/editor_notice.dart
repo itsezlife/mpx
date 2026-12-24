@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 
@@ -35,6 +36,10 @@ class EditorNotice extends StatelessWidget {
                 EditNotice$PaintFull() => labels.paintFull,
                 EditNotice$NotCutOut() => labels.notCutOut,
                 EditNotice$VideoRefused() => labels.videoTooLarge,
+                EditNotice$MotionLost(:final loss) => switch (loss) {
+                  MotionLoss.still => labels.motionStill,
+                  MotionLoss.order => labels.motionReordered,
+                },
               },
               textAlign: TextAlign.center,
               style: DefaultTextStyle.of(

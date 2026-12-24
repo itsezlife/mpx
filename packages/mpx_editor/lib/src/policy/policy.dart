@@ -9,3 +9,4 @@ export 'edit_reach.dart';
 export 'edit_tool.dart';
 export 'edit_tool_table.dart';
 export 'editor_memory.dart';
+export 'motion_policy.dart';

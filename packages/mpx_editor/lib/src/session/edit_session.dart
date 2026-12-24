@@ -11,6 +11,7 @@ import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/cutout_mask.dart';
+import 'package:mpx_editor/src/render/motion/moving_scene.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/edit_brief.dart';
 import 'package:mpx_editor/src/session/edit_files.dart';
@@ -259,6 +260,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
           maxSide: brief.workingSide,
           recipe: saved,
           content: _content,
+          plays: _canMove,
         );
         if (!_isLoading) {
           preview.dispose();
@@ -291,6 +293,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
                 ),
             maxSide: brief.workingSide,
             content: _content,
+            plays: _canMove,
           ),
         );
     }
@@ -361,6 +364,19 @@ final class EditSession implements ValueListenable<EditSessionState> {
         (policy.entities ?? EntitiesPolicy.forEnvironment(policy.environment))
             .typefaces,
   );
+
+  MotionPolicy get _motion =>
+      policy.motion ?? MotionPolicy.forEnvironment(policy.environment);
+
+  // Whether what the host has moving can move in the result, a cutout aside.
+  // What does not is not shown moving either. A photo that must keep its alpha
+  // is a still, for no video has any; and loops need a place for their files.
+  bool get _canMove =>
+      _motion.isSupported &&
+      (item is! EditItem$Photo || (brief.photoMoves && !brief.output.alpha)) &&
+      files.pathOf(_newName(_loopExtension)) != null;
+
+  static const String _loopExtension = 'mpxf';
 
   // --- The engines and the recipe ---------------------------------------------
 
@@ -597,16 +613,24 @@ final class EditSession implements ValueListenable<EditSessionState> {
   Future<EditResult> save({CancellationToken? cancellation}) async {
     if (!_isEditing) throw StateError('There is no edit to save.');
     final written = <RecipeAssetId>{};
+    final loops = <LoopKey, WrittenLoop>{};
     try {
       final result = await _make(
         written,
         cancellation: cancellation ?? CancellationToken(),
         onProgress: (_) {},
+        loops: loops,
       );
       if (cancellation?.isCancelled ?? false) {
         throw const EditRenderFailed(EditRenderFailed.cancelled);
       }
       _saved.addAll(written.intersection(result.recipe.assets));
+      if (result.motion?.assets case final assets?) {
+        _loops.addAll({
+          for (final MapEntry(:key, :value) in loops.entries)
+            if (assets.contains(value.file)) key: value,
+        });
+      }
       return result;
     } on Object {
       await _drop(written);
@@ -616,6 +640,9 @@ final class EditSession implements ValueListenable<EditSessionState> {
 
   // The files of the recipe that a result of [save] owns already.
   final Set<RecipeAssetId> _saved = {};
+
+  // The loops those results own: the next one takes what would be the same.
+  final Map<LoopKey, WrittenLoop> _loops = {};
 
   bool get _hasOtherSettings =>
       _settings.value.photoHd != _openedSettings.photoHd ||
@@ -650,121 +677,349 @@ final class EditSession implements ValueListenable<EditSessionState> {
   }
 
   // Makes the files of the result. Each name goes into [written] before the
-  // file is begun, so a half-written one is known too.
+  // file is begun, so a half-written one is known too. The loops it has go
+  // into [loops].
   Future<EditResult> _make(
     Set<RecipeAssetId> written, {
     required CancellationToken cancellation,
     required ValueChanged<double> onProgress,
-  }) async {
-    final recipe = _history.current;
-    final settings = video?.settingsOver(_settings.value) ?? _settings.value;
-    final encoded = Uint8List.fromList(
-      const EditRecipeBytesCodec().encode(recipe),
-    );
-    await files.prepare();
+    Map<LoopKey, WrittenLoop>? loops,
+  }) => _ResultMaking(
+    this,
+    recipe: _history.current,
+    settings: video?.settingsOver(_settings.value) ?? _settings.value,
+    written: written,
+    cancellation: cancellation,
+    onProgress: onProgress,
+  ).run(loops ?? {});
 
-    Future<(RecipeAssetId, RenderedStill)> render(
-      StillFormat format,
-      Future<RenderedStill> Function(String? path) draw,
-    ) async {
-      final name = _newName(switch (encoder.formatFor(format)) {
-        StillFormat.jpeg => 'jpg',
-        StillFormat.png => 'png',
-        StillFormat.webp => 'webp',
-      });
-      written.add(name);
-      final still = await draw(files.pathOf(name));
-      if (still.bytes case final bytes? when !cancellation.isCancelled) {
-        await files.write(name, bytes);
-      }
-      return (name, still);
-    }
-
-    Future<(RecipeAssetId, RenderedStill)> renderStill(
-      EditSource source,
-      EditRecipe recipe,
-      ValueChanged<double> onProgress,
-    ) {
-      final output = brief.outputFor(settings);
-      return render(
-        output.format,
-        (path) => EditRender.still(
-          source: source,
-          recipe: recipe,
-          encoder: encoder,
-          output: output,
-          outputPath: path,
-          maxBytes: brief.maxBytes,
-          content: _content,
-          onProgress: onProgress,
-          cancellation: cancellation,
+  // The host's sweep finds what cannot be deleted now, so that is no reason to
+  // fail.
+  Future<void> _drop(Set<RecipeAssetId> written) async {
+    if (written.isEmpty) return;
+    try {
+      await files.delete(written);
+    } on Object catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_editor',
+          context: ErrorDescription(
+            'while deleting the files of an edit that was not finished',
+          ),
         ),
       );
     }
+  }
+}
 
-    (RecipeAssetId, RenderedStill)? still;
-    RecipeAssetId? overlay;
-    switch (item) {
-      case EditItem$Photo(:final source):
-        still = await renderStill(source, recipe, onProgress);
-      case EditItem$Video(:final surface):
-        // Before anything waits: the user may go on meanwhile.
-        final cover = recipe.isEmpty ? null : _coverOf(recipe, surface);
-        if (PreparationEdits.needsOverlay(recipe)) {
-          (overlay, _) = await render(
-            StillFormat.png,
-            (path) => EditRender.overlay(
-              recipe: recipe,
-              encoder: encoder,
-              maxSide: brief.workingSide,
-              outputPath: path,
-              content: _content,
-              onProgress: (progress) => onProgress(progress / 2),
-              cancellation: cancellation,
-            ),
-          );
-        }
-        if (await cover?.call(cancellation) case final cover?) {
-          try {
-            still = await renderStill(
-              cover.source,
-              cover.recipe,
-              (progress) => onProgress((1 + progress) / 2),
+/// One making of a result's files, from the recipe as it was at its start: the
+/// user may go on meanwhile.
+final class _ResultMaking {
+  _ResultMaking(
+    this._session, {
+    required this.recipe,
+    required this.settings,
+    required this.written,
+    required this.cancellation,
+    required this.onProgress,
+  }) : _output = _session.video?.value.output,
+       _cover = switch (_session.item) {
+         EditItem$Video(:final surface) when !recipe.isEmpty => _coverOf(
+           recipe,
+           surface,
+           _session,
+         ),
+         _ => null,
+       };
+
+  final EditSession _session;
+  final EditRecipe recipe;
+  final ExportSettings settings;
+  final Set<RecipeAssetId> written;
+  final CancellationToken cancellation;
+  final ValueChanged<double> onProgress;
+
+  // Null for a photo.
+  final VideoOutput? _output;
+  final Future<_Cover?> Function(CancellationToken cancellation)? _cover;
+
+  EditBrief get _brief => _session.brief;
+  EditFiles get _files => _session.files;
+  PixelEncoder get _encoder => _session.encoder;
+  RenderContent get _content => _session._content;
+  MotionPolicy get _policy => _session._motion;
+
+  Future<EditResult> run(Map<LoopKey, WrittenLoop> loops) async {
+    final encoded = Uint8List.fromList(
+      const EditRecipeBytesCodec().encode(recipe),
+    );
+    await _files.prepare();
+    final scene = await _openScene();
+    final canMove = _session._canMove && recipe.cutout == null;
+    try {
+      final moving = canMove ? scene : null;
+      // The loops take most of the time where there are any.
+      final share = moving == null ? 1.0 : 0.25;
+      void onStill(double progress) => onProgress(progress * share);
+
+      final (still, overlay) = switch (_session.item) {
+        EditItem$Photo(:final source) => (
+          await _still(source, recipe, onStill),
+          null,
+        ),
+        EditItem$Video() => await _videoStills(
+          moving == null ? recipe : _below(moving),
+          onStill,
+        ),
+      };
+      final motion = moving == null
+          ? null
+          : await _motion(
+              moving,
+              loops,
+              (progress) => onProgress(share + (1 - share) * progress),
             );
-          } finally {
-            cover.dispose();
-          }
-        }
+      await _writeAssets();
+      return EditResult(
+        recipe: recipe,
+        encoded: encoded,
+        settings: settings,
+        stillFile: still?.$1,
+        still: still?.$2,
+        overlay: overlay,
+        motion: motion,
+        motionLoss: switch (scene) {
+          null => null,
+          _ when !canMove => MotionLoss.still,
+          MovingScene(:final layers) when !layers.keepsOrder =>
+            MotionLoss.order,
+          _ => null,
+        },
+      );
+    } finally {
+      scene?.dispose();
     }
-    for (final name in recipe.assets) {
-      final bytes = _saved.contains(name) ? null : _assets[name];
-      if (bytes == null || cancellation.isCancelled) continue;
-      written.add(name);
-      await files.write(name, bytes);
+  }
+
+  // --- Images ---
+
+  Future<(RecipeAssetId, RenderedStill)> _render(
+    StillFormat format,
+    Future<RenderedStill> Function(String? path) draw,
+  ) async {
+    final name = EditSession._newName(switch (_encoder.formatFor(format)) {
+      StillFormat.jpeg => 'jpg',
+      StillFormat.png => 'png',
+      StillFormat.webp => 'webp',
+    });
+    written.add(name);
+    final still = await draw(_files.pathOf(name));
+    if (still.bytes case final bytes? when !cancellation.isCancelled) {
+      await _files.write(name, bytes);
     }
-    return EditResult(
-      recipe: recipe,
-      encoded: encoded,
-      settings: settings,
-      stillFile: still?.$1,
-      still: still?.$2,
-      overlay: overlay,
+    return (name, still);
+  }
+
+  Future<(RecipeAssetId, RenderedStill)> _still(
+    EditSource source,
+    EditRecipe recipe,
+    ValueChanged<double> onProgress,
+  ) {
+    final output = _brief.outputFor(settings);
+    return _render(
+      output.format,
+      (path) => EditRender.still(
+        source: source,
+        recipe: recipe,
+        encoder: _encoder,
+        output: output,
+        outputPath: path,
+        maxBytes: _brief.maxBytes,
+        content: _content,
+        onProgress: onProgress,
+        cancellation: cancellation,
+      ),
     );
   }
+
+  Future<RecipeAssetId> _over(
+    EditRecipe recipe, [
+    ValueChanged<double>? onProgress,
+  ]) async {
+    final (name, _) = await _render(
+      StillFormat.png,
+      (path) => EditRender.overlay(
+        recipe: recipe,
+        encoder: _encoder,
+        maxSide: _brief.workingSide,
+        outputPath: path,
+        content: _content,
+        onProgress: onProgress,
+        cancellation: cancellation,
+      ),
+    );
+    return name;
+  }
+
+  // What stands for the video, and what is drawn over it: [drawn], which is
+  // the recipe less what goes another way.
+  Future<((RecipeAssetId, RenderedStill)?, RecipeAssetId?)> _videoStills(
+    EditRecipe drawn,
+    ValueChanged<double> onProgress,
+  ) async {
+    final overlay = drawn.paint == null && drawn.entities == null
+        ? null
+        : await _over(drawn, (progress) => onProgress(progress / 2));
+    final cover = await _cover?.call(cancellation);
+    if (cover == null) return (null, overlay);
+    try {
+      return (
+        await _still(
+          cover.source,
+          cover.recipe,
+          (progress) => onProgress((1 + progress) / 2),
+        ),
+        overlay,
+      );
+    } finally {
+      cover.dispose();
+    }
+  }
+
+  Future<void> _writeAssets() async {
+    for (final name in recipe.assets) {
+      final bytes = _session._saved.contains(name)
+          ? null
+          : _session._assets[name];
+      if (bytes == null || cancellation.isCancelled) continue;
+      written.add(name);
+      await _files.write(name, bytes);
+    }
+  }
+
+  // --- What moves ---
+
+  // An export holds the picture for seconds: it is kept close to what it was.
+  static const OutputSpec _pictureSpec = OutputSpec(quality: 95);
+
+  // Null when nothing moves. Nothing is asked of the host when nothing says
+  // that it does.
+  Future<MovingScene?> _openScene() async {
+    final entities = recipe.entities?.entities ?? const <EditEntity>[];
+    return entities.any((e) => e is EditEntity$Host && e.animated)
+        ? await MovingScene.open(recipe, content: _content, policy: _policy)
+        : null;
+  }
+
+  // What of the recipe lies under all that moves.
+  EditRecipe _below(MovingScene scene) => recipe.withEntities(
+    scene.layers.below.isEmpty ? null : EntitiesPart(scene.layers.below),
+  );
+
+  Future<EditMotion> _motion(
+    MovingScene scene,
+    Map<LoopKey, WrittenLoop> loops,
+    ValueChanged<double> onProgress,
+  ) async {
+    final frame = EditFrame.of(recipe);
+    final kept =
+        _output?.compression.size ??
+        frame.pixelsFor(OutputSpec(maxSide: _policy.photoSide));
+    final scale = kept.width / frame.size.width;
+    final length =
+        _output?.duration ??
+        _policy.photoLength(
+          scene.periods,
+          limit: _brief.videoLimits.maxDuration,
+        );
+    final above = scene.layers.above;
+    final aboveFile = above.isEmpty
+        ? null
+        : await _over(
+            EditRecipe(source: recipe.source, entities: EntitiesPart(above)),
+          );
+    final picture = switch (_session.item) {
+      EditItem$Photo(:final source) => await _picture(
+        source,
+        _below(scene).withGeometry(null),
+        scale: scale,
+        length: length,
+      ),
+      EditItem$Video() => null,
+    };
+    final placed = await scene.write(
+      scale: scale,
+      length: length,
+      pathFor: () {
+        final name = EditSession._newName(EditSession._loopExtension);
+        written.add(name);
+        return (name, _files.pathOf(name)!);
+      },
+      known: _session._loops,
+      onProgress: onProgress,
+      cancellation: cancellation,
+    );
+    loops.addAll(placed.loops);
+    return EditMotion(
+      overlays: placed.overlays,
+      above: aboveFile,
+      picture: picture,
+    );
+  }
+
+  // The whole photo, as large as leaves the crop the size of the output.
+  Future<MotionPicture> _picture(
+    EditSource source,
+    EditRecipe recipe, {
+    required double scale,
+    required Duration length,
+  }) async {
+    final MediaDimensions(:width, :height) = recipe.source.size;
+    final (file, still) = await _render(
+      _pictureSpec.format,
+      (path) => EditRender.still(
+        source: source,
+        recipe: recipe,
+        encoder: _encoder,
+        output: _pictureSpec.copyWith(
+          maxSide: math.min(
+            _brief.workingSide,
+            (math.max(width, height) * scale).ceil(),
+          ),
+        ),
+        outputPath: path,
+        content: _content,
+        cancellation: cancellation,
+      ),
+    );
+    return MotionPicture(
+      file: file,
+      size: still.size,
+      duration: length,
+      frameRate: _policy.photoFrameRate,
+    );
+  }
+
+  // --- The cover ---
 
   // Reads what stands for the edited video where it does not play: its cover,
   // or the frame it begins with. A video goes without that rather than not at
   // all, so null when there is no such picture.
-  Future<_Cover?> Function(CancellationToken cancellation) _coverOf(
+  static Future<_Cover?> Function(CancellationToken cancellation) _coverOf(
     EditRecipe recipe,
     VideoSurface surface,
+    EditSession session,
   ) {
+    final video = session.video;
+    final workingSide = session.brief.workingSide;
     final part = recipe.video;
     if (part?.cover case VideoCover$Image(:final asset)) {
-      final source = _content.asset!(asset);
+      final source = session._content.asset!(asset);
       final geometryOf = video!.coverGeometryOf;
       // The host chose the picture as it is: only its shape is the video's.
-      final size = video!.value.output.compression.size;
+      final size = video.value.output.compression.size;
       return (_) async {
         final loaded = await source.load((size) => size);
         final whole = loaded.size;
@@ -785,7 +1040,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
       try {
         final frame = await surface.frames.frameAt(
           time,
-          maxSide: brief.workingSide,
+          maxSide: workingSide,
           cancellation: cancellation,
         );
         if (frame == null) return null;
@@ -798,26 +1053,6 @@ final class EditSession implements ValueListenable<EditSessionState> {
         return null;
       }
     };
-  }
-
-  // The host's sweep finds what cannot be deleted now, so that is no reason to
-  // fail.
-  Future<void> _drop(Set<RecipeAssetId> written) async {
-    if (written.isEmpty) return;
-    try {
-      await files.delete(written);
-    } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription(
-            'while deleting the files of an edit that was not finished',
-          ),
-        ),
-      );
-    }
   }
 }
 

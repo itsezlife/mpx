@@ -22,6 +22,8 @@ final class EditorLabels {
     this.notRestored = 'The earlier edit could not be opened',
     this.notFinished = 'Could not finish the edit',
     this.videoTooLarge = 'The video is too large to send',
+    this.motionStill = 'Animated items will not move here',
+    this.motionReordered = 'Some items changed their order',
     this.paintFull = 'There is no room for more drawing',
     this.photoQuality = 'High quality',
     this.photoHd = 'HD',
@@ -136,6 +138,12 @@ final class EditorLabels {
 
   /// The video is over the host's limit even at the smallest quality.
   final String videoTooLarge;
+
+  /// What moved in the editor stands still in what was made.
+  final String motionStill;
+
+  /// Something between two items that move is now under or over both.
+  final String motionReordered;
 
   /// The most strokes and shapes are there.
   final String paintFull;

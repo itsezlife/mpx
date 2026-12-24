@@ -68,7 +68,8 @@ with a fallback: a free wheel angle on video (quarter turns only), HDR
 sources (no effects, or refused with feedback), the sample copy path (always
 re-encode when trimmed), the paused frame's match with the player on Android
 (a one-frame nudge; on Apple it holds, below), WebP with alpha (PNG; held in
-Chrome, Apple writes none), and the frame asset of an animated entity.
+Chrome, Apple writes none), and the frame
+asset of an animated entity (held, below).
 
 ## Settled in implementation
 
@@ -205,6 +206,34 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
     and play button hold now. An unedited video plays by the viewer's rules.
   - The viewer's player gets an effect chain from the start only where a tool
     changes colours: asking for one later makes the player anew.
+- **What moves comes from the host as pictures, never as a format.** The
+  picture slot answers with a `HostPicture`: a still, or a duration, a rate and
+  a picture at a time. The editor plays it on the canvas's one ticker, at 30 a
+  second and 512 pixels at most, and rests with nothing in view or with
+  reduced motion.
+- **Loops are beside the recipe, not in it** (`EditResult.motion`,
+  `PreparationEdits.motion`). Done writes one file per content, at the size of
+  its largest use on the output. The recipe keeps only the host's key, so a
+  re-edit plays again. The file (`FrameLoopFile` in `mpx_core`) is a head and
+  the frames, premultiplied RGBA, each packed on its own as a raw LZ4 block: a
+  native chain reads any frame without the ones before it and without a
+  library. The head is written last and the file renamed into place, so a
+  half-written one is never taken for a loop.
+- **One split of the order.** An export has the picture with what lies below,
+  the loops, and one image above. Where stills and loops alternate and overlap,
+  the split that turns the fewest pairs around is taken, and the result says so
+  (`MotionLoss.order`).
+- **A photo with something that moves becomes a video without sound**, as long
+  as the shortest time in which all loops begin again, one second at least and
+  the platform's cap at most (3 s; 6 s on Apple). Its picture is drawn by
+  Flutter before the geometry, which the chain applies as for a video. The
+  still is made as well.
+- **The limit of bytes is one value and one class**: `MotionPolicy.maxBytes`
+  (100 MB for an edit) and `LoopBudget`, which makes only the heavy loops
+  smaller.
+- **Where no native chain takes loops (web, Windows, Linux), for a result with
+  alpha, for a cutout and for a wallpaper, everything stands still** at its
+  first frame, in the editor as in the result (`MotionLoss.still`).
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it
@@ -356,6 +385,10 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
 | Native renderers for stills | Three to five renderers of one recipe |
 | Files baked per tool as the saved form | No re-edit; the order is fixed by the user's clicks |
 | Native sticker decoders inside the video chain | The host key stops being opaque |
+| The loops as assets of the recipe | They depend on the output's size and length, and a re-edit asks the host anew |
+| A video or a WebP per loop | Lossy, or no decoder with alpha on every platform; a decoder more in the chain |
+| Flutter redraws every output frame of the moving layer | Frames of the whole output size, for its whole length |
+| One more overlay image per change in the order | As many images of the output's size as the user has stickers |
 
 ## Consequences
 

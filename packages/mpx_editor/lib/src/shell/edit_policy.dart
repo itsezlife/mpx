@@ -142,6 +142,7 @@ final class EditPolicy {
     maxBytes: scenario.limits.maxBytes,
     alwaysResult: scenario.alwaysResult,
     workingSide: scenario.limits.workingSide,
+    photoMoves: scenario.limits.photoMoves,
     videoLimits: VideoEditLimits(
       minDuration: scenario.limits.minDuration,
       maxDuration: scenario.limits.maxDuration,

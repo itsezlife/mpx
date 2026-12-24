@@ -3,6 +3,28 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
 void main() {
+  test('only a wallpaper keeps a photo from becoming a video', () {
+    for (final (scenario, photoMoves) in [
+      (EditScenario.attach, true),
+      (EditScenario.replace, true),
+      (EditScenario.avatar, true),
+      (EditScenario.wallpaper, false),
+    ]) {
+      final policy = EditPolicy.forEnvironment(
+        const EditEnvironment(
+          platform: EditPlatform.android,
+          width: EditWidthClass.narrow,
+          input: EditInputClass.touch,
+        ),
+      );
+      expect(
+        policy.briefFor(scenario, EditSourceKind.photo).photoMoves,
+        photoMoves,
+        reason: scenario.name,
+      );
+    }
+  });
+
   test('avatarCropOnly is what a host could write itself', () {
     // Written out on purpose: only what the package exports.
     // ignore: use_named_constants

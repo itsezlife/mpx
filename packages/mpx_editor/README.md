@@ -3,7 +3,7 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: colours on a video and stickers that move in the result follow.
+> Early: the video export of stickers that move follows.
 
 ## Install
 
@@ -185,7 +185,29 @@ await entities.pick(() async => EntityPick.host(
 final part = entities.value.part;
 
 final content = RenderContent(
-  entityPicture: (key, maxSide) => stickerImage(key.value, maxSide),
+  entityPicture: (key, maxSide) async =>
+      HostPicture.still(await stickerImage(key.value, maxSide)),
+);
+```
+
+Content that moves is a duration, a rate and a picture at a time. Pick it with
+`animated: true`; the editor plays it and the result moves too:
+
+```dart
+HostPicture.animated(
+  duration: sticker.duration,
+  frameRate: sticker.frameRate,
+  frameAt: (time, maxSide) => sticker.frameAt(time, maxSide),
+  onDispose: sticker.close,
+);
+
+// Later, beside result.recipe and result.overlay:
+final edits = PreparationEdits(
+  directory: directory.path,
+  recipe: result.recipe,
+  settings: result.settings,
+  overlay: result.overlay,
+  motion: result.motion, // becomesVideo: a photo goes as a short video
 );
 ```
 

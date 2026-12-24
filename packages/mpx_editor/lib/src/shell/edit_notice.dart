@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// A short word to the user on the surface's own host, over its bars. The
@@ -116,4 +117,22 @@ final class EditNotice$VideoRefused extends EditNotice {
 
   @override
   int get hashCode => Object.hash(EditNotice$VideoRefused, refusal);
+}
+
+/// The edit is finished, and something the user saw moving is not in it as it
+/// was: `EditResult.motionLoss`. The surface is closed by then, so whoever
+/// takes the result shows it.
+final class EditNotice$MotionLost extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$MotionLost(this.loss);
+
+  /// What was lost.
+  final MotionLoss loss;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$MotionLost && other.loss == loss;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$MotionLost, loss);
 }

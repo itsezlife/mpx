@@ -21,6 +21,7 @@ final class EditSessionPolicy {
     this.entities,
     this.cutout,
     this.video,
+    this.motion,
   }) : assert(
          historyDepth == null || historyDepth > 0,
          'historyDepth must be positive.',
@@ -71,4 +72,7 @@ final class EditSessionPolicy {
 
   /// The video tools'.
   final VideoEditPolicy? video;
+
+  /// How the host's animated content comes out.
+  final MotionPolicy? motion;
 }

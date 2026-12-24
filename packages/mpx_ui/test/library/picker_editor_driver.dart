@@ -47,6 +47,7 @@ final class PickerEditorDriver {
     EditScenario scenario = EditScenario.attach,
     Map<MediaKey, EditResult> results = const {},
     bool hasVideos = false,
+    EntityPicture? entityPicture,
   }) {
     editor = PickerEditor(
       sourceOf: (asset, cancellation) async {
@@ -75,6 +76,7 @@ final class PickerEditorDriver {
       encoder: pixels,
       scenario: scenario,
       results: results,
+      entityPicture: entityPicture,
       onChanged: (key, result) => changes.add((key, result)),
     );
     addTearDown(players.dispose);

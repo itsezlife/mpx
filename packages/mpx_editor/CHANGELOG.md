@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking:** `EntityPicture` answers with a `HostPicture`: wrap an image in
+  `HostPicture.still`. `HostPicture.animated` (a duration, a frame rate and a
+  picture at a time) plays in the editor.
+- What plays also moves in what is sent. `EditResult.motion` holds a loop of
+  frames for each content, for `PreparationEdits.motion`; its files are in
+  `EditResult.files`. A photo with such content goes as a short video without
+  sound (`EditResult.becomesVideo`); `EditLimits.photoMoves` keeps it a still.
+  `EditResult.motionLoss` and `EditNotice$MotionLost` say what was not kept: on
+  the web and on desktops other than a Mac nothing moves. `MotionPolicy` has
+  the sizes, lengths and the limit of bytes.
 - Scenarios (`EditScenario`), the tool table and its limits per platform
   (`EditToolTable`, `EditReach`), behaviour presets (`EditPolicy`,
   `EditPolicyScope`), and the look's `EditorTokens`, `EditorLabels` and

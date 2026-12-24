@@ -7,6 +7,8 @@
   edited, with a pencil, in the grid, the strip and `PickerSelectionPreview`.
   `EditedFetcher` serves their pictures. Without an editor the picker is as it
   was. The package now depends on `mpx_editor` and needs Flutter 3.41.
+- `PickerEditor.entityPicture` answers with a `HostPicture`, still or animated.
+  The page tells the user when something that moved does not in the result.
 - `EditedMark`: the pencil of an edited item, for a host's own surfaces.
 - Videos are edited there too, with `PickerEditor.videoOf`: a timeline, sound,
   quality and cover over the video that plays, and the tools over the same

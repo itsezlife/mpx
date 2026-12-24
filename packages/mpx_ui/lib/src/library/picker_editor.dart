@@ -893,7 +893,11 @@ final class PickerEditor {
   // Keeps the result of a visit, or deletes it when nobody waits for it.
   void _take(_Visit visit, EditResult result) {
     if (visit.isOver) return _delete(result.files);
+    final before = _results.value[visit.key]?.motionLoss;
     _store(visit.key, result);
+    if (result.motionLoss case final loss? when loss != before) {
+      tell(EditNotice$MotionLost(loss));
+    }
   }
 
   void _store(MediaKey key, EditResult? made) {

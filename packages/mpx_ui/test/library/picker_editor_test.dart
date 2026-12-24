@@ -4,6 +4,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 
@@ -214,6 +215,36 @@ void main() {
       expect(d.changes.last, (key, null));
       expect(d.page.prepared.last, (key, null));
       expect(d.files.files, isEmpty);
+    });
+
+    testWidgets('what moved and stands still in the result is told, once', (
+      tester,
+    ) async {
+      final duck = FakeMovingContent();
+      // Files in memory: no place for frames.
+      final d = PickerEditorDriver(
+        entityPicture: (_, _) async => duck.picture(),
+      );
+      await d.goInto(tester, tool: EditTool.stickers);
+      d.surface.session.entities.add(
+        EntityPick.host(
+          content: const HostContentKey('duck'),
+          size: SourceSize(1, 1),
+          animated: true,
+        ),
+      );
+      d.surface.accept();
+      await d.untilIdle(tester);
+      const notice = EditNotice$MotionLost(MotionLoss.still);
+      expect(d.editor.notice.value, notice);
+      await tester.pump(EditSurfaceController.noticeTime);
+      expect(d.editor.notice.value, isNull);
+
+      await d.goInto(tester);
+      d.draw();
+      d.surface.accept();
+      await d.untilIdle(tester);
+      expect(d.editor.notice.value, isNull);
     });
 
     testWidgets('back while the original opens stops it', (tester) async {

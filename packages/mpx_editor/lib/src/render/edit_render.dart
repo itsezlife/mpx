@@ -132,9 +132,10 @@ abstract final class EditRender {
     );
   }
 
-  /// Draws what [recipe] lays over its picture (the paint, the texts, the
-  /// placed pictures that do not move) over nothing: the image a video's
-  /// preparation takes as `PreparationEdits.overlay`.
+  /// Draws what [recipe] lays over its picture (the paint and the entities)
+  /// over nothing: the image a video's preparation takes as
+  /// `PreparationEdits.overlay`. What moves is drawn too, as it is at first:
+  /// leave out of [recipe] what goes as a loop.
   ///
   /// It is a PNG of the whole upright source, before the crop, [maxSide]
   /// pixels at most on its longer side. The rest is as for [still].
@@ -159,10 +160,7 @@ abstract final class EditRender {
         recipe: EditRecipe(
           source: recipe.source,
           paint: recipe.paint,
-          entities: EntitiesPart([
-            for (final entity in [...?recipe.entities?.entities])
-              if (entity is! EditEntity$Host || !entity.animated) entity,
-          ]),
+          entities: recipe.entities,
         ),
         encoder: encoder,
         output: OutputSpec(

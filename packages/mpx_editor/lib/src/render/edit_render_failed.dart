@@ -17,9 +17,12 @@ final class EditRenderFailed implements Exception {
   /// The [code] of a picture the engine could not draw or read back.
   static const String notDrawn = 'notDrawn';
 
-  /// The [code] of a still that is over its limit of bytes at the least detail
-  /// and the smallest size worth sending.
+  /// The [code] of a still, or of the frames of what moves, that is over its
+  /// limit of bytes at the least detail and the smallest size worth sending.
   static const String tooLarge = 'tooLarge';
+
+  /// The [code] of a file that could not be written.
+  static const String notWritten = 'notWritten';
 
   /// The [code] of a render its caller gave up.
   static const String cancelled = 'cancelled';

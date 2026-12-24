@@ -18,6 +18,8 @@ final class EditResult {
     this.stillFile,
     this.still,
     this.overlay,
+    this.motion,
+    this.motionLoss,
   });
 
   /// The edit. Empty when the user took back all there was: the item is as it
@@ -40,14 +42,46 @@ final class EditResult {
   final RenderedStill? still;
 
   /// The name of the image of all that is drawn over a video, for
-  /// `PreparationEdits.overlay`; null when nothing is, and for a photo.
+  /// `PreparationEdits.overlay`; null when nothing is, and for a photo. What
+  /// lies above something that moves is in the [motion] instead.
   final RecipeAssetId? overlay;
 
-  /// Every file it owns: what the [recipe] names, the [stillFile] and the
-  /// [overlay].
-  Set<RecipeAssetId> get files => {...recipe.assets, ?stillFile, ?overlay};
+  /// What moves over the item, for `PreparationEdits.motion`; null when
+  /// nothing does. Its files are made for this result: the [recipe] knows
+  /// nothing of them, and edited again it plays as it did.
+  final EditMotion? motion;
+
+  /// What of the content that moves is not in the result as it was in the
+  /// editor; null when all of it is.
+  final MotionLoss? motionLoss;
+
+  /// Whether the item is a photo that is sent as a short video without sound,
+  /// because something moves over it. The [stillFile] is its first frame, for
+  /// what stands for it, or for a host that sends the photo all the same.
+  bool get becomesVideo => motion?.picture != null;
+
+  /// Every file it owns: what the [recipe] names, the [stillFile], the
+  /// [overlay] and the files of the [motion].
+  Set<RecipeAssetId> get files => {
+    ...recipe.assets,
+    ?stillFile,
+    ?overlay,
+    ...?motion?.assets,
+  };
 
   @override
   String toString() =>
-      'EditResult($recipe, $settings, $still, ${files.length} files)';
+      'EditResult($recipe, $settings, $still, $motion, '
+      '${files.length} files)';
+}
+
+/// What a result cannot keep of content that moves.
+enum MotionLoss {
+  /// It stands still at its first frame: the item cannot move here, or not as
+  /// it is to come out.
+  still,
+
+  /// It moves, but something that stands still and lay between two that move is
+  /// now under both or over both.
+  order,
 }

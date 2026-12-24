@@ -21,6 +21,7 @@ final class EditBrief {
     this.alwaysResult = false,
     this.workingSide = 2560,
     this.videoLimits = const VideoEditLimits(),
+    this.photoMoves = true,
   }) : assert(workingSide > 0, 'workingSide must be positive.'),
        assert(maxBytes == null || maxBytes > 0, 'maxBytes must be positive.');
 
@@ -47,8 +48,12 @@ final class EditBrief {
   /// shown at while they are edited, and a video's overlay is drawn at.
   final int workingSide;
 
-  /// The bounds of a video.
+  /// The bounds of a video, a photo's that becomes one too.
   final VideoEditLimits videoLimits;
+
+  /// Whether a photo with something that moves over it may go as a short
+  /// video; otherwise it stays a still, and what moves stands.
+  final bool photoMoves;
 
   /// The still to make under [settings].
   OutputSpec outputFor(ExportSettings settings) =>
