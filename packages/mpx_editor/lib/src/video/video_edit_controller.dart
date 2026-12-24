@@ -294,6 +294,24 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     return picker;
   }
 
+  /// The choice of a cover while it is open, else null.
+  VideoCoverPicker? get coverPicker => _picker;
+
+  /// Closes the quality steps or the choice of a cover, for one level back;
+  /// false when neither is open.
+  bool closeOpen() {
+    switch (_phase) {
+      case VideoEditPhase$ChoosingQuality():
+        closeQuality();
+        return true;
+      case VideoEditPhase$PickingCover():
+        _picker!.cancel();
+        return true;
+      case VideoEditPhase$Idle() || VideoEditPhase$Dragging():
+        return false;
+    }
+  }
+
   /// Takes the chosen cover away.
   void removeCover() {
     if (!_isIdle || _cover == null) return;
@@ -312,9 +330,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   }
 
   /// The crop that makes a picture of [size] a cover: the largest cut about
-  /// its centre with the shape of the video as it will be sent.
-  GeometryPart coverGeometryOf(MediaDimensions size) {
-    final frame = value.output.compression.size;
+  /// its centre with the shape of the video as it will be sent, or of one that
+  /// is sent in the size [of].
+  GeometryPart coverGeometryOf(MediaDimensions size, {MediaDimensions? of}) {
+    final frame = of ?? value.output.compression.size;
     final scale = math.min(
       size.width / frame.width,
       size.height / frame.height,
@@ -340,6 +359,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   /// takes it away with null. The handles stand beside it, so leave room for
   /// them. Call it outside of a build.
   void layout(Rect? place, {double pixelRatio = 1}) {
+    if (_isDisposed) return;
     if (place == null || place.isEmpty) {
       _release();
       _track = null;

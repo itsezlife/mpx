@@ -95,6 +95,17 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
   milestone that completes a stage moves it.
 - **No regional blur on video on any platform**, although the iOS reference's
   row names it: the video chain has no second pass.
+- **No enhance on video on any platform.** The references learn its table from
+  every frame. A prototype in the Metal pass did the same within 0.4 of 255 of
+  `EnhanceReference`. It did not slow an export measurably. The picture is why:
+  a still background moved by up to 2.1 of 255 from one frame to the next, and
+  by 17 in all, while a bright object crossed its tile, and a plain wall pulsed
+  at every key frame, by up to 1.5 where the source moved by 0.3. Smoothing the
+  table over time would make a frame depend on those before it, so a paused or
+  sought frame would no longer be the one that is played or sent. One table for
+  a whole video has none of this, but needs a pass over the video first; it was
+  not built. A recipe that has enhance keeps it: a video's preview leaves it
+  out, and the export refuses it (`unsupportedEdits`).
 - **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
   `mpx_ui`, and the core has no surface of its own to keep a root for.
 - **The player-backed surface shares the pool's player** (`PlayerVideoSurface`
@@ -182,6 +193,18 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
     (`paused_frame_test.dart`): plain, turned and HLG, through pause, play,
     seeks and quick taps, no picture was of an earlier frame and none more than
     0.06 of 255 from its colours. The fallback was not needed on Apple.
+- **A video on a picker's page has one session for as long as the page shows
+  it** (`PickerVideoDesk` in `mpx_ui`). The quick controls and the tools share
+  it, over the viewer's own player, so nothing starts anew when one opens.
+  - There is no Done for the quick controls. The files are made a moment after
+    the last change, and when the page goes, by `EditSession.save`; a step that
+    is not accepted is never in them.
+  - A later undo may bring back a file of an earlier result, so such files are
+    deleted only when the session is over.
+  - The viewer asks one seam (`ViewerVideoHost`) whether its own loop, seek bar
+    and play button hold now. An unedited video plays by the viewer's rules.
+  - The viewer's player gets an effect chain from the start only where a tool
+    changes colours: asking for one later makes the player anew.
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it

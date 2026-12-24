@@ -8,6 +8,14 @@
   `EditedFetcher` serves their pictures. Without an editor the picker is as it
   was. The package now depends on `mpx_editor` and needs Flutter 3.41.
 - `EditedMark`: the pencil of an edited item, for a host's own surfaces.
+- Videos are edited there too, with `PickerEditor.videoOf`: a timeline, sound,
+  quality and cover over the video that plays, and the tools over the same
+  player. What was changed is saved as the user goes on, and when the page goes.
+  `PickerEditor.maySend` tells the user of a video that is too large.
+- `MediaViewer.videoHost` (`ViewerVideoHost`): a host leads a video's playback,
+  shows its timeline in place of the seek bar, and draws its picture.
+  `GalleryItem.poster` stands for an edited video.
+- An accepted edit is finished also when its page goes at once.
 - `ViewerController.hold` and `release`: a host's layer over the viewer takes
   the page, with no paging, dismiss or zoom, and hears what would close it.
   `whenAtRest` waits for the fitted picture; `prepare` decodes the next one.

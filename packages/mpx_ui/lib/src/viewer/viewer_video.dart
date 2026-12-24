@@ -386,7 +386,16 @@ class ViewerVideoControls extends StatefulWidget {
     this.pauseIcon,
     this.playPauseIcon,
     this.settingsIcon,
+    this.hasBar = true,
+    this.hasPlay = true,
   });
+
+  /// Whether the seek bar is there; not where the host shows a timeline of its
+  /// own.
+  final bool hasBar;
+
+  /// Whether the button in the centre is there; it fades as it comes and goes.
+  final bool hasPlay;
 
   /// The play button's icon in both states, built with the play state; it
   /// takes the place of [playIcon] and [pauseIcon], which it overrides. It
@@ -661,13 +670,19 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
     // crosses its foot.
     Widget overlapped(double spinner) {
       final top = widget.captionTop;
-      if (top == null) return faded(spinner, 0);
+      if (top == null) {
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: widget.hasPlay ? 0 : 1),
+          duration: const Duration(milliseconds: 150),
+          builder: (context, away, _) => faded(spinner, away),
+        );
+      }
       return ValueListenableBuilder<double>(
         valueListenable: top,
         builder: (context, captionTop, _) {
           final foot = centreY + ViewerVideoControls.playButtonSize / 2;
           return TweenAnimationBuilder<double>(
-            tween: Tween(end: captionTop < foot ? 1 : 0),
+            tween: Tween(end: captionTop < foot || !widget.hasPlay ? 1 : 0),
             duration: const Duration(milliseconds: 150),
             builder: (context, overlap, _) => faded(spinner, overlap),
           );
@@ -708,7 +723,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
                     children: [
                       if (_seek.preview case final preview?)
                         _previewBox(preview),
-                      _bar(state),
+                      if (widget.hasBar) _bar(state),
                     ],
                   ),
                 ),

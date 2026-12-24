@@ -108,6 +108,43 @@ void main() {
     );
   });
 
+  test('what a video is held to, per scenario and platform', () {
+    const host = 50 * 1024 * 1024;
+    for (final (scenario, policy, hasCover, hasAvatarStart, isMuted) in [
+      (EditScenario.attach, EditPolicy.$Android, true, false, false),
+      (EditScenario.attach, EditPolicy.$IOS, true, false, false),
+      (EditScenario.replace, EditPolicy.$Android, true, false, false),
+      // Its play handle chooses the still: no cover beside it.
+      (EditScenario.avatar, EditPolicy.$Android, false, true, true),
+      (EditScenario.avatar, EditPolicy.$IOS, false, true, true),
+    ]) {
+      final reason = '${scenario.name} ${policy.environment.platform.name}';
+      final limits = scenario.limits;
+      final own = policy.briefFor(scenario, EditSourceKind.video).videoLimits;
+      final bounded = policy
+          .briefFor(
+            scenario.copyWith(limits: limits.copyWith(uploadLimit: host)),
+            EditSourceKind.video,
+          )
+          .videoLimits;
+
+      expect(own.uploadLimit, isNull, reason: reason);
+      expect(bounded.uploadLimit, host, reason: reason);
+      expect(own.maxDuration, limits.maxDuration, reason: reason);
+      expect(own.hasCover, hasCover, reason: reason);
+      expect(own.hasAvatarStart, hasAvatarStart, reason: reason);
+      expect(own.alwaysMuted, isMuted, reason: reason);
+    }
+    expect(
+      EditPolicy.$Android
+          .briefFor(EditScenario.sticker, EditSourceKind.photo)
+          .videoLimits
+          .uploadLimit,
+      isNull,
+      reason: "a still's bytes are not the host's upload limit",
+    );
+  });
+
   test('only message media may end without a result', () {
     expect(
       {

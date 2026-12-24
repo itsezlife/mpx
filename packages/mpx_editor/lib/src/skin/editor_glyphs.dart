@@ -34,6 +34,7 @@ final class EditorGlyphs {
     this.stickers = const EditorGlyph.icon(Icons.emoji_emotions_outlined),
     this.trim = const EditorGlyph.icon(Icons.content_cut_rounded),
     this.mute = const EditorGlyph.icon(Icons.volume_off_rounded),
+    this.sound = const EditorGlyph.icon(Icons.volume_up_rounded),
     this.quality = const EditorGlyph.icon(Icons.high_quality_outlined),
     this.cover = const EditorGlyph.icon(Icons.image_outlined),
     this.cutout = const EditorGlyph.icon(Icons.auto_fix_high_rounded),
@@ -121,6 +122,9 @@ final class EditorGlyphs {
 
   /// [EditTool.mute].
   final EditorGlyph mute;
+
+  /// The sound that is not turned off.
+  final EditorGlyph sound;
 
   /// [EditTool.quality].
   final EditorGlyph quality;

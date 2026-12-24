@@ -58,6 +58,7 @@ final class EditScenario {
     limits: EditLimits(
       maxDuration: Duration(milliseconds: 9600),
       alwaysMuted: true,
+      hasAvatarStart: true,
     ),
     alwaysResult: true,
   );
@@ -177,7 +178,9 @@ final class EditLimits {
     this.minDuration = Duration.zero,
     this.maxDuration,
     this.maxBytes,
+    this.uploadLimit,
     this.alwaysMuted = false,
+    this.hasAvatarStart = false,
   }) : assert(workingSide > 0, 'workingSide must be positive.');
 
   /// The longest side a photo is worked on at, in pixels.
@@ -189,11 +192,40 @@ final class EditLimits {
   /// The longest a video may be; null when the whole of it may go.
   final Duration? maxDuration;
 
-  /// The largest file the result may be, in bytes; null without a bound.
+  /// The largest still the edit may make, in bytes; null without a bound. It
+  /// is written smaller until it fits.
   final int? maxBytes;
+
+  /// The largest video the host sends, in bytes; null without a bound. A video
+  /// that would be larger is not finished, and the user is told.
+  final int? uploadLimit;
 
   /// Whether a video goes without its sound whatever the user chose.
   final bool alwaysMuted;
+
+  /// Whether the play handle chooses the still a video opens on, where there
+  /// is no cover to choose apart from it.
+  final bool hasAvatarStart;
+
+  /// These limits with the given fields replaced: a host adds its
+  /// [uploadLimit] to a shipped scenario's.
+  EditLimits copyWith({
+    int? workingSide,
+    Duration? minDuration,
+    Duration? maxDuration,
+    int? maxBytes,
+    int? uploadLimit,
+    bool? alwaysMuted,
+    bool? hasAvatarStart,
+  }) => EditLimits(
+    workingSide: workingSide ?? this.workingSide,
+    minDuration: minDuration ?? this.minDuration,
+    maxDuration: maxDuration ?? this.maxDuration,
+    maxBytes: maxBytes ?? this.maxBytes,
+    uploadLimit: uploadLimit ?? this.uploadLimit,
+    alwaysMuted: alwaysMuted ?? this.alwaysMuted,
+    hasAvatarStart: hasAvatarStart ?? this.hasAvatarStart,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -202,16 +234,26 @@ final class EditLimits {
       other.minDuration == minDuration &&
       other.maxDuration == maxDuration &&
       other.maxBytes == maxBytes &&
-      other.alwaysMuted == alwaysMuted;
+      other.uploadLimit == uploadLimit &&
+      other.alwaysMuted == alwaysMuted &&
+      other.hasAvatarStart == hasAvatarStart;
 
   @override
-  int get hashCode =>
-      Object.hash(workingSide, minDuration, maxDuration, maxBytes, alwaysMuted);
+  int get hashCode => Object.hash(
+    workingSide,
+    minDuration,
+    maxDuration,
+    maxBytes,
+    uploadLimit,
+    alwaysMuted,
+    hasAvatarStart,
+  );
 
   @override
   String toString() =>
       'EditLimits($workingSide px, $minDuration to $maxDuration, '
-      '$maxBytes bytes, alwaysMuted: $alwaysMuted)';
+      '$maxBytes bytes, upload: $uploadLimit, alwaysMuted: $alwaysMuted, '
+      'hasAvatarStart: $hasAvatarStart)';
 }
 
 const CropFrame _circle = CropFrame.locked(

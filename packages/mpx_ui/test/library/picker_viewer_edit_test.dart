@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 import 'package:mpx_ui/testing.dart';
 
@@ -21,23 +22,26 @@ const _blue = Color(0xFF3366CC);
 /// A picker with an editor, its viewer open on the first photo; what the page
 /// shows and what the editor opens have one colour.
 final class _Host {
-  _Host(this.tester);
+  _Host(this.tester, {bool hasVideos = false})
+    : edit = PickerEditorDriver(hasVideos: hasVideos);
 
   final WidgetTester tester;
   final PickerHarness picker = PickerHarness();
-  final PickerEditorDriver edit = PickerEditorDriver();
+  final PickerEditorDriver edit;
 
   static Future<_Host> open(
     WidgetTester tester, {
     int index = 0,
+    bool hasVideos = false,
     double keyboard = 0,
     bool slotHoldsKeyboard = false,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
   }) async {
-    final host = _Host(tester);
+    final host = _Host(tester, hasVideos: hasVideos);
     await host.picker.pump(
       tester,
       editor: host.edit.editor,
+      players: hasVideos ? host.edit.players : null,
       viewerSlot: slotBuilder == null,
       slotBuilder: slotBuilder,
       slotHoldsKeyboard: slotHoldsKeyboard,
@@ -467,5 +471,228 @@ void main() {
     expect(edit.editor.results.value.values, [result]);
     await tester.pumpAndSettle();
     expect(edit.lent, 0);
+  });
+
+  group('a video on the page', () {
+    final video = PickerEditorDriver.video();
+
+    Future<_Host> open(
+      WidgetTester tester, {
+      Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
+    }) async {
+      final h = await _Host.open(
+        tester,
+        index: 3,
+        hasVideos: true,
+        slotBuilder: slotBuilder,
+      );
+      await h.until(() => h.edit.editor.desk.value?.isOpen ?? false);
+      await h.frames(6);
+      return h;
+    }
+
+    testWidgets('has its controls on the bars, in place of the seek bar, and '
+        'the tools under the slot', (tester) async {
+      final h = await open(tester);
+      expectThemedText(tester);
+      final controls = tester.getRect(find.byType(EditorVideoControls));
+      final slot = tester.getRect(find.byKey(const ValueKey('slot')));
+      expect(controls.bottom, slot.top);
+      expect(controls.width, 390);
+      expect(find.byKey(const ValueKey('mpx-viewer-play')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mpx-viewer-video-bar')), findsNothing);
+      for (final word in ['Crop', 'Draw', 'Mute', 'Cover', 'Quality']) {
+        expect(_press(word), findsOneWidget, reason: word);
+      }
+      expect(find.text('1280x720, 0:20, ~3.4 MB'), findsNothing);
+      expect(find.textContaining('1280x720, 0:20'), findsOneWidget);
+
+      // A photo has none of it.
+      h.viewer.widget.controller!.jumpTo(4);
+      await h.frames();
+      expect(find.byType(EditorVideoControls), findsNothing);
+      await h.until(() => h.edit.lent == 0);
+      expect(h.edit.editor.results.value, isEmpty);
+    });
+
+    testWidgets('as it is, it plays as before: once, and back to its start', (
+      tester,
+    ) async {
+      final h = await open(tester);
+      final engine = h.edit.backend.latestFor(PickerEditorDriver.keyOf(video))!;
+      expect(
+        h.edit.backend.created.where((it) => it.key == engine.key),
+        hasLength(1),
+        reason: 'the viewer and the controls share it',
+      );
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-play')));
+      await tester.pump();
+      engine.advance(const Duration(seconds: 21));
+      await h.frames(2);
+      expect(engine.state.value.playing, isFalse);
+      expect(engine.position, Duration.zero);
+    });
+
+    testWidgets('cut, it plays round what is kept', (tester) async {
+      final h = await open(tester);
+      final engine = h.edit.backend.latestFor(PickerEditorDriver.keyOf(video))!;
+      h.edit.tools.moveHandle(VideoHandle.end, const Duration(seconds: 4));
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-play')));
+      await tester.pump();
+      engine.advance(const Duration(seconds: 5));
+      await tester.pump(const Duration(seconds: 5));
+      expect(engine.state.value.playing, isTrue);
+      expect(engine.position, lessThan(const Duration(seconds: 1)));
+      engine.pause();
+      await h.frames(12);
+    });
+
+    testWidgets('plays on in its place through a tool, on one player, and '
+        'the page then has the new shape', (tester) async {
+      final h = await open(tester);
+      final engine = h.edit.backend.latestFor(PickerEditorDriver.keyOf(video))!;
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-play')));
+      await tester.pump();
+      Future<void> onFrame() async {
+        expect(find.byType(PlayerView), findsWidgets);
+        expect(engine.state.value.playing, isTrue);
+      }
+
+      await h.tapWord('Crop');
+      await h.until(() => h.isInTool, onFrame: onFrame);
+      expect(h.viewer.widget.controller!.isHeld, isTrue);
+      h.edit.surface.session.crop.turn();
+      await h.frames(12);
+      h.edit.surface.accept();
+      await h.until(() => h.isIdle, onFrame: onFrame);
+      await h.frames(4);
+
+      expect(h.viewer.widget.controller!.isHeld, isFalse);
+      expect(h.edit.backend.created.where((e) => e.key == engine.key), [
+        engine,
+      ]);
+      final shown = tester.getSize(find.byType(PickerDeskPicture));
+      expect(shown.width / shown.height, closeTo(9 / 16, 0.01));
+      expect(find.textContaining('720x1280, 0:20'), findsOneWidget);
+      engine.pause();
+      await h.until(() => h.edit.resultOf(video) != null);
+    });
+
+    testWidgets('closed at once after a change, the grid has the edited '
+        'picture and the new length, and the player is given back', (
+      tester,
+    ) async {
+      final h = await open(tester);
+      h.edit.tools.moveHandle(VideoHandle.end, const Duration(seconds: 4));
+      await tester.pump();
+      await _back(tester);
+      await h.until(() => h.edit.resultOf(video) != null);
+      await h.frames();
+      expect(find.byType(MediaViewer), findsNothing);
+      expect(h.edit.lent, 0);
+      final marks = tester.widget<LibraryAssetMarks>(
+        find.descendant(of: cell(3), matching: find.byType(LibraryAssetMarks)),
+      );
+      expect(marks.edited, isTrue);
+      expect(marks.duration, const Duration(seconds: 4));
+      expect(
+        find.descendant(of: cell(3), matching: find.text('0:04')),
+        findsOneWidget,
+      );
+
+      // Opened again it is a video still, with its edit.
+      await tester.tap(cell(3));
+      await h.until(() => h.edit.editor.desk.value?.isOpen ?? false);
+      expect(h.edit.tools.value.range.end, const Duration(seconds: 4));
+      final item = h.viewer.widget.source.itemAt(3)!;
+      expect(item.kind, GalleryMediaKind.video);
+      expect(item.poster!.key, h.edit.editor.pictureOf(item.key)!.key);
+      await h.frames();
+    });
+
+    testWidgets('back closes the quality steps, then the viewer', (
+      tester,
+    ) async {
+      final h = await open(tester);
+      await h.tapWord('Quality');
+      await h.frames(10);
+      await _back(tester);
+      await h.frames(10);
+      expect(h.edit.tools.value.phase, const VideoEditPhase$Idle());
+      expect(find.byType(MediaViewer), findsOneWidget);
+      await _back(tester);
+      await h.frames();
+      expect(find.byType(MediaViewer), findsNothing);
+    });
+
+    testWidgets('too large, it says so over the controls', (tester) async {
+      final h = await open(tester);
+      h.edit.editor.tell(
+        const EditNotice$VideoRefused(
+          VideoEditRefusal$TooLarge(estimatedBytes: 20, limit: 10),
+        ),
+      );
+      await tester.pump();
+      final notice = tester.getRect(
+        find.text('The video is too large to send'),
+      );
+      expect(
+        notice.bottom,
+        lessThan(tester.getRect(find.byType(EditorVideoControls)).top),
+      );
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('nothing lies over the picture while a handle is held or a '
+        'cover is chosen', (tester) async {
+      final h = await open(tester);
+      double play() => tester
+          .widget<Opacity>(find.byKey(const ValueKey('mpx-viewer-play-fade')))
+          .opacity;
+      expect(play(), 1);
+      final tools = h.edit.tools;
+      final track = tester.getRect(find.byType(EditorVideoControls));
+      final finger = await tester.startGesture(
+        track.topLeft + Offset(tools.xOf(tools.value.range.end)! + 4, 65),
+      );
+      await finger.moveBy(const Offset(-30, 0));
+      await h.frames(6);
+      expect(play(), 0);
+      await finger.up();
+      await h.frames(6);
+      expect(play(), 1);
+      expect(tools.openCover(), isNotNull);
+      await h.frames(6);
+      expect(play(), 0);
+      tools.closeOpen();
+      await h.frames(12);
+      expect(play(), 1);
+    });
+
+    testWidgets('its controls are away while the user types', (tester) async {
+      final focus = FocusNode();
+      final text = TextEditingController();
+      addTearDown(focus.dispose);
+      addTearDown(text.dispose);
+      final h = await open(
+        tester,
+        slotBuilder: (context, item) => SizedBox(
+          height: 60,
+          child: EditableText(
+            controller: text,
+            focusNode: focus,
+            style: const TextStyle(fontSize: 14),
+            cursorColor: _blue,
+            backgroundCursorColor: _blue,
+          ),
+        ),
+      );
+      focus.requestFocus();
+      await h.frames(4);
+      expect(find.byType(EditorVideoControls), findsNothing);
+      focus.unfocus();
+      await h.frames(4);
+      expect(find.byType(EditorVideoControls), findsOneWidget);
+    });
   });
 }

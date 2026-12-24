@@ -202,13 +202,19 @@ nothing checked its `keys` are the item shown).
 ### Editing in the picker
 
 With a `PickerEditor` (over `mpx_editor`) the viewer's page has a row of tools
-for photos, and edited items show edited and marked in the grid, the strip and
+and, on a video, its timeline, sound, quality and cover. Edited items show edited and marked in the grid, the strip and
 the selected preview:
 
 ```dart
 final editor = PickerEditor(
   sourceOf: (asset, cancellation) =>
       PickerEditSource.ofLibrary(library, asset, cancellation),
+  // Without it videos go as they are. LibraryPicker.players is the same pool.
+  videoOf: (asset, cancellation, {required effects}) =>
+      PickerEditVideo.ofLibrary(library, asset, cancellation,
+          players: players,
+          probe: transcoder.probe,  // package:mpx_capture
+          effects: effects),
   files: files,                     // an EditFiles
   encoder: encoder,                 // a PixelEncoder
   onChanged: (key, result) => draft.keep(key, result),
@@ -220,7 +226,11 @@ LibraryPicker(editor: editor, /* ... */);
 - The asset pipeline serves the edited pictures: send the keys
   `EditedFetcher.handles` to an `EditedFetcher` over the same files.
 - Before sending, wait for `editor.settled`, then read `editor.results`: an
-  item without an entry goes as it is.
+  item without an entry goes as it is. `editor.maySend(keys)` is false, and has
+  told the user, when a video would be too large.
+- An edited video is made when it is sent, by a transcoder, from its original
+  and the result's `recipe`, `settings` and `overlay` (`PreparationEdits`). Its
+  picture until then is `result.stillFile`.
 - `editor.drop(key)` forgets an item's edit and deletes its files.
 - `editor.open(context, asset)` shows the whole editor over a place that has no
   viewer.

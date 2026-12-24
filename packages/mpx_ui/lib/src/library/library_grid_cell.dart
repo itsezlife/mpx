@@ -168,6 +168,7 @@ class LibraryGridCell extends StatelessWidget {
             labels: labels,
             highQuality: highQuality && _selected,
             edited: edited != null,
+            duration: edited?.duration,
           ),
         ),
         PositionedDirectional(
@@ -223,8 +224,12 @@ class LibraryAssetMarks extends StatelessWidget {
     required this.labels,
     this.highQuality = false,
     this.edited = false,
+    this.duration,
     super.key,
   });
+
+  /// How long a video is that is edited; null for the item's own length.
+  final Duration? duration;
 
   /// The item.
   final LibraryAsset asset;
@@ -257,7 +262,7 @@ class LibraryAssetMarks extends StatelessWidget {
     final video = asset.kind == LibraryAssetKind.video;
     final text = switch (asset) {
       LibraryAsset(kind: LibraryAssetKind.video, :final duration?) =>
-        LibraryGridLabels.formatDuration(duration),
+        LibraryGridLabels.formatDuration(this.duration ?? duration),
       _ when policy.gifBadge && asset.has(LibraryAssetSubtype.animated) =>
         labels.gif,
       _ when highQuality && !video => labels.highQuality,

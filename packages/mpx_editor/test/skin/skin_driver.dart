@@ -33,13 +33,35 @@ extension SkinTester on WidgetTester {
     EditorSkin skin = const EditorSkin(),
     EditPolicy Function(EditPolicy preset)? policy,
   }) async {
+    final driver = (await runAsync(
+      () => SurfaceDriver.open(brief: brief, platform: platform, slots: slots),
+    ))!;
+    await showSkin(
+      driver,
+      width: width,
+      height: height,
+      text: text,
+      direction: direction,
+      skin: skin,
+      policy: policy,
+    );
+    return driver;
+  }
+
+  /// Shows the preset look around what [driver] has open.
+  Future<void> showSkin(
+    SurfaceDriver driver, {
+    double width = 390,
+    double height = 780,
+    double text = 1,
+    TextDirection direction = TextDirection.ltr,
+    EditorSkin skin = const EditorSkin(),
+    EditPolicy Function(EditPolicy preset)? policy,
+  }) async {
     view
       ..physicalSize = Size(width, height)
       ..devicePixelRatio = 1;
     addTearDown(view.reset);
-    final driver = (await runAsync(
-      () => SurfaceDriver.open(brief: brief, platform: platform, slots: slots),
-    ))!;
     await pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
@@ -54,7 +76,6 @@ extension SkinTester on WidgetTester {
       ),
     );
     await pumpAndSettle();
-    return driver;
   }
 
   Future<void> goInto(SurfaceDriver driver, EditTool tool) async {

@@ -7,6 +7,8 @@ import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
+import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_player/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 
 /// A page that notes what the editor asks of it.
@@ -44,6 +46,7 @@ final class PickerEditorDriver {
   PickerEditorDriver({
     EditScenario scenario = EditScenario.attach,
     Map<MediaKey, EditResult> results = const {},
+    bool hasVideos = false,
   }) {
     editor = PickerEditor(
       sourceOf: (asset, cancellation) async {
@@ -67,14 +70,70 @@ final class PickerEditorDriver {
           },
         );
       },
+      videoOf: hasVideos ? _videoOf : null,
       files: files,
       encoder: pixels,
       scenario: scenario,
       results: results,
       onChanged: (key, result) => changes.add((key, result)),
     );
+    addTearDown(players.dispose);
     addTearDown(editor.dispose);
   }
+
+  // As a host does: the player is the viewer's, and a probe read the file.
+  Future<PickerEditVideo> _videoOf(
+    LibraryAsset asset,
+    CancellationToken cancellation, {
+    required bool effects,
+  }) async {
+    opened.add(asset);
+    if (failure case final failure?) throw failure;
+    final surface = PlayerVideoSurface(
+      pool: players,
+      key: keyOf(asset),
+      effects: effects,
+    );
+    lent++;
+    return PickerEditVideo(
+      surface: surface,
+      source: SourceVideo(
+        dimensions: asset.dimensions!,
+        duration: backend.duration,
+        codec: SourceCodec.h264,
+        videoBitrate: 8000000,
+        frameRate: 25,
+        hasAudio: true,
+      ),
+      sourceBytes: asset.byteSize,
+      onRelease: () {
+        lent--;
+        surface.release();
+      },
+    );
+  }
+
+  final FakePlayerBackend backend = FakePlayerBackend(
+    videoSize: const ui.Size(1920, 1080),
+    duration: const Duration(seconds: 20),
+  );
+  late final PlayerPool players = PlayerPool(backend: backend);
+
+  /// The [index]th video of the library.
+  static LibraryAsset video([int index = 0]) => photo(3 + 4 * index);
+
+  /// The video on the page, open.
+  PickerVideoDesk get desk => editor.desk.value!;
+  VideoEditController get tools => desk.session!.video!;
+
+  /// Puts [asset] on the page and waits until it is open.
+  Future<void> showVideo(WidgetTester tester, [LibraryAsset? asset]) async {
+    editor.show(asset ?? video(), policy: EditPolicy.$Android);
+    await until(tester, () => desk.isOpen);
+  }
+
+  EditResult? resultOf(LibraryAsset asset) =>
+      editor.results.value[keyOf(asset)];
 
   late final PickerEditor editor;
   final FakeEditFiles files = FakeEditFiles();

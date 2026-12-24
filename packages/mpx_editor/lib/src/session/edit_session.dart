@@ -584,6 +584,39 @@ final class EditSession implements ValueListenable<EditSessionState> {
     _publish();
   }
 
+  /// Makes the files of the edit as it is now, as [done] does, while the user
+  /// goes on: for a page whose controls change the item without a Done.
+  /// Steps that are finished count, a gesture in progress does not, and a
+  /// video too large to send is no reason to refuse.
+  ///
+  /// The files of every result belong to the host, which may delete those of
+  /// an earlier one only once the session is over: undo brings back an edit
+  /// that names them. One [cancellation] stops, or that fails, leaves no file.
+  ///
+  /// Throws a [StateError] while the session is not editing.
+  Future<EditResult> save({CancellationToken? cancellation}) async {
+    if (!_isEditing) throw StateError('There is no edit to save.');
+    final written = <RecipeAssetId>{};
+    try {
+      final result = await _make(
+        written,
+        cancellation: cancellation ?? CancellationToken(),
+        onProgress: (_) {},
+      );
+      if (cancellation?.isCancelled ?? false) {
+        throw const EditRenderFailed(EditRenderFailed.cancelled);
+      }
+      _saved.addAll(written.intersection(result.recipe.assets));
+      return result;
+    } on Object {
+      await _drop(written);
+      rethrow;
+    }
+  }
+
+  // The files of the recipe that a result of [save] owns already.
+  final Set<RecipeAssetId> _saved = {};
+
   bool get _hasOtherSettings =>
       _settings.value.photoHd != _openedSettings.photoHd ||
       (video != null && video!.chosenStep != _openedSettings.videoStep);
@@ -647,42 +680,64 @@ final class EditSession implements ValueListenable<EditSessionState> {
       return (name, still);
     }
 
+    Future<(RecipeAssetId, RenderedStill)> renderStill(
+      EditSource source,
+      EditRecipe recipe,
+      ValueChanged<double> onProgress,
+    ) {
+      final output = brief.outputFor(settings);
+      return render(
+        output.format,
+        (path) => EditRender.still(
+          source: source,
+          recipe: recipe,
+          encoder: encoder,
+          output: output,
+          outputPath: path,
+          maxBytes: brief.maxBytes,
+          content: _content,
+          onProgress: onProgress,
+          cancellation: cancellation,
+        ),
+      );
+    }
+
     (RecipeAssetId, RenderedStill)? still;
     RecipeAssetId? overlay;
     switch (item) {
       case EditItem$Photo(:final source):
-        final output = brief.outputFor(settings);
-        still = await render(
-          output.format,
-          (path) => EditRender.still(
-            source: source,
-            recipe: recipe,
-            encoder: encoder,
-            output: output,
-            outputPath: path,
-            maxBytes: brief.maxBytes,
-            content: _content,
-            onProgress: onProgress,
-            cancellation: cancellation,
-          ),
-        );
-      case EditItem$Video() when PreparationEdits.needsOverlay(recipe):
-        (overlay, _) = await render(
-          StillFormat.png,
-          (path) => EditRender.overlay(
-            recipe: recipe,
-            encoder: encoder,
-            maxSide: brief.workingSide,
-            outputPath: path,
-            content: _content,
-            onProgress: onProgress,
-            cancellation: cancellation,
-          ),
-        );
-      case EditItem$Video():
+        still = await renderStill(source, recipe, onProgress);
+      case EditItem$Video(:final surface):
+        // Before anything waits: the user may go on meanwhile.
+        final cover = recipe.isEmpty ? null : _coverOf(recipe, surface);
+        if (PreparationEdits.needsOverlay(recipe)) {
+          (overlay, _) = await render(
+            StillFormat.png,
+            (path) => EditRender.overlay(
+              recipe: recipe,
+              encoder: encoder,
+              maxSide: brief.workingSide,
+              outputPath: path,
+              content: _content,
+              onProgress: (progress) => onProgress(progress / 2),
+              cancellation: cancellation,
+            ),
+          );
+        }
+        if (await cover?.call(cancellation) case final cover?) {
+          try {
+            still = await renderStill(
+              cover.source,
+              cover.recipe,
+              (progress) => onProgress((1 + progress) / 2),
+            );
+          } finally {
+            cover.dispose();
+          }
+        }
     }
     for (final name in recipe.assets) {
-      final bytes = _assets[name];
+      final bytes = _saved.contains(name) ? null : _assets[name];
       if (bytes == null || cancellation.isCancelled) continue;
       written.add(name);
       await files.write(name, bytes);
@@ -695,6 +750,54 @@ final class EditSession implements ValueListenable<EditSessionState> {
       still: still?.$2,
       overlay: overlay,
     );
+  }
+
+  // Reads what stands for the edited video where it does not play: its cover,
+  // or the frame it begins with. A video goes without that rather than not at
+  // all, so null when there is no such picture.
+  Future<_Cover?> Function(CancellationToken cancellation) _coverOf(
+    EditRecipe recipe,
+    VideoSurface surface,
+  ) {
+    final part = recipe.video;
+    if (part?.cover case VideoCover$Image(:final asset)) {
+      final source = _content.asset!(asset);
+      final geometryOf = video!.coverGeometryOf;
+      // The host chose the picture as it is: only its shape is the video's.
+      final size = video!.value.output.compression.size;
+      return (_) async {
+        final loaded = await source.load((size) => size);
+        final whole = loaded.size;
+        return _Cover(
+          EditSource.image(loaded.image, size: whole),
+          EditRecipe(
+            source: RecipeSource(whole),
+          ).withGeometry(geometryOf(whole, of: size)),
+          loaded.image.dispose,
+        );
+      };
+    }
+    final time = switch (part?.cover) {
+      VideoCover$Frame(:final time) => time,
+      _ => part?.avatarStart ?? part?.trim?.start ?? Duration.zero,
+    };
+    return (cancellation) async {
+      try {
+        final frame = await surface.frames.frameAt(
+          time,
+          maxSide: brief.workingSide,
+          cancellation: cancellation,
+        );
+        if (frame == null) return null;
+        return _Cover(
+          EditSource.image(frame.image, size: recipe.source.size),
+          recipe,
+          frame.dispose,
+        );
+      } on VideoFrameFailed {
+        return null;
+      }
+    };
   }
 
   // The host's sweep finds what cannot be deleted now, so that is no reason to
@@ -716,6 +819,15 @@ final class EditSession implements ValueListenable<EditSessionState> {
       );
     }
   }
+}
+
+/// What a video's still is drawn from.
+final class _Cover {
+  const _Cover(this.source, this.recipe, this.dispose);
+
+  final EditSource source;
+  final EditRecipe recipe;
+  final VoidCallback dispose;
 }
 
 /// The engines of one session, and what is the same for all of them.

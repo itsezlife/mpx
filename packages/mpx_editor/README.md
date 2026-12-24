@@ -3,7 +3,7 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos. The video tools' timeline follows.
+> Early: colours on a video and stickers that move in the result follow.
 
 ## Install
 
@@ -225,7 +225,8 @@ final bytes = video.value.output.estimatedBytes;
 final refusal = video.value.refusal; // null when it can be finished
 ```
 
-A timeline calls `layout` with the place of its strip, draws `strip` and the
+`EditorSkin.buildVideoControls` is the view of it, for any page. A timeline of
+your own calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
 
 `EditCanvas` shows the video under the paint, cropped and with its colours. A
@@ -312,7 +313,8 @@ store.
   highlights, shadows, vignette, grain, sharpen, skin, tints, a regional blur
   and tone curves, with compare and reset and an `AdjustPolicy` preset per
   platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
-  face: set `hasFace` from your detector
+  face: set `hasFace` from your detector. A video has no enhance, grain,
+  sharpen, skin or blur
 - `PaintController`: pen, arrow, marker, neon, eraser and, for a photo, blur,
   each with its own colour and size; a stylus's pressure; shapes with handles.
   `PaintPolicy` presets say per platform what a hand can do besides: rest to

@@ -19,6 +19,9 @@ final class EditorMotion {
     this.readout = const Duration(milliseconds: 250),
     this.readoutCurve = Curves.decelerate,
     this.choice = const Duration(milliseconds: 200),
+    this.videoStage = const Duration(milliseconds: 200),
+    this.loopTurn = const Duration(milliseconds: 200),
+    this.stripFrame = const Duration(milliseconds: 350),
   });
 
   /// How long the bars take to come or go.
@@ -45,6 +48,17 @@ final class EditorMotion {
 
   /// How long a round choice takes to fill or to empty.
   final Duration choice;
+
+  /// How long a video's timeline takes to go, and then what takes its place to
+  /// come: the quality steps, the choice of a cover.
+  final Duration videoStage;
+
+  /// How long the play handle shrinks at the end of a loop while it grows at
+  /// the start.
+  final Duration loopTurn;
+
+  /// How long a frame of a video's strip takes to fade in.
+  final Duration stripFrame;
 
   /// The whole of entering or leaving a tool.
   Duration get modeSwitch => bars + picture;

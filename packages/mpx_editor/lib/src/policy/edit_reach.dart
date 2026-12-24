@@ -17,7 +17,7 @@ enum EditStage {
   animated;
 
   /// The stage this version of the package has reached.
-  static const EditStage landed = photo;
+  static const EditStage landed = video;
 
   /// Whether what comes with this stage works once [landed] is reached.
   bool isIn(EditStage landed) => index <= landed.index;

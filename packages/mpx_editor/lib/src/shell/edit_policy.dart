@@ -146,7 +146,11 @@ final class EditPolicy {
       minDuration: scenario.limits.minDuration,
       maxDuration: scenario.limits.maxDuration,
       alwaysMuted: scenario.limits.alwaysMuted,
-      uploadLimit: scenario.limits.maxBytes,
+      uploadLimit: scenario.limits.uploadLimit,
+      hasCover:
+          !scenario.limits.hasAvatarStart &&
+          toolsFor(scenario, kind).contains(EditTool.cover),
+      hasAvatarStart: scenario.limits.hasAvatarStart,
     ),
   );
 

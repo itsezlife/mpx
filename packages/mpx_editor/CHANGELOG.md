@@ -16,6 +16,12 @@
 - `EditPreview.video` shows a recipe over a `VideoSurface`, and `EditCanvas` puts
   the moving picture under it. Paused, the frame is drawn like a photo, so the
   colour tools answer at once; `EditSession` opens a video with it.
+- A video's controls: timeline, sound, quality steps and cover
+  (`EditorVideoControls`), in the editor and on a host's own page. The tools of
+  a video are offered now; colours follow.
+- `EditSession.save` makes the files of what is finished while the user goes
+  on. The result of an edited video has a picture that stands for it: its cover
+  or first frame, with the edit.
 - An example app with the crop on its own.
 - The video tools without their view: `VideoEditController` trims, mutes,
   picks a quality step, a cover and the still of an avatar on a

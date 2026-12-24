@@ -9,6 +9,7 @@ import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/shell/edit_video_controls.dart';
 
 /// What the edit surface looks like. The surface decides what there is, when
 /// it comes and what may be touched; a skin builds it.
@@ -51,6 +52,15 @@ abstract class EditSkin {
   /// What enters the tools from a page of the host's that shows the item while
   /// no edit is open. Nothing by default.
   Widget buildEntryRow(BuildContext context, EditEntryRow row) =>
+      const SizedBox.shrink();
+
+  /// The height of [buildVideoControls].
+  double get videoExtent => 0;
+
+  /// The quick controls of a video, trim, sound, cover and quality, on a page
+  /// of the host's that plays it while no tool is open, and in the video's own
+  /// tool. [videoExtent] high; nothing by default.
+  Widget buildVideoControls(BuildContext context, EditVideoControls controls) =>
       const SizedBox.shrink();
 
   /// What leaves the open tool, with the panel's [actions] between.

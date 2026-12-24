@@ -71,6 +71,17 @@ final class EditorLabels {
     this.mute = 'Mute',
     this.quality = 'Quality',
     this.cover = 'Cover',
+    this.muted = 'The video goes without sound',
+    this.unmuted = 'The video goes with its sound',
+    this.qualityFixed = 'The video is too small for another quality',
+    this.qualityLow = 'Low',
+    this.qualityHigh = 'High',
+    this.setCover = 'Set cover',
+    this.coverFromPhotos = 'From photos',
+    this.trimStart = 'Start',
+    this.trimEnd = 'End',
+    this.position = 'Position',
+    this.describeVideo = videoLine,
     this.cutout = 'Cut out',
     this.cutoutHint = 'Tap an object to cut it out',
     this.undoCut = 'Undo cut',
@@ -282,6 +293,68 @@ final class EditorLabels {
 
   /// [EditTool.cover].
   final String cover;
+
+  /// A word when the sound was turned off.
+  final String muted;
+
+  /// And when it was turned on again.
+  final String unmuted;
+
+  /// The quality of this video cannot be chosen.
+  final String qualityFixed;
+
+  /// Over the end of the quality steps with the smallest file.
+  final String qualityLow;
+
+  /// And over the other end.
+  final String qualityHigh;
+
+  /// Takes the frame that is shown for the cover.
+  final String setCover;
+
+  /// Asks for a photo to be the cover.
+  final String coverFromPhotos;
+
+  /// The handle that cuts the beginning off, for screen readers.
+  final String trimStart;
+
+  /// The handle that cuts the end off.
+  final String trimEnd;
+
+  /// The handle that plays.
+  final String position;
+
+  /// What will be sent, in a line.
+  final String Function(VideoOutput output) describeVideo;
+
+  /// The size, the length and about how many bytes: `1280x720, 0:08, ~2.3 MB`.
+  static String videoLine(VideoOutput output) {
+    final MediaDimensions(:width, :height) = output.compression.size;
+    return [
+      '${width}x$height',
+      timeOf(output.duration),
+      if (output.estimatedBytes case final bytes?) '~${bytesOf(bytes)}',
+    ].join(', ');
+  }
+
+  /// [time] as `0:08` or `1:02:03`.
+  static String timeOf(Duration time) {
+    String two(int value) => '$value'.padLeft(2, '0');
+    final seconds = two(time.inSeconds % 60);
+    return time.inHours > 0
+        ? '${time.inHours}:${two(time.inMinutes % 60)}:$seconds'
+        : '${time.inMinutes}:$seconds';
+  }
+
+  /// [bytes] in KB, MB or GB with one decimal, in steps of 1024.
+  static String bytesOf(int bytes) {
+    var value = bytes / 1024;
+    var unit = 0;
+    for (; value >= 1024 && unit < 2; unit++) {
+      value /= 1024;
+    }
+    return '${value.toStringAsFixed(1)} ${const ['KB', 'MB', 'GB'][unit]}';
+  }
 
   // --- Cutout ---
 
