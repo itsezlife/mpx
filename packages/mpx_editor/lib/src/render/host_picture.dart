@@ -31,7 +31,8 @@ sealed class HostPicture {
   /// last call ended. The times are those of the frames shown, not of the
   /// host's own: a preview may skip some, and an export asks for 30 a second at
   /// most. The first frame, at zero, is what is shown wherever nothing moves.
-  /// [onDispose] is called once, when no more will be asked for.
+  /// [onDispose] is called once, when no more will be asked for: with a frame
+  /// still under way only after it, so perhaps after the editor is gone.
   const factory HostPicture.animated({
     required Duration duration,
     required double frameRate,
