@@ -11,7 +11,8 @@ resolution: workspace
 
 environment:
   sdk: ^3.11.0
-  flutter: '>=3.38.0'
+  # A shader's picture sampled smoothly: setImageSampler's filterQuality.
+  flutter: '>=3.41.0'
 
 dependencies:
   # The one edge, fixed by ADR 0001; nothing else in the workspace.
@@ -24,3 +25,9 @@ dependencies:
     sdk: flutter
   mpx_core:
     path: ../mpx_core
+
+flutter:
+  shaders:
+    # Its own files by the package's name, not `lib/shaders/…`: the key is then
+    # the same in an app and in the package's own tests.
+    - packages/mpx_editor/shaders/tone.frag
