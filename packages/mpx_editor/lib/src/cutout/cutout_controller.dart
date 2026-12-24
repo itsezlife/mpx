@@ -42,7 +42,9 @@ import 'package:mpx_editor/src/stroke/stroke.dart';
 /// | [setBrush], [setSize], [setOutline], [removeCut] | yes | ends the picking | | |
 /// | [restore] | yes | ends the picking | drops the cut | drops the stroke |
 ///
-/// What a command may not do now is dropped, not queued.
+/// While the outline's slider is held ([setOutline]) it is as idle, and any
+/// other command ends that first. What a command may not do now is dropped, not
+/// queued.
 ///
 /// **A new cut starts the mask over**: strokes made before it go, in the same
 /// step. So whatever is over a cut was made after it, and undoing takes the
@@ -99,6 +101,8 @@ final class CutoutController
   CutoutPart? _part;
   MaskMode? _brush;
   double _size = 0.5;
+  bool _isSizing = false;
+  bool _isOutlining = false;
 
   // What the last step left: a slider still held is not in it.
   CutoutPart? _reported;
@@ -124,6 +128,10 @@ final class CutoutController
     final view = _view;
     return view == null || _brush == null ? null : _width * view.scale;
   }
+
+  /// The middle of the place the picture lies in on the canvas; null without
+  /// a canvas.
+  Offset? get canvasCenter => _view?.area.center;
 
   @override
   void addListener(VoidCallback listener) => _state.addListener(listener);
@@ -261,6 +269,10 @@ final class CutoutController
   bool _takesCommand() {
     if (_isDisposed || _cut != null || _stroke != null) return false;
     _pick = null;
+    _isSizing = false;
+    // A slider that was held is a change done.
+    _isOutlining = false;
+    _report();
     return true;
   }
 
@@ -290,10 +302,12 @@ final class CutoutController
     _publish();
   }
 
-  /// Sets the size of the brush, 0 to 1.
-  void setSize(double size) {
+  /// Sets the size of the brush, 0 to 1. While the user still chooses,
+  /// [isDone] is false.
+  void setSize(double size, {bool isDone = true}) {
     if (!size.isFinite || !_takesCommand()) return;
     _size = size.clamp(0, 1).toDouble();
+    _isSizing = !isDone;
     _publish();
   }
 
@@ -301,9 +315,10 @@ final class CutoutController
   /// outline does not show while the mask is worked.
   ///
   /// While the user still chooses, [isDone] is false: it shows, but makes no
-  /// step of the history yet.
+  /// step of the history yet, and the cutout is not ready.
   void setOutline(double width, {bool isDone = true}) {
-    if (!width.isFinite || !_takesCommand()) return;
+    if (!width.isFinite || !_isOutlining && !_takesCommand()) return;
+    _isOutlining = !isDone;
     _brush = null;
     final clamped = width.clamp(0, 1).toDouble();
     _put((_part ?? CutoutPart()).copyWith(outline: clamped));
@@ -331,6 +346,7 @@ final class CutoutController
     _dropStroke();
     if (_cut == null) _pick = null;
     _brush = null;
+    _isSizing = false;
     _publish();
   }
 
@@ -340,6 +356,8 @@ final class CutoutController
     _dropStroke();
     _dropCut();
     _pick = null;
+    _isSizing = false;
+    _isOutlining = false;
     _put(part);
     _reported = _part;
     _publish();
@@ -496,6 +514,7 @@ final class CutoutController
       cut.dissolve = 1;
     }
     _publish();
+    _tell(const CutoutEvent$Picked());
     try {
       final (mask, _) = await (_maskOf(subjects), cut.fade.future).wait;
       if (!isCurrent()) return;
@@ -578,9 +597,12 @@ final class CutoutController
         ? const CutoutPhase$Picking()
         : _stroke != null
         ? const CutoutPhase$Stroking()
+        : _isOutlining
+        ? const CutoutPhase$Outlining()
         : const CutoutPhase$Idle(),
     brush: _brush,
     size: _size,
+    isSizing: _isSizing,
   );
 
   bool _hasStep = false;

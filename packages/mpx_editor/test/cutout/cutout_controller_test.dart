@@ -215,11 +215,10 @@ void main() {
       driver.cutout.advance(const Duration(seconds: 1));
       await driver.pump();
 
-      expect(driver.events.single, isA<CutoutEvent$Failed>());
-      expect(
-        (driver.events.single as CutoutEvent$Failed).error,
-        driver.picture.failure,
-      );
+      expect(driver.events, [
+        const CutoutEvent$Picked(),
+        CutoutEvent$Failed(driver.picture.failure!),
+      ]);
       expect(driver.cutout.value.phase, const CutoutPhase$Picking());
     });
 
@@ -316,6 +315,24 @@ void main() {
       driver.cutout.setOutline(0.7);
       expect(driver.steps, 1);
       driver.cutout.setOutline(0.7);
+      expect(driver.steps, 1);
+    });
+
+    test('held, the cutout is not ready; any other command ends that as a '
+        'step', () {
+      final driver = CutoutDriver();
+      driver.cutout.setOutline(0.2, isDone: false);
+      expect(driver.cutout.value.phase, const CutoutPhase$Outlining());
+      expect(driver.cutout.value.isReady, isFalse);
+      driver.cutout.setBrush(MaskMode.erase);
+      expect(driver.cutout.value.isReady, isTrue);
+      expect(driver.steps, 1);
+
+      driver.cutout
+        ..setOutline(0.9, isDone: false)
+        ..restore(null);
+      expect(driver.cutout.value.isReady, isTrue);
+      expect(driver.cutout.value.part, isNull);
       expect(driver.steps, 1);
     });
 

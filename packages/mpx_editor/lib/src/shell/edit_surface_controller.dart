@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/cutout/cutout.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
@@ -194,7 +195,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Whether undo and redo are offered where the user is.
   bool get offersUndo => switch (policy.undo) {
     EditUndoScope.everywhere => true,
-    EditUndoScope.paint => value.mode == EditMode.draw,
+    EditUndoScope.paint => switch (value.mode) {
+      EditMode.draw || EditMode.cutout => true,
+      _ => false,
+    },
   };
 
   @override
@@ -211,7 +215,12 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _isDisposed = true;
     _noticeEnd?.cancel();
     session.removeListener(_follow);
-    if (_canvas != null) session.paint.removeEventListener(_onPaint);
+    if (_canvas != null) {
+      session.paint.removeEventListener(_onPaint);
+      session.cutout
+        ..removeEventListener(_onCutout)
+        ..stopLooking();
+    }
     popups.dispose();
     _canvas?.dispose();
     _colours?.dispose();
@@ -237,6 +246,11 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     );
     _colours = AdjustCanvas(session.adjust, source: recipe.source.size);
     session.paint.addEventListener(_onPaint);
+    session.cutout.addEventListener(_onCutout);
+    if (slots.segmenter case final segmenter?
+        when session.brief.tools.contains(EditTool.cutout)) {
+      session.cutout.look(segmenter);
+    }
     if (home case final home? when session.enter(home)) {
       _panel.value = 1;
       _state.value = EditSurfaceState(tool: home, isHome: true);
@@ -294,6 +308,17 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   void _onPaint(PaintEvent event) {
     if (event is PaintEvent$Full) tell(const EditNotice$PaintFull());
+  }
+
+  void _onCutout(CutoutEvent event) {
+    switch (event) {
+      case CutoutEvent$Full():
+        tell(const EditNotice$PaintFull());
+      case CutoutEvent$Failed():
+        tell(const EditNotice$NotCutOut());
+      case CutoutEvent$Step() || CutoutEvent$Picked():
+        break;
+    }
   }
 
   // Gives the canvas the tool of the session, as long as the surface shows
@@ -415,8 +440,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   /// One level back, for the system's back and Escape: closes a popup, puts
   /// the eyedropper away, takes finishing back, takes back the choice of a
-  /// shape to draw, ends what is selected or typed, leaves the tool, closes
-  /// the edit; the first of them there is.
+  /// shape to draw, ends what is selected or typed, ends the picking of an
+  /// object, puts the cutout's brush away, leaves the tool, closes the edit;
+  /// the first of them there is.
   bool back() {
     if (_isDisposed || isOver) return false;
     if (popups.value case final popup?) {
@@ -431,6 +457,14 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       if (session.paint.disarmShape() || session.entities.back()) return true;
       if (session.paint.value.shape != null) {
         session.paint.releaseShape();
+        return true;
+      }
+    }
+    if (value.mode == EditMode.cutout) {
+      final cutout = session.cutout;
+      if (cutout.cancelPick()) return true;
+      if (cutout.value case CutoutState(brush: != null, isReady: true)) {
+        cutout.setBrush(null);
         return true;
       }
     }

@@ -11,6 +11,7 @@ final class CutoutState {
     this.offer = const CutoutOffer$None(),
     this.phase = const CutoutPhase$Idle(),
     this.brush,
+    this.isSizing = false,
   });
 
   /// The part of the recipe, a stroke in progress included; null when nothing
@@ -29,6 +30,9 @@ final class CutoutState {
   /// Where the brush's size control stands, 0 to 1.
   final double size;
 
+  /// Whether the user is choosing the size now: how large it is should show.
+  final bool isSizing;
+
   /// Whether a subject was cut out.
   bool get isCut => part?.baseMask != null;
 
@@ -40,7 +44,9 @@ final class CutoutState {
   /// Whether nothing is under way that must end first.
   bool get isReady => switch (phase) {
     CutoutPhase$Idle() || CutoutPhase$Picking() => true,
-    CutoutPhase$Cutting() || CutoutPhase$Stroking() => false,
+    CutoutPhase$Cutting() ||
+    CutoutPhase$Stroking() ||
+    CutoutPhase$Outlining() => false,
   };
 
   @override
@@ -50,10 +56,11 @@ final class CutoutState {
       other.offer == offer &&
       other.phase == phase &&
       other.brush == brush &&
-      other.size == size;
+      other.size == size &&
+      other.isSizing == isSizing;
 
   @override
-  int get hashCode => Object.hash(part, offer, phase, brush, size);
+  int get hashCode => Object.hash(part, offer, phase, brush, size, isSizing);
 
   @override
   String toString() =>
@@ -202,6 +209,21 @@ final class CutoutPhase$Stroking extends CutoutPhase {
   String toString() => 'stroking';
 }
 
+/// The outline's slider is held.
+final class CutoutPhase$Outlining extends CutoutPhase {
+  /// Creates the phase.
+  const CutoutPhase$Outlining();
+
+  @override
+  bool operator ==(Object other) => other is CutoutPhase$Outlining;
+
+  @override
+  int get hashCode => (CutoutPhase$Outlining).hashCode;
+
+  @override
+  String toString() => 'outlining';
+}
+
 /// Something that happened in the cutout.
 @immutable
 sealed class CutoutEvent {
@@ -225,6 +247,21 @@ final class CutoutEvent$Step extends CutoutEvent {
 
   @override
   String toString() => 'CutoutEvent.step($part)';
+}
+
+/// A subject was tapped and is being cut out: a moment for a haptic.
+final class CutoutEvent$Picked extends CutoutEvent {
+  /// Creates the event.
+  const CutoutEvent$Picked();
+
+  @override
+  bool operator ==(Object other) => other is CutoutEvent$Picked;
+
+  @override
+  int get hashCode => (CutoutEvent$Picked).hashCode;
+
+  @override
+  String toString() => 'CutoutEvent.picked';
 }
 
 /// The picked subject could not be cut out; it can be picked again.

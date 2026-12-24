@@ -32,6 +32,7 @@ class EditorNotice extends StatelessWidget {
                 EditNotice$NotRestored() => labels.notRestored,
                 EditNotice$NotFinished() => labels.notFinished,
                 EditNotice$PaintFull() => labels.paintFull,
+                EditNotice$NotCutOut() => labels.notCutOut,
                 EditNotice$VideoRefused() => labels.videoTooLarge,
               },
               textAlign: TextAlign.center,
