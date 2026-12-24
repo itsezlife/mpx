@@ -143,6 +143,17 @@ final class EditCanvasController {
     if (_isDisposed || size == _size && padding == _padding) return;
     _size = size;
     _padding = padding;
+    final area = size == null ? null : padding.deflateRect(Offset.zero & size);
+    if (area != null && area.width > 0 && area.height > 0 && _grip == null) {
+      // Another shape shows another part: what was at an edge may be past it.
+      if (_return case final way?) {
+        _zoom = way.zoom;
+        _center = way.center;
+        _return = null;
+        _updateNeedsFrames();
+      }
+      _center = _inside(area, _center, _zoom);
+    }
     _publish();
   }
 

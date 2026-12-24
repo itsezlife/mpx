@@ -399,6 +399,19 @@ void main() {
     expect(canvas.result.right, greaterThanOrEqualTo(800));
   });
 
+  test('an edge stays at the edge when the canvas takes another shape', () {
+    final canvas = _canvas()
+      ..pinch(2)
+      ..move(1, const Offset(100 + 200, 200))
+      ..move(2, const Offset(300 + 200, 200))
+      ..lift()
+      ..settle();
+    expect(canvas.result.left, moreOrLessEquals(0));
+    // Wide: 800 x 600 at twice its fit has room on both sides.
+    canvas.layout(const Size(1200, 300));
+    expect(canvas.result.center.dx, moreOrLessEquals(600));
+  });
+
   test('numbers that are none change nothing', () {
     final canvas = _canvas();
     expect(
