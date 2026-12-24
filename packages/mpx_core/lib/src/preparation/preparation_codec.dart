@@ -13,8 +13,8 @@
 ///
 /// | Value | Keys |
 /// |---|---|
-/// | [PreparationInput] | `path`, `mimeType`, `byteSize`; `edits` in version 2 |
-/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` (a file name), `directory`; no `v` of its own |
+/// | [PreparationInput] | `path`, `mimeType`, `byteSize`; `edits` from version 2 on |
+/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` (a file name), `directory`; `motion` ([EditMotionCodec]'s map) in version 3; no `v` of its own |
 /// | [PreparationIntent] | `as` (`photo`, `video`, `file`); `highQuality` for a photo, `preset` for a video |
 /// | [PreparedMedia] | `kind`, `path`, `isOriginal`, `byteSize`, `mimeType`, `width`, `height`, `durationUs`, `thumbnailPath`, `thumbnailWidth`, `thumbnailHeight`, `hasAudio`, `animated` |
 ///
@@ -47,6 +47,7 @@
 /// |---|---|
 /// | 1 | the three values |
 /// | 2 | an input's `edits`; a reader of version 1 would miss them and send the original, so it must refuse the input instead |
+/// | 3 | the `motion` of the edits; a reader of version 2 would send the video without what moves |
 library;
 
 import 'dart:convert';
@@ -70,6 +71,9 @@ final class PreparationInputCodec
 
   /// The version of an input with edits.
   static const int editedVersion = 2;
+
+  /// The version of an input with edits that move.
+  static const int movingVersion = 3;
 
   @override
   Converter<PreparationInput, Map<String, Object?>> get encoder =>
@@ -136,6 +140,7 @@ abstract final class _Key {
   static const String settings = 'settings';
   static const String overlay = 'overlay';
   static const String directory = 'directory';
+  static const String motion = 'motion';
 
   // An intent.
   static const String as = 'as';
@@ -170,9 +175,11 @@ final class _InputEncoder
 
   @override
   Map<String, Object?> convert(PreparationInput input) => {
-    _Key.version: input.edits == null
-        ? PreparationInputCodec.version
-        : PreparationInputCodec.editedVersion,
+    _Key.version: switch (input.edits) {
+      null => PreparationInputCodec.version,
+      PreparationEdits(motion: null) => PreparationInputCodec.editedVersion,
+      _ => PreparationInputCodec.movingVersion,
+    },
     _Key.path: input.path,
     _Key.mimeType: input.mimeType,
     _Key.byteSize: input.byteSize,
@@ -182,6 +189,8 @@ final class _InputEncoder
         _Key.settings: const ExportSettingsCodec().encode(edits.settings),
         _Key.overlay: edits.overlay?.value,
         _Key.directory: edits.directory,
+        if (edits.motion case final motion?)
+          _Key.motion: const EditMotionCodec().encode(motion),
       },
   };
 }
@@ -192,17 +201,19 @@ final class _InputDecoder
 
   @override
   PreparationInput convert(Map<String, Object?> input) {
-    final edited = input[_Key.version] == PreparationInputCodec.editedVersion;
+    final moving = input[_Key.version] == PreparationInputCodec.movingVersion;
+    final edited =
+        moving || input[_Key.version] == PreparationInputCodec.editedVersion;
     final read = edited ? _Read.unversioned(input) : _Read(input);
     return PreparationInput(
       read.required<String>(_Key.path),
       mimeType: read.optional<String>(_Key.mimeType),
       byteSize: read.optional<int>(_Key.byteSize),
-      edits: edited ? _edits(read.object(_Key.edits)) : null,
+      edits: edited ? _edits(read.object(_Key.edits), moving: moving) : null,
     );
   }
 
-  static PreparationEdits _edits(_Read read) {
+  static PreparationEdits _edits(_Read read, {required bool moving}) {
     final recipe = const EditRecipeCodec().decode(read.object(_Key.recipe).map);
     final settings = const ExportSettingsCodec().decode(
       read.object(_Key.settings).map,
@@ -215,16 +226,28 @@ final class _InputDecoder
         read.map,
       );
     }
-    if (overlay == null && PreparationEdits.needsOverlay(recipe)) {
+    final image = overlay == null ? null : RecipeAssetId(overlay);
+    final motion = moving
+        ? const EditMotionCodec().decode(read.object(_Key.motion).map)
+        : null;
+    if (PreparationEdits.missing(recipe, overlay: image, motion: motion)
+        case final key?) {
       throw FormatException(
-        'The recipe needs a file under "${_Key.overlay}".',
+        'The recipe needs something under "$key".',
+        read.map,
+      );
+    }
+    if (image != null && motion?.picture != null) {
+      throw FormatException(
+        'A picture that has what is under "${_Key.overlay}".',
         read.map,
       );
     }
     return PreparationEdits(
       recipe: recipe,
       settings: settings,
-      overlay: overlay == null ? null : RecipeAssetId(overlay),
+      overlay: image,
+      motion: motion,
       directory: directory,
     );
   }

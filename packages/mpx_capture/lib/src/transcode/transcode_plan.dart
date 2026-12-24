@@ -20,6 +20,9 @@ final class TranscodePlan {
     this.tone,
     this.geometry,
     this.overlayPath,
+    this.moving = const [],
+    this.overlayAbovePath,
+    this.picturePath,
     this.frameRate,
   });
 
@@ -30,19 +33,28 @@ final class TranscodePlan {
   /// The size, the length and whether samples are copied are the
   /// [VideoOutput]'s, which an editor's estimate shares.
   ///
+  /// For a photo that becomes a video [source] is its `MotionPicture.video`:
+  /// nothing is probed. With no step chosen it goes at
+  /// [CompressionPreset.side854].
+  ///
   /// The recipe's cover and avatar still are not read: they are stills of
   /// their own, not part of the video.
   ///
   /// Throws a [CaptureFailed] with the code
   /// [PreparationFailed.unsupportedEdits] when the recipe holds something no
   /// video export draws: a colour tool for stills only (one outside
-  /// [VideoTone.support]), a cutout, moving content.
+  /// [VideoTone.support]), a cutout.
   factory TranscodePlan.of(
     SourceVideo source, {
     CompressionPreset? preset,
     PreparationEdits? edits,
   }) {
-    final step = edits?.settings.videoStep ?? preset;
+    final motion = edits?.motion;
+    final picture = motion?.picture;
+    final step =
+        edits?.settings.videoStep ??
+        preset ??
+        (picture == null ? null : CompressionPreset.side854);
     if (edits == null) {
       return TranscodePlan._(
         compression: CompressionPlan.of(source, step: step),
@@ -50,7 +62,8 @@ final class TranscodePlan {
       );
     }
     final recipe = edits.recipe;
-    if (_undrawable(recipe) case final part?) {
+    // The colours of a picture are changed already, with the tools of a still.
+    if (_undrawable(recipe, isPainted: picture != null) case final part?) {
       throw CaptureFailed(
         'a video cannot be exported with $part yet',
         code: PreparationFailed.unsupportedEdits,
@@ -65,7 +78,7 @@ final class TranscodePlan {
       source,
       step: step,
       recipe: recipe,
-      overlaid: overlayPath != null,
+      overlaid: overlayPath != null || motion != null,
     );
     final compression = output.compression;
     final changed = output.isRedrawn || output.trim != null || output.muted;
@@ -74,13 +87,45 @@ final class TranscodePlan {
       duration: output.duration,
       trim: output.trim,
       muted: output.muted,
-      tone: VideoTone.of(recipe.adjust),
+      tone: picture == null ? VideoTone.of(recipe.adjust) : null,
       geometry: output.geometry,
       overlayPath: overlayPath,
+      moving: motion == null
+          ? const []
+          : _moving(edits, motion, recipe.source.size, source.dimensions),
+      overlayAbovePath: switch (motion?.above) {
+        final above? => edits.pathOf(above),
+        null => null,
+      },
+      picturePath: picture == null ? null : edits.pathOf(picture.file),
       frameRate: changed && !compression.passthrough
           ? math.min(maxFrameRate, source.frameRate ?? _unknownFrameRate)
           : null,
     );
+  }
+
+  // The overlays in the pixels of a source of [size]; the recipe is over one
+  // of [made].
+  static List<TranscodeOverlay> _moving(
+    PreparationEdits edits,
+    EditMotion motion,
+    MediaDimensions made,
+    MediaDimensions size,
+  ) {
+    final x = size.width / made.width;
+    final y = size.height / made.height;
+    return List.unmodifiable([
+      for (final overlay in motion.overlays)
+        TranscodeOverlay(
+          path: edits.pathOf(overlay.loop),
+          period: overlay.period,
+          frameRate: overlay.frameRate,
+          center: SourcePoint(overlay.center.x * x, overlay.center.y * y),
+          size: SourceSize(overlay.size.width * x, overlay.size.height * y),
+          angle: overlay.angle,
+          mirrored: overlay.mirrored,
+        ),
+    ]);
   }
 
   /// The most frames a second an edited video keeps.
@@ -116,6 +161,17 @@ final class TranscodePlan {
   /// after [tone] and before [geometry]; null for none.
   final String? overlayPath;
 
+  /// The loops laid over that, the lowest first; empty for none.
+  final List<TranscodeOverlay> moving;
+
+  /// The image laid over those, as [overlayPath] is; null for none.
+  final String? overlayAbovePath;
+
+  /// The image every frame begins as, for a photo that becomes a video; null
+  /// for a video, whose frames are its own. [tone] and [overlayPath] are null
+  /// beside it, being in it.
+  final String? picturePath;
+
   /// The most frames a second of an edited output that is encoded: the
   /// source's own up to [maxFrameRate]. Null when nothing was edited or
   /// samples are copied, which leaves the frames as they are.
@@ -127,20 +183,18 @@ final class TranscodePlan {
       muted ||
       tone != null ||
       geometry != null ||
-      overlayPath != null;
+      overlayPath != null ||
+      moving.isNotEmpty;
 
   // The first thing in [recipe] no video export draws, by its name.
-  static String? _undrawable(EditRecipe recipe) => switch (recipe) {
-    EditRecipe(:final adjust?) when VideoTone.support.of(adjust) != adjust =>
-      'a colour tool for stills',
-    EditRecipe(cutout: _?) => 'a cutout',
-    EditRecipe(:final entities?)
-        when entities.entities.any(
-          (entity) => entity is EditEntity$Host && entity.animated,
-        ) =>
-      'moving content',
-    _ => null,
-  };
+  static String? _undrawable(EditRecipe recipe, {required bool isPainted}) =>
+      switch (recipe) {
+        EditRecipe(:final adjust?)
+            when !isPainted && VideoTone.support.of(adjust) != adjust =>
+          'a colour tool for stills',
+        EditRecipe(cutout: _?) => 'a cutout',
+        _ => null,
+      };
 
   @override
   bool operator ==(Object other) =>
@@ -152,6 +206,9 @@ final class TranscodePlan {
       other.tone == tone &&
       other.geometry == geometry &&
       other.overlayPath == overlayPath &&
+      listEquals(other.moving, moving) &&
+      other.overlayAbovePath == overlayAbovePath &&
+      other.picturePath == picturePath &&
       other.frameRate == frameRate;
 
   @override
@@ -163,6 +220,9 @@ final class TranscodePlan {
     tone,
     geometry,
     overlayPath,
+    Object.hashAll(moving),
+    overlayAbovePath,
+    picturePath,
     frameRate,
   );
 
@@ -170,5 +230,63 @@ final class TranscodePlan {
   String toString() =>
       'TranscodePlan($compression, $duration, trim: $trim, muted: $muted, '
       'tone: ${tone != null}, '
-      '$geometry, overlay: ${overlayPath != null}, $frameRate fps)';
+      '$geometry, overlay: ${overlayPath != null}, '
+      'moving: ${moving.length}, above: ${overlayAbovePath != null}, '
+      'picture: ${picturePath != null}, $frameRate fps)';
+}
+
+/// A loop a native transcoder lays over the frames: a [MovingOverlay] with the
+/// path of its file, in pixels of the probed source.
+@immutable
+final class TranscodeOverlay {
+  /// Places the loop at [path].
+  const TranscodeOverlay({
+    required this.path,
+    required this.period,
+    required this.frameRate,
+    required this.center,
+    required this.size,
+    required this.angle,
+    required this.mirrored,
+  });
+
+  /// The file of its frames, a [FrameLoop].
+  final String path;
+
+  /// When it begins again.
+  final Duration period;
+
+  /// Its frames a second.
+  final int frameRate;
+
+  /// The middle of its box.
+  final SourcePoint center;
+
+  /// The size of its box before the turn.
+  final SourceSize size;
+
+  /// The turn of the box about [center].
+  final EditAngle angle;
+
+  /// Whether the frames are flipped left to right, before the turn.
+  final bool mirrored;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TranscodeOverlay &&
+      other.path == path &&
+      other.period == period &&
+      other.frameRate == frameRate &&
+      other.center == center &&
+      other.size == size &&
+      other.angle == angle &&
+      other.mirrored == mirrored;
+
+  @override
+  int get hashCode =>
+      Object.hash(path, period, frameRate, center, size, angle, mirrored);
+
+  @override
+  String toString() =>
+      'TranscodeOverlay($period at $frameRate, $center, $size)';
 }

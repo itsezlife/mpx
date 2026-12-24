@@ -36,10 +36,12 @@ import 'diagnostics/recording_diagnostics_test.dart'
     as recording_diagnostics_test;
 import 'edit/adjust_part_test.dart' as adjust_part_test;
 import 'edit/adjust_support_test.dart' as adjust_support_test;
+import 'edit/edit_motion_test.dart' as edit_motion_test;
 import 'edit/edit_recipe_codec_test.dart' as edit_recipe_codec_test;
 import 'edit/edit_recipe_test.dart' as edit_recipe_test;
 import 'edit/enhance_table_test.dart' as enhance_table_test;
 import 'edit/entities_part_test.dart' as entities_part_test;
+import 'edit/frame_loop_test.dart' as frame_loop_test;
 import 'edit/geometry_part_test.dart' as geometry_part_test;
 import 'edit/paint_part_test.dart' as paint_part_test;
 import 'edit/tone_curve_table_test.dart' as tone_curve_table_test;
@@ -154,6 +156,8 @@ void main() {
   group('mpx_diagnostics_test', mpx_diagnostics_test.main);
   group('recording_diagnostics_test', recording_diagnostics_test.main);
   group('adjust_part_test', adjust_part_test.main);
+  group('edit_motion_test', edit_motion_test.main);
+  group('frame_loop_test', frame_loop_test.main);
   group('edit_recipe_codec_test', edit_recipe_codec_test.main);
   group('edit_recipe_test', edit_recipe_test.main);
   group('entities_part_test', entities_part_test.main);

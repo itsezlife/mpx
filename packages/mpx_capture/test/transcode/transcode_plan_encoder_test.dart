@@ -131,4 +131,80 @@ void main() {
     expect(curved['toneCurves'], isA<Uint8List>());
     expect(curved['toneCurves'], hasLength(2048));
   });
+
+  test('what moves is a list of its own, between the images', () {
+    Map<String, Object?> wire({MotionPicture? picture}) =>
+        const TranscodePlanEncoder().convert(
+          TranscodePlan.of(
+            picture?.video ?? source,
+            edits: PreparationEdits(
+              recipe: EditRecipe(
+                source: const RecipeSource(MediaDimensions(1920, 1080)),
+              ),
+              motion: EditMotion(
+                overlays: [
+                  MovingOverlay(
+                    loop: RecipeAssetId('duck.mpxf'),
+                    period: const Duration(milliseconds: 2017),
+                    frameRate: 30,
+                    center: SourcePoint(100, 50),
+                    size: SourceSize(120, 90),
+                    angle: EditAngle.degrees(-30),
+                    mirrored: true,
+                  ),
+                ],
+                above: RecipeAssetId('above.png'),
+                picture: picture,
+              ),
+              directory: '/edits',
+            ),
+          ),
+        );
+
+    final moving = [
+      {
+        'path': '/edits/duck.mpxf',
+        'periodUs': 2017000,
+        'frameRate': 30,
+        'centerX': 100.0,
+        'centerY': 50.0,
+        'width': 120.0,
+        'height': 90.0,
+        'angle': -30.0,
+        'mirrored': true,
+      },
+    ];
+    final video = wire();
+    expect(video['edited'], isTrue);
+    expect(video['moving'], moving);
+    expect(video['overlayAbove'], '/edits/above.png');
+    expect(video, isNot(contains('picture')));
+    expect(video, isNot(contains('overlay')));
+
+    expect(
+      wire(
+        picture: MotionPicture(
+          file: RecipeAssetId('photo.png'),
+          size: const MediaDimensions(1920, 1080),
+          duration: const Duration(seconds: 3),
+        ),
+      ),
+      {
+        'width': 854,
+        'height': 480,
+        'videoBitrate': CompressionPreset.side854.videoBitrateFor(
+          const MediaDimensions(854, 480),
+        ),
+        'audioBitrate': CompressionPreset.side854.audioBitrate,
+        'audioChannels': CompressionPreset.side854.audioChannels,
+        'passthrough': false,
+        'durationUs': 3000000,
+        'edited': true,
+        'moving': moving,
+        'overlayAbove': '/edits/above.png',
+        'picture': '/edits/photo.png',
+        'frameRate': 30.0,
+      },
+    );
+  });
 }

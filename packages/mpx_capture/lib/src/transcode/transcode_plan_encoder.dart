@@ -26,6 +26,9 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 /// | `tone` | Float64List | the 17 colour numbers, `VideoTone.values` |
 /// | `toneCurves` | Uint8List | the table of the curves, `VideoTone.curves`; only beside `tone` |
 /// | `overlay` | String | path of the image to lay over the frame |
+/// | `moving` | List of maps | the loops to lay over that, the lowest first; the keys of each are below |
+/// | `overlayAbove` | String | path of the image to lay over those |
+/// | `picture` | String | path of the image every frame begins as; `source` is then not read |
 /// | `cropCenterX`, `cropCenterY` | double | centre of the kept rectangle |
 /// | `cropWidth`, `cropHeight` | double | its size |
 /// | `cropAngle` | double | the free turn of the picture, degrees clockwise |
@@ -35,6 +38,18 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 ///
 /// The seven geometry keys (`cropCenterX` to `mirrored`) come together. They
 /// are in pixels of the upright source, the size `probe` reported, y down.
+///
+/// Each of `moving`, all keys always there, in the same pixels:
+///
+/// | key | type | meaning |
+/// | --- | --- | --- |
+/// | `path` | String | the file, a frame loop (`mpx_core`, `FrameLoop`) |
+/// | `periodUs` | int | when it begins again |
+/// | `frameRate` | int | its frames a second |
+/// | `centerX`, `centerY` | double | the middle of its box |
+/// | `width`, `height` | double | the size of the box, which a frame fills |
+/// | `angle` | double | the turn of the box about its middle, degrees clockwise |
+/// | `mirrored` | bool | the frame flipped left to right before the turn |
 ///
 /// ## What a transcoder does with it
 ///
@@ -51,14 +66,22 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 /// 4. the overlay over it, its own colours unchanged, scaled to the whole
 ///    upright frame, whatever its own resolution; it is a PNG with straight
 ///    alpha;
-/// 5. turned by `cropAngle` about the kept rectangle's centre;
-/// 6. cut to that rectangle;
-/// 7. `mirrored`;
-/// 8. turned by `quarterTurns`;
-/// 9. scaled to `width` by `height`.
+/// 5. each of `moving` over that, premultiplied, at the frame that
+///    `FrameLoop.frameAt` gives for the time of the output frame, 0 for the
+///    first; then `overlayAbove`, as in 4;
+/// 6. turned by `cropAngle` about the kept rectangle's centre;
+/// 7. cut to that rectangle;
+/// 8. `mirrored`;
+/// 9. turned by `quarterTurns`;
+/// 10. scaled to `width` by `height`.
 ///
 /// The first frame is the one shown at `startUs`, at time 0. Frames keep the
 /// source's timing while it has no more than `frameRate` a second.
+///
+/// With `picture` steps 1 to 4 have been done: every frame begins as that
+/// image, which is upright and opaque and whose size is the source's for the
+/// pixels above. Frame i is at i / `frameRate`, for as long as that is before
+/// `durationUs`, and there is no sound.
 ///
 /// A native side that does not read the edit keys must never see a plan with
 /// `edited` set: it would send the video as if it had not been edited.
@@ -88,6 +111,23 @@ final class TranscodePlanEncoder
       _Key.tone: ?input.tone?.values,
       _Key.toneCurves: ?input.tone?.curves,
       _Key.overlay: ?input.overlayPath,
+      if (input.moving.isNotEmpty)
+        _Key.moving: [
+          for (final overlay in input.moving)
+            <String, Object?>{
+              _Key.path: overlay.path,
+              _Key.periodUs: overlay.period.inMicroseconds,
+              _Key.frameRate: overlay.frameRate,
+              _Key.centerX: overlay.center.x,
+              _Key.centerY: overlay.center.y,
+              _Key.width: overlay.size.width,
+              _Key.height: overlay.size.height,
+              _Key.angle: overlay.angle.degrees,
+              _Key.mirrored: overlay.mirrored,
+            },
+        ],
+      _Key.overlayAbove: ?input.overlayAbovePath,
+      _Key.picture: ?input.picturePath,
       if (input.geometry case final geometry?) ...{
         _Key.cropCenterX: geometry.center.x,
         _Key.cropCenterY: geometry.center.y,
@@ -117,6 +157,9 @@ abstract final class _Key {
   static const String tone = 'tone';
   static const String toneCurves = 'toneCurves';
   static const String overlay = 'overlay';
+  static const String moving = 'moving';
+  static const String overlayAbove = 'overlayAbove';
+  static const String picture = 'picture';
   static const String cropCenterX = 'cropCenterX';
   static const String cropCenterY = 'cropCenterY';
   static const String cropWidth = 'cropWidth';
@@ -125,4 +168,11 @@ abstract final class _Key {
   static const String quarterTurns = 'quarterTurns';
   static const String mirrored = 'mirrored';
   static const String frameRate = 'frameRate';
+
+  // A loop, beside what it shares with the frame.
+  static const String path = 'path';
+  static const String periodUs = 'periodUs';
+  static const String centerX = 'centerX';
+  static const String centerY = 'centerY';
+  static const String angle = 'angle';
 }
