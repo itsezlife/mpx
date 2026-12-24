@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/adjust/adjust.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
@@ -10,6 +13,7 @@ import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_slots.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// The edit surface without its widget: which tool is open, the way from one
 /// to another, what may be done meanwhile, the questions before changes are
@@ -27,30 +31,48 @@ import 'package:mpx_editor/src/shell/edit_surface_state.dart';
 /// | [enter] | | yes (1) | yes (2) | | | | |
 /// | [accept] | | | yes (2) | | | | |
 /// | [cancel] | | | yes | | | | |
-/// | [undo], [redo] | | yes (2) | yes (2) | | | | |
+/// | [undo], [redo] | | yes (2, 3) | yes (2, 3) | | | | |
 /// | [done] | | yes (2) | | | | | |
 /// | [close] | yes | yes | | | | | yes |
 /// | [back] | yes | yes | yes | | yes | yes | yes |
 ///
 /// 1. Not while a caption is typed ([isTyping]), and as 2.
 /// 2. Not while a gesture runs, something settles, or the host is asked for
-///    content; nothing but [back] and [close] is taken in the last case.
+///    content, which refuses [cancel] too.
+/// 3. Where the policy offers it ([offersUndo]).
 final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Creates the surface of [session], which stays its maker's.
   ///
-  /// [policy] is the platform's when null; `EditSurface` keeps it live.
+  /// [policy] and [canvasPolicy] are the platform's when null; `EditSurface`
+  /// keeps the first one live.
   EditSurfaceController({
     required this.session,
     this.slots = const EditSlots(),
-    EditPolicy? policy,
     this.timing = const EditSwitchTiming(),
-  }) : policy = policy ?? EditPolicy.forEnvironment(session.policy.environment);
+    EditPolicy? policy,
+    EditCanvasPolicy? canvasPolicy,
+  }) : policy = policy ?? EditPolicy.forEnvironment(session.policy.environment),
+       _canvasPolicy =
+           canvasPolicy ??
+           EditCanvasPolicy.forEnvironment(session.policy.environment) {
+    session.addListener(_follow);
+    if (session.value is EditSessionState$Loading) {
+      unawaited(session.loaded.then((_) => _open()));
+    } else {
+      _open();
+    }
+  }
+
+  /// How long a notice stays.
+  static const Duration noticeTime = Duration(milliseconds: 2750);
 
   /// What is edited.
   final EditSession session;
 
   /// What the host puts into the surface.
   final EditSlots slots;
+
+  final EditCanvasPolicy _canvasPolicy;
 
   /// How it behaves.
   EditPolicy policy;
@@ -60,63 +82,105 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   EditSwitchTiming timing;
 
   /// Whether the user types into something of the host's, a caption: no tool
-  /// is entered meanwhile.
+  /// is entered meanwhile. `EditSurface` keeps it for the host's bars; a host
+  /// whose field lies elsewhere sets it.
   bool isTyping = false;
 
-  /// What is up over the surface.
+  /// What is up over the surface. Every popup of a skin and of a host's bar
+  /// belongs here, or it lies under the next prompt.
   final EditPopups popups = EditPopups();
 
   final ValueNotifier<EditSurfaceState> _state = ValueNotifier(
     const EditSurfaceState(),
   );
+  final ValueNotifier<double> _bars = ValueNotifier(1);
+  final ValueNotifier<double> _panel = ValueNotifier(0);
+  final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  final ValueNotifier<EditNotice?> _notice = ValueNotifier(null);
+  final Completer<EditResult?> _ended = Completer();
+  bool _isDisposed = false;
+
+  EditCanvasController? _canvas;
+  AdjustCanvas? _colours;
+
+  // The way that is under way: where it goes, and for how long it has.
+  EditTool? _next;
+  Duration _elapsed = Duration.zero;
+
+  // Between a command that asks and the user's answer, which a host may take
+  // its time for without a popup of the surface's.
+  bool _isAsking = false;
+  Object? _failure;
+  Timer? _noticeEnd;
+
+  // --- What it is -------------------------------------------------------------
 
   @override
   EditSurfaceState get value => _state.value;
 
-  /// The canvas; null until the session is loaded.
-  EditCanvasController? get canvas => null;
+  /// The canvas the picture is on; null until the session is loaded.
+  EditCanvasController? get canvas => _canvas;
 
-  /// 1 while the bars show, 0 while a tool is open.
-  ValueListenable<double> get bars => throw UnimplementedError();
+  /// What the colour tools show over the picture and take fingers with; null
+  /// until the session is loaded.
+  AdjustCanvas? get colours => _colours;
 
-  /// 1 while a tool is open, 0 outside.
-  ValueListenable<double> get panel => throw UnimplementedError();
+  /// How much of the bars around the picture is there: the host's and the row
+  /// of tools. 1 outside of the tools and in the [home], 0 inside of a tool.
+  ValueListenable<double> get bars => _bars;
 
-  /// The notice on the surface.
-  ValueListenable<EditNotice?> get notice => throw UnimplementedError();
+  /// How much of the open tool is there: its controls, its overlay, and the
+  /// picture on its way into the tool's frame. 0 outside of the tools.
+  ValueListenable<double> get panel => _panel;
 
-  /// Whether it is over.
-  bool get isOver => false;
+  /// Whether time moves something: while true, call [advance] every frame.
+  ValueListenable<bool> get needsFrames => _needsFrames;
 
-  /// Completes when it is over.
-  Future<EditResult?> get ended => throw UnimplementedError();
+  /// The word to the user that is up now.
+  ValueListenable<EditNotice?> get notice => _notice;
 
-  /// Enters [tool].
-  bool enter(EditTool tool) => false;
+  /// Whether it is over: [ended] has completed.
+  bool get isOver => _ended.isCompleted;
 
-  /// Leaves the tool and keeps what was done.
-  bool accept() => false;
+  /// Completes when the surface should go: with the session's result, or with
+  /// null when there is none. An item that could not be opened is over once
+  /// the user has seen that and closed it.
+  Future<EditResult?> get ended => _ended.future;
 
-  /// Leaves the tool and drops what was done.
-  bool cancel() => false;
+  /// The tool the surface rests in, its bars around it: the crop, when the
+  /// brief fixes the frame, which is then always on the picture. Null when it
+  /// rests with no tool.
+  EditTool? get home {
+    final EditBrief(:frame, :tools) = session.brief;
+    return frame.isLocked && tools.contains(EditTool.frame)
+        ? EditTool.frame
+        : null;
+  }
 
-  /// Takes a step back.
-  bool undo() => false;
+  /// The tools of [mode] the user has, in the order of [EditTool]; empty when
+  /// there is nothing to enter.
+  List<EditTool> toolsOf(EditMode mode) => [
+    for (final tool in EditTool.values)
+      if (EditMode.of(tool) == mode && session.brief.tools.contains(tool)) tool,
+  ];
 
-  /// Makes it again.
-  bool redo() => false;
+  /// Whether the edit has something [mode] made, for a mark on its button.
+  bool hasEditsOf(EditMode mode) => switch (session.recipe.value) {
+    null => false,
+    final recipe => switch (mode) {
+      EditMode.crop => recipe.geometry != null,
+      EditMode.colour => recipe.adjust != null,
+      EditMode.draw => recipe.paint != null || recipe.entities != null,
+      EditMode.cutout => recipe.cutout != null,
+      EditMode.video => recipe.video != null,
+    },
+  };
 
-  /// Finishes.
-  bool done() => false;
-
-  /// Closes without a result.
-  bool close() => false;
-
-  /// One level back.
-  bool back() => false;
-
-  /// Lets [elapsed] pass.
-  void advance(Duration elapsed) {}
+  /// Whether undo and redo are offered where the user is.
+  bool get offersUndo => switch (policy.undo) {
+    EditUndoScope.everywhere => true,
+    EditUndoScope.paint => value.mode == EditMode.draw,
+  };
 
   @override
   void addListener(VoidCallback listener) => _state.addListener(listener);
@@ -124,9 +188,350 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   @override
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
-  /// Releases it.
+  /// Releases the surface: the [canvas], the [colours] and the [popups].
+  /// Dispose the [session] after it.
   void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _noticeEnd?.cancel();
+    session.removeListener(_follow);
+    if (_canvas != null) session.paint.removeEventListener(_onPaint);
     popups.dispose();
+    _canvas?.dispose();
+    _colours?.dispose();
+    if (!isOver) _ended.complete(null);
     _state.dispose();
+    _bars.dispose();
+    _panel.dispose();
+    _needsFrames.dispose();
+    _notice.dispose();
+  }
+
+  // --- The session ------------------------------------------------------------
+
+  void _open() {
+    if (_isDisposed || session.value is! EditSessionState$Editing) return;
+    final recipe = session.recipe.value!;
+    _canvas = EditCanvasController(
+      frame: EditFrame(recipe.source.size, recipe.geometry),
+      policy: _canvasPolicy,
+    );
+    _colours = AdjustCanvas(session.adjust, source: recipe.source.size);
+    session.paint.addEventListener(_onPaint);
+    if (home case final home? when session.enter(home)) {
+      _panel.value = 1;
+      _state.value = EditSurfaceState(tool: home, isHome: true);
+    }
+    _syncTool();
+    if (session.restored case final restored?
+        when restored is! RestoredRecipe$Ready) {
+      tell(EditNotice$NotRestored(restored));
+    }
+    unawaited(_lookForFace());
+  }
+
+  Future<void> _lookForFace() async {
+    final ask = slots.hasFace;
+    final item = session.item;
+    if (ask == null || item is! EditItem$Photo) return;
+    if (!session.brief.tools.contains(EditTool.adjust)) return;
+    try {
+      final hasFace = await ask(item.source);
+      if (!_isDisposed) session.adjust.hasFace = hasFace;
+    } on Object catch (error, stackTrace) {
+      // The edit goes on without the one tool.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_editor',
+          context: ErrorDescription('while the host looked for a face'),
+        ),
+      );
+    }
+  }
+
+  void _follow() {
+    if (_isDisposed) return;
+    switch (session.value) {
+      case EditSessionState$Closed(:final result):
+        _end(result);
+      case EditSessionState$Editing(:final failure):
+        if (failure != null && failure != _failure) {
+          tell(EditNotice$NotFinished(failure));
+        }
+        _failure = failure;
+        _syncTool();
+      case _:
+        break;
+    }
+  }
+
+  void _end(EditResult? result) {
+    if (!isOver) _ended.complete(result);
+  }
+
+  void _onPaint(PaintEvent event) {
+    if (event is PaintEvent$Full) tell(const EditNotice$PaintFull());
+  }
+
+  // Gives the canvas the tool of the session, as long as the surface shows
+  // that one's mode: on the way out the old one stays on the picture.
+  void _syncTool() {
+    final tool = switch (session.value) {
+      EditSessionState$Editing(:final tool) => tool,
+      _ => null,
+    };
+    if (tool == null || EditMode.of(tool) != value.mode) return;
+    if (tool != value.tool) {
+      _state.value = EditSurfaceState(
+        tool: tool,
+        isHome: value.isHome,
+        phase: value.phase,
+      );
+    }
+    _canvas?.tool = value.mode == EditMode.colour
+        ? _colours
+        : session.canvasTool;
+  }
+
+  // --- Commands ---------------------------------------------------------------
+
+  bool get _isFree =>
+      !_isDisposed &&
+      !isOver &&
+      !_isAsking &&
+      value.isResting &&
+      popups.value == null;
+
+  bool get _mayCommand => _isFree && session.value is EditSessionState$Editing;
+
+  bool get _isInTool => value.tool != null && !value.isHome;
+
+  /// Enters [tool], one of the brief's. Within the same [EditMode] it is there
+  /// at once; else the way there runs first ([EditSurfaceState.phase]).
+  bool enter(EditTool tool) {
+    if (!_mayCommand || isTyping || !session.enter(tool)) return false;
+    final mode = EditMode.of(tool);
+    if (mode == EditMode.colour) {
+      session.adjust.open(switch (tool) {
+        EditTool.blur => AdjustSection.blur,
+        EditTool.curves => AdjustSection.curves,
+        _ => AdjustSection.tools,
+      });
+    }
+    if (mode != value.mode) _go(tool);
+    return true;
+  }
+
+  /// Leaves the tool and keeps what was done in it.
+  bool accept() {
+    if (!_mayCommand || !_isInTool || !session.acceptTool()) return false;
+    _goHome();
+    return true;
+  }
+
+  /// Leaves the tool and drops what was done in it. Asks first where the
+  /// policy says so and something was done; true then means it asks.
+  bool cancel() {
+    if (!_mayCommand || !_isInTool) return false;
+    if (session.entities.value.isPicking) return false;
+    final state = session.value as EditSessionState$Editing;
+    if (state.hasToolChanges && policy.asksOnToolCancel.contains(state.tool)) {
+      unawaited(_ask(EditDiscardReason.tool, _cancelTool));
+    } else {
+      _cancelTool();
+    }
+    return true;
+  }
+
+  void _cancelTool() {
+    if (session.cancelTool()) _goHome();
+  }
+
+  void _goHome() {
+    if (home case final home?) session.enter(home);
+    _go(home);
+  }
+
+  /// Takes the last step back, where undo is offered.
+  bool undo() => _mayCommand && offersUndo && session.undo();
+
+  /// Makes the last step that was taken back again, where undo is offered.
+  bool redo() => _mayCommand && offersUndo && session.redo();
+
+  /// Finishes the edit, from outside of the tools or from [home]. What comes
+  /// of it is in [ended]; a failure is a [notice] and the edit goes on.
+  bool done() {
+    if (!_mayCommand || _isInTool) return false;
+    if (session.video?.value.refusal case final refusal?
+        when refusal is! VideoEditRefusal$Busy) {
+      tell(EditNotice$VideoRefused(refusal));
+      return false;
+    }
+    return session.done();
+  }
+
+  /// Closes the edit without a result, from outside of the tools or from
+  /// [home]. Asks first where the policy says so and something was changed;
+  /// true then means it asks.
+  bool close() {
+    if (!_isFree || _isInTool) return false;
+    switch (session.value) {
+      case EditSessionState$Failed():
+        _end(null);
+        return true;
+      case EditSessionState$Editing(hasChanges: true) when policy.asksOnClose:
+        unawaited(_ask(EditDiscardReason.edit, session.discard));
+        return true;
+      case EditSessionState$Loading() || EditSessionState$Editing():
+        return session.discard();
+      case EditSessionState$Finishing() || EditSessionState$Closed():
+        return false;
+    }
+  }
+
+  /// One level back, for the system's back and Escape: closes a popup, takes
+  /// finishing back, ends what is selected or typed in the tool, leaves the
+  /// tool, closes the edit; the first of them there is.
+  bool back() {
+    if (_isDisposed || isOver) return false;
+    if (popups.value case final popup?) {
+      return popup.isDismissible && popups.close();
+    }
+    if (session.value is EditSessionState$Finishing) {
+      return session.cancelDone();
+    }
+    if (!_isInTool || !_mayCommand) return close();
+    if (value.mode == EditMode.draw) {
+      if (session.entities.back()) return true;
+      if (session.paint.value.shape != null) {
+        session.paint.releaseShape();
+        return true;
+      }
+    }
+    return cancel();
+  }
+
+  Future<void> _ask(EditDiscardReason reason, VoidCallback proceed) async {
+    _isAsking = true;
+    final bool proceeds;
+    try {
+      proceeds =
+          await (slots.confirmDiscard?.call(reason) ??
+              popups.askDiscard(reason));
+    } finally {
+      _isAsking = false;
+    }
+    if (proceeds && !_isDisposed) proceed();
+  }
+
+  /// Asks the host for content of [kind] and lays it over the picture, while
+  /// the user draws. Completes with the new entity, or with null when nothing
+  /// came of it. While one is asked for, another request is dropped.
+  ///
+  /// [context] is a place inside of the surface.
+  Future<EntityId?> pickEntity(
+    BuildContext context,
+    EditContentKind kind,
+  ) async {
+    final ask = slots.pickEntity;
+    if (ask == null || !_mayCommand || value.mode != EditMode.draw) return null;
+    return session.entities.pick(() {
+      FocusManager.instance.primaryFocus?.unfocus();
+      return ask(
+        EditContentRequest(
+          context: context,
+          kind: kind,
+          addPhoto: session.addAsset,
+        ),
+      );
+    });
+  }
+
+  // --- Notices ----------------------------------------------------------------
+
+  /// Shows [notice] in place of the one that is up, for [noticeTime].
+  void tell(EditNotice notice) {
+    if (_isDisposed) return;
+    _noticeEnd?.cancel();
+    _notice.value = notice;
+    _noticeEnd = Timer(noticeTime, dismissNotice);
+  }
+
+  /// Takes the notice away.
+  void dismissNotice() {
+    _noticeEnd?.cancel();
+    if (!_isDisposed) _notice.value = null;
+  }
+
+  // --- The way between tools --------------------------------------------------
+
+  // Two movements, whatever the ends are: first goes what is not there at the
+  // end, then comes what was not there before.
+  void _go(EditTool? next) {
+    _next = next;
+    _canvas?.resetZoom();
+    _move(EditSurfacePhase.leaving);
+  }
+
+  bool _isHome(EditTool? tool) =>
+      tool != null && home != null && EditMode.of(tool) == EditMode.of(home!);
+
+  bool get _nextHasBars => _next == null || _isHome(_next);
+
+  void _move(EditSurfacePhase phase) {
+    _elapsed = Duration.zero;
+    _state.value = EditSurfaceState(
+      tool: value.tool,
+      isHome: value.isHome,
+      phase: phase,
+    );
+    _needsFrames.value = phase != EditSurfacePhase.resting;
+    // Nothing to wait for: it is there already.
+    if (phase != EditSurfacePhase.resting && _length == Duration.zero) {
+      advance(Duration.zero);
+    }
+  }
+
+  bool get _barsMove => switch (value.phase) {
+    EditSurfacePhase.resting => false,
+    EditSurfacePhase.leaving => _bars.value > 0 && !_nextHasBars,
+    EditSurfacePhase.arriving => _bars.value < 1 && _nextHasBars,
+  };
+
+  Duration get _length {
+    final picture = value.tool == null ? Duration.zero : timing.picture;
+    final bars = _barsMove ? timing.bars : Duration.zero;
+    return picture > bars ? picture : bars;
+  }
+
+  /// Lets [elapsed] pass since the last call.
+  void advance(Duration elapsed) {
+    if (_isDisposed || value.isResting) return;
+    _elapsed += elapsed;
+    final isLeaving = value.phase == EditSurfacePhase.leaving;
+    final isThere = _elapsed >= _length;
+    double share(Duration length) {
+      final passed = _elapsed >= length
+          ? 1.0
+          : timing.curve.transform(
+              _elapsed.inMicroseconds / length.inMicroseconds,
+            );
+      return isLeaving ? 1 - passed : passed;
+    }
+
+    if (_barsMove) _bars.value = share(timing.bars);
+    if (value.tool != null) _panel.value = share(timing.picture);
+    if (!isThere) return;
+    if (!isLeaving) return _move(EditSurfacePhase.resting);
+    _canvas?.tool = null;
+    _state.value = EditSurfaceState(
+      tool: _next,
+      isHome: _isHome(_next),
+      phase: EditSurfacePhase.arriving,
+    );
+    _syncTool();
+    _move(EditSurfacePhase.arriving);
   }
 }
