@@ -6,6 +6,7 @@ import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/crop_corners.dart';
+import 'package:mpx_editor/src/skin/editor_end_slot.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_entry.dart';
@@ -22,6 +23,7 @@ class EditorWindowCropBar extends StatelessWidget {
     required this.surface,
     required this.look,
     this.modes = const [],
+    this.end,
     super.key,
   });
 
@@ -33,6 +35,9 @@ class EditorWindowCropBar extends StatelessWidget {
 
   /// The modes that can be entered from here.
   final List<EditMode> modes;
+
+  /// The host's button beside the one that finishes; see [EditorEndSlot].
+  final Widget? end;
 
   // What the crop does is done to the crop that is open, not to one that
   // leaves.
@@ -77,7 +82,12 @@ class EditorWindowCropBar extends StatelessWidget {
   Widget build(BuildContext context) {
     // There is no crop until the item is open.
     if (surface.canvas == null) {
-      return EditorWindowEnds(surface: surface, look: look, children: const []);
+      return EditorWindowEnds(
+        surface: surface,
+        look: look,
+        end: end,
+        children: const [],
+      );
     }
     final EditSurfaceController(:session) = surface;
     final crop = session.crop;
@@ -86,6 +96,7 @@ class EditorWindowCropBar extends StatelessWidget {
       builder: (context, _) => EditorWindowEnds(
         surface: surface,
         look: look,
+        end: end,
         children: _buildTools(),
       ),
     );

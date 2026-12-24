@@ -50,6 +50,7 @@ void main() {
       check: EditorMenuCheck.end,
       opensBeside: false,
       buttonSide: EditorPopoverSide.above,
+      showsAll: false,
     );
     final desktop = EditorMenuPolicy.$Android.copyWith(
       form: EditorMenuForm.column,
@@ -59,6 +60,7 @@ void main() {
       check: EditorMenuCheck.start,
       opensBeside: true,
       buttonSide: EditorPopoverSide.aboveEnd,
+      showsAll: true,
     );
     for (final (platform, input, expected) in [
       (
@@ -195,6 +197,84 @@ void main() {
       expect(find.byIcon(Icons.star), findsNWidgets(isAtEnd ? 2 : 1));
       expect(tester.getTopLeft(find.text('Off')).dx, word.left);
     }
+  });
+
+  testWidgets('what is turned on and off while the menu stays has a mark that '
+      'fills, back from where it is, at once without animations', (
+    tester,
+  ) async {
+    Future<void> show({required bool isOn, bool isStill = false}) =>
+        tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(disableAnimations: isStill),
+                child: Material(
+                  child: EditorMenu(
+                    entries: [
+                      EditorMenuEntry$Item(
+                        label: 'Filled',
+                        isChecked: isOn,
+                        keepsOpen: true,
+                        onChosen: () {},
+                      ),
+                    ],
+                    anchor: const Rect.fromLTWH(100, 400, 40, 40),
+                    check: EditorMenuCheck.start,
+                    tokens: EditorPopoverTokens.$Desktop,
+                    label: 'Menu',
+                    back: 'Back',
+                    onClose: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    double full() {
+      final check = find.byIcon(Icons.check_rounded);
+      if (check.evaluate().isEmpty) return 0;
+      return tester
+          .widget<Opacity>(
+            find.ancestor(of: check, matching: find.byType(Opacity)).first,
+          )
+          .opacity;
+    }
+
+    await show(isOn: false);
+    await tester.pumpAndSettle();
+    expect(full(), 0);
+    await show(isOn: true);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(full(), closeTo(0.5, 0.01));
+    await show(isOn: false);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(full(), closeTo(0.25, 0.01));
+    await tester.pumpAndSettle();
+    await show(isOn: true, isStill: true);
+    await tester.pump();
+    expect(full(), 1);
+  });
+
+  testWidgets('a line has the colours of the menu under a pointer, and is no '
+      'narrower than it says', (tester) async {
+    await tester.showMenu(
+      EditorMenu(
+        entries: [_item('A', [])],
+        anchor: const Rect.fromLTWH(100, 400, 40, 40),
+        tokens: EditorPopoverTokens.$Desktop,
+        label: 'Menu',
+        back: 'Back',
+        onClose: () {},
+      ),
+    );
+    expect(tester.plate.width, 108);
+    expect(
+      tester.widget<InkResponse>(find.byType(InkResponse)).hoverColor,
+      const Color(0xFF343940),
+    );
   });
 
   testWidgets('a group beside the menu: by a press, by the pointer, turned at '

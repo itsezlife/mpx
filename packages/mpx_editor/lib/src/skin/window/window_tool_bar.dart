@@ -3,6 +3,7 @@ import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_bars.dart';
+import 'package:mpx_editor/src/skin/editor_end_slot.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/window/window_bar.dart';
 
@@ -14,6 +15,7 @@ class EditorWindowToolBar extends StatelessWidget {
     required this.surface,
     required this.look,
     required this.modes,
+    this.end,
     super.key,
   });
 
@@ -25,6 +27,9 @@ class EditorWindowToolBar extends StatelessWidget {
 
   /// The modes to show, of those the item has tools for.
   final List<EditMode> modes;
+
+  /// The host's button beside the one that finishes; see [EditorEndSlot].
+  final Widget? end;
 
   /// What enters [modes] and sets the photo's quality, for a bar of
   /// [surface]: the drawing first. The mode the surface rests in is left out.
@@ -63,6 +68,7 @@ class EditorWindowToolBar extends StatelessWidget {
   Widget build(BuildContext context) => EditorWindowEnds(
     surface: surface,
     look: look,
+    end: end,
     children: toolsOf(surface, look: look, modes: modes),
   );
 }
@@ -101,6 +107,7 @@ class EditorWindowEnds extends StatelessWidget {
     required this.surface,
     required this.look,
     required this.children,
+    this.end,
     super.key,
   });
 
@@ -112,6 +119,9 @@ class EditorWindowEnds extends StatelessWidget {
 
   /// What is between them.
   final List<Widget> children;
+
+  /// The host's button beside the one that finishes; see [EditorEndSlot].
+  final Widget? end;
 
   @override
   Widget build(BuildContext context) {
@@ -129,6 +139,7 @@ class EditorWindowEnds extends StatelessWidget {
             onPressed: isInTool ? surface.cancel : surface.close,
           ),
         ...children,
+        ?end,
         if (hasWords)
           EditorWindowWord(
             label: labels.done,

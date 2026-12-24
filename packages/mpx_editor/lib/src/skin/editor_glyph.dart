@@ -45,6 +45,26 @@ sealed class EditorGlyph {
     Duration length,
   }) = EditorGlyph$Playing;
 
+  /// [outline], over which [filled] opens in a circle from the middle, up to
+  /// [radius] on their square of 24, once it [isFilled], and closes again.
+  const factory EditorGlyph.filling(
+    EditorGlyph outline,
+    EditorGlyph filled, {
+    required bool isFilled,
+    double radius,
+    Duration length,
+  }) = EditorGlyph$Filling;
+
+  /// One path that has several places to be [at], as [EditorGlyph.path] is
+  /// one. A sign that is given another place goes there in [length], from
+  /// where it is.
+  const factory EditorGlyph.between(
+    Path Function(double at) build, {
+    required double at,
+    double? strokeWidth,
+    Duration length,
+  }) = EditorGlyph$Between;
+
   /// What [build] makes: a sign that moves under a pointer or when its button
   /// is turned on.
   const factory EditorGlyph.animated(EditorGlyphBuilder build) =
@@ -105,6 +125,80 @@ final class EditorGlyph$Animated extends EditorGlyph {
 
   @override
   int get hashCode => build.hashCode;
+}
+
+/// See [EditorGlyph.filling].
+final class EditorGlyph$Filling extends EditorGlyph {
+  /// Creates the glyph.
+  const EditorGlyph$Filling(
+    this.outline,
+    this.filled, {
+    required this.isFilled,
+    this.radius = 13,
+    this.length = const Duration(milliseconds: 160),
+  });
+
+  /// The sign while it is empty.
+  final EditorGlyph outline;
+
+  /// The sign once it is full.
+  final EditorGlyph filled;
+
+  /// Which of them it is, or is on the way to.
+  final bool isFilled;
+
+  /// How far the circle opens, on a square of [EditorGlyph$Path.side].
+  final double radius;
+
+  /// How long it takes.
+  final Duration length;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorGlyph$Filling &&
+      other.outline == outline &&
+      other.filled == filled &&
+      other.isFilled == isFilled &&
+      other.radius == radius &&
+      other.length == length;
+
+  @override
+  int get hashCode => Object.hash(outline, filled, isFilled, radius, length);
+}
+
+/// See [EditorGlyph.between].
+final class EditorGlyph$Between extends EditorGlyph {
+  /// Creates the glyph.
+  const EditorGlyph$Between(
+    this.build, {
+    required this.at,
+    this.strokeWidth,
+    this.length = const Duration(milliseconds: 330),
+  });
+
+  /// Builds the path at a place; a static function, so that glyphs can be
+  /// compared.
+  final Path Function(double at) build;
+
+  /// Where it is, or is on the way to.
+  final double at;
+
+  /// The width of the line; null for a filled path.
+  final double? strokeWidth;
+
+  /// How long it takes to another place.
+  final Duration length;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorGlyph$Between &&
+      other.build == build &&
+      other.at == at &&
+      other.strokeWidth == strokeWidth &&
+      other.length == length;
+
+  @override
+  int get hashCode => Object.hash(build, at, strokeWidth, length);
 }
 
 /// See [EditorGlyph.playing].
@@ -193,26 +287,78 @@ class EditorGlyphView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = colorOf(context, this.color, isOn: isOn, dims: dims);
+    final isStill = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    EditorGlyphView part(EditorGlyph glyph) => EditorGlyphView(
+      glyph,
+      color: this.color,
+      size: size,
+      isOn: isOn,
+      dims: dims,
+    );
     return switch (glyph) {
       EditorGlyph$Icon(:final icon) => ExcludeSemantics(
         child: Icon(icon, size: size, color: color, applyTextScaling: false),
       ),
       final EditorGlyph$Path glyph => CustomPaint(
         size: Size.square(size),
-        painter: _GlyphPainter(glyph, color),
+        painter: _GlyphPainter(
+          glyph.build,
+          color,
+          strokeWidth: glyph.strokeWidth,
+        ),
       ),
       final EditorGlyph$Playing glyph => _Playing(
         glyph: glyph,
         isHovered: EditorPress.stateOf(context)?.isHovered ?? false,
         size: size,
-        child: EditorGlyphView(
-          glyph.still,
-          color: this.color,
-          size: size,
-          isOn: isOn,
-          dims: dims,
-        ),
+        child: part(glyph.still),
       ),
+      EditorGlyph$Filling(
+        :final outline,
+        :final filled,
+        :final isFilled,
+        :final radius,
+        :final length,
+      ) =>
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: isFilled ? 1 : 0),
+          duration: isStill ? Duration.zero : length,
+          builder: (context, share, _) => switch (share) {
+            0 => part(outline),
+            1 => part(filled),
+            _ => Stack(
+              children: [
+                part(outline),
+                ClipPath(
+                  clipper: _FromMiddle(
+                    radius * share * size / EditorGlyph$Path.side,
+                  ),
+                  child: part(filled),
+                ),
+              ],
+            ),
+          },
+        ),
+      EditorGlyph$Between(
+        :final build,
+        :final at,
+        :final strokeWidth,
+        :final length,
+      ) =>
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: at),
+          duration: isStill ? Duration.zero : length,
+          curve: Curves.easeInOut,
+          builder: (context, at, _) => CustomPaint(
+            size: Size.square(size),
+            painter: _GlyphPainter(
+              () => build(at),
+              color,
+              strokeWidth: strokeWidth,
+              part: (build, at),
+            ),
+          ),
+        ),
       EditorGlyph$Animated(:final build) => ExcludeSemantics(
         child: SizedBox.square(
           dimension: size,
@@ -227,6 +373,21 @@ class EditorGlyphView extends StatelessWidget {
       ),
     };
   }
+}
+
+class _FromMiddle extends CustomClipper<Path> {
+  const _FromMiddle(this.radius);
+
+  final double radius;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..addOval(
+      Rect.fromCircle(center: size.center(Offset.zero), radius: radius),
+    );
+
+  @override
+  bool shouldReclip(_FromMiddle oldClipper) => oldClipper.radius != radius;
 }
 
 /// Moves a whole sign, so that it stays the one path or icon it is.
@@ -297,15 +458,23 @@ class _PlayingState extends State<_Playing>
 }
 
 class _GlyphPainter extends CustomPainter {
-  const _GlyphPainter(this.glyph, this.color);
+  const _GlyphPainter(
+    this.build,
+    this.color, {
+    required this.strokeWidth,
+    this.part,
+  });
 
-  final EditorGlyph$Path glyph;
+  final ValueGetter<Path> build;
   final Color color;
+  final double? strokeWidth;
+  // What [build] is known by where it is made anew each time.
+  final Object? part;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    if (glyph.strokeWidth case final width?) {
+    if (strokeWidth case final width?) {
       paint
         ..style = PaintingStyle.stroke
         ..strokeWidth = width
@@ -314,10 +483,12 @@ class _GlyphPainter extends CustomPainter {
     }
     canvas
       ..scale(size.width / EditorGlyph$Path.side)
-      ..drawPath(glyph.build(), paint);
+      ..drawPath(build(), paint);
   }
 
   @override
   bool shouldRepaint(_GlyphPainter oldDelegate) =>
-      oldDelegate.glyph != glyph || oldDelegate.color != color;
+      (oldDelegate.part ?? oldDelegate.build) != (part ?? build) ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.color != color;
 }

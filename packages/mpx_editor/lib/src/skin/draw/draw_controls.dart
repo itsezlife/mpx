@@ -65,6 +65,7 @@ class EditorDrawControls extends StatelessWidget {
               onChosen: () => actions.takeShape(kind),
               onHeld: policy.holdsToFill ? turnFill : null,
             ),
+          if (policy.showsAll) const EditorMenuEntry$Separator(),
           if (!policy.holdsToFill)
             EditorMenuEntry$Item(
               label: labels.filled,
@@ -74,6 +75,7 @@ class EditorDrawControls extends StatelessWidget {
               onChosen: turnFill,
             ),
           if (paint.value.shape != null) ...[
+            if (policy.showsAll) const EditorMenuEntry$Separator(),
             if (paint.policy.duplicate != null)
               EditorMenuEntry$Item(
                 label: labels.duplicate,
@@ -150,6 +152,7 @@ class EditorDrawRow extends StatelessWidget {
     required this.actions,
     required this.look,
     this.hasAdding = true,
+    this.onColours,
     super.key,
   });
 
@@ -163,6 +166,9 @@ class EditorDrawRow extends StatelessWidget {
   /// bar has them.
   final bool hasAdding;
 
+  /// Shows the colours another way than beside their button.
+  final VoidCallback? onColours;
+
   @override
   Widget build(BuildContext context) {
     final section = actions.section;
@@ -175,12 +181,14 @@ class EditorDrawRow extends StatelessWidget {
             actions,
             look,
             hasShapes: hasAdding && actions.hasShapes,
+            onColours: onColours,
           ),
           EditorDrawSection.stickers => _ContentRow(actions, look),
           EditorDrawSection.text => _TextRow(
             actions,
             look,
             hasAdding: hasAdding,
+            onColours: onColours,
           ),
         },
       ),
@@ -232,11 +240,17 @@ class _Changing extends StatelessWidget {
 }
 
 class _BrushRow extends StatelessWidget {
-  const _BrushRow(this.actions, this.look, {required this.hasShapes});
+  const _BrushRow(
+    this.actions,
+    this.look, {
+    required this.hasShapes,
+    required this.onColours,
+  });
 
   final EditorDrawActions actions;
   final EditorLook look;
   final bool hasShapes;
+  final VoidCallback? onColours;
 
   @override
   Widget build(BuildContext context) {
@@ -244,15 +258,21 @@ class _BrushRow extends StatelessWidget {
     final paint = actions.surface.session.paint;
     final brushes = actions.hasBrushes ? paint.brushes : const <PaintBrush>[];
     final shape = actions.shape;
-    final chosen = shape != null
-        ? brushes.length
-        : brushes.indexOf(paint.value.brush);
-    return Padding(
+    // A shape whose button is not in the row has no mark in it.
+    final chosen = switch (shape) {
+      null => brushes.indexOf(paint.value.brush),
+      _ => hasShapes ? brushes.length : -1,
+    };
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
           Expanded(
-            child: EditorColourButton(actions: actions, look: look),
+            child: EditorColourButton(
+              actions: actions,
+              look: look,
+              onPressed: onColours,
+            ),
           ),
           Expanded(
             flex: brushes.length + (hasShapes ? 1 : 0),
@@ -305,6 +325,13 @@ class _BrushRow extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    final cells = 1 + brushes.length + (hasShapes ? 1 : 0);
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 24 + cells * tokens.cell),
+        child: row,
       ),
     );
   }
@@ -385,8 +412,8 @@ class _Sliding extends StatelessWidget {
   }
 }
 
-/// The round mark behind the chosen cell. On its way to another it gets small
-/// and large again.
+/// The round mark behind the chosen cell, none where that is less than 0. On
+/// its way to another it may get small and large again.
 class _Chosen extends StatefulWidget {
   const _Chosen({
     required this.index,
@@ -417,6 +444,11 @@ class _ChosenState extends State<_Chosen> with SingleTickerProviderStateMixin {
   void didUpdateWidget(_Chosen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index == widget.index) return;
+    if (oldWidget.index < 0 || widget.index < 0) {
+      _from = widget.index.toDouble();
+      _way.value = 1;
+      return;
+    }
     _from += (oldWidget.index - _from) * _share;
     _way
       ..duration = MediaQuery.disableAnimationsOf(context)
@@ -442,16 +474,14 @@ class _ChosenPainter extends CustomPainter {
   _ChosenPainter(this.state, this.direction)
     : to = state.widget.index,
       count = state.widget.count,
-      color = state.widget.tokens.chosen,
+      tokens = state.widget.tokens,
       super(repaint: state._way);
-
-  static const double _radius = 20;
 
   final _ChosenState state;
   final TextDirection direction;
   final int to;
   final int count;
-  final Color color;
+  final EditorDrawTokens tokens;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -459,14 +489,15 @@ class _ChosenPainter extends CustomPainter {
     final share = state._share;
     final cell = size.width / count;
     final x = (state._from + (to - state._from) * share + 0.5) * cell;
-    final dip = ((share - 0.5).abs() * 4).clamp(0, 1);
+    final EditorDrawTokens(:chosenRadius, chosenLeast: least) = tokens;
+    final there = least + (1 - least) * ((share - 0.5).abs() * 4).clamp(0, 1);
     canvas.drawCircle(
       Offset(
         direction == TextDirection.rtl ? size.width - x : x,
         size.height / 2,
       ),
-      math.min(_radius, cell / 2 + 2) * dip,
-      Paint()..color = color,
+      math.min(chosenRadius, cell / 2 + 2) * there,
+      Paint()..color = tokens.chosen,
     );
   }
 
@@ -474,18 +505,24 @@ class _ChosenPainter extends CustomPainter {
   bool shouldRepaint(_ChosenPainter oldDelegate) =>
       oldDelegate.to != to ||
       oldDelegate.count != count ||
-      oldDelegate.color != color ||
+      oldDelegate.tokens != tokens ||
       oldDelegate.direction != direction;
 }
 
 class _TextRow extends StatelessWidget {
-  const _TextRow(this.actions, this.look, {required this.hasAdding});
+  const _TextRow(
+    this.actions,
+    this.look, {
+    required this.hasAdding,
+    required this.onColours,
+  });
 
   static const double _cell = 40;
 
   final EditorDrawActions actions;
   final EditorLook look;
   final bool hasAdding;
+  final VoidCallback? onColours;
 
   void _openTypefaces(BuildContext context) {
     final surface = actions.surface;
@@ -539,7 +576,11 @@ class _TextRow extends StatelessWidget {
         children: [
           SizedBox(
             width: _cell,
-            child: EditorColourButton(actions: actions, look: look),
+            child: EditorColourButton(
+              actions: actions,
+              look: look,
+              onPressed: onColours,
+            ),
           ),
           cell(
             glyphs.ofAlign(text.align, Directionality.of(context)),

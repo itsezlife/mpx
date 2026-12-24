@@ -383,6 +383,9 @@ asset of an animated entity (held, below).
   look alone, and an override in the skin would not reach them. Without one the
   live width decides. `EditorLook.forEnvironment` is the one place that asks for
   the platform: macOS, Windows and Linux have the window at every width.
+- **A host's second way to finish has a slot in the skin** (`EditorEndSlot`) and
+  each form a place for it. A bar put beside the row by an override narrows the
+  window's plate and stands outside of it.
 - **The window's bars leave whole.** They go down two heights of the window and
   the next ones come from there, 100 ms each way, with no fade. A second bar has
   its place kept while there is one, so the picture stands when a tool comes.

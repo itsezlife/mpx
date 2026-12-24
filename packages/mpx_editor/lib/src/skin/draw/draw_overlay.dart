@@ -14,6 +14,7 @@ import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_entry.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_policy.dart';
 import 'package:mpx_editor/src/skin/menu/editor_popover.dart';
+import 'package:mpx_editor/src/skin/window/window_size.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// What the drawing has over the picture: the marks of what is selected, the
@@ -64,7 +65,17 @@ class EditorDrawOverlay extends StatelessWidget {
           onEscape: surface.closeTextPanel,
         ),
         if (hasSize)
-          EditorDrawSize(actions: EditorDrawActions(surface), look: draw),
+          switch (look.formOf(surface)) {
+            EditorForm.window => EditorWindowDrawSize(
+              actions: EditorDrawActions(surface),
+              label: draw.labels.size,
+              tokens: look.tokens.window.size,
+            ),
+            _ => EditorDrawSize(
+              actions: EditorDrawActions(surface),
+              look: draw,
+            ),
+          },
         if (hasTop && surface.offersUndo) _Top(surface: surface, look: look),
         EditorEntityMenu(surface: surface, look: draw),
       ],
@@ -290,10 +301,28 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
       EditorMenuPlace.pointer when menu.at != null => menu.at! & Size.zero,
       _ => box.bounds.inflate(box.inset),
     };
-    _entries = [for (final command in menu.commands) _entryOf(command)];
+    _entries = [
+      for (final (index, command) in menu.commands.indexed) ...[
+        if (_policy.showsAll &&
+            index > 0 &&
+            _isLook(command) != _isLook(menu.commands[index - 1]))
+          const EditorMenuEntry$Separator(),
+        ..._entriesOf(command),
+      ],
+    ];
   }
 
-  EditorMenuEntry _entryOf(EntityCommand command) {
+  static List<EditorMenuEntry> _asTheyAre(List<EditorMenuEntry> entries) =>
+      entries;
+
+  static bool _isLook(EntityCommand command) => switch (command) {
+    EntityCommand.style ||
+    EntityCommand.typeface ||
+    EntityCommand.align => true,
+    _ => false,
+  };
+
+  List<EditorMenuEntry> _entriesOf(EntityCommand command) {
     final labels = widget.look.labels;
     final glyphs = widget.look.glyphs;
     final text = _actions.text;
@@ -314,53 +343,61 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
       },
     );
     final label = labels.nameOfCommand(command);
+    final showsAll = _policy.showsAll;
+    final sign = showsAll ? glyphs.ofCommand(command) : null;
+    final direction = Directionality.of(context);
+    List<EditorMenuEntry> group(List<EditorMenuEntry> entries) => [
+      EditorMenuEntry$Group(label: label, glyph: sign, entries: entries),
+    ];
     return switch (command) {
-      EntityCommand.style => EditorMenuEntry$Group(
-        label: label,
-        entries: [
-          for (final style in _entities.policy.textStyles)
-            choice(
-              labels.nameOfStyle(style),
-              glyph: glyphs.ofStyle(style),
-              isChecked: text.style == style,
-              set: () => _entities.restyle(style: style),
-            ),
-        ],
-      ),
-      EntityCommand.typeface => EditorMenuEntry$Group(
-        label: label,
-        entries: [
-          for (final (index, key)
-              in _entities.policy.typefaces.all.keys.indexed)
-            choice(
-              labels.nameOfTypeface(key, index: index),
-              isChecked: text.typeface == key,
-              set: () => _entities.restyle(typeface: key),
-            ),
-        ],
-      ),
-      EntityCommand.align => EditorMenuEntry$Group(
-        label: label,
-        entries: [
-          for (final align in EntityTextAlign.values)
-            choice(
-              labels.nameOfAlign(align),
-              glyph: glyphs.ofAlign(align, Directionality.of(context)),
-              isChecked: text.align == align,
-              set: () => _entities.restyle(align: align),
-            ),
-        ],
-      ),
-      _ => EditorMenuEntry$Item(
-        label: label,
-        shortcut: switch (command) {
-          EntityCommand.delete => EditShortcut.delete,
-          EntityCommand.duplicate => EditShortcut.duplicate,
-          EntityCommand.flip => EditShortcut.flip,
-          _ => null,
-        }?.nameIn(widget.surface.policy.shortcuts),
-        onChosen: () => _entities.run(command),
-      ),
+      EntityCommand.style => (showsAll ? _asTheyAre : group)([
+        for (final style in _entities.policy.textStyles)
+          choice(
+            labels.nameOfStyle(style),
+            glyph: glyphs.ofStyle(style),
+            isChecked: text.style == style,
+            set: () => _entities.restyle(style: style),
+          ),
+      ]),
+      EntityCommand.typeface => group([
+        for (final (index, key) in _entities.policy.typefaces.all.keys.indexed)
+          choice(
+            labels.nameOfTypeface(key, index: index),
+            isChecked: text.typeface == key,
+            set: () => _entities.restyle(typeface: key),
+          ),
+      ]),
+      EntityCommand.align when showsAll => [
+        EditorMenuEntry$Item(
+          label: label,
+          semantics: '$label, ${labels.nameOfAlign(text.align)}',
+          glyph: glyphs.ofAlign(text.align, direction),
+          keepsOpen: true,
+          onChosen: _entities.nextAlign,
+        ),
+      ],
+      EntityCommand.align => group([
+        for (final align in EntityTextAlign.values)
+          choice(
+            labels.nameOfAlign(align),
+            glyph: glyphs.ofAlign(align, direction),
+            isChecked: text.align == align,
+            set: () => _entities.restyle(align: align),
+          ),
+      ]),
+      _ => [
+        EditorMenuEntry$Item(
+          label: label,
+          glyph: sign,
+          shortcut: switch (command) {
+            EntityCommand.delete => EditShortcut.delete,
+            EntityCommand.duplicate => EditShortcut.duplicate,
+            EntityCommand.flip => EditShortcut.flip,
+            _ => null,
+          }?.nameIn(widget.surface.policy.shortcuts),
+          onChosen: () => _entities.run(command),
+        ),
+      ],
     };
   }
 

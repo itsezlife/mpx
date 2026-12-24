@@ -87,6 +87,7 @@ final class PaintDriver {
     PointerDeviceKind kind = PointerDeviceKind.touch,
     double? pressure,
     bool shift = false,
+    bool stretch = false,
     bool secondary = false,
   }) => CanvasPointer(
     id,
@@ -94,6 +95,7 @@ final class PaintDriver {
     kind: kind,
     pressure: pressure,
     isConstrained: shift,
+    isStretching: stretch,
     isSecondary: secondary,
     time: _time += const Duration(milliseconds: 8),
   );
@@ -114,6 +116,7 @@ final class PaintDriver {
     PointerDeviceKind kind = PointerDeviceKind.touch,
     double? pressure,
     bool shift = false,
+    bool stretch = false,
     bool secondary = false,
   }) => paint.pointerMove(
     _pointer(
@@ -122,6 +125,7 @@ final class PaintDriver {
       kind: kind,
       pressure: pressure,
       shift: shift,
+      stretch: stretch,
       secondary: secondary,
     ),
   );

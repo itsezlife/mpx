@@ -15,6 +15,7 @@ final class ColorTokens {
     this.tab = const Color(0xFF5B5B5B),
     this.label = const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
     this.number = const TextStyle(fontSize: 15),
+    this.button = const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
     this.checkerLight = const Color(0xFFFFFFFF),
     this.checkerDark = const Color(0xFFCCCCCC),
     this.selectorOnDark = const Color(0xFFFFFFFF),
@@ -31,6 +32,9 @@ final class ColorTokens {
   /// The look in a window: the picker is a box.
   static const ColorTokens $Desktop = ColorTokens(
     sheet: EditorSheetTokens.$Desktop,
+    swatch: 26,
+    swatchMargin: 3,
+    ringGap: 2,
     changes: Duration(milliseconds: 140),
   );
 
@@ -57,6 +61,9 @@ final class ColorTokens {
 
   /// The numbers and the digits.
   final TextStyle number;
+
+  /// The words that keep a colour and give it back.
+  final TextStyle button;
 
   /// The light squares under a colour that is seen through.
   final Color checkerLight;
@@ -101,6 +108,7 @@ final class ColorTokens {
     Color? tab,
     TextStyle? label,
     TextStyle? number,
+    TextStyle? button,
     Color? checkerLight,
     Color? checkerDark,
     Color? selectorOnDark,
@@ -121,6 +129,7 @@ final class ColorTokens {
     tab: tab ?? this.tab,
     label: label ?? this.label,
     number: number ?? this.number,
+    button: button ?? this.button,
     checkerLight: checkerLight ?? this.checkerLight,
     checkerDark: checkerDark ?? this.checkerDark,
     selectorOnDark: selectorOnDark ?? this.selectorOnDark,
@@ -145,6 +154,7 @@ final class ColorTokens {
       other.tab == tab &&
       other.label == label &&
       other.number == number &&
+      other.button == button &&
       other.checkerLight == checkerLight &&
       other.checkerDark == checkerDark &&
       other.selectorOnDark == selectorOnDark &&
@@ -167,6 +177,7 @@ final class ColorTokens {
     tab,
     label,
     number,
+    button,
     checkerLight,
     checkerDark,
     selectorOnDark,

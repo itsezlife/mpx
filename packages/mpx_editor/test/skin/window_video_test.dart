@@ -197,6 +197,23 @@ void main() {
     expect(window.bar.bottom, 780 - 16);
   });
 
+  testWidgets('a host\'s button stands before the one that finishes', (
+    tester,
+  ) async {
+    const own = ValueKey('own');
+    await _Window.open(
+      tester,
+      skin: EditorSkin(
+        EditorLook.$Desktop,
+        EditorEndSlot((_, _) => const SizedBox.square(key: own, dimension: 20)),
+      ),
+    );
+    final button = tester.getRect(find.byKey(own));
+    final bar = tester.getRect(find.byType(EditorWindowVideoBar));
+    expect(bar.contains(button.center), isTrue);
+    expect(button.center.dx, greaterThan(bar.center.dx));
+  });
+
   testWidgets('a photo\'s quality is not offered beside the steps', (
     tester,
   ) async {

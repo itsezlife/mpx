@@ -57,10 +57,11 @@ over. Dispose the surface first, then the session. A look of your own is an
 in a column beside the picture; a window may be resized in the middle of an
 edit. `EditorLook.$Desktop` has bars that float over the window at every width,
 over the page behind it, blurred. `EditorLook.forEnvironment` is the one for the
-platform, and what `MediaEditor.open` shows without a look of yours. Escape goes one level back; where the platform shows
-undo for the whole edit, Ctrl+Z (Cmd+Z on Apple systems) and its redo work too.
-On a desktop Enter keeps what a tool did, and Delete, Ctrl+D and Ctrl+S work on
-what is selected.
+platform, and what `MediaEditor.open` shows without a look of yours. Escape
+goes one level back; where the platform shows undo for the whole edit, Ctrl+Z
+(Cmd+Z on Apple systems) and its redo work too. On a desktop Enter keeps what a
+tool did, Delete, Ctrl+D and Ctrl+S work on what is selected, and Ctrl+V asks
+`EditSlots.paste`: the editor does not read the clipboard.
 
 Everything that is seen is a value. Take a preset and change what you need:
 
@@ -112,7 +113,52 @@ final skin = OwnSkin(
 );
 ```
 
+The host's half of pasting, and of a panel of stickers beside its button:
+
+```dart
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+EditSlots slotsOf({
+  required Future<(Uint8List, SourceSize)?> Function() readPhoto,
+  required Future<EntityPick?> Function(BuildContext, Rect? button) openPanel,
+}) => EditSlots(
+  paste: (request) async => switch (await readPhoto()) {
+    null => null,
+    (final bytes, final size) => EntityPick.photo(
+      asset: request.addPhoto(bytes, extension: 'png'),
+      size: size,
+    ),
+  },
+  pickEntity: (request) => openPanel(request.context, request.anchor),
+);
+```
+
 `EditorLook.form` holds the parts in one form whatever the width is.
+
+A second way to finish the edit, beside the button that does, is an
+`EditorEndSlot`. Each form has its own place for it: outside of that button on a
+phone and in the column, on the bar in a window.
+
+```dart
+import 'package:mpx_editor/mpx_editor.dart';
+
+const look = EditorLook.$Desktop;
+final skin = EditorSkin(
+  look,
+  EditorEndSlot(
+    (context, surface) => EditorWindowGlyph(
+      glyph: look.glyphs.done,
+      label: 'Save a copy',
+      look: look,
+      onPressed: surface.done,
+    ),
+  ),
+);
+```
 
 A scenario says what an edit is for. It is const data, so a host makes its
 own, or changes a shipped one:

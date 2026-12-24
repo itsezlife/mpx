@@ -238,7 +238,7 @@ class _SurfaceState extends State<_Surface>
 
   void _onPopup() {
     if (_surface.popups.value case final popup? when !popup.keepsKeyboard) {
-      FocusManager.instance.primaryFocus?.unfocus();
+      EditorFocus.letGo();
     }
   }
 
@@ -306,6 +306,7 @@ class _SurfaceState extends State<_Surface>
       EditShortcut.delete => _surface.delete(),
       EditShortcut.duplicate => _surface.duplicate(),
       EditShortcut.flip => _surface.flip(),
+      EditShortcut.paste => _surface.paste(),
     };
     final isEscape = event.logicalKey == LogicalKeyboardKey.escape;
     return isTaken || isEscape

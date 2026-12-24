@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mpx_editor/src/surface/editor_focus.dart';
 import 'package:mpx_editor/src/surface/editor_press_tokens.dart';
 import 'package:mpx_editor/src/text/editor_text_root.dart';
 
@@ -126,7 +127,7 @@ abstract final class EditorSheet {
   }) {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return Future.value();
     // Not only lets go of the focus: the route must not give it back.
-    FocusManager.instance.primaryFocus?.unfocus();
+    EditorFocus.letGo();
     return Navigator.of(context).push(
       _SheetRoute<T>(
         builder: builder,

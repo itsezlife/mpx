@@ -16,6 +16,7 @@ class EditorWindowVideoBar extends StatelessWidget {
     required this.surface,
     required this.look,
     this.modes = const [],
+    this.end,
     super.key,
   });
 
@@ -28,12 +29,20 @@ class EditorWindowVideoBar extends StatelessWidget {
   /// The modes that can be entered from here.
   final List<EditMode> modes;
 
+  /// The host's button beside the one that finishes; see `EditorEndSlot`.
+  final Widget? end;
+
   @override
   Widget build(BuildContext context) {
     final EditSurfaceController(:session) = surface;
     // There is no crop and no video until the item is open.
     if (surface.canvas == null) {
-      return EditorWindowEnds(surface: surface, look: look, children: const []);
+      return EditorWindowEnds(
+        surface: surface,
+        look: look,
+        end: end,
+        children: const [],
+      );
     }
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -46,6 +55,7 @@ class EditorWindowVideoBar extends StatelessWidget {
         return EditorWindowEnds(
           surface: surface,
           look: look,
+          end: end,
           children: [
             if (hasCrop)
               ...EditorWindowCropBar.turnsOf(surface, look: look).reversed,

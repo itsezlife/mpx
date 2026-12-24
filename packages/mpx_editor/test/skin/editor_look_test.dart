@@ -96,6 +96,7 @@ void main() {
       ),
       ('skin/window/window_video_tokens.dart', ['EditorWindowVideoTokens']),
       ('video/video_cover_motion.dart', ['VideoCoverTiming']),
+      ('skin/window/window_size_tokens.dart', ['EditorWindowSizeTokens']),
       ('skin/editor_motion.dart', ['EditorMotion']),
       ('crop/crop_motion.dart', ['CropMotion']),
       ('skin/editor_labels.dart', ['EditorLabels']),

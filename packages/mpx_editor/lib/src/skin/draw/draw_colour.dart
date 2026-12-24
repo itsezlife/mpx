@@ -18,6 +18,7 @@ class EditorColourButton extends StatelessWidget {
   const EditorColourButton({
     required this.actions,
     required this.look,
+    this.onPressed,
     super.key,
   });
 
@@ -28,6 +29,9 @@ class EditorColourButton extends StatelessWidget {
 
   /// The look.
   final EditorLook look;
+
+  /// Shows the colours another way than beside the button.
+  final VoidCallback? onPressed;
 
   Future<void> _open(BuildContext context) async {
     final surface = actions.surface;
@@ -59,7 +63,9 @@ class EditorColourButton extends StatelessWidget {
     return EditorPress(
       label: look.draw.labels.colour,
       radius: 20,
-      onPressed: colour == null ? null : () => unawaited(_open(context)),
+      onPressed: colour == null
+          ? null
+          : onPressed ?? () => unawaited(_open(context)),
       child: SizedBox(
         height: tokens.pillExtent,
         child: Center(
@@ -71,7 +77,10 @@ class EditorColourButton extends StatelessWidget {
                     ? const Color(0x00000000)
                     : Color(colour.argb),
               ),
-              duration: tokens.fades,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : tokens.fades,
+              curve: tokens.fadesCurve,
               builder: (context, colour, _) => CustomPaint(
                 painter: _RingPainter(
                   colour!,
@@ -125,6 +134,8 @@ class EditorAllColoursButton extends StatelessWidget {
       context,
       color: colour,
       hasEyedropper: surface.session.preview is EditPreview$Photo,
+      canCancel: surface.policy.cancelsColours,
+      accent: look.tokens.accent,
       tokens: look.colourTokens,
       labels: look.colours,
       onChanged: (colour) {
@@ -136,10 +147,18 @@ class EditorAllColoursButton extends StatelessWidget {
       case ColorPick$Color(:final color):
         take(color);
       case ColorPick$Eyedropper():
-        // Put away without one, the last colour tried stays, as it does when
-        // the sheet is put away.
         final taken = await surface.takeColour(pixelRatio: pixelRatio);
-        if (taken ?? tried case final colour?) take(colour);
+        if (taken != null) {
+          take(taken);
+        } else if (surface.policy.cancelsColours) {
+          actions.setColour(colour);
+        } else if (tried case final colour?) {
+          // The last colour tried stays, as it does when the sheet is put away.
+          take(colour);
+        }
+      case ColorPick$Cancelled():
+        // What was tried made no step, nor does this.
+        actions.setColour(colour);
       case null:
         break;
     }

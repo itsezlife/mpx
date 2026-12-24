@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 /// | [delete] | | Delete, Backspace |
 /// | [duplicate] | | Ctrl+D |
 /// | [flip] | | Ctrl+S |
+/// | [paste] | | Ctrl+V |
 ///
 /// Ctrl is Cmd on an Apple system. While a text is typed only [back] is heard:
 /// the rest are the text's own.
@@ -41,7 +42,10 @@ enum EditShortcut {
   duplicate,
 
   /// Mirrors what is selected.
-  flip;
+  flip,
+
+  /// Asks the host what there is to paste (`EditSlots.paste`).
+  paste;
 
   const EditShortcut({this.repeats = false});
 
@@ -86,6 +90,7 @@ enum EditShortcut {
     ],
     duplicate: [EditKeys.command(LogicalKeyboardKey.keyD)],
     flip: [EditKeys.command(LogicalKeyboardKey.keyS)],
+    paste: [EditKeys.command(LogicalKeyboardKey.keyV)],
   };
 
   /// What [event] asks for in [shortcuts], with the keys [held] beside it;
