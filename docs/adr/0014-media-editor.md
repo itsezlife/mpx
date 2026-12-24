@@ -108,6 +108,8 @@ the frame asset of an animated entity.
 - **The editor's shaders are declared by the package's own name** in its
   pubspec (`packages/mpx_editor/shaders/…`), so one key works in an app and in
   the package's tests. Smooth sampling in a shader needs Flutter 3.41.
+  Flutter bundles no shaders of a dev dependency: an app that only tests with
+  the editor still declares it as a regular one.
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it
