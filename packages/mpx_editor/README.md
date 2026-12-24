@@ -555,6 +555,9 @@ store.
   the signs are of the Material icon font, so an app has
   `uses-material-design: true`
 
+Not there: editing videos on Windows, Linux and the web. There is no player and
+no encoder for them, so `VideoEditPolicy.forEnvironment` is null.
+
 ## Docs
 
 - [Spec](../../docs/spec.md)
