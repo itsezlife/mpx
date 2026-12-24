@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
-import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
 /// One tool's place in the drawing of a recipe: it takes the picture made by
@@ -182,20 +181,4 @@ final class RenderImages {
     }
     _held.clear();
   }
-}
-
-/// A step whose tool is not built yet: a recipe with its part fails instead
-/// of losing the edit.
-base mixin UnbuiltStep<P extends Object> on RenderStep<P> {
-  @override
-  Future<void>? prepare(P part, RenderScope scope, RenderBelow below) =>
-      throw EditRenderFailed(
-        EditRenderFailed.unsupportedEdit,
-        detail: '$runtimeType',
-      );
-
-  // Never shown: a step that was not prepared is left out.
-  @override
-  void paint(ui.Canvas canvas, P part, RenderScope scope, RenderBelow below) =>
-      below.paint(canvas);
 }

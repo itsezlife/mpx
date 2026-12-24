@@ -195,6 +195,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     null => null,
     EditTool.brush || EditTool.shapes => paint,
     EditTool.text || EditTool.stickers => entities,
+    EditTool.cutout => cutout,
     final tool => EditMode.of(tool) == EditMode.crop ? crop : null,
   };
 
@@ -379,7 +380,9 @@ final class EditSession implements ValueListenable<EditSessionState> {
       recipe = engine.onto(recipe);
     }
     _recipe.value = recipe;
-    _preview?.recipe = engines.shown(recipe);
+    _preview
+      ?..recipe = engines.shown(recipe)
+      ..ghost = engines.ghost;
     _isApplying = true;
     engines.tellVideo(recipe);
     _isApplying = false;
@@ -456,6 +459,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
   void _letGo() {
     entities.select(null);
     paint.releaseShape();
+    cutout.letGo();
   }
 
   // --- History ----------------------------------------------------------------
@@ -848,6 +852,17 @@ final class _Engines {
         if (event is EntitiesEvent$Step) tell();
       }),
     ),
+    _Engine<CutoutPart>(
+      engine: cutout,
+      read: () => cutout.value.part,
+      isReady: () => cutout.value.isReady,
+      of: (recipe) => recipe.cutout,
+      put: (recipe, part) => recipe.withCutout(part),
+      restore: cutout.restore,
+      onStep: (tell) => cutout.addEventListener((event) {
+        if (event is CutoutEvent$Step) tell();
+      }),
+    ),
     if (video case final video?)
       _Engine<VideoPart>(
         engine: video,
@@ -863,7 +878,8 @@ final class _Engines {
   ];
 
   /// What the picture shows of [recipe]: not the colours while they are
-  /// compared, and not a text its field shows.
+  /// compared, not a text its field shows, and not the outline while the mask
+  /// is worked: its strokes move the edge.
   EditRecipe shown(EditRecipe recipe) {
     var shown = recipe;
     if (adjust.value.phase is AdjustPhase$Comparing) {
@@ -875,8 +891,15 @@ final class _Engines {
     )) {
       shown = shown.withEntities(partUnderEdit);
     }
+    if (cutout.value.brush != null) {
+      shown = shown.withCutout(shown.cutout?.copyWith(outline: 0));
+    }
     return shown;
   }
+
+  /// How much of what is cut away is seen.
+  double get ghost =>
+      cutout.value.brush == MaskMode.restore ? cutout.policy.ghost : 0;
 
   (GeometryPart?, bool)? _told;
 

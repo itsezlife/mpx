@@ -53,6 +53,8 @@ final class PaintLayers {
   Map<PaintItem, PaintItemDrawing> _drawings = Map.identity();
   Timer? _rest;
 
+  PaintGround? _ground;
+
   // The blurred copy of what the paint lies over, and what it was made of.
   ui.Image? _blurred;
   Object? _blurredKey;
@@ -61,12 +63,18 @@ final class PaintLayers {
   ///
   /// [blurred] is a blurred copy of the picture under them, and [below] the
   /// key of that picture; needed when one of [items] shows it.
+  ///
+  /// With a [ground] the items lie on that, which an eraser takes away too;
+  /// [canvas] must then be a layer with nothing on it.
   void paint(
     ui.Canvas canvas,
     List<PaintItem> items, {
     ui.Image? blurred,
     Object? below,
+    PaintGround? ground,
   }) {
+    if (ground?.key != _ground?.key) _dropFolds(from: 0);
+    _ground = ground;
     _takeBlurred(blurred, below);
     final known = _take(items);
     if (known - _folded > _raster.looseItems) _fold(known);
@@ -77,9 +85,13 @@ final class PaintLayers {
       ..save()
       ..clipRect(scope.fill);
     // An eraser clears its whole layer: it must not be the picture's.
-    final isLayered = loose.any(PaintItemDrawing.erases);
+    final isLayered = ground == null && loose.any(PaintItemDrawing.erases);
     if (isLayered) canvas.saveLayer(scope.fill, ui.Paint());
-    if (_folds.lastOrNull case final top?) scope.paintImage(canvas, top.image);
+    if (_folds.lastOrNull case final top?) {
+      scope.paintImage(canvas, top.image);
+    } else {
+      ground?.paint(canvas);
+    }
     final drawings = Map<PaintItem, PaintItemDrawing>.identity();
     for (final item in loose) {
       (drawings[item] = _drawingOf(
@@ -194,15 +206,27 @@ final class PaintLayers {
     final base = _folds.lastOrNull;
     final from = base?.count ?? 0;
     _folds.add(
-      _Fold(count, _rasterize(_items.sublist(from, count), over: base?.image)),
+      _Fold(
+        count,
+        _rasterize(
+          _items.sublist(from, count),
+          over: base?.image,
+          ground: base == null ? _ground : null,
+        ),
+      ),
     );
   }
 
-  ui.Image _rasterize(List<PaintItem> items, {ui.Image? over}) {
+  ui.Image _rasterize(
+    List<PaintItem> items, {
+    ui.Image? over,
+    PaintGround? ground,
+  }) {
     _foldedItems += items.length;
     return scope.rasterize(size: scope.pixels.within(_raster.maxSide), (
       canvas,
     ) {
+      ground?.paint(canvas);
       if (over != null) {
         canvas.drawImageRect(
           over,
@@ -249,6 +273,9 @@ final class PaintLayers {
   PaintItemDrawing _drawingOf(PaintItem item) =>
       _drawings[item] ??= PaintItemDrawing(item);
 }
+
+/// What the items lie on: drawn by `paint`, and the same while `key` is equal.
+typedef PaintGround = ({Object? key, void Function(ui.Canvas canvas) paint});
 
 /// The first or the last [count] items, as one image.
 final class _Fold {

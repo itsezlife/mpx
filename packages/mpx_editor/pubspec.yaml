@@ -31,6 +31,7 @@ flutter:
     # Its own files by the package's name, not `lib/shaders/…`: the key is then
     # the same in an app and in the package's own tests.
     - packages/mpx_editor/shaders/blur.frag
+    - packages/mpx_editor/shaders/dilate.frag
     - packages/mpx_editor/shaders/enhance.frag
     - packages/mpx_editor/shaders/regional_blur.frag
     - packages/mpx_editor/shaders/sharpen.frag
