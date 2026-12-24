@@ -303,7 +303,13 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   scenario comes to) and `EditFiles` (where results go). Sealed states, one
   history with tool marks, and an `EditResult` that names every file it owns.
   Nothing is written before Done.
-- The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
+- The shell: `EditSurface` over an `EditSurfaceController`, which guards the
+  way between tools (`EditSurfacePhase`), holds the one popup and the notices,
+  and asks before changes are dropped. `EditSlots` is the host's part.
+  `EditSkin` with an `EditModePanel` per mode is what draws it, and
+  `EditSurfaceLayout` puts the regions in place, per width.
+- The look: `EditorSkin`, `EditorTokens`, `EditorLabels`, `EditorMotion`.
+  `MediaEditor.open` is the route form.
 
 ### mpx_segmentation
 
