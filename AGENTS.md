@@ -75,7 +75,8 @@ There are no workspace lints; review holds these:
   (`test/package_structure_test.dart`). A new export goes into its folder's
   library (`src/crop/crop.dart`), a new test into its folder's suite
   (`test/crop/crop_suite.dart`). Its text root is `EditorTextRoot`, checked
-  with `EditorTextCheck`.
+  with `EditorTextCheck`. An engine worked by hand meets `CanvasTool`
+  (`src/canvas`, under the engines); its view is in `src/render`.
 - Text in `mpx_ui` sits under a text root: every route, overlay and popup it
   pushes, and its own surfaces, start from `MpxTextRoot` (the pusher's
   `DefaultTextStyle`, or the theme's body style when that is a fallback);

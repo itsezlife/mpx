@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop without its view and the render of the geometry; the other tools and
-> the editor itself follow.
+> crop with its view, the canvas and the render of the geometry; the other
+> tools and the editor itself follow.
 
 ## Install
 
@@ -84,6 +84,31 @@ crop
 final geometry = crop.value.geometry;
 ```
 
+One tool alone needs no editor around it: the view, a button of yours, and a
+file at the end:
+
+```dart
+final preview = await EditPreview.load(EditSource.file(path), maxSide: 1600);
+
+// In a build:
+CropView(controller: crop, preview: preview);
+TextButton(onPressed: crop.turn, child: const Text('Turn'));
+
+// When the user is done:
+final still = await EditRender.still(
+  source: EditSource.file(path),
+  recipe: EditRecipe(
+    source: RecipeSource(preview.sourceSize),
+    geometry: crop.value.geometry,
+  ),
+  output: const OutputSpec(maxSide: 800),
+  encoder: const PlatformPixelEncoder(),
+  outputPath: '${directory.path}/avatar.jpg',
+);
+```
+
+[`example/`](example/lib/crop_page.dart) runs this page.
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -97,6 +122,11 @@ final geometry = crop.value.geometry;
 - `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
   wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
   presets per platform
+- `CropView`: the picture under its frame, with handles, grid and dim, for
+  fingers, a mouse and a trackpad; `CropFrameTokens` for the look. The frame's
+  shape is a hint; `OutputSpec.clip` cuts the file to one
+- `EditCanvas`: the result with pinch, trackpad and wheel zoom, and one tool at
+  a time worked on it (`CanvasTool`)
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs
