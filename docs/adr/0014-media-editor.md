@@ -1,0 +1,80 @@
+# ADR 0014: Media editor
+
+A host lets the user change a photo or a video before using it. The edit is
+an **edit recipe**: an immutable value over the untouched original, never a
+chain of baked files. The editor is cut into layers (values, engines,
+render, session, shell, skin) so a host takes one tool, its own screen over
+the headless parts, or the full editor with a scenario. Flutter draws every
+still and every preview; a video is exported and played through native
+effect chains.
+
+**Status**: Accepted (decided with the maintainer 2026-12-24)
+**Relates to**: 0001, 0003, 0004, 0006, 0007, 0011, 0012
+
+## Context
+
+Hosts need to edit a photo or a video before using it, some of them only one
+tool. Nothing in mpx edits pixels; the plumbing around an editor exists
+(preparation, the asset cache by key, the capture transcoder, the player, the
+picker's viewer).
+
+## Decision
+
+1. **An edit recipe over the untouched original.** An immutable value of six
+   closed parts (geometry, adjust, paint, entities, cutout, video) in source
+   space, canonical at construction, with a versioned codec. Fixed order:
+   adjust, paint, entities, cutout mask and outline, geometry. Export
+   settings and the output spec travel beside it, not in it.
+2. **Staged pipeline.** Flutter draws stills and every preview. Video export
+   and playback use native effect chains (Media3; a custom video compositor
+   on Apple). Paint and static entities reach a video as one overlay image
+   Flutter renders. Paused, Flutter draws the adjusted frame.
+3. **Six layers**, dependencies pointing down only: values (`mpx_core`),
+   engines, render, session, shell, skin (`mpx_editor`). Engines are headless
+   and know one recipe part.
+4. **Three host shapes are the public contract**: one tool alone; a host's
+   screen over the session and canvas; the full editor with a scenario.
+5. **Scenarios and per-platform behaviour are data**: const scenario values
+   and policy presets. A tool cell has two layers: *can* (what the engine
+   does on that platform) and *default* (the platform preset). A host moves
+   only inside *can*.
+6. **One preset look**; a skin uses only public seams.
+7. **Host content is opaque**: entities carry a host key; pictures, the face
+   detector, segmentation and the files directory come through seams.
+
+Packages and edges are in ADR 0001 (the media editor amendment).
+
+### Provisional
+
+These rest on a device check at the head of the stage that needs them, each
+with a fallback: a free wheel angle on video (quarter turns only), HDR
+sources (no effects, or refused with feedback), the sample copy path (always
+re-encode when trimmed), the paused frame's match with the player (native
+redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG), and
+the frame asset of an animated entity.
+
+## Rejected
+
+| Alternative | Why not |
+| --- | --- |
+| One Flutter renderer for video export | Frame transport cost, foreground only |
+| Native renderers for stills | Three to five renderers of one recipe |
+| Files baked per tool as the saved form | No re-edit; the order is fixed by the user's clicks |
+| Native sticker decoders inside the video chain | The host key stops being opaque |
+
+## Consequences
+
+- Two new packages, `mpx_editor` and `mpx_segmentation` (ADR 0001).
+- The tool set differs between photo and video until colour and animated
+  entities reach the native chains.
+- Three shader wrappers of one formula set (Flutter, OpenGL ES, Metal) must
+  be kept in parity by tests.
+- A recipe is device-local and short-lived; it is not a wire format.
+- Weak devices were not measured; heavy places are bounded by policy values
+  per device class.
+
+## Provenance
+
+chat_scroll_view's media editor planning tickets and their two prototypes
+(the paint layer; native video effects on a flagship Android phone and a
+Mac). No iPhone was measured when this was accepted.

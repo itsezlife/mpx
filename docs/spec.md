@@ -417,6 +417,22 @@ The composition root, a plugin.
 | Publish job | Ordered items prepared through the core's `MediaPreparation`, uploaded and handed to a publisher as one durable unit |
 | Publisher | Host code registered by id that makes the request naming a publish job's items, with an idempotency key, and answers a `PublishOutcome` |
 
+### Glossary (media editor, ADR 0014)
+
+| Term | Meaning |
+| --- | --- |
+| Edit recipe | The immutable, versioned value that describes every change to one item over its untouched original |
+| Recipe part | One of the recipe's six closed parts: geometry, adjust, paint, entities, cutout, video; absent when it changes nothing |
+| Source space | The coordinates of the untouched original, in which paint and entities are stored, so a change of crop moves nothing |
+| Export settings | What the user chose about the result beside the recipe: the video quality step, a photo in high quality |
+| Output spec | What the host wants the result to be: longest side, format, quality, alpha |
+| Overlay image | One picture of the paint and the static entities in source space, drawn by Flutter and laid over a video by the native chain |
+| Transcode plan | The flat list of instructions preparation derives from a recipe and export settings for the native transcoder |
+| Edit session | One item's editing: the recipe as it changes, its history, the active tool, Done and discard |
+| Edit surface | The editor as a widget a viewer page mounts in place of its picture, or a route shows alone |
+| Edit scenario | A const description of what an edit is for: tool set, crop frame, output spec, limits |
+| Tool policy | Which tools an engine can run on a platform and which the platform's preset offers |
+
 ### Diagnostics (ADR 0013)
 
 `mpx_core`'s process-wide `MpxDiagnostics.current` (`silent`, `developer`,

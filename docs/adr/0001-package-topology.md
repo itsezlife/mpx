@@ -11,8 +11,9 @@ uses it. The umbrella is a composition root that re-exports nothing.
 reduced from eighteen to eight on 2026-11-13; `mpx_library` added by ADR 0011
 on 2026-11-20; `mpx_svg` added on 2026-11-22; `mpx_transfer` and the core
 seams `MediaPreparation` and `TrackedTransfers` added by ADR 0012 on
-2026-11-26)
-**Relates to**: 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0011, 0012
+2026-11-26; `mpx_editor`, `mpx_segmentation` and the editor's seams added by
+ADR 0014 on 2026-12-24, see [the amendment](#amendment-media-editor-2026-12-24))
+**Relates to**: 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0011, 0012, 0014
 
 ## Context
 
@@ -218,6 +219,34 @@ after `mpx_core` and `http_bytes_cache`.
   or that track downloads a user must keep, take it; hosts that only display
   media do not. `mpx_core` gains two seams that the optional packages
   implement and take, so none of them depends on another.
+
+## Amendment: media editor (2026-12-24)
+
+ADR 0014 adds two optional packages and one edge.
+
+| Package | Boundary reason | Owns |
+| --- | --- | --- |
+| `mpx_editor` | Large optional UI | The media editor's engines, render, session, shell, skin and shaders |
+| `mpx_segmentation` | A platform ML dependency (heavy native code) | The system segmentation implementations |
+
+```
+mpx_editor         -> mpx_core
+mpx_segmentation   -> mpx_core
+mpx_ui             -> mpx_editor   (new edge)
+```
+
+- `mpx_core` gains the edit recipe's values and codec, export settings and
+  the output spec, and the seams: the preparation input's recipe, overlay
+  image and export settings; encode pixels; the player's effect chain entry;
+  frame at a time; the video surface; segmentation.
+- `mpx_capture` builds the flat transcode plan and the native chains and
+  implements encode pixels. `mpx_player` implements the effect chain entry
+  and frame at a time. `mpx_ui` holds the player-backed video surface.
+- `mpx_editor` and `mpx_capture` never import each other: they meet at
+  `MediaPreparation` and encode pixels. `mpx_editor` never imports the
+  player.
+- `mpx_ui -> mpx_editor` joins `mpx_ui -> mpx_library` as the second edge
+  between optional packages. `mpx` depends on neither new package.
 
 ## Settled in implementation
 
