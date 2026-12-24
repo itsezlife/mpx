@@ -29,6 +29,7 @@ extension on WidgetTester {
     bool disableAnimations = false,
     EditorLabels labels = const EditorLabels(),
     double textScale = 1,
+    TargetPlatform platform = TargetPlatform.android,
   }) async {
     final image = RenderFixtures.quarters();
     addTearDown(image.dispose);
@@ -36,7 +37,7 @@ extension on WidgetTester {
     late BuildContext page;
     await pumpWidget(
       MaterialApp(
-        theme: ThemeData(platform: TargetPlatform.android),
+        theme: ThemeData(platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             disableAnimations: disableAnimations,
@@ -60,7 +61,12 @@ extension on WidgetTester {
         files: FakeEditFiles(),
         encoder: FakePixelEncoder(),
         slots: EditSlots(segmenter: segmenter),
-        look: EditorLook(labels: labels),
+        look: platform == TargetPlatform.android
+            ? EditorLook(labels: labels)
+            : null,
+        // A computer leaves it to the host.
+        policy: (preset) =>
+            preset.copyWith(turnedOn: {...preset.turnedOn, EditTool.cutout}),
       ).then(results.add),
     );
     await work();
@@ -80,6 +86,34 @@ FakeSubjectSegmenter _segmenter() => FakeSubjectSegmenter(
 );
 
 void main() {
+  testWidgets("on a desktop its sign is in the crop's bar, and its choices in "
+      'a second bar over that', (tester) async {
+    for (final width in [420.0, 1200.0]) {
+      tester.view
+        ..physicalSize = Size(width, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final (surface, _) = await tester.openCutout(
+        segmenter: _segmenter(),
+        platform: TargetPlatform.macOS,
+      );
+      expect(surface.value.mode, EditMode.cutout);
+      expect(tester.takeException(), isNull);
+      final plates = [
+        for (final plate in find.byType(EditorWindowPlate).evaluate())
+          if (tester.getRect(find.byWidget(plate.widget)) case final rect
+              when rect.top < 700)
+            rect,
+      ]..sort((a, b) => a.top.compareTo(b.top));
+      expect(plates, hasLength(2));
+      expect(plates.first.bottom, plates.last.top - 6);
+      await tester.tap(findPress('Erase').hitTestable());
+      await tester.pump();
+      expect(surface.session.cutout.value.brush, MaskMode.erase);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('in a wide window its choices are cells in the column', (
     tester,
   ) async {

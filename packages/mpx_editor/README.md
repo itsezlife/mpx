@@ -53,9 +53,11 @@ EditSurface(controller: surface, skin: const EditorSkin());
 over. Dispose the surface first, then the session. A look of your own is an
 `EditSkin`, with one `EditModePanel` per mode; override `panelOf` to change one.
 
-In a window wider than 800 the tools stand in a column beside the picture. The
-layout follows the window's width, not the platform, and a window may be resized
-in the middle of an edit. Escape goes one level back; where the platform shows
+`EditorLook()` lies as on a phone, and in a window wider than 800 has the tools
+in a column beside the picture; a window may be resized in the middle of an
+edit. `EditorLook.$Desktop` has bars that float over the window at every width,
+over the page behind it, blurred. `EditorLook.forEnvironment` is the one for the
+platform, and what `MediaEditor.open` shows without a look of yours. Escape goes one level back; where the platform shows
 undo for the whole edit, Ctrl+Z (Cmd+Z on Apple systems) and its redo work too.
 On a desktop Enter keeps what a tool did, and Delete, Ctrl+D and Ctrl+S work on
 what is selected.
@@ -82,6 +84,31 @@ EditPolicy change(EditPolicy preset) => preset.copyWith(
     EditShortcut.done: const [],
     EditShortcut.flip: const [EditKeys.command(LogicalKeyboardKey.keyE)],
   },
+);
+```
+
+A value of the window, and a part of it that is yours:
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+class OwnSkin extends EditorSkin {
+  const OwnSkin(super.look);
+
+  // A plain plate in place of the blurred page.
+  @override
+  Widget buildBackdrop(BuildContext context) =>
+      const ColoredBox(color: Color(0xE6101010));
+}
+
+const preset = EditorLook.$Desktop;
+final skin = OwnSkin(
+  preset.copyWith(
+    tokens: preset.tokens.copyWith(
+      window: preset.tokens.window.copyWith(barWidth: 520),
+    ),
+  ),
 );
 ```
 

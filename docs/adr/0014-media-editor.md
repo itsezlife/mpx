@@ -381,7 +381,20 @@ asset of an animated entity (held, below).
 - **What differs on a desktop is a value, not a widget.** The form is a value of
   the look (`EditorLook.form`) and not a method to override: the panels hold the
   look alone, and an override in the skin would not reach them. Without one the
-  live width decides, on desktops too until the window form has parts.
+  live width decides. `EditorLook.forEnvironment` is the one place that asks for
+  the platform: macOS, Windows and Linux have the window at every width.
+- **The window's bars leave whole.** They go down two heights of the window and
+  the next ones come from there, 100 ms each way, with no fade. A second bar has
+  its place kept while there is one, so the picture stands when a tool comes.
+- **A way between tools can be turned back** where the timing says so
+  (`EditSwitchTiming.isInterruptible`). The leg that is under way goes on from
+  the share it is at, for as much of its length as is left; the mode that
+  leaves comes back without having been left. On phones and the web a command on
+  the way is dropped, as before.
+- **The backdrop blurs what is behind it live**, and fades by the alpha of its
+  own filter: inside of a fading layer a blur has nothing behind it to read. So
+  such a skin gives its opening share down (`EditOpening`), and the surface
+  fades the rest. The dim under the blur is taken back in the filter's matrix.
 - **The two legs of a switch have lengths of their own**, for the bars, the
   controls and the picture each. A part without a length is there as its leg
   begins, so a desktop's bars can change over a picture that stands.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On desktops the picker's tools have the look of the editor's window.
+- **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is
+  the platform's.
 - A video this device cannot encode is told of once and offers no tools.
 - `PickerEditor.open` shows a video in the chosen quality, as the page does.
 - A zoomed picture on the picker's viewer asks for no frames while it lies

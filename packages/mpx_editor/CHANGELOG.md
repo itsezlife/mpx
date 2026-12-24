@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- The editor's window on macOS, Windows and Linux, at every width: bars that
+  float over the page, which is blurred behind; the crop at rest, a second bar
+  in a tool. `EditorLook.forEnvironment` picks it, and `MediaEditor.open` does
+  without a look. Its values are `EditorWindowTokens` and
+  `EditorBackdropTokens`, its parts the `EditorWindow…` widgets.
+- `EditSwitchTiming.isInterruptible`: a tool can be left or entered while the
+  bars are on their way, which go on from where they are. On in `$Desktop`.
+- `EditorGlyph.playing`: a sign that moves once under the pointer.
+- `CropPolicy.gridOnPress`, `CropMotion.gridComes` and `copyWith`, and in
+  `CropFrameTokens` `dimsAll`, `outlinesShape` and `handleShare`.
+- `EditOpening`, `EditSurfaceLayout$Window`, `EditSliding`, `EditorDrawRow`,
+  `EditorDrawControls` and `EditorLabels.cornersHint`.
+- **Breaking:** desktops rest in the crop (`EditPolicy.$Desktop.restsInCrop`).
+- **Breaking:** `EditSurface.padding` and `EditSurfaceMetrics.resting` can be
+  null: then the skin's layout says where the picture rests.
+- **Breaking:** `EditorDrawOverlay.hasControls` is `hasSize` and `hasTop`.
 - Every class of the look has `copyWith`, and `EditorLook.$Desktop` is a preset
   for a window. Take a preset and change one value.
 - `EditorLook.form` (`EditorForm`): the parts lie as on a phone, in a column, or

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -106,6 +106,7 @@ final class PickerHarness {
     PickerEditor? editor,
     PlayerPool? players,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
+    TargetPlatform? platform,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -135,57 +136,62 @@ final class PickerHarness {
           child: AssetCacheProvider(
             scope: scope,
             // A host that gives no text root: every surface sets its own.
-            child: unthemedHost(
-              Navigator(
-                onGenerateRoute: (_) => PageRouteBuilder<void>(
-                  pageBuilder: (context, _, _) => _viewerPolicy(
-                    viewerPolicy,
-                    LibraryPicker(
-                      library: library,
-                      selection: picker ?? selection,
-                      labels: gridLabels,
-                      stateLabels: stateLabels,
-                      policy: policy,
-                      mediaAllowed: mediaAllowed,
-                      notAllowedText: 'Media is not allowed here',
-                      cameraDenied: cameraDenied,
-                      onCamera: () => cameras++,
-                      onCameraTap: () => cameraTaps++,
-                      onCameraLongPress: () => cameraLongPresses++,
-                      onRefused: (key, reason) => refusals.add((key, reason)),
-                      controller: controller,
-                      lookup: lookup,
-                      gridBuilder: gridBuilder,
-                      chromeOverGrid: chromeOverGrid,
-                      statusBuilder: statusBuilder,
-                      editor: editor,
-                      players: players,
-                      key: pickerKey,
-                      captures: captures,
-                      opensFirstCapture: opensFirstCapture,
-                      onViewerClosed: onViewerClosed,
-                      cameraSlotBuilder: cameraSlot
-                          ? (context, value) {
-                              signals.add(value.value);
-                              value.addListener(() => signals.add(value.value));
-                              return const SizedBox.expand(
-                                key: ValueKey('camera'),
-                              );
-                            }
-                          : null,
-                      onReorder: reorder ? selection.move : null,
-                      viewerTitle: viewerTitle,
-                      viewerBottomSlotHoldsKeyboard: slotHoldsKeyboard,
-                      onRemoved: onRemoved,
-                      viewerBottomBuilder: viewerSlot
-                          ? (context, item) {
-                              slotItems.add(item);
-                              return const SizedBox(
-                                key: ValueKey('slot'),
-                                height: 60,
-                              );
-                            }
-                          : slotBuilder,
+            child: _on(
+              platform,
+              unthemedHost(
+                Navigator(
+                  onGenerateRoute: (_) => PageRouteBuilder<void>(
+                    pageBuilder: (context, _, _) => _viewerPolicy(
+                      viewerPolicy,
+                      LibraryPicker(
+                        library: library,
+                        selection: picker ?? selection,
+                        labels: gridLabels,
+                        stateLabels: stateLabels,
+                        policy: policy,
+                        mediaAllowed: mediaAllowed,
+                        notAllowedText: 'Media is not allowed here',
+                        cameraDenied: cameraDenied,
+                        onCamera: () => cameras++,
+                        onCameraTap: () => cameraTaps++,
+                        onCameraLongPress: () => cameraLongPresses++,
+                        onRefused: (key, reason) => refusals.add((key, reason)),
+                        controller: controller,
+                        lookup: lookup,
+                        gridBuilder: gridBuilder,
+                        chromeOverGrid: chromeOverGrid,
+                        statusBuilder: statusBuilder,
+                        editor: editor,
+                        players: players,
+                        key: pickerKey,
+                        captures: captures,
+                        opensFirstCapture: opensFirstCapture,
+                        onViewerClosed: onViewerClosed,
+                        cameraSlotBuilder: cameraSlot
+                            ? (context, value) {
+                                signals.add(value.value);
+                                value.addListener(
+                                  () => signals.add(value.value),
+                                );
+                                return const SizedBox.expand(
+                                  key: ValueKey('camera'),
+                                );
+                              }
+                            : null,
+                        onReorder: reorder ? selection.move : null,
+                        viewerTitle: viewerTitle,
+                        viewerBottomSlotHoldsKeyboard: slotHoldsKeyboard,
+                        onRemoved: onRemoved,
+                        viewerBottomBuilder: viewerSlot
+                            ? (context, item) {
+                                slotItems.add(item);
+                                return const SizedBox(
+                                  key: ValueKey('slot'),
+                                  height: 60,
+                                );
+                              }
+                            : slotBuilder,
+                      ),
                     ),
                   ),
                 ),
@@ -197,6 +203,14 @@ final class PickerHarness {
     );
     await settle(tester);
   }
+
+  // Without a platform the theme is the one an app without any gets.
+  static Widget _on(TargetPlatform? platform, Widget child) => platform == null
+      ? child
+      : Theme(
+          data: ThemeData(platform: platform),
+          child: child,
+        );
 
   /// Pumps four 50 ms frames, then checks no text on screen is drawn in a
   /// fallback style.

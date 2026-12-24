@@ -38,6 +38,7 @@ final class _Host {
     double keyboard = 0,
     bool slotHoldsKeyboard = false,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
+    TargetPlatform? platform,
   }) async {
     final host = _Host(tester, hasVideos: hasVideos, isEncodable: isEncodable);
     await host.picker.pump(
@@ -48,6 +49,7 @@ final class _Host {
       slotBuilder: slotBuilder,
       slotHoldsKeyboard: slotHoldsKeyboard,
       keyboard: keyboard,
+      platform: platform,
     );
     host.show();
     await tester.tap(cell(index));
@@ -765,5 +767,28 @@ void main() {
       await h.frames(4);
       expect(find.byType(EditorVideoControls), findsOneWidget);
     });
+  });
+
+  testWidgets('without a skin of the host the tools look as the platform has '
+      'them', (tester) async {
+    for (final (platform, look) in [
+      (TargetPlatform.macOS, EditorLook.$Desktop),
+      (TargetPlatform.windows, EditorLook.$Desktop),
+      (TargetPlatform.android, const EditorLook()),
+      (TargetPlatform.iOS, const EditorLook()),
+    ]) {
+      final h = await _Host.open(tester, platform: platform);
+      final skin = h.edit.editor.skinOf(tester.element(_press('Draw')));
+      expect((skin as EditorSkin).look, look, reason: platform.name);
+      await h.goInto('Draw');
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byType(EditorWindowDrawBar),
+        look.form == EditorForm.window ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(_press('Cancel').hitTestable());
+      await h.until(() => h.isIdle);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }
