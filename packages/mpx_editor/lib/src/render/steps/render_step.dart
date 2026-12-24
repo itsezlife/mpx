@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
+import 'package:mpx_editor/src/render/host_pictures.dart';
 import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
@@ -98,6 +100,23 @@ final class RenderScope {
 
   /// What plays; null where one moment is drawn, which is the first.
   final PreviewMotion? motion;
+
+  /// The longest side a picture that lies over this one is asked for. It does
+  /// not follow the entity's scale: a pinch would wait for the host.
+  static const int _maxLaidSide = 1920;
+
+  /// The same, in a picture of this size.
+  late final int laidSide = math.min(
+    _maxLaidSide,
+    math.max(pixels.width, pixels.height),
+  );
+
+  /// The host's pictures. The maker of the scope lets them go.
+  late final HostPictures hostPictures = HostPictures(
+    content,
+    maxSide: laidSide,
+    motion: motion,
+  );
 
   /// How much is seen of what the cutout takes away; only a preview sets it.
   /// Every frame reads it again.

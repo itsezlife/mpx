@@ -10,6 +10,7 @@ import 'canvas/crop_view_test.dart' as crop_view_test;
 import 'canvas/edit_canvas_controller_test.dart' as edit_canvas_controller_test;
 import 'canvas/edit_canvas_test.dart' as edit_canvas_test;
 import 'canvas/entities_on_canvas_test.dart' as entities_on_canvas_test;
+import 'canvas/entity_text_emoji_test.dart' as entity_text_emoji_test;
 import 'canvas/entity_text_field_test.dart' as entity_text_field_test;
 import 'canvas/entity_text_parity_test.dart' as entity_text_parity_test;
 import 'canvas/paint_on_canvas_test.dart' as paint_on_canvas_test;
@@ -45,6 +46,7 @@ void main() {
   group('edit_canvas_controller_test', edit_canvas_controller_test.main);
   group('edit_canvas_test', edit_canvas_test.main);
   group('entities_on_canvas_test', entities_on_canvas_test.main);
+  group('entity_text_emoji_test', entity_text_emoji_test.main);
   group('entity_text_field_test', entity_text_field_test.main);
   group('entity_text_parity_test', entity_text_parity_test.main);
   group('paint_on_canvas_test', paint_on_canvas_test.main);

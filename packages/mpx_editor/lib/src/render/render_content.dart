@@ -15,6 +15,7 @@ final class RenderContent {
     this.asset,
     this.entityPicture,
     this.typefaces = EntityTypefaces.system,
+    this.leftOut = const {},
   });
 
   /// Assets as files in [directory], as a host stores them.
@@ -37,6 +38,18 @@ final class RenderContent {
   /// What the texts' typefaces are: the same as the policy of whoever edits
   /// them.
   final EntityTypefaces typefaces;
+
+  /// The pictures inside of texts whose places stay empty, because something
+  /// else draws them. An entity that is such a picture as a whole is drawn.
+  final Set<HostContentKey> leftOut;
+
+  /// This content with the places of [pictures] in texts left empty.
+  RenderContent leavingOut(Set<HostContentKey> pictures) => RenderContent(
+    asset: asset,
+    entityPicture: entityPicture,
+    typefaces: typefaces,
+    leftOut: pictures,
+  );
 
   /// The picture in the file [id], within [maxSide] pixels when given; the
   /// caller disposes it. Fails with [EditRenderFailed.missingAsset].

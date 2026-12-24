@@ -129,7 +129,7 @@ class _EntitiesPageState extends State<EntitiesPage> {
         preview: preview,
         overlay: EntityTextField(
           controller: entities,
-          content: _content,
+          pictures: preview.pictures,
           hint: 'Text',
         ),
       ),

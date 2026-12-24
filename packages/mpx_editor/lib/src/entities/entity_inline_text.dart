@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -11,28 +9,48 @@ import 'package:mpx_core/mpx_core.dart';
 /// back.
 @immutable
 final class EntityInlineText {
-  const EntityInlineText._(this.text, this.pictures);
+  EntityInlineText._(this.text, List<EntityInlinePicture> pictures)
+    : pictures = List.unmodifiable(pictures);
 
   /// The text of [entity].
-  factory EntityInlineText.of(EditEntity$Text entity) {
+  factory EntityInlineText.of(EditEntity$Text entity) =>
+      EntityInlineText.fromRecipe(entity.text, entity.pictures);
+
+  /// [whole] with [ranges] of it shown as pictures, in their order.
+  factory EntityInlineText.fromRecipe(
+    String whole,
+    List<InlinePicture> ranges,
+  ) {
     final text = StringBuffer();
     final pictures = <EntityInlinePicture>[];
     var end = 0;
-    for (final picture in entity.pictures) {
-      text.write(entity.text.substring(end, picture.start));
+    for (final picture in ranges) {
+      text.write(whole.substring(end, picture.start));
       pictures.add(
         EntityInlinePicture(
           offset: text.length,
-          replaces: entity.text.substring(picture.start, picture.end),
+          replaces: whole.substring(picture.start, picture.end),
           content: picture.content,
         ),
       );
       text.write(placeholder);
       end = picture.end;
     }
-    text.write(entity.text.substring(end));
-    return EntityInlineText._('$text', List.unmodifiable(pictures));
+    text.write(whole.substring(end));
+    return EntityInlineText._('$text', pictures);
   }
+
+  /// Letters alone.
+  factory EntityInlineText.letters(String text) =>
+      EntityInlineText._(text, const []);
+
+  /// One picture alone.
+  factory EntityInlineText.picture({
+    required String replaces,
+    required HostContentKey content,
+  }) => EntityInlineText._(placeholder, [
+    EntityInlinePicture(offset: 0, replaces: replaces, content: content),
+  ]);
 
   /// The character that holds a picture's place.
   static const String placeholder = '\uFFFC';
@@ -43,38 +61,46 @@ final class EntityInlineText {
   /// The pictures, in the order of the [text].
   final List<EntityInlinePicture> pictures;
 
-  /// This text after an edit made it say [next], with the pictures the edit
-  /// left alone. [caret] is where the caret was put, which tells two pictures
-  /// side by side apart when one is deleted.
-  EntityInlineText change(String next, {int? caret}) {
-    if (next == text) return this;
-    final most = math.min(text.length, next.length);
-    var after = 0;
-    if (caret != null &&
-        caret >= 0 &&
-        next.length - caret <= most &&
-        text.endsWith(next.substring(math.min(caret, next.length)))) {
-      after = math.max(0, next.length - caret);
-    }
-    var before = 0;
-    while (before < most - after && text[before] == next[before]) {
-      before++;
-    }
-    while (after < most - before &&
-        text[text.length - 1 - after] == next[next.length - 1 - after]) {
-      after++;
-    }
-    final by = next.length - text.length;
-    return EntityInlineText._(
-      next,
-      List.unmodifiable([
+  /// What is from [start] to before [end].
+  EntityInlineText part(int start, int end) =>
+      EntityInlineText._(text.substring(start, end), [
         for (final picture in pictures)
-          if (picture.offset < before)
-            picture
-          else if (picture.offset >= text.length - after)
-            picture._movedBy(by),
-      ]),
-    );
+          if (picture.offset >= start && picture.offset < end)
+            picture._movedBy(-start),
+      ]);
+
+  /// This text with [piece] in place of what is from [start] to before [end].
+  EntityInlineText replaced(int start, int end, EntityInlineText piece) =>
+      EntityInlineText._(text.replaceRange(start, end, piece.text), [
+        for (final picture in pictures)
+          if (picture.offset < start) picture,
+        for (final picture in piece.pictures) picture._movedBy(start),
+        for (final picture in pictures)
+          if (picture.offset >= end)
+            picture._movedBy(piece.text.length - (end - start)),
+      ]);
+
+  /// Where the recipe's text has what is at [place] here.
+  int placeInRecipe(int place) {
+    var moved = place;
+    for (final picture in pictures) {
+      if (picture.offset < place) moved += picture.replaces.length - 1;
+    }
+    return moved;
+  }
+
+  /// Where this has what is at [place] of the recipe's text. A place inside of
+  /// a picture's range is the one before the picture.
+  int placeOf(int place) {
+    var moved = place;
+    for (final picture in pictures) {
+      final length = picture.replaces.length;
+      if (moved <= picture.offset) break;
+      moved = moved < picture.offset + length
+          ? picture.offset
+          : moved - (length - 1);
+    }
+    return moved;
   }
 
   /// The text and its pictures as a recipe keeps them.

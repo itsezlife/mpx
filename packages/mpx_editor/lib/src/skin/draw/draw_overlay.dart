@@ -56,10 +56,7 @@ class EditorDrawOverlay extends StatelessWidget {
         EntityMarks(controller: entities, tokens: draw.marks),
         EntityTextField(
           controller: entities,
-          content: RenderContent(
-            entityPicture: session.entityPicture,
-            typefaces: entities.policy.typefaces,
-          ),
+          pictures: session.preview?.pictures,
           hint: draw.labels.textHint,
         ),
         if (hasControls)

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -11,8 +10,9 @@ import 'package:mpx_editor/src/entities/entity_inline_text.dart';
 import 'package:mpx_editor/src/entities/entity_text_format.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
 import 'package:mpx_editor/src/render/canvas/entity_text_handles.dart';
-import 'package:mpx_editor/src/render/edit_render_failed.dart';
-import 'package:mpx_editor/src/render/render_content.dart';
+import 'package:mpx_editor/src/render/canvas/entity_text_picture.dart';
+import 'package:mpx_editor/src/render/canvas/entity_typing.dart';
+import 'package:mpx_editor/src/render/host_pictures.dart';
 
 /// The field over a text that is edited in place: it appears when [controller]
 /// starts to edit one, where the text stands, turned and as large as it is,
@@ -25,7 +25,11 @@ import 'package:mpx_editor/src/render/render_content.dart';
 /// EditCanvas(
 ///   controller: canvas,
 ///   preview: preview,
-///   overlay: EntityTextField(controller: entities, hint: 'Text'),
+///   overlay: EntityTextField(
+///     controller: entities,
+///     pictures: preview.pictures,
+///     hint: 'Text',
+///   ),
 /// )
 /// ```
 ///
@@ -35,28 +39,39 @@ import 'package:mpx_editor/src/render/render_content.dart';
 /// The keyboard is the field's while there is an edit. When it ends the
 /// keyboard closes, and whatever had the focus before does not get it back.
 /// A focus lost meanwhile (to a control of the editor, say) ends nothing; a
-/// tap on the text takes it again.
+/// tap on the text takes it again. While [EntitiesController.wantsKeyboard] is
+/// false the field goes on without one, for a panel that has its place; a tap
+/// on the text wants it back.
+///
+/// A host's picture in the text is one character of it. It plays here as it
+/// does in the preview, at the same moment.
 class EntityTextField extends StatelessWidget {
   /// Shows the text [controller] edits.
   const EntityTextField({
     required this.controller,
-    this.content = const RenderContent(),
+    this.pictures,
     this.hint,
     this.keyboardAppearance = Brightness.dark,
+    this.onEscape,
     super.key,
   });
 
   /// The entities. The host's to make and to dispose.
   final EntitiesController controller;
 
-  /// Where the pictures inside a text come from: the same as the preview's.
-  final RenderContent content;
+  /// The pictures inside a text: those of the preview it lies over
+  /// (`EditPreview.pictures`). Without them their places stay empty.
+  final HostPictures? pictures;
 
   /// What an empty text shows; null for nothing.
   final String? hint;
 
   /// How the keyboard looks where it follows the app.
   final Brightness keyboardAppearance;
+
+  /// Has the first say when Escape is pressed: true when something else was
+  /// closed by it, and the edit goes on.
+  final bool Function()? onEscape;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -68,9 +83,10 @@ class EntityTextField extends StatelessWidget {
             entities: controller,
             text: text,
             box: box,
-            content: content,
+            pictures: pictures,
             hint: hint,
             keyboardAppearance: keyboardAppearance,
+            onEscape: onEscape,
           ),
           _ => const SizedBox.shrink(),
         },
@@ -82,18 +98,20 @@ class _Field extends StatefulWidget {
     required this.entities,
     required this.text,
     required this.box,
-    required this.content,
+    required this.pictures,
     required this.hint,
     required this.keyboardAppearance,
+    required this.onEscape,
     super.key,
   });
 
   final EntitiesController entities;
   final EditEntity$Text text;
   final EntityBox box;
-  final RenderContent content;
+  final HostPictures? pictures;
   final String? hint;
   final Brightness keyboardAppearance;
+  final bool Function()? onEscape;
 
   @override
   State<_Field> createState() => _FieldState();
@@ -122,10 +140,29 @@ class _FieldState extends State<_Field>
   @override
   bool get selectionEnabled => true;
 
-  late final TextSelectionGestureDetectorBuilder _gestures =
-      TextSelectionGestureDetectorBuilder(delegate: this);
+  late final _Gestures _gestures = _Gestures(
+    delegate: this,
+    onTap: () => widget.entities.showKeyboard(),
+  );
   final FocusNode _focus = FocusNode(debugLabel: 'EntityTextField');
-  late final _Typing _typing = _Typing(EntityInlineText.of(widget.text));
+  late final EntityTyping _typing = EntityTyping(
+    widget.entities,
+    EntityInlineText.of(widget.text),
+  );
+  late final Map<Type, Action<Intent>> _clipboard = {
+    CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
+      onInvoke: (intent) {
+        _copy(intent.cause, cuts: intent.collapseSelection);
+        return null;
+      },
+    ),
+    PasteTextIntent: CallbackAction<PasteTextIntent>(
+      onInvoke: (intent) {
+        _paste(intent.cause);
+        return null;
+      },
+    ),
+  };
   late EntityTextPainters _painters = _newPainters();
   bool _showsHandles = false;
 
@@ -138,23 +175,36 @@ class _FieldState extends State<_Field>
   void initState() {
     super.initState();
     _typing.addListener(_tellEntity);
-    widget.entities.addListener(_followEntity);
+    _listen(widget.entities);
     // Kept until the field is in the tree.
-    _focus.requestFocus();
+    _focus
+      ..addListener(_onFocus)
+      ..requestFocus();
   }
 
   @override
   void didUpdateWidget(_Field oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.entities != widget.entities) {
-      oldWidget.entities.removeListener(_followEntity);
-      widget.entities.addListener(_followEntity);
+      _unlisten(oldWidget.entities);
+      _listen(widget.entities);
+      _typing.entities = widget.entities;
     }
     if (widget.entities.source != _painters.source ||
         widget.entities.policy.typefaces != _painters.typefaces) {
       _painters.dispose();
       _painters = _newPainters();
     }
+  }
+
+  void _listen(EntitiesController entities) {
+    entities.addListener(_followEntity);
+    entities.wantsKeyboard.addListener(_followKeyboard);
+  }
+
+  void _unlisten(EntitiesController entities) {
+    entities.removeListener(_followEntity);
+    entities.wantsKeyboard.removeListener(_followKeyboard);
   }
 
   // Before the focus node leaves the tree: a node that goes with the focus
@@ -174,7 +224,7 @@ class _FieldState extends State<_Field>
 
   @override
   void dispose() {
-    widget.entities.removeListener(_followEntity);
+    _unlisten(widget.entities);
     _typing.dispose();
     _focus.dispose();
     _painters.dispose();
@@ -190,17 +240,52 @@ class _FieldState extends State<_Field>
 
   void _tellEntity() {
     final entity = _entity;
-    if (entity == null || EntityInlineText.of(entity) == _typing.inline) return;
+    if (entity == null) return;
+    final selection = _typing.selectionInRecipe;
+    if (EntityInlineText.of(entity) == _typing.inline) {
+      widget.entities.editSelection = selection;
+      return;
+    }
     final (text, pictures) = _typing.inline.inRecipe;
-    widget.entities.editText(text, pictures: pictures);
+    widget.entities.editText(text, pictures: pictures, selection: selection);
   }
 
-  // Someone else changed it: a picker that puts an emoji in, say.
+  // Someone else changed it: a panel that puts an emoji in, say.
   void _followEntity() {
     final entity = _entity;
     if (entity == null) return;
     final inline = EntityInlineText.of(entity);
-    if (inline != _typing.inline) _typing.inline = inline;
+    if (inline != _typing.inline) {
+      _typing.take(inline, widget.entities.editSelection);
+    }
+  }
+
+  // A field that gets the focus asks for the keyboard, right after this.
+  void _onFocus() {
+    if (!_focus.hasFocus || widget.entities.wantsKeyboard.value) return;
+    scheduleMicrotask(_followKeyboard);
+  }
+
+  // The focus stays either way, and the caret with it.
+  void _followKeyboard() {
+    if (!mounted || _entity == null) return;
+    if (widget.entities.wantsKeyboard.value) {
+      editableTextKey.currentState?.requestKeyboard();
+    } else {
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.hide'));
+    }
+  }
+
+  void _copy(SelectionChangedCause cause, {bool cuts = false}) {
+    if (editableTextKey.currentState case final field?) {
+      _typing.copy(field, cause, cuts: cuts);
+    }
+  }
+
+  void _paste(SelectionChangedCause cause) {
+    if (editableTextKey.currentState case final field?) {
+      unawaited(_typing.paste(field, cause));
+    }
   }
 
   // --- Keys and selection -----------------------------------------------------
@@ -212,7 +297,9 @@ class _FieldState extends State<_Field>
             !_typing.value.composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    if (event is KeyDownEvent) widget.entities.cancelEdit();
+    if (event is KeyDownEvent && !(widget.onEscape?.call() ?? false)) {
+      widget.entities.cancelEdit();
+    }
     return KeyEventResult.handled;
   }
 
@@ -306,7 +393,13 @@ class _FieldState extends State<_Field>
                         ),
                       SizedBox(
                         width: format.width + _editableGap + caret,
-                        child: _asInRender(context, _editable(format, caret)),
+                        child: _asInRender(
+                          context,
+                          Actions(
+                            actions: _clipboard,
+                            child: _editable(format, caret),
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -386,87 +479,41 @@ class _FieldState extends State<_Field>
       };
 
   // The platform's own, which brings its text styles with it.
-  static Widget _menu(BuildContext context, EditableTextState state) =>
+  Widget _menu(BuildContext context, EditableTextState state) =>
       EntityTextHandles.asOnScreen(
         state,
         AdaptiveTextSelectionToolbar.buttonItems(
           anchors: EntityTextHandles.menuAnchors(state),
-          buttonItems: state.contextMenuButtonItems,
+          buttonItems: [
+            for (final item in state.contextMenuButtonItems)
+              switch (item.type) {
+                ContextMenuButtonType.copy => item.copyWith(
+                  onPressed: () => _copy(SelectionChangedCause.toolbar),
+                ),
+                ContextMenuButtonType.cut => item.copyWith(
+                  onPressed: () =>
+                      _copy(SelectionChangedCause.toolbar, cuts: true),
+                ),
+                ContextMenuButtonType.paste => item.copyWith(
+                  onPressed: () => _paste(SelectionChangedCause.toolbar),
+                ),
+                _ => item,
+              },
+          ],
         ),
       );
 
   InlineSpan _pictureSpan(EntityInlinePicture picture, double side) =>
       WidgetSpan(
         alignment: PlaceholderAlignment.middle,
-        child: _InlinePicture(
+        child: EntityTextPicture(
           key: ValueKey(picture.content.value),
-          picture: picture.content,
+          content: picture.content,
+          pictures: widget.pictures,
           side: side,
-          pixels:
-              (side * widget.box.scale * MediaQuery.devicePixelRatioOf(context))
-                  .ceil(),
-          content: widget.content,
+          scale: widget.box.scale,
         ),
       );
-}
-
-/// The field's text, which knows its pictures and looks as the render draws
-/// it.
-final class _Typing extends TextEditingController {
-  _Typing(this._inline)
-    : super.fromValue(
-        TextEditingValue(
-          text: _inline.text,
-          selection: TextSelection.collapsed(offset: _inline.text.length),
-        ),
-      );
-
-  late EntityTextFormat format;
-  late InlineSpan Function(EntityInlinePicture picture, double side) pictureOf;
-
-  EntityInlineText _inline;
-  EntityInlineText get inline => _inline;
-
-  /// Takes a text that was not typed here; the caret goes where it changed.
-  set inline(EntityInlineText inline) {
-    final (from, to) = (_inline.text, inline.text);
-    var after = 0;
-    while (after < math.min(from.length, to.length) &&
-        from[from.length - 1 - after] == to[to.length - 1 - after]) {
-      after++;
-    }
-    _inline = inline;
-    super.value = TextEditingValue(
-      text: to,
-      selection: TextSelection.collapsed(
-        offset: from == to
-            ? value.selection.end.clamp(0, to.length)
-            : to.length - after,
-      ),
-    );
-  }
-
-  @override
-  set value(TextEditingValue next) {
-    if (next.text != _inline.text) {
-      _inline = _inline.change(
-        next.text,
-        caret: next.selection.isValid ? next.selection.end : null,
-      );
-    }
-    super.value = next;
-  }
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    required bool withComposing,
-    TextStyle? style,
-  }) => format.span(
-    typed: _inline,
-    composing: withComposing ? value.composing : TextRange.empty,
-    pictureOf: (picture) => pictureOf(picture, format.pictureSide),
-  );
 }
 
 /// The place of the text in its box: what takes a tap.
@@ -494,64 +541,16 @@ class _FramePainter extends CustomPainter {
   bool shouldRepaint(_FramePainter oldDelegate) => oldDelegate.text != text;
 }
 
-/// A host's picture among the letters; its place stays empty until it is
-/// there, or when the host has none, which the render is to report.
-class _InlinePicture extends StatefulWidget {
-  const _InlinePicture({
-    required this.picture,
-    required this.side,
-    required this.pixels,
-    required this.content,
-    super.key,
-  });
+/// Tells the entities of a tap on the text: whoever took the keyboard's place
+/// has to give it back.
+class _Gestures extends TextSelectionGestureDetectorBuilder {
+  _Gestures({required super.delegate, required this.onTap});
 
-  final HostContentKey picture;
-  final double side;
-  final int pixels;
-  final RenderContent content;
+  final VoidCallback onTap;
 
   @override
-  State<_InlinePicture> createState() => _InlinePictureState();
-}
-
-class _InlinePictureState extends State<_InlinePicture> {
-  ui.Image? _image;
+  bool get onUserTapAlwaysCalled => true;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    final ui.Image image;
-    try {
-      image = await widget.content.loadEntityStill(
-        widget.picture,
-        widget.pixels,
-      );
-    } on EditRenderFailed {
-      return;
-    }
-    if (!mounted) return image.dispose();
-    setState(() => _image = image);
-  }
-
-  @override
-  void dispose() {
-    _image?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: widget.side,
-    child: _image == null
-        ? null
-        : RawImage(
-            image: _image,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-          ),
-  );
+  void onUserTap() => onTap();
 }

@@ -8,6 +8,7 @@ import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
+import 'package:mpx_editor/src/render/host_pictures.dart';
 import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
@@ -18,7 +19,8 @@ import 'package:mpx_editor/src/render/render_content.dart';
 /// exported. Set [recipe] for each change, a slider's every move too, and
 /// draw when it notifies; nothing is skipped and nothing waits.
 ///
-/// Host content that moves plays in it: draw when [motion] notifies too.
+/// Host content that moves plays in it: draw when [motion] notifies too. Over a
+/// video it is where the export has it at that moment of the video.
 sealed class EditPreview extends ChangeNotifier {
   EditPreview._(this._recipe, {required bool plays})
     : _plays = plays,
@@ -94,6 +96,9 @@ sealed class EditPreview extends ChangeNotifier {
   /// still would fail with this.
   Object? get failure;
 
+  /// The host's pictures it shows, for a field that lies over it.
+  HostPictures get pictures;
+
   /// Draws the result into a rectangle of [size] at the origin, cut to [clip]
   /// when the output will be. Keep the shape of [frame].
   void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip});
@@ -143,6 +148,9 @@ final class EditPreview$Photo extends EditPreview {
     _picture.scope.ghost = ghost;
     notifyListeners();
   }
+
+  @override
+  HostPictures get pictures => _picture.scope.hostPictures;
 
   @override
   bool get isSettled => _picture.isSettled;
@@ -255,7 +263,17 @@ final class EditPreview$Video extends EditPreview {
       _frame?.picture.show(_coloured);
     }
     _over.show(recipe.withAdjust(null).withCutout(null));
+    _followTime();
   }
+
+  // What the export goes by: a loop begins at the trimmed start. The time of a
+  // frame that stands is known exactly, that of a moving one is the playhead's.
+  void _followTime() => motion.follow(
+    () =>
+        (surface.standingAt.value ?? surface.position) -
+        (_recipe.video?.trim?.start ?? Duration.zero),
+    isStanding: surface.standingAt.value != null,
+  );
 
   // The colours as the chain has them, what it leaves out left out here too,
   // and nothing of what lies over them.
@@ -267,6 +285,7 @@ final class EditPreview$Video extends EditPreview {
   // The surface stands on a frame, on another one, or moves.
   void _follow() {
     final at = surface.standingAt.value;
+    _followTime();
     if (surface.effects == null) return;
     if (at != _request?.at) {
       _request?.token.cancel();
@@ -326,6 +345,9 @@ final class EditPreview$Video extends EditPreview {
   bool get covers => _cover != null;
 
   // --- The picture -------------------------------------------------------------
+
+  @override
+  HostPictures get pictures => _over.scope.hostPictures;
 
   @override
   bool get isSettled =>

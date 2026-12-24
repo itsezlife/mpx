@@ -17,6 +17,10 @@ import 'package:mpx_editor/src/render/host_picture.dart';
 /// It rests, and nothing asks for frames, while no animated picture is seen,
 /// while [reducesMotion], and while [isHeld]. At rest for one of the last two
 /// each shows its first frame, as a still does.
+///
+/// Over a photo the time runs by itself. Over a video it is the video's, given
+/// with [follow]: each picture is at the frame the export has at that moment,
+/// and stands when the video does.
 final class PreviewMotion extends ChangeNotifier {
   /// Creates the motion; with [isHeld] nothing plays until it is let go.
   PreviewMotion({bool isHeld = false}) : _isHeld = isHeld;
@@ -33,10 +37,13 @@ final class PreviewMotion extends ChangeNotifier {
 
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final Map<MovingPicture, double> _seen = {};
+  final Map<Object, (MovingPicture picture, double side)> _joined = {};
   bool _isWatching = false;
   bool _isTelling = false;
   bool _isDisposed = false;
   Duration _time = Duration.zero;
+  Duration Function()? _clock;
+  bool _isStanding = false;
 
   /// Whether it wants [advance] on every frame.
   ValueListenable<bool> get needsFrames => _needsFrames;
@@ -69,18 +76,48 @@ final class PreviewMotion extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Takes the time from [clock] instead of counting it. While [isStanding]
+  /// the clock does not move: every picture goes to its frame at that moment
+  /// and no more is asked for. Call it again when the clock moves otherwise
+  /// than by itself.
+  void follow(Duration Function() clock, {required bool isStanding}) {
+    _clock = clock;
+    _isStanding = isStanding;
+    if (_isStanding) _askAll();
+    _tell();
+  }
+
   /// [passed] went by.
   void advance(Duration passed) {
     if (!_needsFrames.value) return;
-    _time += passed;
-    _seen.forEach((picture, side) {
+    if (_clock == null) _time += passed;
+    _askAll();
+  }
+
+  void _askAll() {
+    if (_isDisposed || _rests) return;
+    final time = _clock?.call() ?? _time;
+    _playing.forEach((picture, side) {
       final wanted = side * pixelRatio;
       picture._ask(
-        _time,
+        time.isNegative ? Duration.zero : time,
         _sides.firstWhere((side) => side >= wanted, orElse: () => maxSide),
       );
     });
   }
+
+  // What is seen, and how large.
+  Map<MovingPicture, double> get _playing {
+    if (_joined.isEmpty) return _seen;
+    final all = {..._seen};
+    for (final (picture, side) in _joined.values) {
+      all[picture] = math.max(all[picture] ?? 0, side);
+    }
+    return all;
+  }
+
+  bool get _wantsFrames =>
+      !_rests && !_isStanding && _playing.keys.any((picture) => picture.moves);
 
   /// Runs [paint] and takes what it draws ([imageOf]) for what is seen.
   void watch(VoidCallback paint) {
@@ -91,10 +128,27 @@ final class PreviewMotion extends ChangeNotifier {
     } finally {
       _isWatching = false;
     }
-    if (_seen.keys.any((picture) => picture.moves) != _needsFrames.value) {
-      _tell();
-    }
+    // Standing, it is not asked again by itself for what has just come.
+    if (_wantsFrames != _needsFrames.value || _isStanding) _tell();
   }
+
+  /// Plays [picture] for [viewer], which draws it itself ([shownOf]), [side]
+  /// logical pixels large, beside what the preview draws. Until it leaves
+  /// ([leave]).
+  void join(Object viewer, MovingPicture picture, double side) {
+    if (_isDisposed || _joined[viewer] == (picture, side)) return;
+    _joined[viewer] = (picture, side);
+    _tell();
+  }
+
+  /// [viewer] shows nothing any more.
+  void leave(Object viewer) {
+    if (_joined.remove(viewer) != null) _tell();
+  }
+
+  /// What [picture] shows now.
+  ui.Image shownOf(MovingPicture picture) =>
+      _rests ? picture.first : picture._shown;
 
   // After the frame's painting: who listens starts a ticker.
   void _tell() {
@@ -103,8 +157,8 @@ final class PreviewMotion extends ChangeNotifier {
     scheduleMicrotask(() {
       _isTelling = false;
       if (_isDisposed) return;
-      _needsFrames.value =
-          !_rests && _seen.keys.any((picture) => picture.moves);
+      _needsFrames.value = _wantsFrames;
+      if (_isStanding) _askAll();
     });
   }
 
@@ -115,20 +169,24 @@ final class PreviewMotion extends ChangeNotifier {
       final scale = math.sqrt(to[0] * to[0] + to[1] * to[1]);
       _seen[picture] = math.max(_seen[picture] ?? 0, box.longestSide * scale);
     }
-    return _rests ? picture.first : picture._shown;
+    return shownOf(picture);
   }
 
   /// Starts to play [picture], whose frame at zero is [first]; both are its
   /// from now on.
   MovingPicture play(HostPicture$Animated picture, ui.Image first) =>
       MovingPicture._(picture, first, () {
-        if (!_isDisposed) notifyListeners();
+        if (_isDisposed) return;
+        notifyListeners();
+        // The one it waited for may be of a moment that is over.
+        if (_isStanding) _tell();
       });
 
   @override
   void dispose() {
     _isDisposed = true;
     _seen.clear();
+    _joined.clear();
     _needsFrames.dispose();
     super.dispose();
   }

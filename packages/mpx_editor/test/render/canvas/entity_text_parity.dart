@@ -157,6 +157,8 @@ abstract final class EntityTextParity {
       policy: EntitiesPolicy.$Android.copyWith(typefaces: typefaces),
     );
     final size = Size(of.source.width * of.shown, of.source.height * of.shown);
+    final pictures = HostPictures(content, maxSide: 512);
+    addTearDown(pictures.dispose);
     entities
       ..viewChanged(
         CanvasView(
@@ -192,7 +194,7 @@ abstract final class EntityTextParity {
                   size: size,
                   child: EntityTextField(
                     controller: entities,
-                    content: content,
+                    pictures: pictures,
                   ),
                 ),
               ),

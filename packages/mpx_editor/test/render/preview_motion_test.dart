@@ -124,6 +124,7 @@ final class _Shown {
   /// Lets [time] pass at 60 frames a second.
   Future<void> pass(Duration time) async {
     for (var at = Duration.zero; at < time; at += _ms * 16) {
+      surface?.advance(_ms * 16);
       await pump(_ms * 16);
     }
     await pump();
@@ -142,6 +143,10 @@ void main() {
     testWidgets('plays over $over, frame by frame, and nothing is built or '
         'told', (tester) async {
       final shown = await _Shown.open(tester, isVideo: isVideo);
+      shown.surface
+        ?..play()
+        ..land();
+      await shown.pump();
       expect(await shown.frame(), 0);
       expect(shown.asksForFrames, isTrue);
 
@@ -160,18 +165,83 @@ void main() {
     });
   }
 
-  testWidgets('plays while the video stands still, and while it moves', (
-    tester,
-  ) async {
-    final shown = await _Shown.open(tester, isVideo: true);
-    expect(shown.surface!.state.value.playing, isFalse);
-    await shown.pass(_ms * 200);
-    final paused = await shown.frame();
-    expect(paused, greaterThan(3));
+  group('over a video it is where the export has it', () {
+    // Of the export's times, from the trimmed start: `FrameLoop.frameAt`.
+    int exported(Duration at) => FrameLoop(
+      size: const MediaDimensions(1, 1),
+      period: const Duration(seconds: 1),
+      frameRate: 30,
+    ).frameAt(at);
 
-    shown.surface!.play();
-    await shown.pass(_ms * 200);
-    expect(await shown.frame(), greaterThan(paused + 3));
+    testWidgets('and stands when the video does, asking for nothing', (
+      tester,
+    ) async {
+      final shown = await _Shown.open(tester, isVideo: true);
+      await shown.pass(_ms * 300);
+      expect(await shown.frame(), 0);
+      expect(shown.asksForFrames, isFalse);
+
+      shown.surface!.play();
+      await shown.pass(_ms * 320);
+      shown.surface!.pause();
+      await shown.pump();
+      final at = shown.surface!.standingAt.value!;
+      expect(await shown.frame(), exported(at));
+      expect(exported(at), greaterThan(7));
+      expect(shown.asksForFrames, isFalse);
+      await shown.pass(_ms * 300);
+      expect(await shown.frame(), exported(at));
+    });
+
+    testWidgets('at every place a paused video is taken to', (tester) async {
+      final shown = await _Shown.open(tester, isVideo: true);
+      for (final at in [400, 2200, 2700, 900, 0]) {
+        shown.surface!.seekTo(_ms * at);
+        await shown.pump();
+        await shown.pump();
+        final stands = shown.surface!.standingAt.value!;
+        expect(await shown.frame(), exported(stands), reason: '$at ms');
+      }
+    });
+
+    testWidgets('counted from the trimmed start, and nothing is before it', (
+      tester,
+    ) async {
+      final shown = await _Shown.open(tester, isVideo: true);
+      final trimmed = _recipe([
+        _entity(),
+      ]).withVideo(VideoPart(trim: VideoTrim(_ms * 700, _ms * 5000)));
+      shown.surface!.seekTo(_ms * 1200);
+      await shown.pump();
+      expect(await shown.frame(), 6);
+      shown.preview.recipe = trimmed;
+      await shown.pump();
+      expect(
+        await shown.frame(),
+        exported(shown.surface!.standingAt.value! - _ms * 700),
+      );
+      shown.surface!.seekTo(_ms * 300);
+      await shown.pump();
+      expect(await shown.frame(), 0);
+    });
+
+    testWidgets('also when a frame came late', (tester) async {
+      final shown = await _Shown.open(tester, isVideo: true);
+      shown.duck.hold = true;
+      shown.surface!.seekTo(_ms * 300);
+      await shown.pump();
+      shown.surface!.seekTo(_ms * 600);
+      await shown.pump();
+      shown.duck
+        ..hold = false
+        ..release();
+      await shown.pump();
+      await shown.pump();
+      expect(
+        await shown.frame(),
+        exported(shown.surface!.standingAt.value!),
+      );
+    });
   });
 
   testWidgets('asks for frames no larger than they are seen, nor than the '

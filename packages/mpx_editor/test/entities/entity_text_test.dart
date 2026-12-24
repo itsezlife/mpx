@@ -183,31 +183,45 @@ void main() {
       expect(_laid(entity).size.width, 2 * 90 + 2 * 108 + 60);
     });
 
-    test('stay with the text around them while it is typed', () {
+    test('a part taken out and put in elsewhere brings its pictures', () {
       final inline = EntityInlineText.of(entity);
-      for (final (next, caret, text, keys) in [
-        ('xa$mark${mark}b', 1, 'xa(one)(two)b', ['1', '2']),
-        ('a${mark}x${mark}b', 3, 'a(one)x(two)b', ['1', '2']),
-        ('a$mark${mark}bx', 5, 'a(one)(two)bx', ['1', '2']),
-        // Which of the two went is known by the caret.
-        ('a${mark}b', 1, 'a(two)b', ['2']),
-        ('a${mark}b', 2, 'a(one)b', ['1']),
-        ('ab', 1, 'ab', <String>[]),
-        ('', 0, '', <String>[]),
-        ('new', 3, 'new', <String>[]),
+      final middle = inline.part(1, 3);
+      expect(middle.inRecipe.$1, '(one)(two)');
+      for (final (start, end, piece, text, keys) in [
+        (0, 0, middle, '(one)(two)a(one)(two)b', ['1', '2', '1', '2']),
+        (2, 2, middle, 'a(one)(one)(two)(two)b', ['1', '1', '2', '2']),
+        (0, 4, middle, '(one)(two)', ['1', '2']),
+        (1, 2, EntityInlineText.letters('x'), 'ax(two)b', ['2']),
+        (2, 3, EntityInlineText.letters(''), 'a(one)b', ['1']),
+        // A mark that came with letters is a letter.
+        (4, 4, EntityInlineText.letters(mark), 'a(one)(two)b$mark', ['1', '2']),
       ]) {
-        final (says, pictures) = inline.change(next, caret: caret).inRecipe;
-        expect(says, text, reason: '$next at $caret');
+        final (says, pictures) = inline.replaced(start, end, piece).inRecipe;
+        expect(says, text);
         expect([for (final one in pictures) one.content.value], keys);
+        for (final one in pictures) {
+          expect(
+            says.substring(one.start, one.end),
+            one.content.value == '1' ? '(one)' : '(two)',
+          );
+        }
       }
     });
 
-    test('a pasted mark is a letter, not a picture', () {
-      final (text, pictures) = EntityInlineText.of(
-        _text('ab'),
-      ).change('a${mark}b').inRecipe;
-      expect(text, 'a${mark}b');
-      expect(pictures, isEmpty);
+    test('a place in the one is a place in the other', () {
+      final inline = EntityInlineText.of(entity);
+      for (final (place, inRecipe) in [
+        (0, 0),
+        (1, 1),
+        (2, 6),
+        (3, 11),
+        (4, 12),
+      ]) {
+        expect(inline.placeInRecipe(place), inRecipe);
+        expect(inline.placeOf(inRecipe), place);
+      }
+      // Inside of a picture there is none: it is before it.
+      expect(inline.placeOf(3), 1);
     });
   });
 }

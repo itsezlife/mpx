@@ -19,5 +19,6 @@ export 'edit_render.dart';
 export 'edit_render_failed.dart';
 export 'edit_source.dart';
 export 'host_picture.dart';
+export 'host_pictures.dart' show HostPictures;
 export 'preview_motion.dart' show PreviewMotion;
 export 'render_content.dart' show RenderContent;

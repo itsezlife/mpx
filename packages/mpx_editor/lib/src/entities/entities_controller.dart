@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -10,6 +11,7 @@ import 'package:mpx_editor/src/color/color_memory.dart';
 import 'package:mpx_editor/src/entities/entities_policy.dart';
 import 'package:mpx_editor/src/entities/entities_scene.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
+import 'package:mpx_editor/src/entities/entity_inline_text.dart';
 import 'package:mpx_editor/src/entities/entity_pick.dart';
 import 'package:mpx_editor/src/entities/entity_text_look.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
@@ -110,6 +112,7 @@ final class EntitiesController
   late final ValueNotifier<EntitiesState> _state;
   final ValueNotifier<EntitiesScene?> _scene = ValueNotifier(null);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  final ValueNotifier<bool> _wantsKeyboard = ValueNotifier(true);
   final ObserverList<ValueChanged<EntitiesEvent>> _listeners = ObserverList();
   final List<EntitiesEvent> _pending = [];
   bool _isDisposed = false;
@@ -186,6 +189,7 @@ final class EntitiesController
     _state.dispose();
     _scene.dispose();
     _needsFrames.dispose();
+    _wantsKeyboard.dispose();
     _painters.dispose();
   }
 
@@ -333,7 +337,7 @@ final class EntitiesController
           maxWidth: source.width - _policy.textMargin,
         ),
       );
-      _edit = _Edit(id, null);
+      _beginEdit(id, null);
     }
     _report();
     _publish();
@@ -410,17 +414,106 @@ final class EntitiesController
     _publish();
   }
 
-  /// The text being edited says [text] now, with [pictures] inside it. A
-  /// large paste makes its letters smaller ([EntitiesPolicy.pasteFit]).
-  void editText(String text, {Iterable<InlinePicture> pictures = const []}) {
+  /// The text being edited says [text] now, with [pictures] inside it, and
+  /// [selection] in it is what [editSelection] says from now on: behind what
+  /// changed when null. A large paste makes its letters smaller
+  /// ([EntitiesPolicy.pasteFit]).
+  void editText(
+    String text, {
+    Iterable<InlinePicture> pictures = const [],
+    TextRange? selection,
+  }) {
     final edited = selected;
-    if (_edit == null || edited is! EditEntity$Text) return;
+    final edit = _edit;
+    if (edit == null || edited is! EditEntity$Text) return;
+    edit.selection = selection ?? _behindChange(edited.text, text);
     final next = edited.copyWith(text: text, pictures: pictures);
     final isPaste =
         text.length - edited.text.length >= _policy.pasteFit.leastLetters;
     _replace(isPaste ? _fitted(next) : next);
     _publish();
   }
+
+  static TextRange _behindChange(String before, String after) {
+    final most = math.min(before.length, after.length);
+    var same = 0;
+    while (same < most &&
+        before[before.length - 1 - same] == after[after.length - 1 - same]) {
+      same++;
+    }
+    return TextRange.collapsed(after.length - same);
+  }
+
+  /// What stands for a picture in the recipe's text when there are no letters
+  /// that say it.
+  static const String pictureText = EntityInlineText.placeholder;
+
+  /// What is selected in the text being edited, or where the caret is, in the
+  /// recipe's text: there a picture is as long as the letters it replaces.
+  ///
+  /// The field keeps it. Nobody is told of a change.
+  TextRange get editSelection => _edit?.selection ?? TextRange.empty;
+  set editSelection(TextRange selection) => _edit?.selection = selection;
+
+  /// Types [text] into the text being edited, at the caret or in place of what
+  /// is selected: what a panel of emoji does. With [picture] it is the host's
+  /// picture of that name, one character of the text; [text] is then what it
+  /// says where there are only letters ([pictureText] when nothing does).
+  void insert(String text, {HostContentKey? picture}) {
+    if (text.isEmpty) return;
+    _type(
+      picture == null
+          ? EntityInlineText.letters(text)
+          : EntityInlineText.picture(replaces: text, content: picture),
+    );
+  }
+
+  /// Takes away what is selected in the text being edited, or the character
+  /// before the caret.
+  void deleteBack() => _type(EntityInlineText.letters(''), deletes: true);
+
+  void _type(EntityInlineText piece, {bool deletes = false}) {
+    final edited = selected;
+    if (_edit == null || edited is! EditEntity$Text) return;
+    final inline = EntityInlineText.of(edited);
+    final TextRange(:start, :end) = editSelection;
+    final to = inline.placeOf(end);
+    var from = inline.placeOf(start);
+    if (deletes && from == to) {
+      if (from == 0) return;
+      final isPicture = inline.pictures.any((one) => one.offset == from - 1);
+      from -= isPicture
+          ? 1
+          : inline.text.substring(0, from).characters.last.length;
+    }
+    final next = inline.replaced(from, to, piece);
+    final (text, pictures) = next.inRecipe;
+    editText(
+      text,
+      pictures: pictures,
+      selection: TextRange.collapsed(
+        next.placeInRecipe(from + piece.text.length),
+      ),
+    );
+  }
+
+  /// What was last copied out of a text here, as its letters say it and with
+  /// its pictures: a paste of the same letters brings the pictures back. The
+  /// field keeps it.
+  ({String text, List<InlinePicture> pictures})? copied;
+
+  /// Whether the text being edited should have the on-screen keyboard. True at
+  /// the start of every edit.
+  ///
+  /// The field follows it and keeps its focus and its caret either way, so a
+  /// panel can take the keyboard's place and give it back.
+  ValueListenable<bool> get wantsKeyboard => _wantsKeyboard;
+
+  /// Asks for the on-screen keyboard.
+  void showKeyboard() => _wantsKeyboard.value = true;
+
+  /// Puts the on-screen keyboard away; the edit goes on.
+  void hideKeyboard() => _wantsKeyboard.value = false;
 
   /// Keeps what was typed: one step. A text left empty is taken away.
   void commitEdit() {
@@ -1195,9 +1288,14 @@ final class EntitiesController
     _menu = EntityMenu(entity: entity.id, commands: commands, at: at);
   }
 
+  void _beginEdit(EntityId id, EditEntity$Text? before) {
+    _edit = _Edit(id, before);
+    _wantsKeyboard.value = true;
+  }
+
   void _startEdit(EditEntity$Text text) {
     _select(text.id);
-    _edit = _Edit(text.id, text);
+    _beginEdit(text.id, text);
   }
 
   void _endEdit() {
@@ -1485,10 +1583,12 @@ final class EntitiesController
 
 /// The text being edited, and what it was; null for a new one.
 final class _Edit {
-  const _Edit(this.id, this.before);
+  _Edit(this.id, this.before)
+    : selection = TextRange.collapsed(before?.text.length ?? 0);
 
   final EntityId id;
   final EditEntity$Text? before;
+  TextRange selection;
 }
 
 /// A pointer that is down and has not moved anything.

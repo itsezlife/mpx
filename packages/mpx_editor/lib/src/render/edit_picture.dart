@@ -118,6 +118,7 @@ final class EditPicture {
     if (_disposed) return;
     _disposed = true;
     _source.dispose();
+    scope.hostPictures.dispose();
     for (final slot in _slots) {
       slot.dropImage();
       // One that is getting ready is let go when it is done: it may be about
