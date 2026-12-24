@@ -26,11 +26,28 @@ class EditorDrawControls extends StatelessWidget {
     super.key,
   });
 
+  /// The shapes, in the order they are offered in.
+  static const List<PaintShapeKind> shapes = [
+    PaintShapeKind.ellipse,
+    PaintShapeKind.rectangle,
+    PaintShapeKind.star,
+    PaintShapeKind.bubble,
+    PaintShapeKind.arrow,
+  ];
+
   /// The surface.
   final EditSurfaceController surface;
 
   /// The look.
   final EditorLook look;
+
+  /// The letters of [typeface], for its name.
+  static TextStyle lettersOf(EntityTypeface typeface) => TextStyle(
+    fontFamily: typeface.families.firstOrNull,
+    fontFamilyFallback: typeface.families.skip(1).toList(),
+    fontWeight: typeface.weight,
+    fontStyle: typeface.isItalic ? FontStyle.italic : FontStyle.normal,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -126,15 +143,6 @@ class _Changing extends StatelessWidget {
 class _BrushRow extends StatelessWidget {
   const _BrushRow(this.actions, this.look);
 
-  // The order of the row.
-  static const List<PaintShapeKind> _shapes = [
-    PaintShapeKind.ellipse,
-    PaintShapeKind.rectangle,
-    PaintShapeKind.star,
-    PaintShapeKind.bubble,
-    PaintShapeKind.arrow,
-  ];
-
   final EditorDrawActions actions;
   final EditorLook look;
 
@@ -156,7 +164,7 @@ class _BrushRow extends StatelessWidget {
         tokens: popover,
         listenable: paint,
         entries: () => [
-          for (final kind in _shapes)
+          for (final kind in EditorDrawControls.shapes)
             EditorMenuEntry$Item(
               label: labels.nameOfShape(kind),
               glyph: glyphs.ofShape(kind, isFilled: paint.value.fillsShapes),
@@ -432,13 +440,6 @@ class _TextRow extends StatelessWidget {
   final EditorDrawActions actions;
   final EditorLook look;
 
-  static TextStyle _lettersOf(EntityTypeface typeface) => TextStyle(
-    fontFamily: typeface.families.firstOrNull,
-    fontFamilyFallback: typeface.families.skip(1).toList(),
-    fontWeight: typeface.weight,
-    fontStyle: typeface.isItalic ? FontStyle.italic : FontStyle.normal,
-  );
-
   void _openTypefaces(BuildContext context) {
     final surface = actions.surface;
     final entities = surface.session.entities;
@@ -460,7 +461,7 @@ class _TextRow extends StatelessWidget {
               in entities.policy.typefaces.all.entries.indexed)
             EditorMenuEntry$Item(
               label: labels.nameOfTypeface(key, index: index),
-              style: _lettersOf(value),
+              style: EditorDrawControls.lettersOf(value),
               isChecked: actions.text.typeface == key,
               onChosen: () => entities.restyle(typeface: key),
             ),
@@ -520,7 +521,9 @@ class _TextRow extends StatelessWidget {
                             typefaces.keys.toList().indexOf(text.typeface),
                           ),
                         ),
-                        style: _lettersOf(policy.typefaces.of(text.typeface)),
+                        style: EditorDrawControls.lettersOf(
+                          policy.typefaces.of(text.typeface),
+                        ),
                         label: labels.typeface,
                         glyph: glyphs.typefaces,
                         tokens: tokens,

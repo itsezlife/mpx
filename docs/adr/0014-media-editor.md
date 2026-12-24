@@ -242,6 +242,16 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
+- **A wide window has the tools in a column** of 360 on the right, in every
+  language, over an opaque plate; at rest the plate is gone and the picture has
+  the whole surface. The row of tools stays on top, so one tool leads to another
+  directly; undo, Cancel and Done are at the foot. A panel says that it fills
+  the column (`fillsColumn`); one that does not stands at its top as it is.
+- **A stroke is kept when the view changes under it**: what was drawn so far is
+  a step, and the finger does nothing more until it is down again. A window that
+  is resized would drop it otherwise. A null view still drops it.
+- **Undo and redo have keys only where the surface offers undo for all**, and
+  none while a text field has the focus: there they are the field's.
 - **Segmentation answers by trying.** On Apple `prepare` runs the model once
   over a blank tile: the system version says the request exists, not that it
   computes (an iOS simulator has it and fails every run). That run also loads

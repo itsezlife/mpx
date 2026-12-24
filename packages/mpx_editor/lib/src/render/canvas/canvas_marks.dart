@@ -24,6 +24,7 @@ final class CanvasMarkTokens {
     this.axisWidth = 0.8,
     this.axisDash = 8,
     this.guideWidth = 2,
+    this.brushWidth = 1,
     this.comes = const Duration(milliseconds: 280),
     this.yields = const Duration(milliseconds: 250),
     this.curve = const Cubic(0.23, 1, 0.32, 1),
@@ -75,6 +76,9 @@ final class CanvasMarkTokens {
   /// The width of the lines that show what holds the entity or the shape.
   final double guideWidth;
 
+  /// The width of the ring that shows the brush under a mouse.
+  final double brushWidth;
+
   /// How long the frame takes to come and to go.
   final Duration comes;
 
@@ -105,6 +109,7 @@ final class CanvasMarkTokens {
       other.axisWidth == axisWidth &&
       other.axisDash == axisDash &&
       other.guideWidth == guideWidth &&
+      other.brushWidth == brushWidth &&
       other.comes == comes &&
       other.yields == yields &&
       other.curve == curve &&
@@ -127,6 +132,7 @@ final class CanvasMarkTokens {
     axisWidth,
     axisDash,
     guideWidth,
+    brushWidth,
     comes,
     yields,
     curve,
@@ -224,18 +230,26 @@ abstract final class CanvasMarks {
       opacity >= 1 ? color : color.withValues(alpha: color.a * opacity);
 }
 
-/// Draws the handles of the selected shape, the line along an arrow, and what
-/// holds the shape while it is moved.
+/// Draws the handles of the selected shape, the line along an arrow, what
+/// holds the shape while it is moved, and the brush under a mouse.
 final class PaintMarksPainter extends CustomPainter {
   /// Draws the marks of [paint]'s selected shape.
   PaintMarksPainter(this.controller, {this.tokens = const CanvasMarkTokens()})
-    : super(repaint: Listenable.merge([controller.handles, controller.guides]));
+    : super(
+        repaint: Listenable.merge([
+          controller.handles,
+          controller.guides,
+          controller.brushMark,
+        ]),
+      );
 
   /// The paint.
   final PaintController controller;
 
   /// The look.
   final CanvasMarkTokens tokens;
+
+  static const double _leastBrush = 4;
 
   // These keep still while the others turn around them, so they lie lowest.
   static const Set<PaintHandle> _under = {
@@ -246,6 +260,16 @@ final class PaintMarksPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // A thinner one is not seen under the cursor.
+    if (controller.brushMark.value case final mark?
+        when mark.width >= _leastBrush) {
+      CanvasMarks.stroke(
+        canvas,
+        Path()..addOval(mark),
+        tokens,
+        width: tokens.brushWidth,
+      );
+    }
     for (final PaintGuideLine(:from, :to) in controller.guides.value) {
       CanvasMarks.guide(canvas, from, to, tokens);
     }

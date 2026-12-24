@@ -15,7 +15,9 @@ class CutoutScenePainter extends CustomPainter {
     required this.background,
     this.tokens = const CutoutSceneTokens(),
     this.isStill = false,
-  }) : super(repaint: Listenable.merge([cutout, cutout.scene]));
+  }) : super(
+         repaint: Listenable.merge([cutout, cutout.scene, cutout.brushMark]),
+       );
 
   /// The engine.
   final CutoutController cutout;
@@ -33,7 +35,11 @@ class CutoutScenePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (cutout.scene.value case final scene?) _paintScene(canvas, scene);
-    if (cutout.value.isSizing) _paintBrush(canvas, size);
+    if (cutout.value.isSizing) {
+      _paintBrush(canvas, size);
+    } else if (cutout.brushMark.value case final mark?) {
+      _paintMark(canvas, mark);
+    }
   }
 
   void _paintScene(Canvas canvas, CutoutScene scene) {
@@ -110,6 +116,24 @@ class CutoutScenePainter extends CustomPainter {
       ..drawPath(contour, line..shader = light);
   }
 
+  // Seen on a light picture by its shade.
+  void _paintMark(Canvas canvas, Rect mark) {
+    final line = Paint()..style = PaintingStyle.stroke;
+    canvas
+      ..drawOval(
+        mark,
+        line
+          ..strokeWidth = 2.5
+          ..color = tokens.dim,
+      )
+      ..drawOval(
+        mark,
+        line
+          ..strokeWidth = 1
+          ..color = tokens.contour,
+      );
+  }
+
   void _paintBrush(Canvas canvas, Size size) {
     final width = cutout.brushWidth;
     if (width == null) return;
@@ -151,7 +175,8 @@ final class CutoutSceneTokens {
   /// Over everything that cannot be tapped.
   final Color dim;
 
-  /// The contours of what can, and the edge of the brush.
+  /// The contours of what can, the edge of the brush, and the ring that shows
+  /// it under a mouse.
   final Color contour;
 
   /// How wide a contour is.

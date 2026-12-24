@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
+import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/column/column_parts.dart';
 import 'package:mpx_editor/src/skin/crop_wheel.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
@@ -36,6 +39,7 @@ class EditorCropPanel extends EditModePanel {
   ) => EditPanelLayout(
     extent: _hasRow(surface) ? look.tokens.wheel.extent : 0,
     margin: const EdgeInsets.all(_margin),
+    fillsColumn: true,
   );
 
   @override
@@ -51,8 +55,18 @@ class EditorCropPanel extends EditModePanel {
       );
 
   @override
-  Widget? buildControls(BuildContext context, EditSurfaceController surface) {
-    if (!_hasRow(surface)) return null;
+  Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
+      EditorSkin.isWide(surface)
+      ? _Column(
+          surface: surface,
+          look: look,
+          wheel: surface.session.crop.hasWheel ? _buildWheel(surface) : null,
+        )
+      : _hasRow(surface)
+      ? _buildWheel(surface)
+      : null;
+
+  Widget _buildWheel(EditSurfaceController surface) {
     final crop = surface.session.crop;
     final tools = surface.session.brief.tools;
     final EditorLook(:tokens, :labels, :glyphs) = look;
@@ -92,11 +106,14 @@ class EditorCropPanel extends EditModePanel {
   }
 
   @override
-  Widget buildActions(BuildContext context, EditSurfaceController surface) =>
-      _Actions(surface: surface, look: look);
+  Widget? buildActions(BuildContext context, EditSurfaceController surface) =>
+      EditorSkin.isWide(surface)
+      ? null
+      : _Actions(surface: surface, look: look);
 
   /// The turn and the mirror where they are not beside a wheel, and the reset:
-  /// for the row of tools, where the crop is what the surface rests in. It follows `surface.session.crop`.
+  /// for the row of tools, where the crop is what the surface rests in. It
+  /// follows `surface.session.crop`.
   List<Widget> buildHomeActions(EditSurfaceController surface) {
     final crop = surface.session.crop;
     final tools = surface.session.brief.tools;
@@ -133,6 +150,99 @@ class EditorCropPanel extends EditModePanel {
   }
 }
 
+/// The crop in the column of a wide window: the wheel between its buttons, all
+/// ratios, the reset.
+class _Column extends StatelessWidget {
+  const _Column({
+    required this.surface,
+    required this.look,
+    required this.wheel,
+  });
+
+  final EditSurfaceController surface;
+  final EditorLook look;
+  final Widget? wheel;
+
+  // Where no wheel is between them they have their names.
+  Widget _buildTurns() {
+    final EditSurfaceController(:session) = surface;
+    final crop = session.crop;
+    final geometry = crop.value.geometry;
+    final EditorLook(:labels, :glyphs) = look;
+    return EditorColumnPart(
+      look: look,
+      child: EditorCells(
+        columns: 2,
+        children: [
+          if (session.brief.tools.contains(EditTool.mirror))
+            EditorCell(
+              look: look,
+              glyph: glyphs.mirror,
+              label: labels.mirror,
+              isAccented: geometry?.mirrored ?? false,
+              onPressed: crop.mirror,
+            ),
+          if (session.brief.tools.contains(EditTool.turn))
+            EditorCell(
+              look: look,
+              glyph: glyphs.turn,
+              label: labels.turn,
+              isAccented: (geometry?.quarterTurns ?? 0) != 0,
+              onPressed: crop.turn,
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final EditSurfaceController(:session) = surface;
+    final crop = session.crop;
+    final EditorLook(:labels) = look;
+    return ListenableBuilder(
+      listenable: crop,
+      builder: (context, wheel) {
+        final reset = crop.value.reset;
+        return EditorColumn(
+          look: look,
+          scrollKey: EditMode.crop,
+          children: [
+            wheel ?? _buildTurns(),
+            if (session.brief.tools.contains(EditTool.ratios) &&
+                crop.ratios.length > 1)
+              EditorColumnPart(
+                look: look,
+                title: labels.ratios,
+                child: EditorCells(
+                  columns: 3,
+                  children: [
+                    for (final ratio in crop.ratios)
+                      EditorCell(
+                        look: look,
+                        label: labels.nameOfRatio(ratio),
+                        isOn: crop.isLockedTo(ratio),
+                        onPressed: () => crop.setRatio(ratio),
+                      ),
+                  ],
+                ),
+              ),
+            EditorColumnPart(
+              look: look,
+              child: EditorCell(
+                look: look,
+                label: reset == CropReset.auto ? labels.auto : labels.reset,
+                onPressed: reset == CropReset.none ? null : crop.reset,
+              ),
+            ),
+          ],
+        );
+      },
+      child: wheel,
+    );
+  }
+}
+
 /// The ratios, and the reset while there is something to put back.
 class _Actions extends StatefulWidget {
   const _Actions({required this.surface, required this.look});
@@ -152,7 +262,8 @@ class _ActionsState extends State<_Actions> {
   CropReset _reset = CropReset.reset;
 
   Future<void> _pickRatio() async {
-    final crop = widget.surface.session.crop;
+    final surface = widget.surface;
+    final crop = surface.session.crop;
     if (_isPicking || crop.unlockRatio()) return;
     _isPicking = true;
     try {
@@ -161,8 +272,10 @@ class _ActionsState extends State<_Actions> {
         barrierLabel: widget.look.labels.cancel,
         builder: (context) => _RatioList(crop: crop, look: widget.look),
       );
-      // The sheet may outlive the tool.
-      if (ratio != null && mounted) crop.setRatio(ratio);
+      // The sheet may outlive the tool; this button may be gone before it, in
+      // a window that got wide.
+      if (ratio == null || surface.isOver) return;
+      if (surface.value.mode == EditMode.crop) crop.setRatio(ratio);
     } finally {
       _isPicking = false;
     }

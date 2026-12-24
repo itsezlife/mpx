@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -290,6 +291,51 @@ void main() {
         ..stroke();
       expect(driver.cutout.value.part!.strokes, hasLength(2));
       expect(driver.events.last, const CutoutEvent$Full());
+    });
+
+    test('a stroke stays when the picture moves under it', () {
+      final driver = CutoutDriver();
+      driver.cutout.setBrush(MaskMode.erase);
+      driver
+        ..down(100, 100)
+        ..move(150, 100);
+      final drawn = driver.cutout.value.part;
+      driver.show(zoom: 2);
+      expect(driver.cutout.value.part, drawn);
+      expect(driver.steps, 1);
+      driver
+        ..move(10, 10)
+        ..up(10, 10);
+      expect(driver.cutout.value.part, drawn);
+      expect(driver.steps, 1);
+    });
+
+    test('is shown under a mouse as large as it is, not under a finger', () {
+      final CutoutDriver(:cutout) = CutoutDriver()..show(zoom: 2);
+      void hover(Offset? at, {bool isMouse = true}) => cutout.hover(
+        at == null
+            ? null
+            : CanvasPointer(
+                1,
+                at,
+                kind: isMouse
+                    ? PointerDeviceKind.mouse
+                    : PointerDeviceKind.touch,
+              ),
+      );
+      hover(const Offset(50, 60));
+      expect(cutout.brushMark.value, isNull);
+      cutout
+        ..setBrush(MaskMode.erase)
+        ..setSize(1);
+      final mark = cutout.brushMark.value!;
+      expect(mark.center, const Offset(50, 60));
+      expect(mark.width, closeTo(32, 1e-6));
+      hover(const Offset(50, 60), isMouse: false);
+      expect(cutout.brushMark.value, isNull);
+      hover(const Offset(50, 60));
+      hover(null);
+      expect(cutout.brushMark.value, isNull);
     });
 
     test('the cursor', () async {

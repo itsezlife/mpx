@@ -41,6 +41,18 @@ class EditorCropWheel extends StatefulWidget {
 }
 
 class _EditorCropWheelState extends State<EditorCropWheel> {
+  bool _isHeld = false;
+
+  void _start() {
+    _isHeld = true;
+    widget.crop.startWheel();
+  }
+
+  void _end() {
+    _isHeld = false;
+    widget.crop.endWheel();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -57,7 +69,10 @@ class _EditorCropWheelState extends State<EditorCropWheel> {
 
   @override
   void dispose() {
-    widget.crop.removeEventListener(_onEvent);
+    final crop = widget.crop..removeEventListener(_onEvent);
+    // Taken away under a finger it stops where it is. Not at once: what
+    // listens may not be built now.
+    if (_isHeld) scheduleMicrotask(crop.endWheel);
     super.dispose();
   }
 
@@ -113,11 +128,11 @@ class _EditorCropWheelState extends State<EditorCropWheel> {
                             behavior: HitTestBehavior.opaque,
                             excludeFromSemantics: true,
                             dragStartBehavior: DragStartBehavior.down,
-                            onHorizontalDragStart: (_) => crop.startWheel(),
+                            onHorizontalDragStart: (_) => _start(),
                             onHorizontalDragUpdate: (details) =>
                                 crop.moveWheel(details.delta.dx),
-                            onHorizontalDragEnd: (_) => crop.endWheel(),
-                            onHorizontalDragCancel: crop.endWheel,
+                            onHorizontalDragEnd: (_) => _end(),
+                            onHorizontalDragCancel: _end,
                             child: CustomPaint(
                               size: Size(double.infinity, wheel.extent),
                               painter: _WheelPainter(

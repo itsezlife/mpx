@@ -8,10 +8,20 @@ import 'package:mpx_editor/src/cutout/cutout.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/column/column_parts.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_choice.dart';
+import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
+
+typedef _Option = ({
+  EditorGlyph glyph,
+  String label,
+  bool isOn,
+  VoidCallback onPressed,
+});
 
 /// The cutout's controls: the objects to tap over the picture; cutting out
 /// where there is one, erasing, restoring and the outline, with a slider for
@@ -33,6 +43,7 @@ class EditorCutoutPanel extends EditModePanel {
   ) => EditPanelLayout(
     extent: look.tokens.slider.extent + _gap + _options,
     margin: const EdgeInsets.all(16),
+    fillsColumn: true,
   );
 
   @override
@@ -41,7 +52,8 @@ class EditorCutoutPanel extends EditModePanel {
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
-    if (!surface.offersUndo) return null;
+    // At the foot of a column they are for every tool.
+    if (EditorSkin.isWide(surface) || !surface.offersUndo) return null;
     final EditorLook(:labels, :tokens, :glyphs) = look;
     final (canUndo, canRedo) = switch (surface.session.value) {
       EditSessionState$Editing(:final canUndo, :final canRedo) => (
@@ -72,6 +84,39 @@ class EditorCutoutPanel extends EditModePanel {
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) {
     final cutout = surface.session.cutout;
+    if (EditorSkin.isWide(surface)) {
+      return ListenableBuilder(
+        listenable: cutout,
+        builder: (context, _) => EditorColumn(
+          look: look,
+          scrollKey: EditMode.cutout,
+          children: [
+            SizedBox(
+              height: look.tokens.slider.extent,
+              child: _buildDetail(cutout),
+            ),
+            EditorColumnPart(
+              look: look,
+              child: EditorCells(
+                columns: 2,
+                children: [
+                  for (final (:glyph, :label, :isOn, :onPressed) in _optionsOf(
+                    cutout,
+                  ))
+                    EditorCell(
+                      look: look,
+                      glyph: glyph,
+                      label: label,
+                      isOn: isOn,
+                      onPressed: onPressed,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return ColoredBox(
       color: look.tokens.barFill,
       child: ListenableBuilder(
@@ -85,7 +130,21 @@ class EditorCutoutPanel extends EditModePanel {
             const SizedBox(height: _gap),
             SizedBox(
               height: _options,
-              child: EditorStrip(children: _buildOptions(cutout)),
+              child: EditorStrip(
+                children: [
+                  for (final (:glyph, :label, :isOn, :onPressed) in _optionsOf(
+                    cutout,
+                  ))
+                    EditorOption.glyph(
+                      look: look,
+                      glyph: glyph,
+                      label: label,
+                      isOn: isOn,
+                      width: 84,
+                      onPressed: onPressed,
+                    ),
+                ],
+              ),
             ),
           ],
         ),
@@ -125,62 +184,50 @@ class EditorCutoutPanel extends EditModePanel {
     );
   }
 
-  List<Widget> _buildOptions(CutoutController cutout) {
+  List<_Option> _optionsOf(CutoutController cutout) {
     final EditorLook(:labels, :glyphs) = look;
     final CutoutState(:phase, :brush, :part, :isCut, :canPick) = cutout.value;
     final isPicking = phase is CutoutPhase$Picking;
     void hold(MaskMode mode) => cutout.setBrush(brush == mode ? null : mode);
     return [
       if (isPicking)
-        EditorOption.glyph(
-          look: look,
+        (
           glyph: glyphs.close,
           label: labels.cancel,
           isOn: false,
-          width: 84,
           onPressed: cutout.cancelPick,
         )
       // While the cut runs it is there already, so that the row stands still.
       else if (isCut || phase is CutoutPhase$Cutting)
-        EditorOption.glyph(
-          look: look,
+        (
           glyph: glyphs.undoCut,
           label: labels.undoCut,
           isOn: false,
-          width: 84,
           onPressed: cutout.removeCut,
         )
       else if (canPick)
-        EditorOption.glyph(
-          look: look,
+        (
           glyph: glyphs.cutout,
           label: labels.cutout,
           isOn: false,
-          width: 84,
           onPressed: cutout.startPick,
         ),
-      EditorOption.glyph(
-        look: look,
+      (
         glyph: glyphs.erase,
         label: labels.erase,
         isOn: brush == MaskMode.erase,
-        width: 84,
         onPressed: () => hold(MaskMode.erase),
       ),
-      EditorOption.glyph(
-        look: look,
+      (
         glyph: glyphs.restore,
         label: labels.restore,
         isOn: brush == MaskMode.restore,
-        width: 84,
         onPressed: () => hold(MaskMode.restore),
       ),
-      EditorOption.glyph(
-        look: look,
+      (
         glyph: glyphs.outline,
         label: labels.outline,
         isOn: (part?.outline ?? 0) > 0,
-        width: 84,
         onPressed: cutout.toggleOutline,
       ),
     ];
@@ -298,6 +345,7 @@ class _SliderState extends State<_Slider> {
     number: (_share * 100).round(),
     grip: AdjustGrip.jump,
     hasReadout: false,
+    hasSign: false,
     thumbOf: (track) => track.start + (track.end - track.start) * _share,
     onDown: (pointer, position, track) {
       if (_held != null) return false;

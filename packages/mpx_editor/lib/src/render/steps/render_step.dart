@@ -118,7 +118,8 @@ final class RenderScope {
   /// Draws [image], a whole picture of any size, over all of [fill].
   void paintImage(ui.Canvas canvas, ui.Image image) {
     final shader = ui.ImageShader(
-      image,
+      // In a browser a shader that is disposed disposes its image with it.
+      kIsWeb ? image.clone() : image,
       ui.TileMode.clamp,
       ui.TileMode.clamp,
       Float64List(16)

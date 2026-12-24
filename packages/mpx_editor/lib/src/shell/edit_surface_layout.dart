@@ -16,6 +16,24 @@ abstract class EditSurfaceLayout {
   /// picture to lie in.
   EdgeInsets paddingOf(EditSurfaceMetrics metrics);
 
+  /// Where the picture passes on the way from one tool to another, with the
+  /// [metrics] of no tool: where it rests outside of the tools, unless
+  /// something stays that would cover it.
+  EdgeInsets betweenOf(EditSurfaceMetrics metrics) => paddingOf(metrics);
+
+  /// What a notice keeps clear of: it stands at the bottom of the rest.
+  EdgeInsets noticeOf(EditSurfaceMetrics metrics) {
+    final EditSurfaceMetrics(:safe, :keyboard) = metrics;
+    final covered = metrics.panel == null
+        ? safe.bottom + metrics.bar + metrics.bottom
+        : paddingOf(metrics).bottom;
+    return EdgeInsets.only(
+      left: safe.left,
+      right: safe.right,
+      bottom: math.max(covered, keyboard),
+    );
+  }
+
   /// Lays [regions] out over the whole surface, the canvas lowest.
   Widget build(
     BuildContext context,
@@ -96,6 +114,8 @@ final class EditSurfaceRegions {
     this.bottom,
     this.modeBar,
     this.controls,
+    this.ends,
+    this.pageRow,
   });
 
   /// The picture and the open tool's overlay, as large as the surface.
@@ -122,6 +142,14 @@ final class EditSurfaceRegions {
 
   /// The controls of the open tool.
   final Widget? controls;
+
+  /// What closes and finishes the edit, where the skin has it apart from the
+  /// [toolRow]. It comes and goes with the [bars].
+  final Widget? ends;
+
+  /// The row of the page the surface took the place of, at the bottom of it:
+  /// in place of the [toolRow] outside of the tools.
+  final Widget? pageRow;
 }
 
 /// The layout of a phone: the picture over the whole surface, the host's bar
@@ -197,7 +225,7 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
           child: EditComing(
             share: bars,
             from: const Offset(0, 0.5),
-            child: regions.toolRow,
+            child: regions.pageRow ?? regions.toolRow,
           ),
         ),
         if (bottom != null)

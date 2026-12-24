@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -40,6 +41,14 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
 
   @override
   void dispose() {
+    // Taken away under a finger the size stays. Not at once: what listens may
+    // not be built now.
+    if (_dragged case final dragged?) {
+      final actions = widget.actions;
+      scheduleMicrotask(() {
+        if (!actions.surface.isOver) actions.setSize(dragged);
+      });
+    }
     _open.dispose();
     super.dispose();
   }

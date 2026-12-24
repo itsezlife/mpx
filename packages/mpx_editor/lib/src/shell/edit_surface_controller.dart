@@ -116,6 +116,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   // The way that is under way: where it goes, and for how long it has.
   EditTool? _next;
+  bool _isBetweenTools = false;
   Duration _elapsed = Duration.zero;
 
   // Between a command that asks and the user's answer, which a host may take
@@ -145,6 +146,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// How much of the open tool is there: its controls, its overlay, and the
   /// picture on its way into the tool's frame. 0 outside of the tools.
   ValueListenable<double> get panel => _panel;
+
+  /// Whether the way that is under way, or was the last, goes from one tool to
+  /// another.
+  bool get isBetweenTools => _isBetweenTools;
 
   /// Whether time moves something: while true, call [advance] every frame.
   ValueListenable<bool> get needsFrames => _needsFrames;
@@ -572,6 +577,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // end, then comes what was not there before.
   void _go(EditTool? next) {
     _next = next;
+    _isBetweenTools = value.tool != null && next != null;
     // The picture is whole again when the frame it goes to takes over.
     _canvas
       ?..policy = EditCanvasPolicy(
