@@ -205,6 +205,23 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
     and play button hold now. An unedited video plays by the viewer's rules.
   - The viewer's player gets an effect chain from the start only where a tool
     changes colours: asking for one later makes the player anew.
+- **A chosen quality is shown by an excerpt over the original**
+  (`VideoQualityPreview`). A range of `VideoEditPolicy.previewLength` from where
+  the video stands is exported with the plan of the whole (`VideoExcerpts`), and
+  its picture is drawn in place of the original's. The original stays the
+  master: it has the sound, the playhead and the controls and plays on beneath,
+  so to end the preview is only to show it again. Swapping the source of the one
+  player instead would lose its place and its buffer both ways.
+  - The excerpt is shown only once it stands on the original's frame, or plays
+    within half a frame to a frame of it. How long its player takes to start is
+    learnt from each attempt; after five it is given up.
+  - It is made when the files of the choice are (a quiet moment after the last
+    tap), so a burst makes one. A failure is not told.
+  - It is no preparation: it has a seam of its own, and gives way to every
+    export (ADR 0007).
+- **A tool that is open when its page goes is a tool left without accepting**:
+  its change is not kept, as with leaving it by its own button, and the user is
+  told (`EditNotice$NotFinished` with `EditLeftOpen`).
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it
