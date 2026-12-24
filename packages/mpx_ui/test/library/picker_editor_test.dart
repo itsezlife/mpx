@@ -110,20 +110,23 @@ void main() {
         ),
         isFalse,
       );
-      final withCutout = EditPolicy.$Android.copyWith(
-        turnedOn: {EditTool.cutout},
-      );
+      expect(d.page.holds, 0);
+    });
+
+    testWidgets('the cutout is there only where something finds the objects', (
+      tester,
+    ) async {
+      const policy = EditPolicy.$Android;
       expect(
-        withCutout.toolsFor(EditScenario.attach, EditSourceKind.photo),
+        policy.toolsFor(EditScenario.sticker, EditSourceKind.photo),
         contains(EditTool.cutout),
       );
+      final d = PickerEditorDriver(scenario: EditScenario.sticker);
       expect(
-        d.editor.toolsFor(photo, withCutout),
+        d.editor.toolsFor(photo, policy),
         isNot(contains(EditTool.cutout)),
-        reason: 'nothing here finds the objects',
       );
-      expect(d.enter(tool: EditTool.cutout, policy: withCutout), isFalse);
-      expect(d.page.holds, 0);
+      expect(d.enter(tool: EditTool.cutout), isFalse);
     });
   });
 
