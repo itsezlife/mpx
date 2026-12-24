@@ -16,6 +16,7 @@ final class DropOfferItem {
     this.size,
     this.isFolder,
     this.isLocalFile = true,
+    this.isPromised = false,
   });
 
   /// The MIME type, when told.
@@ -34,6 +35,23 @@ final class DropOfferItem {
   /// picture without a file is not.
   final bool isLocalFile;
 
+  /// Whether its source writes it as a file only once it is let go, as a
+  /// browser does with a picture and a mail program with an attachment. Such
+  /// an item is no [isLocalFile] yet, and is taken all the same.
+  final bool isPromised;
+
+  /// Whether it is a picture that is no file on this device: image data, or a
+  /// promised picture. Let go, it is written to a file.
+  bool get isBitmap =>
+      !isLocalFile &&
+      switch (kind) {
+        IntakeKind.photo || IntakeKind.animation => true,
+        _ => false,
+      };
+
+  /// Whether a drop takes it at all: a link or a text is not taken.
+  bool get isTakeable => isLocalFile || isPromised || isBitmap;
+
   /// What it would be sent as, by its type and name; null while neither is
   /// told, and for a folder.
   IntakeKind? get kind =>
@@ -48,16 +66,22 @@ final class DropOfferItem {
       other.name == name &&
       other.size == size &&
       other.isFolder == isFolder &&
-      other.isLocalFile == isLocalFile;
+      other.isLocalFile == isLocalFile &&
+      other.isPromised == isPromised;
 
   @override
-  int get hashCode => Object.hash(mimeType, name, size, isFolder, isLocalFile);
+  int get hashCode =>
+      Object.hash(mimeType, name, size, isFolder, isLocalFile, isPromised);
 
   @override
   String toString() =>
       'DropOfferItem(${name ?? '?'}, ${mimeType ?? '?'}, ${size ?? '?'} B'
       '${(isFolder ?? false) ? ', folder' : ''}'
-      '${isLocalFile ? '' : ', no file'})';
+      '${isPromised
+          ? ', promised'
+          : isLocalFile
+          ? ''
+          : ', no file'})';
 }
 
 /// What a drag over the host's window brings, as far as the platform tells
@@ -82,7 +106,8 @@ final class DropOffer {
   /// platform tells none, as Safari does before a drop.
   final List<String> types;
 
-  /// Whether the drag carries files at all; a text or link drag does not.
+  /// Whether the drag carries files at all, or pictures that become files; a
+  /// text or link drag does not.
   final bool hasFiles;
 
   /// What it carries, one by one; null when the platform does not tell how
@@ -152,29 +177,48 @@ final class DropLeave extends DropEvent {
   const DropLeave();
 }
 
-/// The drag was let go over the window: its files are being read, and a
-/// [DropDone] with them follows. The drag itself is over.
+/// The drag was let go over the window. The drag itself is over; its files are
+/// being read, and a [DropDone] with them follows, unless it was let go where
+/// the region [DropAnswer.refuse]s it ([isRefused]): then nothing is read.
 final class DropRelease extends DropEvent {
   /// Creates the event.
-  const DropRelease({super.position});
+  const DropRelease({this.isRefused = false, super.position});
+
+  /// Whether the region refuses it there.
+  final bool isRefused;
 }
 
-/// A drag was dropped: the files it carried ([files]) and the items that
-/// were not local files (links, remote URLs), refused.
+/// A drag was dropped: the files it carried ([files]), and why the items that
+/// gave none did not ([refusals]).
 final class DropDone extends DropEvent {
   /// Creates the event.
-  const DropDone(this.files, {this.refused = 0, super.position});
+  const DropDone(this.files, {this.refusals = const [], super.position});
 
-  /// The local files dropped.
+  /// The files dropped, those written for pictures without one among them.
   final List<IntakeFile> files;
 
-  /// How many items were not local files.
-  final int refused;
+  /// Why each item that gave no file was refused.
+  final List<DropRefusal> refusals;
 }
 
-/// Whether a drag of [offer] would be taken if it were let go at [position]
-/// (global logical coordinates; null when the platform did not tell).
-typedef DropAccepts = bool Function(DropOffer offer, Offset? position);
+/// What a region answers a drag with, at one place in it.
+enum DropAnswer {
+  /// Takes it: the pointer shows a copy, and a release there is a drop.
+  take,
+
+  /// Does not take it and says why once it is let go: the system shows what
+  /// it shows for [take], as it tells of no release anywhere else; nothing is
+  /// read, and [IntakeDropRegion.onRefused] hears of it.
+  refuse,
+
+  /// Has nothing there to let go on: the pointer shows that nothing is taken,
+  /// a release is not told, and the drag goes on.
+  ignore,
+}
+
+/// What becomes of a drag of [offer] if it were let go at [position] (global
+/// logical coordinates; null when the platform did not tell).
+typedef DropAnswers = DropAnswer Function(DropOffer offer, Offset? position);
 
 /// Reports drags over the host's window: `super_drag_and_drop`'s drop
 /// region on native platforms, the web's DOM events, or `FakeDropSource`.
@@ -193,11 +237,9 @@ abstract interface class DropSource {
   /// or little more than [child] where the source listens to the whole window
   /// (the web's document).
   ///
-  /// [accepts] is asked on every move, for the pointer's shape and for the
-  /// drop: where it says no the system shows that nothing is taken, a release
-  /// there is no drop, and the drag still goes on. Without it every place
-  /// takes.
-  Widget wrap(Widget child, {DropAccepts? accepts});
+  /// [answers] is asked on every move, for the pointer's shape and for the
+  /// drop ([DropAnswer]). Without it every place takes.
+  Widget wrap(Widget child, {DropAnswers? answers});
 }
 
 /// Whether a drag is over the window, from the raw events of a
@@ -233,6 +275,12 @@ final class DropTracker extends ChangeNotifier {
   /// Where the active drag's pointer is (global), when known.
   Offset? get position => _position;
 
+  // Drops let go whose files have not come yet.
+  int _awaited = 0;
+
+  /// Whether files of a drop already let go are still to come.
+  bool get awaitsFiles => _awaited > 0;
+
   /// Feeds one event.
   void add(DropEvent event) {
     switch (event) {
@@ -254,7 +302,16 @@ final class DropTracker extends ChangeNotifier {
       case DropLeave():
         if (_depth > 0) _depth--;
         if (_depth == 0) _end();
-      case DropRelease() || DropDone():
+      case DropRelease(:final isRefused):
+        if (!isRefused) _awaited++;
+        _depth = 0;
+        _end();
+      case DropDone():
+        // The files of an earlier drop: a drag that came since goes on.
+        if (_awaited > 0) {
+          _awaited--;
+          return;
+        }
         _depth = 0;
         _end();
     }
@@ -334,32 +391,43 @@ final class IntakeDrop {
 
 /// Why a dropped item was not taken.
 enum DropRefusal {
-  /// It was not a local file (a link, a remote URL, text).
+  /// It was not a file, nor a picture that could become one (a link, a remote
+  /// URL, text).
   notAFile,
 
   /// It was larger than the host's ceiling.
   tooLarge,
+
+  /// It could not be read, or its source never delivered it.
+  unreadable,
+
+  /// It was a folder with no file to take in it.
+  emptyFolder,
+
+  /// The region takes nothing where the drag was let go
+  /// ([DropAnswer.refuse]).
+  notHere,
 }
 
 /// A region of the host's window that takes dropped files: it shows
 /// [builder]'s child with whether a drag is over it, and hands the dropped
 /// local files to [onDrop].
 ///
-/// Files only: items that are not local files are refused, and so are files
-/// over [maxFileBytes]; [onRefused] hears of each. The drag's types are
-/// whatever the platform tells; a drag that tells none is offered as
-/// unknown files.
+/// Files, and pictures without one, which come as a file of their own; other
+/// items are refused, and so are files over [maxFileBytes]. [onRefused] hears
+/// of each. The drag's types are whatever the platform tells; a drag that
+/// tells none is offered as unknown files.
 ///
-/// A host with zones in the region says with [accepts] where a drag would be
-/// taken, hears of the release at once ([onRelease]) and of the files once
-/// they are read ([onDrop]).
+/// A host with zones in the region says with [answers] what becomes of a drag
+/// where it is, hears of the release at once ([onRelease]) and of the files
+/// once they are read ([onDrop]).
 class IntakeDropRegion extends StatefulWidget {
   /// Creates the region over [source].
   const IntakeDropRegion({
     required this.source,
     required this.onDrop,
     required this.builder,
-    this.accepts,
+    this.answers,
     this.onRelease,
     this.maxFileBytes,
     this.onRefused,
@@ -376,9 +444,9 @@ class IntakeDropRegion extends StatefulWidget {
   /// brings and where its pointer is in the region.
   final Widget Function(BuildContext context, DropHover? hover) builder;
 
-  /// Whether the drag would be taken where it is now; null for everywhere.
-  /// The drag stays over the region either way.
-  final bool Function(DropHover hover)? accepts;
+  /// What becomes of the drag where it is now; null for a region that takes
+  /// it everywhere. The drag stays over the region whatever the answer.
+  final DropAnswer Function(DropHover hover)? answers;
 
   /// Called as the drag is let go, before its files are read and before
   /// [builder] is told that no drag is over the region; [onDrop] follows with
@@ -388,7 +456,8 @@ class IntakeDropRegion extends StatefulWidget {
   /// The largest file taken, in bytes; null for no ceiling.
   final int? maxFileBytes;
 
-  /// Called for each item refused, with why.
+  /// Called for each item refused, with why; once for a whole drag let go
+  /// where the region refuses it ([DropRefusal.notHere]).
   final void Function(DropRefusal reason, IntakeFile? file)? onRefused;
 
   @override
@@ -417,24 +486,33 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
 
   void _subscribe() {
     _subscription = widget.source.events.listen((event) {
-      // A source that tells no release lets go as it hands the files over.
-      if (event case DropRelease(:final position) || DropDone(:final position)
-          when _tracker.active) {
-        widget.onRelease?.call(
-          DropHover(_tracker.offer!, _local(position ?? _tracker.position)),
-        );
+      if (event case DropRelease(isRefused: true)) {
+        widget.onRefused?.call(DropRefusal.notHere, null);
+      } else if (event is DropRelease ||
+          // A source that tells no release lets go as it hands the files over.
+          (event is DropDone && !_tracker.awaitsFiles)) {
+        _release(event);
       }
       _tracker.add(event);
       if (event is DropDone) _take(event);
     });
   }
 
-  bool _accepts(DropOffer offer, Offset? position) =>
-      widget.accepts?.call(DropHover(offer, _local(position))) ?? true;
+  void _release(DropEvent event) {
+    if (_tracker.offer case final offer?) {
+      widget.onRelease?.call(
+        DropHover(offer, _local(event.position ?? _tracker.position)),
+      );
+    }
+  }
+
+  DropAnswer _answer(DropOffer offer, Offset? position) =>
+      widget.answers?.call(DropHover(offer, _local(position))) ??
+      DropAnswer.take;
 
   void _take(DropDone drop) {
-    for (var i = 0; i < drop.refused; i++) {
-      widget.onRefused?.call(DropRefusal.notAFile, null);
+    for (final reason in drop.refusals) {
+      widget.onRefused?.call(reason, null);
     }
     final ceiling = widget.maxFileBytes;
     final taken = <IntakeFile>[];
@@ -474,7 +552,7 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
         null => null,
       }),
     ),
-    accepts: _accepts,
+    answers: _answer,
   );
 }
 

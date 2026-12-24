@@ -26,16 +26,17 @@ void main() {
     tester,
   ) async {
     final source = PlatformIntake.dropSource()!;
-    addTearDown(source.events.listen((_) {}).cancel);
+    final events = <DropEvent>[];
+    addTearDown(source.events.listen(events.add).cancel);
     final asked = <Offset?>[];
-    bool accepts(DropOffer offer, Offset? at) {
+    DropAnswer answers(DropOffer offer, Offset? at) {
       asked.add(at);
-      return true;
+      return DropAnswer.refuse;
     }
 
-    void over() => web.document.dispatchEvent(
+    void fire(String type) => web.document.dispatchEvent(
       web.DragEvent(
-        'dragover',
+        type,
         web.DragEventInit(
           dataTransfer: web.DataTransfer(),
           clientX: 1,
@@ -45,13 +46,22 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      source.wrap(const SizedBox.shrink(), accepts: accepts),
+      source.wrap(const SizedBox.shrink(), answers: answers),
     );
-    over();
-    expect(asked, [const Offset(1, 2)]);
+    fire('dragenter');
+    fire('dragover');
+    expect(asked.toSet(), {const Offset(1, 2)});
+    fire('drop');
+    await tester.pump();
+    expect(
+      events.last,
+      isA<DropRelease>().having((e) => e.isRefused, 'refused', isTrue),
+      reason: 'let go where it is refused, nothing is read',
+    );
+    asked.clear();
     await tester.pumpWidget(const SizedBox.shrink());
-    over();
-    expect(asked, hasLength(1), reason: 'the region is gone');
+    fire('dragover');
+    expect(asked, isEmpty, reason: 'the region is gone');
   });
 
   test('DOM drags come out as drop events with blob files', () async {
@@ -92,6 +102,32 @@ void main() {
     expect(done.position, const Offset(30, 40));
     expect((events[1] as DropOver).position, const Offset(30, 40));
   });
+
+  test(
+    'what comes beside a dragged file is told of it, not one more thing',
+    () async {
+      final source = PlatformIntake.dropSource()!;
+      final events = <DropEvent>[];
+      final subscription = source.events.listen(events.add);
+      final transfer = web.DataTransfer()
+        ..setData('text/uri-list', 'https://a.b/c.png');
+      transfer.items.add(
+        web.File(
+          ['a'.toJS].toJS,
+          'c.png',
+          web.FilePropertyBag(type: 'image/png'),
+        ),
+      );
+      web.document.dispatchEvent(
+        web.DragEvent('dragenter', web.DragEventInit(dataTransfer: transfer)),
+      );
+      await pumpEventQueue();
+      await subscription.cancel();
+      expect((events.single as DropEnter).offer.items, const [
+        DropOfferItem(mimeType: 'image/png'),
+      ]);
+    },
+  );
 
   test('a pick ends empty when the window returns from the dialog with '
       'nothing', () async {

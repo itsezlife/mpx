@@ -13,7 +13,7 @@ final class FakeDropSource implements DropSource {
 
   final StreamController<DropEvent> _events =
       StreamController<DropEvent>.broadcast(sync: true);
-  DropAccepts? _accepts;
+  DropAnswers? _answers;
 
   @override
   final Duration? watchdog;
@@ -22,33 +22,39 @@ final class FakeDropSource implements DropSource {
   Stream<DropEvent> get events => _events.stream;
 
   @override
-  Widget wrap(Widget child, {DropAccepts? accepts}) {
-    _accepts = accepts;
+  Widget wrap(Widget child, {DropAnswers? answers}) {
+    _answers = answers;
     return child;
   }
 
-  /// Whether the region would take [offer] at [at] (global), as the system
+  /// What the region answers [offer] with at [at] (global), as the system
   /// asks for the pointer's shape.
-  bool accepts(DropOffer offer, Offset? at) =>
-      _accepts?.call(offer, at) ?? true;
+  DropAnswer answerTo(DropOffer offer, Offset? at) =>
+      _answers?.call(offer, at) ?? DropAnswer.take;
 
   /// Reports [event].
   void add(DropEvent event) => _events.add(event);
 
   /// Reports a whole drag of [files] at [at] (global): enter, over, release
-  /// and drop; a leave in place of the last two where the region does not take
-  /// it. [offer] is what the drag tells before the drop.
+  /// and drop, as far as the region's answer lets it go. [offer] is what the
+  /// drag tells before the drop.
   void drop(
     List<IntakeFile> files, {
-    int refused = 0,
+    List<DropRefusal> refusals = const [],
     Offset at = Offset.zero,
     DropOffer offer = const DropOffer(types: ['Files']),
   }) {
     add(DropEnter(offer, position: at));
     add(DropOver(position: at));
-    if (!accepts(offer, at)) return add(const DropLeave());
-    add(DropRelease(position: at));
-    add(DropDone(files, refused: refused, position: at));
+    switch (answerTo(offer, at)) {
+      case DropAnswer.ignore:
+        add(const DropLeave());
+      case DropAnswer.refuse:
+        add(DropRelease(isRefused: true, position: at));
+      case DropAnswer.take:
+        add(DropRelease(position: at));
+        add(DropDone(files, refusals: refusals, position: at));
+    }
   }
 
   /// Ends the source.

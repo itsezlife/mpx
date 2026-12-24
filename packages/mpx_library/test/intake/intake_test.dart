@@ -107,6 +107,20 @@ void main() {
       expect(tracker.active, isFalse);
     });
 
+    test('the files of a drop let go before do not end the next drag', () {
+      final tracker = DropTracker();
+      addTearDown(tracker.dispose);
+      tracker
+        ..add(const DropEnter(DropOffer()))
+        ..add(const DropRelease())
+        ..add(const DropEnter(DropOffer()));
+      expect(tracker.awaitsFiles, isTrue);
+      tracker.add(const DropDone([]));
+      expect(tracker.active, isTrue);
+      tracker.add(const DropDone([]));
+      expect(tracker.active, isFalse, reason: 'a source that tells no release');
+    });
+
     test('a drag that tells no types is offered as unknown files', () {
       final tracker = DropTracker();
       addTearDown(tracker.dispose);
@@ -157,7 +171,7 @@ void main() {
     source.add(
       DropDone(
         [_file('a.png', 10), _file('big.mov', 1000)],
-        refused: 1,
+        refusals: const [DropRefusal.notAFile],
         position: const Offset(260, 210),
       ),
     );
@@ -180,10 +194,15 @@ void main() {
     await tester.pumpWidget(
       IntakeDropRegion(
         source: source,
-        accepts: (hover) => hover.position!.dy > 100,
+        answers: (hover) => switch (hover.position!.dy) {
+          < 100 => DropAnswer.ignore,
+          < 200 => DropAnswer.take,
+          _ => DropAnswer.refuse,
+        },
         onRelease: (hover) =>
             log.add('release ${hover.offer.count} ${hover.position}'),
         onDrop: (drop) => log.add('drop ${drop.files.length}'),
+        onRefused: (reason, _) => log.add('refused ${reason.name}'),
         builder: (context, hover) {
           log.add(hover == null ? 'none' : 'hover');
           return const SizedBox.expand();
@@ -191,8 +210,8 @@ void main() {
       ),
     );
     const offer = DropOffer(items: [DropOfferItem(name: 'a.png')]);
-    expect(source.accepts(offer, const Offset(0, 50)), isFalse);
-    expect(source.accepts(offer, const Offset(0, 150)), isTrue);
+    expect(source.answerTo(offer, const Offset(0, 50)), DropAnswer.ignore);
+    expect(source.answerTo(offer, const Offset(0, 150)), DropAnswer.take);
     log.clear();
     source.add(const DropEnter(offer, position: Offset(5, 150)));
     await tester.pump();
@@ -204,6 +223,38 @@ void main() {
     log.clear();
     source.drop([_file('a.png', 1)], at: const Offset(5, 50));
     expect(log, isEmpty, reason: 'let go where nothing takes it');
+
+    source.drop([_file('a.png', 1)], at: const Offset(5, 250));
+    expect(log, ['refused notHere'], reason: 'let go where it is refused');
+  });
+
+  test('a picture without a file, a promised one and a link', () {
+    const bitmap = DropOfferItem(mimeType: 'image/png', isLocalFile: false);
+    const promised = DropOfferItem(
+      name: 'a.gif',
+      isLocalFile: false,
+      isPromised: true,
+    );
+    const letter = DropOfferItem(
+      name: 'a.pdf',
+      isLocalFile: false,
+      isPromised: true,
+    );
+    const link = DropOfferItem(isLocalFile: false);
+    const file = DropOfferItem(name: 'a.png');
+    expect(
+      [
+        for (final item in [bitmap, promised, letter, link, file])
+          (item.isBitmap, item.isTakeable),
+      ],
+      const [
+        (true, true),
+        (true, true),
+        (false, true),
+        (false, false),
+        (false, true),
+      ],
+    );
   });
 
   test('a folder is its files and those one level below, by name', () async {

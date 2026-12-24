@@ -59,7 +59,7 @@ abstract final class DropSourceContract {
         expect({
           for (final file in done.files) file.name: file.size,
         }, harness.files);
-        expect(done.refused, 0);
+        expect(done.refusals, isEmpty);
         expect(
           events.whereType<DropRelease>(),
           hasLength(1),
@@ -79,7 +79,7 @@ abstract final class DropSourceContract {
         final events = await record(harness.dropLink);
         final done = events.whereType<DropDone>().single;
         expect(done.files, isEmpty);
-        expect(done.refused, greaterThan(0));
+        expect(done.refusals, [DropRefusal.notAFile]);
       });
 
       testWidgets('wrap keeps the child', (tester) async {

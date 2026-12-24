@@ -89,14 +89,18 @@ final job = saver.saveContent([
   the app's own folder; the desktops answer the chosen paths; the web
   answers the `File` handle.
 - `IntakeDropRegion` over a `DropSource` (enter / over / leave / release /
-  drop, files only, a size ceiling; the pointer's position local to the
+  drop, a size ceiling; the pointer's position local to the
   region while hovering and at the drop, so a host can split the region into
-  zones, and `accepts` to say where nothing is taken). `DropOffer` tells
+  zones, and `answers` to say where a drag is taken, refused in words or has
+  nothing to be let go on). `DropOffer` tells
   before the drop what the platform does: the count, and per item the type,
   name, size and whether it is a folder; what is not told is null, and an
   offer may get better while the drag goes on. A dropped folder comes as its
-  files and those one level below. The keyboard's modifiers are not told, and
-  a dropped picture without a file is refused.
+  files and those one level below. A picture without a file, and
+  one its source writes only after the drop, are written into the `directory`
+  of `PlatformIntake.dropSource`; the host deletes them. `onRefused` hears of
+  each item that gave no file, with why. A drop brings the window to the front
+  on macOS only. The keyboard's modifiers are not told.
 - `ClipboardReader`, `IntakeFiles.fromPath` / `fromBytes` for a host field
   that already reads pasted media, and `IntakeKind.classify` (photo, video,
   animation, audio, file).

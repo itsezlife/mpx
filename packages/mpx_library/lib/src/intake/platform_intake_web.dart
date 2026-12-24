@@ -9,8 +9,9 @@ import 'package:web/web.dart' as web;
 /// The web's file intake.
 Future<FileIntake> $createFileIntake() async => WebFileIntake();
 
-/// The web's drop source.
-DropSource? $createDropSource() => WebDropSource();
+/// The web's drop source, which writes no file.
+DropSource? $createDropSource({FutureOr<String> Function()? directory}) =>
+    WebDropSource();
 
 /// The web's clipboard reader.
 ClipboardReader? $createClipboardReader() => const WebClipboardReader();
@@ -126,22 +127,23 @@ final class WebDropSource implements DropSource {
   Duration? get watchdog => const Duration(milliseconds: 500);
 
   /// The document is listened to whole: [child] needs no region, only a place
-  /// where [accepts] is asked.
+  /// where [answers] is asked.
   @override
-  Widget wrap(Widget child, {DropAccepts? accepts}) =>
-      _WebDropZone(source: this, accepts: accepts, child: child);
+  Widget wrap(Widget child, {DropAnswers? answers}) =>
+      _WebDropZone(source: this, answers: answers, child: child);
 
   _WebDropZoneState? _zone;
   DropOffer _offer = const DropOffer();
 
   // What the browser shows and does at the pointer: where nothing takes the
   // drag it sends no drop.
-  void _answer(web.DragEvent event) {
-    final zone = _zone;
-    final takes =
-        zone == null ||
-        (zone.accepts?.call(_offer, _positionOf(event)) ?? true);
-    event.dataTransfer?.dropEffect = takes ? 'copy' : 'none';
+  DropAnswer _answer(web.DragEvent event) {
+    final answer =
+        _zone?.answers?.call(_offer, _positionOf(event)) ?? DropAnswer.take;
+    event.dataTransfer?.dropEffect = answer == DropAnswer.ignore
+        ? 'none'
+        : 'copy';
+    return answer;
   }
 
   void _listen() {
@@ -163,16 +165,26 @@ final class WebDropSource implements DropSource {
       }).toJS
       ..['drop'] = ((web.DragEvent event) {
         event.preventDefault();
+        final at = _positionOf(event);
+        if (_answer(event) == DropAnswer.refuse) {
+          _events.add(DropRelease(isRefused: true, position: at));
+          return;
+        }
         final transfer = event.dataTransfer;
         final files = _filesOf(transfer?.files);
         final types = _typesOf(transfer);
         final links =
             files.isEmpty &&
             (types.contains('text/uri-list') || types.contains('text/plain'));
-        final at = _positionOf(event);
         _events
           ..add(DropRelease(position: at))
-          ..add(DropDone(files, refused: links ? 1 : 0, position: at));
+          ..add(
+            DropDone(
+              files,
+              refusals: [if (links) DropRefusal.notAFile],
+              position: at,
+            ),
+          );
       }).toJS;
     // A closure: interop members cannot be torn off.
     // ignore: unnecessary_lambdas
@@ -212,13 +224,17 @@ final class WebDropSource implements DropSource {
   }
 
   // The page learns how many files there are and their types; a folder and a
-  // file of no known type both have an empty one. Safari lists nothing.
+  // file of no known type both have an empty one. Safari lists nothing. What
+  // comes beside a file (a picture's address and markup) is told of it, not
+  // one more thing.
   static List<DropOfferItem> _itemsOf(web.DataTransfer? transfer) {
     final list = transfer?.items;
     if (list == null) return const [];
+    final items = [for (var i = 0; i < list.length; i++) list[i]];
+    final hasFiles = items.any((item) => item.kind == 'file');
     return [
-      for (var i = 0; i < list.length; i++)
-        if (list[i] case final item)
+      for (final item in items)
+        if (!hasFiles || item.kind == 'file')
           DropOfferItem(
             mimeType: item.type.isEmpty ? null : item.type,
             isLocalFile: item.kind == 'file',
@@ -231,12 +247,12 @@ final class WebDropSource implements DropSource {
 class _WebDropZone extends StatefulWidget {
   const _WebDropZone({
     required this.source,
-    required this.accepts,
+    required this.answers,
     required this.child,
   });
 
   final WebDropSource source;
-  final DropAccepts? accepts;
+  final DropAnswers? answers;
   final Widget child;
 
   @override
@@ -244,7 +260,7 @@ class _WebDropZone extends StatefulWidget {
 }
 
 class _WebDropZoneState extends State<_WebDropZone> {
-  DropAccepts? get accepts => widget.accepts;
+  DropAnswers? get answers => widget.answers;
 
   @override
   void initState() {

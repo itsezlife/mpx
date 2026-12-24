@@ -2,6 +2,7 @@
   import Flutter
   import UIKit
 #elseif os(macOS)
+  import AppKit
   import FlutterMacOS
 #endif
 
@@ -20,6 +21,11 @@
 public class MpxLibraryPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var sink: FlutterEventSink?
 
+  #if os(macOS)
+    /// The host's view, whose window a drop brings to the front.
+    private weak var view: NSView?
+  #endif
+
   #if MPX_LIBRARY_PHOTOS && os(iOS)
     private let photos = PhotoLibrary()
   #endif
@@ -34,6 +40,9 @@ public class MpxLibraryPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       let messenger = registrar.messenger
     #endif
     let instance = MpxLibraryPlugin()
+    #if os(macOS)
+      instance.view = registrar.view
+    #endif
     let methods = FlutterMethodChannel(
       name: "dev.mpx.library/methods", binaryMessenger: messenger)
     registrar.addMethodCallDelegate(instance, channel: methods)
@@ -93,6 +102,12 @@ public class MpxLibraryPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       return FileOpen.open(args) { answer in result(answer) }
     case "revealFile":
       return result(FileOpen.reveal(args))
+    case "bringToFront":
+      #if os(macOS)
+        (view?.window ?? NSApp.mainWindow)?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+      #endif
+      return result(nil)
     case "openSettings":
       #if os(iOS)
         if let url = URL(string: UIApplication.openSettingsURLString) {
