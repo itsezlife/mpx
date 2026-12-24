@@ -10,6 +10,7 @@ import 'feed/feed_clip_test.dart' as feed_clip_test;
 import 'feed/feed_list_view_test.dart' as feed_list_view_test;
 import 'feed/feed_pager_view_test.dart' as feed_pager_view_test;
 import 'files/file_badge_family_test.dart' as file_badge_family_test;
+import 'files/file_browser_policy_test.dart' as file_browser_policy_test;
 import 'files/file_row_golden_test.dart' as file_row_golden_test;
 import 'files/file_row_test.dart' as file_row_test;
 import 'files/file_size_labels_test.dart' as file_size_labels_test;
@@ -66,6 +67,7 @@ void main() {
   group('feed_list_view_test', feed_list_view_test.main);
   group('feed_pager_view_test', feed_pager_view_test.main);
   group('file_badge_family_test', file_badge_family_test.main);
+  group('file_browser_policy_test', file_browser_policy_test.main);
   group('file_row_golden_test', file_row_golden_test.main);
   group('file_row_test', file_row_test.main);
   group('file_size_labels_test', file_size_labels_test.main);

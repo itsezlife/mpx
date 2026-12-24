@@ -33,12 +33,19 @@
 /// (`MiddleElidedText`), a subtitle, a trailing slot and a check, with a
 /// `FileRowStyle` (`$Android`, `$IOS`). `FileSizeLabels` words a size in the
 /// host's units.
+///
+/// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
+/// on a platform; its `outcomeOf` answers what a tap, a long press, a
+/// returned system pick or back does in a `FileBrowserState`.
 library;
 
 export 'src/feed/feed_clip.dart';
 export 'src/feed/feed_list_view.dart';
 export 'src/feed/feed_pager_view.dart';
 export 'src/files/file_badge.dart';
+export 'src/files/file_browser_policy.dart';
+export 'src/files/file_browser_taps.dart';
+export 'src/files/file_level_transition.dart';
 export 'src/files/file_row.dart';
 export 'src/files/file_row_style.dart';
 export 'src/files/file_size_labels.dart';

@@ -203,7 +203,10 @@ class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
       child: subtitle == null
           ? _centred(SizedBox(width: double.infinity, child: title))
           : Padding(
-              padding: EdgeInsets.symmetric(vertical: style.textTop),
+              padding: EdgeInsets.only(
+                top: style.textTop,
+                bottom: style.textGap,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,

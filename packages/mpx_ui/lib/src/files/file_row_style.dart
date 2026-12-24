@@ -58,15 +58,15 @@ final class FileRowStyle {
 
   /// iOS's values.
   static const FileRowStyle $IOS = FileRowStyle(
-    height: 56,
+    height: 53,
     badgeExtent: 40,
     badgeStart: 12,
-    badgeTop: 8,
+    badgeTop: 10,
     badgeRadius: 6,
     extensionStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
     textStart: 65,
     textTop: 9,
-    textGap: 1,
+    textGap: 3,
     endInset: 8,
     nameStyle: TextStyle(
       fontSize: 16,
@@ -77,7 +77,7 @@ final class FileRowStyle {
     checkExtent: 21,
     checkFrame: 24,
     checkStart: 34,
-    checkTop: 30,
+    checkTop: 32,
   );
 
   /// The row's height; more when a larger text scale needs it.
@@ -101,10 +101,11 @@ final class FileRowStyle {
   /// Where the name and the subtitle start.
   final double textStart;
 
-  /// The space above the name, and below the subtitle in a row that grows.
+  /// The space above the name.
   final double textTop;
 
-  /// The space between the name and the subtitle.
+  /// The space between the name and the subtitle, and at least as much below
+  /// it, in a row a larger text scale grows.
   final double textGap;
 
   /// The space after the texts, and after a trailing slot.
