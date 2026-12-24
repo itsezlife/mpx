@@ -37,19 +37,26 @@ final class VideoStripReader {
   VideoTrim? _window;
   int _side = 0;
   List<ui.Image?> _frames = const [];
+  // How many of the frames are read; the others are none or stand-ins.
+  int _readCount = 0;
   CancellationToken? _token;
 
   /// The strip now; null before the first [show].
   VideoStrip? get strip => _strip;
   VideoStrip? _strip;
 
-  /// Reads the frames of [track], unless it has them. [standIns] are shown
+  /// The most bytes of pictures kept while nothing shows them. The strips of
+  /// the editor's own looks have less than one megabyte.
+  static const int _mostKept = 8 << 20;
+
+  /// Reads the frames of [track] it does not have yet. [standIns] are shown
   /// until they come; they stay their owner's.
   void show(VideoTrack track, {VideoStrip? standIns}) {
     final count = track.frameCount;
     if (_window == track.window &&
         _frames.length == count &&
         _side == track.frameSide) {
+      if (_token == null) _start(track);
       return;
     }
     final old = _frames;
@@ -60,15 +67,29 @@ final class VideoStripReader {
       for (var i = 0; i < count; i++)
         _pictureAt(standIns, _timeOf(track.window, i, count))?.clone(),
     ];
+    _readCount = 0;
     _publish();
     _dispose(old);
-    unawaited(_read(track, _token = CancellationToken()));
+    _start(track);
+  }
+
+  /// Nothing shows the frames for a while: stops reading, and keeps what it has
+  /// for the next [show], unless that is too much.
+  void rest() {
+    _token?.cancel();
+    _token = null;
+    final kept = _frames.nonNulls.fold(
+      0,
+      (bytes, frame) => bytes + frame.width * frame.height * 4,
+    );
+    if (kept > _mostKept) clear();
   }
 
   /// Drops the frames.
   void clear() {
     if (_window == null) return;
     _token?.cancel();
+    _token = null;
     _window = null;
     _strip = null;
     _onChanged();
@@ -83,10 +104,13 @@ final class VideoStripReader {
     _frames = const [];
   }
 
+  void _start(VideoTrack track) =>
+      unawaited(_read(track, _token = CancellationToken()));
+
   Future<void> _read(VideoTrack track, CancellationToken token) async {
     final count = _frames.length;
     final cell = track.window.duration ~/ count;
-    for (var i = 0; i < count; i++) {
+    for (var i = _readCount; i < count; i++) {
       final VideoFrame? frame;
       try {
         frame = await _reader.frameAt(
@@ -110,6 +134,7 @@ final class VideoStripReader {
       }
       final old = _frames[i];
       _frames[i] = frame.image;
+      _readCount = i + 1;
       _publish();
       old?.dispose();
     }

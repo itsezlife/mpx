@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -66,6 +66,39 @@ void main() {
         reason: reason,
       );
     }
+  });
+
+  testWidgets('controls that come back show the frames at once, new ones fade '
+      'in', (tester) async {
+    final driver = _video();
+    final isThere = ValueNotifier(false);
+    addTearDown(isThere.dispose);
+    await tester.openControls(
+      driver,
+      around: (controls) => ValueListenableBuilder(
+        valueListenable: isThere,
+        builder: (context, value, _) =>
+            value ? controls : const SizedBox(width: 390, height: 1),
+      ),
+    );
+    isThere.value = true;
+    await tester.pump();
+    await tester.runAsync(pumpEventQueue);
+    await tester.pump();
+    expect(driver.tools.strip.value!.frames, everyElement(isNotNull));
+    final rect = tester.getRect(find.byType(EditorVideoTrackView));
+    // Beside the play handle and the ends.
+    final at = Offset(rect.left + rect.width * 0.7, rect.center.dy);
+    final fresh = await tester.blueAt(at);
+    await tester.settle();
+    final whole = await tester.blueAt(at);
+    expect(fresh, isNot(whole));
+
+    isThere.value = false;
+    await tester.settle();
+    isThere.value = true;
+    await tester.pump();
+    expect(await tester.blueAt(at), whole);
   });
 
   testWidgets('a handle follows the finger and is one step', (tester) async {
@@ -445,6 +478,21 @@ void main() {
 }
 
 extension on WidgetTester {
+  // How blue the page is at [at].
+  Future<int> blueAt(Offset at) async {
+    final page = renderObject<RenderRepaintBoundary>(
+      find.byKey(VideoSkinTester.shot),
+    );
+    final bytes = await runAsync(() async {
+      final image = await page.toImage();
+      final bytes = await image.toByteData();
+      image.dispose();
+      return bytes!;
+    });
+    final width = page.size.width.round();
+    return bytes!.getUint8((at.dy.floor() * width + at.dx.floor()) * 4 + 2);
+  }
+
   // A finger that taps three times before a frame comes.
   Future<void> burstTap(String label) async {
     final center = getCenter(findPress(label).hitTestable());

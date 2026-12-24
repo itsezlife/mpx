@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A video's timeline keeps its frames while a tool hides it, up to 8 MB of them,
+  and shows them at once when it is back. They were read again.
 - A video in the editor's window: a timeline with its times and size, the cover
   chosen with the play handle, the quality steps with their names, and a click
   that plays and pauses. The look is `EditorWindowVideoTokens`, the movement

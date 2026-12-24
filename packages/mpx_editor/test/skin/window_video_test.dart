@@ -222,17 +222,28 @@ void main() {
     expect(find.byType(EditorPhotoQuality), findsNothing);
   });
 
-  testWidgets('from a drawing it comes back to the timeline', (tester) async {
-    final window = await _Window.open(tester);
-    await tester.goInto(window.driver, EditTool.brush);
-    expect(find.byType(EditorWindowVideoTimeline), findsNothing);
-    window.driver.surface.accept();
-    await tester.pumpAndSettle();
-    expect(find.byType(EditorWindowVideoTimeline), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await window.drag(60, 30);
-    expect(window.range, (0.0, 30.0));
-  });
+  testWidgets(
+    'from a drawing it comes back to the timeline, with the frames it '
+    'had',
+    (tester) async {
+      final window = await _Window.open(tester);
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      final frames = window.video.strip.value!.frames;
+      expect(frames, everyElement(isNotNull));
+      final read = window.player.frames.requests.length;
+      await tester.goInto(window.driver, EditTool.brush);
+      expect(find.byType(EditorWindowVideoTimeline), findsNothing);
+      window.driver.surface.accept();
+      await tester.pumpAndSettle();
+      expect(find.byType(EditorWindowVideoTimeline), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(window.video.strip.value!.frames, frames);
+      expect(window.player.frames.requests, hasLength(read));
+      await window.drag(60, 30);
+      expect(window.range, (0.0, 30.0));
+    },
+  );
 
   group('the timeline', () {
     testWidgets('cuts at the ends, and a press beside brings what is kept', (

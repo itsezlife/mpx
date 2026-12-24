@@ -408,7 +408,9 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   late final VideoStripReader _zoomedStrip;
   final ValueNotifier<VideoStrip?> _strip = ValueNotifier(null);
 
-  /// The frames to draw under the timeline; null before [layout].
+  /// The frames to draw under the timeline; null before [layout]. They stay
+  /// while the timeline has no place, so one that comes back has them at once,
+  /// and go with [dispose].
   ValueListenable<VideoStrip?> get strip => _strip;
 
   /// Gives the place of the strip, in the coordinates of the pointers, or
@@ -419,7 +421,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     if (place == null || place.isEmpty) {
       _release();
       _track = null;
-      _wholeStrip.clear();
+      _wholeStrip.rest();
       return;
     }
     _track = VideoTrack(

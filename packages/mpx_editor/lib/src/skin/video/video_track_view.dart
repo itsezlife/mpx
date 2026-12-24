@@ -132,6 +132,8 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
   void _listen(EditorVideoTrackSource source) {
     source.changes.addListener(_follow);
     source.strip.addListener(_follow);
+    // What it has already is there in the first frame.
+    _clock.look(source);
   }
 
   void _unlisten(EditorVideoTrackSource source) {
@@ -146,8 +148,8 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
     if (oldWidget.source == widget.source) return;
     _unlisten(oldWidget.source);
     _letGo(oldWidget.source);
-    _listen(widget.source);
     _clock.reset();
+    _listen(widget.source);
     _tell();
   }
 
@@ -294,6 +296,7 @@ class _TrackClock extends ChangeNotifier {
   // When each frame of the strip came; null for one that is not there.
   List<Duration?> _came = const [];
   VideoStrip? _strip;
+  bool _isNew = true;
 
   double? _playhead;
   (Duration, double)? _turn;
@@ -301,6 +304,7 @@ class _TrackClock extends ChangeNotifier {
   void reset() {
     _came = const [];
     _strip = null;
+    _isNew = true;
     _playhead = null;
     _turn = null;
   }
@@ -323,9 +327,14 @@ class _TrackClock extends ChangeNotifier {
       _strip = strip;
       _came = [
         for (final (i, frame) in (strip?.frames ?? const []).indexed)
-          frame == null ? null : (isSame ? _came[i] : null) ?? now,
+          frame == null
+              ? null
+              // Frames from before this view do not come again.
+              : (isSame ? _came[i] : null) ??
+                    (_isNew ? now - motion.stripFrame : now),
       ];
     }
+    _isNew = false;
     final x = source.playhead;
     final before = _playhead;
     _playhead = x;

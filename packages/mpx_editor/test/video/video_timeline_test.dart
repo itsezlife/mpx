@@ -253,6 +253,79 @@ void main() {
       expect(driver.surface.frames.requests, hasLength(1));
     });
 
+    test('taken away and given back, has its frames and reads none', () async {
+      final driver = VideoDriver();
+      await pumpEventQueue();
+      final frames = driver.tools.strip.value!.frames;
+      driver.tools
+        ..layout(null)
+        ..layout(VideoDriver.track);
+      await pumpEventQueue();
+      expect(driver.tools.strip.value!.frames, frames);
+      expect(frames.first!.debugDisposed, isFalse);
+      expect(driver.surface.frames.requests, hasLength(12));
+    });
+
+    test('taken away while it reads, reads the rest once it is back', () async {
+      final driver = VideoDriver(isLaidOut: false);
+      driver.tools.layout(VideoDriver.track);
+      final reader = driver.surface.frames;
+      while (reader.requests.length < 4) {
+        await Future<void>.value();
+      }
+      driver.tools.layout(null);
+      await pumpEventQueue();
+      expect(reader.requests, hasLength(4));
+      driver.tools.layout(VideoDriver.track);
+      await pumpEventQueue();
+      expect(driver.tools.strip.value!.frames, everyElement(isNotNull));
+      expect(
+        [for (final request in reader.requests.skip(4)) request.position],
+        [for (var cell = 3; cell < 12; cell++) VideoDriver.at(cell * 5)],
+      );
+    });
+
+    test('one that could not be read is tried again once it is back', () async {
+      final driver = VideoDriver(isLaidOut: false);
+      driver.surface.frames.failure = const VideoFrameFailed('unreadable');
+      driver.tools.layout(VideoDriver.track);
+      await pumpEventQueue();
+      driver.surface.frames.failure = null;
+      driver.tools
+        ..layout(null)
+        ..layout(VideoDriver.track);
+      await pumpEventQueue();
+      expect(driver.tools.strip.value!.failure, isNull);
+      expect(driver.tools.strip.value!.frames, everyElement(isNotNull));
+    });
+
+    test('taken away, is not kept past its bound', () async {
+      final driver = VideoDriver(isLaidOut: false);
+      // 2 frames of 5120 x 2880.
+      driver.tools.layout(
+        const Rect.fromLTWH(0, 0, 5000, 1920),
+        pixelRatio: 1.5,
+      );
+      await pumpEventQueue();
+      final frames = driver.tools.strip.value!.frames;
+      expect(frames, everyElement(isNotNull));
+      driver.tools.layout(null);
+      expect(driver.tools.strip.value, isNull);
+      expect(frames.first!.debugDisposed, isTrue);
+    });
+
+    test('lets the frames it kept go with the tools', () async {
+      final driver = VideoDriver();
+      await pumpEventQueue();
+      final frames = driver.tools.strip.value!.frames;
+      driver.tools
+        ..layout(null)
+        ..dispose();
+      expect([
+        for (final frame in frames) frame!.debugDisposed,
+      ], everyElement(isTrue));
+    });
+
     test('lets every picture go with the tools', () async {
       final driver = VideoDriver();
       await pumpEventQueue();
