@@ -72,6 +72,8 @@ AssetCacheProvider(
   untouched original (geometry, adjust, paint, entities, cutout, video), with
   `EditRecipeCodec` and `RestoredRecipe` to store and restore it, and
   `ExportSettings` and `OutputSpec` beside it.
+- Seams for an editor: `PixelEncoder`, `VideoSurface`, `VideoFrameReader`,
+  `VideoEffectChain` and `SubjectSegmenter`.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 

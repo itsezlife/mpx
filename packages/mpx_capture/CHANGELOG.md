@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- An input with edits (`PreparationInput.edits`) is refused with the code
+  `unsupportedEdits`: preparation applies none yet. `CaptureFailed` carries
+  a `code`, `unreadable` unless given.
 - The camera follows the interface's orientation for the whole session.
   On Android the preview's target rotation used to be fixed when the camera
   bound, so a camera opened in landscape stayed landscape after the phone

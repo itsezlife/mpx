@@ -44,6 +44,19 @@ picker's viewer).
 
 Packages and edges are in ADR 0001 (the media editor amendment).
 
+### Seams in `mpx_core`
+
+| Seam | Implemented by | Rules |
+| --- | --- | --- |
+| `PreparationInput.edits` (`PreparationEdits`) | `mpx_capture` | The recipe, the overlay image, the export settings and their directory. Edits are applied whole or the item fails with `unsupportedEdits`. An edited input is stored as version 2, so an older build refuses it instead of sending the original; its digest joins the reuse key. |
+| `PixelEncoder` | `mpx_capture` | Premultiplied RGBA in, JPEG / PNG always, WebP where there is an encoder; the caller falls back to PNG. |
+| `VideoSurface` | `mpx_ui` over the player | Always loops inside a range; whoever made it releases it, never the editor. |
+| `VideoFrameReader` | `mpx_player` | An exact or a nearby frame, upright, without effects, answered in order. |
+| `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow. |
+| `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
+
+The transcode plan is not here: `mpx_capture` builds it from the edits.
+
 ### Provisional
 
 These rest on a device check at the head of the stage that needs them, each

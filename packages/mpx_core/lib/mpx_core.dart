@@ -24,6 +24,12 @@
 /// An edit of a picture or a video is an `EditRecipe`: a value of six parts
 /// over the untouched original, with its stored form, `EditRecipeCodec`.
 ///
+/// What an editor needs from a platform comes through seams with the native
+/// side in other packages: `PixelEncoder` (rendered pixels to a file),
+/// `VideoSurface` with its `VideoFrameReader` and `VideoEffectChain` (a video
+/// as an editor sees it), `SubjectSegmenter` (the subjects of a still) and
+/// `MediaPreparation`, whose input carries the edits of a video.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -64,6 +70,7 @@ export 'src/diagnostics/mpx_diagnostics.dart';
 export 'src/diagnostics/mpx_event.dart';
 export 'src/diagnostics/mpx_trace.dart';
 export 'src/edit/adjust_part.dart';
+export 'src/edit/adjust_support.dart';
 export 'src/edit/cutout_part.dart';
 export 'src/edit/edit_color.dart';
 export 'src/edit/edit_recipe.dart';
@@ -89,6 +96,8 @@ export 'src/pipeline/content_fetcher.dart';
 export 'src/pipeline/decoder.dart';
 export 'src/pipeline/media_resolver.dart';
 export 'src/pipeline/preview_store.dart';
+export 'src/pixels/pixel_encoder.dart';
+export 'src/pixels/pixel_image.dart';
 export 'src/playback/playback_activity.dart';
 export 'src/playback/playback_clock.dart'
     show PlaybackClock, PlaybackSubscription;
@@ -100,8 +109,11 @@ export 'src/playback/widgets_playback_lifecycle_source.dart';
 export 'src/preparation/compression_preset.dart';
 export 'src/preparation/media_preparation.dart';
 export 'src/preparation/preparation_codec.dart';
+export 'src/preparation/preparation_edits.dart';
 export 'src/preparation/preparation_input.dart';
 export 'src/preparation/prepared_media.dart';
+export 'src/segmentation/segmented_still.dart';
+export 'src/segmentation/subject_segmenter.dart';
 export 'src/texture/frame_texture_host.dart';
 export 'src/texture/frame_texture_pool.dart';
 export 'src/texture/platform/frame_texture_natives.dart';
@@ -109,6 +121,9 @@ export 'src/texture/platform/platform_frame_texture_host.dart';
 export 'src/texture/texture_frame_writer.dart';
 export 'src/transfer/content_file_lease.dart';
 export 'src/transfer/tracked_transfers.dart';
+export 'src/video/video_effect_chain.dart';
+export 'src/video/video_frame_reader.dart';
+export 'src/video/video_surface.dart';
 export 'src/widget/asset_cache_provider.dart';
 export 'src/widget/asset_load_state.dart';
 export 'src/widget/asset_status_overlay.dart';

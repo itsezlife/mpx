@@ -13,6 +13,7 @@ final class MediaPreparationHarness {
     required this.input,
     required this.intent,
     required this.unpreparable,
+    this.edited,
     this.settle = _idle,
     this.dispose,
   });
@@ -29,6 +30,11 @@ final class MediaPreparationHarness {
   /// An item the implementation cannot prepare as [intent] says (a file
   /// that does not exist, bytes that are no picture).
   final PreparationInput unpreparable;
+
+  /// [input], which must not be square, with edits that turn it by a quarter:
+  /// the turn shows in the prepared size, so dropped edits are caught. Null
+  /// skips what the contract says about edits.
+  final PreparationInput? edited;
 
   /// Lets the implementation's work run: a real one waits for its codecs, a
   /// fake runs its script. Called until each handle under test settles.
@@ -100,6 +106,29 @@ abstract final class MediaPreparationContract {
 
         expect(error, isA<PreparationFailed>());
         expect((error as PreparationFailed).code, isNotEmpty);
+      });
+
+      test('applies the edits or refuses them, never drops them', () async {
+        final edited = harness.edited;
+        if (edited == null) return markTestSkipped('no edited input');
+        final settled = await outcome(
+          harness.preparation.prepare(edited, harness.intent),
+        );
+
+        if (settled is! PreparedMedia) {
+          expect(
+            settled,
+            const PreparationFailed(PreparationFailed.unsupportedEdits),
+          );
+          return;
+        }
+        final plain = await outcome(
+          harness.preparation.prepare(harness.input, harness.intent),
+        );
+        bool isWide(PreparedMedia media) =>
+            media.dimensions!.width > media.dimensions!.height;
+        expect(settled.isOriginal, isFalse);
+        expect(isWide(settled), !isWide(plain as PreparedMedia));
       });
 
       test('cancel fails the result with PreparationCancelled, once', () async {

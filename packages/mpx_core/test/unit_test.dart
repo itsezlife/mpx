@@ -35,6 +35,7 @@ import 'diagnostics/mpx_diagnostics_test.dart' as mpx_diagnostics_test;
 import 'diagnostics/recording_diagnostics_test.dart'
     as recording_diagnostics_test;
 import 'edit/adjust_part_test.dart' as adjust_part_test;
+import 'edit/adjust_support_test.dart' as adjust_support_test;
 import 'edit/edit_recipe_codec_test.dart' as edit_recipe_codec_test;
 import 'edit/edit_recipe_test.dart' as edit_recipe_test;
 import 'edit/entities_part_test.dart' as entities_part_test;
@@ -65,6 +66,7 @@ import 'pipeline/pipeline_orchestration_test.dart'
 import 'pipeline/pipeline_preview_test.dart' as pipeline_preview_test;
 import 'pipeline/pipeline_release_test.dart' as pipeline_release_test;
 import 'pipeline/pipeline_resolver_test.dart' as pipeline_resolver_test;
+import 'pixels/fake_pixel_encoder_test.dart' as fake_pixel_encoder_test;
 import 'placeholder/mini_thumbnail_test.dart' as mini_thumbnail_test;
 import 'placeholder/radial_progress_test.dart' as radial_progress_test;
 import 'placeholder/rect_placeholder_test.dart' as rect_placeholder_test;
@@ -87,9 +89,12 @@ import 'pool/pixel_upload_test.dart' as pixel_upload_test;
 import 'preparation/fake_media_preparation_test.dart'
     as fake_media_preparation_test;
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
+import 'preparation/preparation_edits_test.dart' as preparation_edits_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
+import 'segmentation/fake_subject_segmenter_test.dart'
+    as fake_subject_segmenter_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
 import 'texture/frame_texture_pool_test.dart' as frame_texture_pool_test;
@@ -102,6 +107,11 @@ import 'texture/texture_frame_region_test.dart' as texture_frame_region_test;
 import 'transfer/fake_tracked_transfers_test.dart'
     as fake_tracked_transfers_test;
 import 'transfer/tracked_download_test.dart' as tracked_download_test;
+import 'video/fake_video_effect_chain_test.dart'
+    as fake_video_effect_chain_test;
+import 'video/fake_video_frame_reader_test.dart'
+    as fake_video_frame_reader_test;
+import 'video/fake_video_surface_test.dart' as fake_video_surface_test;
 import 'widget/asset_cache_provider_test.dart' as asset_cache_provider_test;
 import 'widget/asset_view_round_test.dart' as asset_view_round_test;
 import 'widget/asset_view_status_test.dart' as asset_view_status_test;
@@ -216,4 +226,11 @@ void main() {
   group('preparation_fixture_test', preparation_fixture_test.main);
   group('fake_tracked_transfers_test', fake_tracked_transfers_test.main);
   group('tracked_download_test', tracked_download_test.main);
+  group('adjust_support_test', adjust_support_test.main);
+  group('fake_pixel_encoder_test', fake_pixel_encoder_test.main);
+  group('preparation_edits_test', preparation_edits_test.main);
+  group('fake_subject_segmenter_test', fake_subject_segmenter_test.main);
+  group('fake_video_effect_chain_test', fake_video_effect_chain_test.main);
+  group('fake_video_frame_reader_test', fake_video_frame_reader_test.main);
+  group('fake_video_surface_test', fake_video_surface_test.main);
 }

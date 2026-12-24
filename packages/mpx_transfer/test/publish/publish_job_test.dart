@@ -197,6 +197,61 @@ void main() {
     );
   });
 
+  test('edits are part of the reuse key: only the same edits of the same '
+      'source are found again', () async {
+    final preparation = FakeMediaPreparation(
+      onPrepare: (handle) => handle.complete(),
+    );
+    final h = await publishing([fakeTransport()], preparation: preparation);
+    h.transfers.registerPublisher(publisherId, FakePublisher());
+    final source = inputOf(500);
+    Future<void> send({
+      int? trimmedTo,
+      String directory = '/edits',
+      String? fingerprint,
+    }) async {
+      final input = PreparationInput(
+        source.path,
+        edits: trimmedTo == null
+            ? null
+            : PreparationEdits(
+                recipe: EditRecipe(
+                  source: const RecipeSource(MediaDimensions(1280, 720)),
+                  video: VideoPart(
+                    trim: VideoTrim(
+                      Duration.zero,
+                      Duration(seconds: trimmedTo),
+                    ),
+                  ),
+                ),
+                directory: directory,
+              ),
+      );
+      h.transfers.publish(
+        requestOf([
+          itemOf(
+            'x',
+            PublishSource.prepare(input, const PreparationIntent.video()),
+            fingerprint: fingerprint,
+          ),
+        ]),
+      );
+      await pumpEventQueue();
+    }
+
+    for (final (index, fingerprint) in [null, 'asset-1'].indexed) {
+      final before = index * 3;
+      await send(fingerprint: fingerprint);
+      await send(trimmedTo: 2, fingerprint: fingerprint);
+      await send(trimmedTo: 3, fingerprint: fingerprint);
+      expect(preparation.handles, hasLength(before + 3));
+
+      // The files may have moved between runs; the edits are the same.
+      await send(trimmedTo: 3, directory: '/moved', fingerprint: fingerprint);
+      expect(preparation.handles, hasLength(before + 3));
+    }
+  });
+
   test('without a fingerprint the file path, size and time are the reuse '
       'key, so a changed file uploads again', () async {
     final transport = fakeTransport();

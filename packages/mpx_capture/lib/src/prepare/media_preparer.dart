@@ -120,7 +120,9 @@ final class MediaPreparer {
   int _count = 0;
   int _written = 0;
 
-  /// Starts preparing [input] as [intent] says, by [policy].
+  /// Starts preparing [input] as [intent] says, by [policy]. An input with
+  /// edits fails with the code [PreparationFailed.unsupportedEdits]: the
+  /// preparer applies none yet.
   ///
   /// With [thumbnailFile] a thumbnail the preparer made is also written as
   /// a file in [outputDirectory] and named by `PreparedMedia.thumbnailPath`
@@ -225,6 +227,13 @@ final class MediaPreparer {
       'waitedMs': item.age.inMilliseconds,
     });
     try {
+      // Without this the original would go out as if it had not been edited.
+      if (item.input.edits != null) {
+        throw const CaptureFailed(
+          'edits are not applied here',
+          code: PreparationFailed.unsupportedEdits,
+        );
+      }
       await files.$ensureDirectory(outputDirectory);
       final media = switch (item.intent) {
         PreparationIntent$Photo(:final highQuality) => await _photo(

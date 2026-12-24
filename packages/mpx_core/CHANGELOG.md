@@ -12,6 +12,19 @@
   newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
   what the user chose about the file, `OutputSpec` what the host wants of an
   exported still.
+- An editor's seams to the platform, each with a fake and a contract suite in
+  `testing.dart`. `PixelEncoder` writes rendered pixels (`PixelImage`) as
+  JPEG, PNG or, where there is an encoder, WebP. `VideoSurface` is a video as
+  an editor sees it: play, pause, seek, a loop range and its picture;
+  `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
+  live colour changes, with `AdjustSupport` saying which it can draw.
+  `SubjectSegmenter` finds the subjects of a still.
+- `PreparationInput.edits` carries the edits of an item to its preparation:
+  the recipe, the overlay image, the export settings and the directory of
+  their files. An implementation that cannot apply them fails with
+  `PreparationFailed.unsupportedEdits` instead of sending the original. An
+  edited input is stored as version 2; an input without edits is stored as
+  before.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into
