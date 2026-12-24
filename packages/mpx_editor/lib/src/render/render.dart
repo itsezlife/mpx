@@ -3,6 +3,8 @@
 /// and each engine's view on it.
 library;
 
+export 'canvas/edit_canvas_controller.dart';
+export 'canvas/edit_canvas_policy.dart';
 export 'edit_frame.dart';
 export 'edit_preview.dart';
 export 'edit_render.dart';

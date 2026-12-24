@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'canvas/edit_canvas_controller_test.dart' as edit_canvas_controller_test;
 import 'edit_frame_test.dart' as edit_frame_test;
 import 'edit_picture_test.dart' as edit_picture_test;
 import 'edit_preview_test.dart' as edit_preview_test;
@@ -20,6 +21,7 @@ import 'steps/skin_step_test.dart' as skin_step_test;
 import 'steps/tone_step_test.dart' as tone_step_test;
 
 void main() {
+  group('edit_canvas_controller_test', edit_canvas_controller_test.main);
   group('edit_frame_test', edit_frame_test.main);
   group('edit_picture_test', edit_picture_test.main);
   group('edit_preview_test', edit_preview_test.main);
