@@ -23,7 +23,9 @@ abstract final class MediaEditor {
   /// closed the editor or changed nothing, unless the scenario always makes a
   /// result.
   ///
-  /// [files] keeps the result's files, [encoder] writes the still. To open an
+  /// [files] keeps the result's files, [encoder] writes the still and
+  /// [animationEncoder] a sticker that moves (see
+  /// [EditSession.animationEncoder]). To open an
   /// earlier edit again, give its `EditResult.encoded` as [saved] and its
   /// settings as [settings], with the untouched original as [item].
   ///
@@ -39,6 +41,7 @@ abstract final class MediaEditor {
     required EditScenario scenario,
     required EditFiles files,
     required PixelEncoder encoder,
+    AnimationEncoder? animationEncoder,
     Uint8List? saved,
     ExportSettings settings = const ExportSettings(),
     EditSlots slots = const EditSlots(),
@@ -65,6 +68,7 @@ abstract final class MediaEditor {
         brief: opened.briefFor(scenario, item.kind),
         files: files,
         encoder: encoder,
+        animationEncoder: animationEncoder,
         saved: saved,
         settings: settings,
         policy: opened.session,

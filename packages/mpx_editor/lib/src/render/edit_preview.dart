@@ -20,8 +20,9 @@ import 'package:mpx_editor/src/render/render_content.dart';
 ///
 /// Host content that moves plays in it: draw when [motion] notifies too.
 sealed class EditPreview extends ChangeNotifier {
-  EditPreview._(this._recipe, {required bool plays})
+  EditPreview._(this._recipe, {required bool plays, bool playsCutout = false})
     : _plays = plays,
+      _playsCutout = playsCutout,
       motion = PreviewMotion(isHeld: !plays);
 
   /// Shows [recipe] over the video on [surface], which stays its maker's; see
@@ -41,7 +42,8 @@ sealed class EditPreview extends ChangeNotifier {
   /// [maxSide] is the longer side of the place it is shown in, in physical
   /// pixels. [paintRaster] says how finished strokes are kept; the platform's
   /// when null. Without [plays] nothing moves, for an item whose result will
-  /// not. Fails with an `EditRenderFailed` when the source cannot be read.
+  /// not; without [playsCutout] nothing does under a cutout. Fails with an
+  /// `EditRenderFailed` when the source cannot be read.
   static Future<EditPreview$Photo> load(
     EditSource source, {
     required int maxSide,
@@ -49,6 +51,7 @@ sealed class EditPreview extends ChangeNotifier {
     RenderContent content = const RenderContent(),
     PaintRaster? paintRaster,
     bool plays = true,
+    bool playsCutout = false,
   }) async {
     final loaded = await source.load(
       (size) => size.within(math.max(1, maxSide)),
@@ -62,10 +65,12 @@ sealed class EditPreview extends ChangeNotifier {
       content: content,
       paintRaster: paintRaster,
       plays: plays,
+      playsCutout: playsCutout,
     );
   }
 
   final bool _plays;
+  final bool _playsCutout;
 
   /// What moves in it, and the time it gets.
   final PreviewMotion motion;
@@ -119,6 +124,7 @@ final class EditPreview$Photo extends EditPreview {
     required RenderContent content,
     required PaintRaster? paintRaster,
     required super.plays,
+    required super.playsCutout,
   }) : super._(recipe ?? EditRecipe(source: RecipeSource(source.size))) {
     _picture = EditPicture(
       source,
@@ -150,10 +156,9 @@ final class EditPreview$Photo extends EditPreview {
   @override
   Object? get failure => _picture.failure;
 
-  // What a cutout is cut from is one picture: its result is a still.
   @override
   void _show(EditRecipe recipe) {
-    motion.isHeld = !_plays || recipe.cutout != null;
+    motion.isHeld = !_plays || (recipe.cutout != null && !_playsCutout);
     _picture.show(recipe);
   }
 

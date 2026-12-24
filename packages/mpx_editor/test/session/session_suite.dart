@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'session_animation_test.dart' as session_animation_test;
 import 'session_cutout_test.dart' as session_cutout_test;
 import 'session_finish_test.dart' as session_finish_test;
 import 'session_history_test.dart' as session_history_test;
@@ -15,6 +16,7 @@ import 'session_typefaces_test.dart' as session_typefaces_test;
 import 'session_video_test.dart' as session_video_test;
 
 void main() {
+  group('session_animation_test', session_animation_test.main);
   group('session_cutout_test', session_cutout_test.main);
   group('session_finish_test', session_finish_test.main);
   group('session_history_test', session_history_test.main);

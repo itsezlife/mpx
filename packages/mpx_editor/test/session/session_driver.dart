@@ -21,6 +21,7 @@ final class SessionDriver {
     bool? undoCrossesTools,
     EditFiles? files,
     PixelEncoder? encoder,
+    AnimationEncoder? animationEncoder,
     Uint8List? saved,
     ExportSettings settings = const ExportSettings(),
     EntityPicture? entityPicture,
@@ -37,6 +38,7 @@ final class SessionDriver {
       brief: brief,
       files: this.files,
       encoder: this.encoder,
+      animationEncoder: animationEncoder,
       saved: saved,
       settings: settings,
       entityPicture: entityPicture ?? sticker,
@@ -55,6 +57,7 @@ final class SessionDriver {
 
   /// A session that is open.
   static Future<SessionDriver> open({
+    AnimationEncoder? animationEncoder,
     EditItem? item,
     EditBrief brief = const EditBrief(tools: photoTools),
     EditPlatform platform = EditPlatform.android,
@@ -75,6 +78,7 @@ final class SessionDriver {
       undoCrossesTools: undoCrossesTools,
       files: files,
       encoder: encoder,
+      animationEncoder: animationEncoder,
       saved: saved,
       settings: settings,
       entityPicture: entityPicture,

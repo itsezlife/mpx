@@ -84,6 +84,17 @@ final class EntitiesStep extends RenderStep<EntitiesPart> {
       ]);
 
   @override
+  Object? momentOf(EntitiesPart part, RenderScope scope) =>
+      part.entities.any(
+        (entity) =>
+            entity is EditEntity$Host &&
+            entity.animated &&
+            (_pictures[_hostKey(entity.content)]?.moving?.moves ?? false),
+      )
+      ? scope.motion?.revision
+      : null;
+
+  @override
   void paint(
     ui.Canvas canvas,
     EntitiesPart part,

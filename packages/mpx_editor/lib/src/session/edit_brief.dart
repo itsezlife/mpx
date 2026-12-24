@@ -22,6 +22,7 @@ final class EditBrief {
     this.workingSide = 2560,
     this.videoLimits = const VideoEditLimits(),
     this.photoMoves = true,
+    this.photoAnimates = false,
   }) : assert(workingSide > 0, 'workingSide must be positive.'),
        assert(maxBytes == null || maxBytes > 0, 'maxBytes must be positive.');
 
@@ -54,6 +55,12 @@ final class EditBrief {
   /// Whether a photo with something that moves over it may go as a short
   /// video; otherwise it stays a still, and what moves stands.
   final bool photoMoves;
+
+  /// Whether a photo with something that moves over it goes as an animation
+  /// with transparency instead, where the session has an encoder for one; where
+  /// it has none [photoMoves] decides. It is as large as [output] says, has no
+  /// more than [maxBytes] and lasts as long as [videoLimits] allow.
+  final bool photoAnimates;
 
   /// The still to make under [settings].
   OutputSpec outputFor(ExportSettings settings) =>

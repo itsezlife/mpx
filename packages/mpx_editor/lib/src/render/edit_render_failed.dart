@@ -27,6 +27,18 @@ final class EditRenderFailed implements Exception {
   /// The [code] of a render its caller gave up.
   static const String cancelled = 'cancelled';
 
+  /// Runs [write], whose failure becomes a [notWritten].
+  static Future<T> writing<T>(Future<T> Function() write) async {
+    try {
+      return await write();
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        EditRenderFailed(notWritten, cause: error),
+        stackTrace,
+      );
+    }
+  }
+
   /// A short, stable reason free of user content: one of the constants here,
   /// or a drawing step's own.
   final String code;

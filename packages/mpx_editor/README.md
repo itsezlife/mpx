@@ -209,6 +209,26 @@ final edits = PreparationEdits(
 );
 ```
 
+A sticker that moves (`EditScenario.sticker`) goes as an animation with
+transparency when the editor is given an encoder for one. Without it the sticker
+is a still of the first frame.
+
+```dart
+final result = await MediaEditor.open(
+  context,
+  item: item,
+  scenario: EditScenario.sticker,
+  files: files,
+  encoder: const PlatformPixelEncoder(), // package:mpx_capture
+  animationEncoder: SoftwareAnimationEncoder(), // package:mpx_video_decoder
+);
+switch (result?.kind) {
+  case EditResultKind.animation: // result.animationFile, a WebM
+  case EditResultKind.still: // result.stillFile
+  case EditResultKind.video || null:
+}
+```
+
 A text is typed where it stands: lay `EntityTextField` over the canvas and
 show `entities.value.partUnderEdit` in the preview.
 

@@ -35,6 +35,11 @@ abstract base class RenderStep<P extends Object> {
   /// preview reports it and goes on without the change.
   Future<void>? prepare(P part, RenderScope scope, RenderBelow below) => null;
 
+  /// What the step draws [part] with now that changes without the part: the
+  /// frames of what plays. Null when nothing does. What is made from the picture
+  /// is made again when it changes.
+  Object? momentOf(P part, RenderScope scope) => null;
+
   /// Draws the picture with [part] applied, in source space, over all of
   /// [RenderScope.fill].
   ///

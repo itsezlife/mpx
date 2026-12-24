@@ -65,6 +65,7 @@ final class PreviewMotion extends ChangeNotifier {
   bool get _rests => _reducesMotion || _isHeld;
 
   void _changed() {
+    _revision++;
     _tell();
     notifyListeners();
   }
@@ -74,13 +75,25 @@ final class PreviewMotion extends ChangeNotifier {
     if (!_needsFrames.value) return;
     _time += passed;
     _seen.forEach((picture, side) {
-      final wanted = side * pixelRatio;
-      picture._ask(
-        _time,
-        _sides.firstWhere((side) => side >= wanted, orElse: () => maxSide),
-      );
+      picture._ask(_time, _sideFor(side * pixelRatio));
     });
   }
+
+  /// Changes with every change of what the pictures show: what was made from
+  /// them is as old as this was.
+  int get revision => _revision;
+  int _revision = 0;
+
+  /// Goes to [time] and waits until every picture seen in the last [watch] shows
+  /// its frame of it: for an export, which must have each one. Fails when one
+  /// cannot be had.
+  Future<void> seek(Duration time) => Future.wait([
+    for (final MapEntry(key: picture, value: side) in _seen.entries)
+      picture._seek(time, _sideFor(side * pixelRatio)),
+  ]);
+
+  static int _sideFor(double wanted) =>
+      _sides.firstWhere((side) => side >= wanted, orElse: () => maxSide);
 
   /// Runs [paint] and takes what it draws ([imageOf]) for what is seen.
   void watch(VoidCallback paint) {
@@ -122,6 +135,7 @@ final class PreviewMotion extends ChangeNotifier {
   /// from now on.
   MovingPicture play(HostPicture$Animated picture, ui.Image first) =>
       MovingPicture._(picture, first, () {
+        _revision++;
         if (!_isDisposed) notifyListeners();
       });
 
@@ -177,6 +191,23 @@ final class MovingPicture {
       _show(0, null);
     } else {
       unawaited(_load(index, loop.timeOf(index), side));
+    }
+  }
+
+  Future<void> _seek(Duration time, int side) async {
+    final loop = _loop;
+    if (loop == null || !moves) return;
+    final index = loop.frameAt(time);
+    if (index == _index) return;
+    if (index == 0) return _show(0, null);
+    _isWaiting = true;
+    try {
+      final image = await _picture.frameAt(loop.timeOf(index), side);
+      if (_isDisposed) return image.dispose();
+      _show(index, image);
+    } finally {
+      _isWaiting = false;
+      if (_isDisposed) _release();
     }
   }
 

@@ -8,6 +8,8 @@ import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
+import 'package:mpx_editor/src/render/motion/frame_loop_writer.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 import 'package:mpx_editor/src/render/still_budget.dart';
 
@@ -132,6 +134,83 @@ abstract final class EditRender {
     );
   }
 
+  /// Draws [source] with [recipe] as [still] does, once for each frame of
+  /// [duration] at [frameRate], with what moves at the frame of that time, and
+  /// writes them to [outputPath] as a [FrameLoop], premultiplied.
+  ///
+  /// What moves in the recipe has every frame it should: one that the host
+  /// fails to give fails the render. One frame is drawn while the one before is
+  /// written, and never more are held. The file is there whole or not at all.
+  static Future<FrameLoop> loop({
+    required EditSource source,
+    required EditRecipe recipe,
+    required OutputSpec output,
+    required Duration duration,
+    required int frameRate,
+    required String outputPath,
+    RenderContent content = const RenderContent(),
+    ValueChanged<double>? onProgress,
+    CancellationToken? cancellation,
+  }) async {
+    final frame = EditFrame.of(recipe);
+    final loop = FrameLoop(
+      size: frame.pixelsFor(output),
+      period: duration,
+      frameRate: frameRate,
+    );
+    final loaded = await _wait(
+      cancellation,
+      source.load((_) => _sourcePixels(recipe.source.size, frame, loop.size)),
+      release: (loaded) => loaded.image.dispose(),
+    );
+    final motion = PreviewMotion();
+    final picture = EditPicture(
+      LoadedSource(image: loaded.image, size: recipe.source.size),
+      content: content,
+      motion: motion,
+    );
+    FrameLoopWriter? writer;
+    try {
+      picture.show(recipe);
+      await _wait(cancellation, picture.settled());
+      final file = await EditRenderFailed.writing(
+        () => FrameLoopWriter.open(outputPath, loop),
+      );
+      writer = file;
+      Future<void>? writing;
+      for (var index = 0; index < loop.length; index++) {
+        await _wait(cancellation, motion.seek(loop.timeOf(index)));
+        final image = await _wait(
+          cancellation,
+          // The first drawing tells what is seen, and how large.
+          index == 0
+              ? _draw(picture, loop.size, output, watch: motion.watch)
+              : _draw(picture, loop.size, output),
+          release: (image) => image.dispose(),
+        );
+        final PixelImage pixels;
+        try {
+          pixels = await _wait(cancellation, PixelImage.read(image));
+        } finally {
+          image.dispose();
+        }
+        if (writing != null) await EditRenderFailed.writing(() => writing!);
+        // Its failure is seen when it is waited for.
+        writing = file.add(pixels.rgba)..ignore();
+        onProgress?.call((index + 1) / loop.length);
+      }
+      await EditRenderFailed.writing(() => writing!);
+      await EditRenderFailed.writing(file.close);
+      return loop;
+    } on Object {
+      await writer?.abort();
+      rethrow;
+    } finally {
+      picture.dispose();
+      motion.dispose();
+    }
+  }
+
   /// Draws what [recipe] lays over its picture (the paint and the entities)
   /// over nothing: the image a video's preparation takes as
   /// `PreparationEdits.overlay`. What moves is drawn too, as it is at first:
@@ -227,18 +306,20 @@ abstract final class EditRender {
   static Future<ui.Image> _draw(
     EditPicture picture,
     MediaDimensions size,
-    OutputSpec output,
-  ) async {
+    OutputSpec output, {
+    void Function(VoidCallback paint)? watch,
+  }) async {
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     if (!output.alpha) {
       canvas.drawColor(const ui.Color(0xFFFFFFFF), ui.BlendMode.src);
     }
-    picture.paintResult(
+    void paint() => picture.paintResult(
       canvas,
       ui.Size(size.width.toDouble(), size.height.toDouble()),
       clip: output.clip,
     );
+    watch == null ? paint() : watch(paint);
     final recorded = recorder.endRecording();
     try {
       return await recorded.toImage(size.width, size.height);
