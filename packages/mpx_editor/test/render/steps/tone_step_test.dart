@@ -7,6 +7,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 
 import '../../golden_baseline.dart';
 import '../render_fixtures.dart';
+import 'pass_references.dart';
 
 /// Colours of every kind in patches of four pixels, so that a tool meets
 /// dark, light, grey and saturated ones all over the picture.
@@ -28,6 +29,15 @@ AdjustPart _tint(AdjustTintRange range, int color, double intensity) =>
     AdjustPart(
       tints: {range: AdjustTint(EditColor(color), intensity: intensity)},
     );
+
+final _curves = {
+  'curves_all': ToneCurves(all: ToneCurve(const [0, 0.25, 0.7, 0.75, 1])),
+  'curves_channels': ToneCurves(
+    red: ToneCurve(const [0.2, 0.25, 0.5, 0.75, 1]),
+    green: ToneCurve(const [0, 0.25, 0.3, 0.75, 1]),
+    blue: ToneCurve(const [0, 0.25, 0.5, 0.75, 0.6]),
+  ),
+};
 
 /// Every tool of the pass at two values.
 final Map<String, AdjustPart> _cases = {
@@ -58,6 +68,8 @@ final Map<String, AdjustPart> _cases = {
       intensity,
     ),
   },
+  for (final MapEntry(key: name, value: curves) in _curves.entries)
+    name: AdjustPart(curves: curves),
 };
 
 void _paintChart(ui.Canvas canvas) {
@@ -141,6 +153,7 @@ void main() {
       ..._cases,
       'all': AdjustPart(
         values: _all,
+        curves: _curves['curves_channels']!,
         tints: {
           AdjustTintRange.shadows: AdjustTint(
             const EditColor(0xFF0072BC),
@@ -159,6 +172,7 @@ void main() {
         final expected = ToneReference(
           ToneValues.of(part),
           source: _chart,
+          curves: part.curves,
         ).apply(await _still(null));
         final actual = await _still(part);
 
@@ -308,15 +322,25 @@ void main() {
     }
   });
 
-  test('curves are refused, not lost', () async {
-    await UnbuiltEdit.expectRefused(
-      RenderFixtures.recipe(
-        adjust: AdjustPart(
-          curves: ToneCurves(
-            all: ToneCurve.linear.withLevel(ToneLevel.midtones, 0.8),
-          ),
-        ),
-      ),
+  test('a curve is drawn at once, and costs its table alone', () async {
+    ToneCurves curves(double level) =>
+        ToneCurves(all: ToneCurve.linear.withLevel(ToneLevel.midtones, level));
+    final preview = await load(
+      recipe: _recipe(AdjustPart(curves: curves(0.6))),
     );
+    await settle(preview);
+    PassFixtures.imagesOfAFrame(preview);
+
+    for (var step = 0; step <= 10; step++) {
+      if (step == 5) continue; // Linear: nothing to draw.
+      final part = AdjustPart(curves: curves(step / 10));
+      preview.recipe = _recipe(part);
+
+      expect(preview.isSettled, isTrue);
+      expect(PassFixtures.imagesOfAFrame(preview), 1);
+      expect(PassFixtures.imagesOfAFrame(preview), 0);
+      final shown = await RenderFixtures.shown(preview);
+      expect(shown.rgba, (await _still(part)).rgba, reason: '$step');
+    }
   });
 }

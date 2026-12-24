@@ -18,6 +18,7 @@ import 'steps/cutout_step_test.dart' as cutout_step_test;
 import 'steps/enhance_step_test.dart' as enhance_step_test;
 import 'steps/entities_step_test.dart' as entities_step_test;
 import 'steps/paint_step_test.dart' as paint_step_test;
+import 'steps/pass_transparency_test.dart' as pass_transparency_test;
 import 'steps/regional_blur_step_test.dart' as regional_blur_step_test;
 import 'steps/sharpen_step_test.dart' as sharpen_step_test;
 import 'steps/skin_step_test.dart' as skin_step_test;
@@ -38,6 +39,7 @@ void main() {
   group('enhance_step_test', enhance_step_test.main);
   group('entities_step_test', entities_step_test.main);
   group('paint_step_test', paint_step_test.main);
+  group('pass_transparency_test', pass_transparency_test.main);
   group('regional_blur_step_test', regional_blur_step_test.main);
   group('sharpen_step_test', sharpen_step_test.main);
   group('skin_step_test', skin_step_test.main);
