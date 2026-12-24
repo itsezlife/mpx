@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- iOS and macOS: `MpxVideoCompositor` draws black until a video has its first
+  picture. An export or a player with effects used to fail on a video whose
+  picture begins later than its sound.
+- `SourceVideo.isEncodable` is false for a video this device can play and not
+  encode; `PreparationFailed.unsupported` is the code for it.
 - `EditRecipe` describes every edit of a picture or a video as one immutable
   value over the untouched original. It has six parts, each usable alone:
   `GeometryPart`, `AdjustPart`, `PaintPart`, `EntitiesPart`, `CutoutPart` and

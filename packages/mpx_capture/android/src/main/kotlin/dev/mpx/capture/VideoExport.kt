@@ -150,6 +150,8 @@ internal class VideoExport private constructor(
             var shown: Long? = null
             var later = 0
             for (time in times) {
+                // Read to decode what follows; an edit list leaves it out.
+                if (time < 0) continue
                 if (time > atUs) {
                     if (++later > MAX_REORDER) break
                 } else {

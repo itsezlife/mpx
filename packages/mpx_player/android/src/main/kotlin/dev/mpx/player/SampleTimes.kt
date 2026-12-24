@@ -9,8 +9,9 @@ internal object SampleTimes {
     /**
      * The time of the last sample shown at or before [positionUs], or of the
      * first one there is when none is. [sampleTimeUs] is the current sample's
-     * time (negative past the last), [advance] moves to the next, in decode
-     * order, from the key frame at or before [positionUs].
+     * time, [advance] moves to the next or says there is none, in decode
+     * order, from the key frame at or before [positionUs]. A sample before
+     * zero never shows: it is read to decode those after it.
      *
      * Samples come in decode order: a frame that shows earlier may follow a
      * few that show later, so the search goes on [REORDERED] samples past the
@@ -22,7 +23,10 @@ internal object SampleTimes {
         var later = 0
         while (later < REORDERED) {
             val time = sampleTimeUs()
-            if (time < 0) break
+            if (time < 0) {
+                if (!advance()) break
+                continue
+            }
             if (time <= positionUs) {
                 if (shown == null || time > shown) shown = time
             } else {

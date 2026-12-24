@@ -190,7 +190,8 @@ Tickets 23-26, 28, 29 (2026-11-13).
   reader decodes beside the players and takes no part in the budget; its
   queue is in Dart, one frame at a time on the platform. An exact frame is
   the one that shows at the time, never the nearest: Android finds its time
-  with `MediaExtractor` (past reordered samples) and asks
+  with Media3's `MediaExtractorCompat` (past reordered samples; the platform's
+  own extractor times samples otherwise than the player does) and asks
   `MediaMetadataRetriever` for that time, Apple uses
   `AVAssetImageGenerator` with no tolerance. Nearby is the closest key frame
   within a second. Not Media3's frame extractor: it gives the first frame at
@@ -228,6 +229,10 @@ Tickets 23-26, 28, 29 (2026-11-13).
     has without a chain. A frame the player shows and the same frame read are
     equal, HDR included, so Flutter can draw the paused picture.
   - A player without a chain has no compositor.
+  - Until a track has its first picture the compositor draws black, in the
+    player as in an export. The frame it waits for may come a little after the
+    first moment even in a plain file (a B-frame offset with no edit list);
+    a composition used to fail there.
 - **A player with a chain tells the frame it stands on** (2026-12-24):
   `PlayerState.standingAt`, `VideoSurface.standingAt` in the core. It is
   the time of that frame, not of the playhead, sent only when the texture has
@@ -240,7 +245,8 @@ Tickets 23-26, 28, 29 (2026-11-13).
   Measured on a Mac: ten frames, up to 66 of 255 off. A composition set anew
   does not drop them; a seek does. So after such a change a play starts with a
   seek to the standing frame and moves when that is done, which took up to
-  20 ms longer for a small clip. Android does the same by its source, not run.
+  20 ms longer for a small clip. Android does the same by its source, not run;
+  while a seek is on its way there, it goes to where that one went.
   A value changed while the video plays still arrives with those frames.
 - **Android names a frame by the chain's time**, counted from where playback
   began. The renderer sees both times as a frame goes in and keeps the pair

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- iOS and macOS: a player with effects opens a video whose picture begins later
+  than its sound, and an exact frame at its start is its first one; both used to
+  fail.
+- Android: an exact frame is found by the player's own times, so it is no longer
+  the one before the frame a player stands on.
+- Android: a colour changed during a seek no longer sends the next play back to
+  where the video stood before.
 - A player can change the colours of its video live, for an editor's preview:
   take its lease with `PlayerPool.lease(key, effects: true)` and set the values
   on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says

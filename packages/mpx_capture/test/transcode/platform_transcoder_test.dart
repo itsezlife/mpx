@@ -194,10 +194,36 @@ void main() {
     await job.cancel();
   });
 
+  test('refuses to encode what the platform says it cannot', () async {
+    messenger.setMockMethodCallHandler(CaptureChannel.methods, (call) async {
+      if (call.method == 'compress') compressions.add(call);
+      return {
+        'width': 1280,
+        'height': 720,
+        'durationUs': 2000000,
+        'codec': 'hevc',
+        'encodable': false,
+      };
+    });
+    final job = start();
+    await expectLater(
+      job.output,
+      throwsA(
+        isA<CaptureFailed>().having(
+          (error) => error.code,
+          'code',
+          PreparationFailed.unsupported,
+        ),
+      ),
+    );
+    expect(compressions, isEmpty);
+  });
+
   test('says which file of the edits was the matter', () async {
     for (final (code, expected) in [
       ('damagedFile', PreparationFailed.damagedFile),
       ('missingFile', PreparationFailed.missingFile),
+      ('unsupported', PreparationFailed.unsupported),
       ('failed', 'unreadable'),
       ('something else', 'unreadable'),
     ]) {

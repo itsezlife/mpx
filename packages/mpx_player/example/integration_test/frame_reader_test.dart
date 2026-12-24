@@ -24,7 +24,6 @@ void main() {
     required MediaDimensions size,
     required Duration duration,
     required Duration frameDuration,
-    Duration firstFrame = Duration.zero,
   }) => group(name, () {
     VideoFrameReaderContract.run(() {
       final reader = media.backend.openFrames(key);
@@ -37,7 +36,6 @@ void main() {
         frameDuration: frameDuration,
         release: reader.release,
         unreadable: unreadable,
-        firstFrame: firstFrame,
       );
     });
   });
@@ -62,24 +60,14 @@ void main() {
     );
   }
 
-  // Rounded up to the microsecond, as the reader tells it.
-  for (final (name, key, first) in [
-    ('begins at 500 ms', LocalMedia.late, const Duration(milliseconds: 500)),
-    (
-      'begins at 67 ms, unlisted',
-      LocalMedia.lateUnlisted,
-      const Duration(microseconds: 66667),
-    ),
-  ]) {
-    contract(
-      name,
-      key,
-      size: const MediaDimensions(320, 180),
-      duration: const Duration(seconds: 2) + first,
-      frameDuration: const Duration(milliseconds: 34),
-      firstFrame: first,
-    );
-  }
+  // The first frame stands for the time before it, and is told as of then.
+  contract(
+    'begins at 500 ms',
+    LocalMedia.late,
+    size: const MediaDimensions(320, 180),
+    duration: const Duration(milliseconds: 2500),
+    frameDuration: const Duration(milliseconds: 34),
+  );
 
   group('the picture', () {
     late VideoFrameReader reader;
@@ -124,6 +112,23 @@ void main() {
       expect(again!.time, first.time);
       first.dispose();
       again.dispose();
+    });
+
+    test('is the first one before a video begins', () async {
+      for (final key in [LocalMedia.late, LocalMedia.lateUnlisted]) {
+        final frames = media.backend.openFrames(key);
+        addTearDown(frames.release);
+        for (final asked in const [
+          Duration.zero,
+          Duration(milliseconds: 30),
+        ]) {
+          final frame = (await frames.frameAt(asked))!;
+          final grey = await GreyFrame.of(frame.image);
+          expect(frame.time, asked, reason: '$key');
+          expect(grey.topLeft, inInclusiveRange(50, 80), reason: '$key');
+          frame.dispose();
+        }
+      }
     });
 
     test('is upright, the block in the top left corner', () async {

@@ -21,6 +21,7 @@ final class TranscoderHarness {
     required this.outputDirectory,
     this.reprobeOutputs = false,
     this.appliesEdits = true,
+    this.lateSources = const [],
   });
 
   /// The transcoder under test.
@@ -42,6 +43,10 @@ final class TranscoderHarness {
   /// Whether the transcoder applies edits here; one that does not refuses
   /// them.
   final bool appliesEdits;
+
+  /// Paths of readable videos at least a second long whose sound begins
+  /// before their picture.
+  final List<String> lateSources;
 }
 
 /// The contract every [Transcoder] meets; see its documentation.
@@ -245,6 +250,52 @@ abstract final class TranscoderContract {
             (written.duration - output.duration).inMilliseconds.abs(),
             lessThan(50),
           );
+        }
+      });
+
+      test('applies edits to a video whose picture begins late', () async {
+        if (!harness.appliesEdits) return;
+        for (final late in harness.lateSources) {
+          final source = await harness.transcoder.probe(late);
+          final whole = VideoTrim(Duration.zero, source.duration);
+          for (final trim in [
+            null,
+            // Before the first frame, and after it.
+            VideoTrim(const Duration(milliseconds: 20), whole.end),
+            VideoTrim(const Duration(milliseconds: 700), whole.end),
+          ]) {
+            final path = nextOutput();
+            final job = harness.transcoder.compress(
+              TranscodeRequest(
+                sourcePath: late,
+                outputPath: path,
+                preset: CompressionPreset.veryLow,
+                edits: PreparationEdits(
+                  recipe: EditRecipe(
+                    source: RecipeSource(
+                      source.dimensions,
+                      duration: source.duration,
+                    ),
+                    geometry: GeometryPart.full(
+                      source.dimensions,
+                    ).copyWith(quarterTurns: 1),
+                    video: trim == null ? null : VideoPart(trim: trim),
+                  ),
+                  directory: harness.outputDirectory,
+                ),
+              ),
+            );
+            final output = await job.output;
+            expect(output.duration, (trim ?? whole).duration, reason: late);
+            if (!harness.reprobeOutputs) continue;
+            final written = await harness.transcoder.probe(path);
+            expect(written.hasAudio, isTrue, reason: late);
+            expect(
+              (written.duration - output.duration).inMilliseconds.abs(),
+              lessThan(100),
+              reason: late,
+            );
+          }
         }
       });
 

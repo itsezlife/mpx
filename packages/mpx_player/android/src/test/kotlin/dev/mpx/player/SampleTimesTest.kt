@@ -33,6 +33,13 @@ class SampleTimesTest {
     }
 
     @Test
+    fun passesOverSamplesBeforeTheEdit() {
+        assertEquals(0L, shownAt(10, -80, -40, 0, 40))
+        assertEquals(40L, shownAt(10, -80, 40, 80))
+        assertNull(shownAt(10, -80, -40))
+    }
+
+    @Test
     fun givesTheLastFramePastTheEndAndTheFirstBeforeTheStart() {
         assertEquals(120L, shownAt(900, 0, 40, 80, 120))
         assertEquals(20L, shownAt(0, 20, 100, 60))
