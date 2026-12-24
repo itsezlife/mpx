@@ -216,7 +216,8 @@ class NativeDeviceProbe {
 
 @HostApi()
 abstract class PlayerHostApi {
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   void reset();
 
   /// Creates a player, starts preparing it and returns its id.
@@ -293,6 +294,60 @@ abstract class PlayerStillHostApi {
   /// Wakes the reads of request [requestId], which then ends; its answer
   /// no longer matters.
   void cancelStill(int requestId);
+}
+
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+class NativeFrameRequest {
+  NativeFrameRequest({
+    required this.readerId,
+    required this.positionUs,
+    required this.exact,
+    this.maxSide,
+  });
+
+  int readerId;
+  int positionUs;
+  bool exact;
+  int? maxSide;
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+class NativeFrame {
+  NativeFrame({
+    required this.positionUs,
+    required this.width,
+    required this.height,
+    required this.rgba,
+  });
+
+  int positionUs;
+  int width;
+  int height;
+  Uint8List rgba;
+}
+
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+@HostApi()
+abstract class PlayerFrameHostApi {
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  int openFrames(NativePlayerSource source);
+
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  @async
+  NativeFrame? readFrame(NativeFrameRequest request);
+
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  void cancelFrame(int readerId);
+
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  void closeFrames(int readerId);
 }
 
 @FlutterApi()

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -212,6 +213,18 @@ final class PlayerPool {
         : 'warm';
     PlayerTrace.mark('lease', PlayerTrace.keyId(key), warmth);
     return PlayerLease._(player);
+  }
+
+  /// Single frames of [key]'s media: a strip, a cover, the paused picture. It
+  /// needs no lease, takes no part in the budget and moves no player; the
+  /// caller releases it.
+  ///
+  /// Throws a [StateError] after [dispose].
+  PlayerFrameReader openFrames(MediaKey key) {
+    if (_disposed) {
+      throw StateError('PlayerPool.openFrames called after dispose.');
+    }
+    return _backend.openFrames(key);
   }
 
   /// Releases every engine and gives the audio focus back. Leases still

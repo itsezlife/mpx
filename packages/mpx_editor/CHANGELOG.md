@@ -15,3 +15,7 @@
 - `EditCanvas` shows the result, zooms it, and gives the gestures to the active
   tool, which meets `CanvasTool`.
 - An example app with the crop on its own.
+- Texts, host content and photos over the picture: `EntitiesController`, its
+  `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
+  draws them; host content comes through `RenderContent.entityPicture`. Every
+  text is plain letters for now, and a picture inside a text is refused.

@@ -15,8 +15,8 @@ import 'package:mpx_core/mpx_core.dart';
 ///
 /// The plan ([TranscodePlan]) is made here from the native probe, so every
 /// platform applies one rule for size, bitrate, passthrough and edits. Edits
-/// are applied on iOS and macOS; elsewhere an edited video is refused with
-/// [PreparationFailed.unsupportedEdits].
+/// are applied on Android, iOS and macOS; elsewhere an edited video is refused
+/// with [PreparationFailed.unsupportedEdits].
 ///
 /// Platforms run one compression at a time each; jobs started together queue
 /// natively.
@@ -31,7 +31,9 @@ final class PlatformTranscoder implements Transcoder {
   static bool get _appliesEdits =>
       !kIsWeb &&
       switch (defaultTargetPlatform) {
-        TargetPlatform.iOS || TargetPlatform.macOS => true,
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS => true,
         _ => false,
       };
 

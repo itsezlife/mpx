@@ -23,6 +23,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     private lateinit var background: MpxBackgroundAudio
     private lateinit var parts: StreamParts
     private var stills: MpxStillExtractor? = null
+    private var frames: MpxFrameReaders? = null
     private val players = HashMap<Long, MpxVideoPlayer>()
     private var nextId = 1L
 
@@ -42,14 +43,17 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         focus = MpxAudioFocus(context) { change -> flutter.onAudioFocusChange(change) {} }
         PlayerHostApi.setUp(binding.binaryMessenger, this)
         stills = MpxStillExtractor().also { PlayerStillHostApi.setUp(binding.binaryMessenger, it) }
+        frames = MpxFrameReaders(context).also { PlayerFrameHostApi.setUp(binding.binaryMessenger, it) }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         PlayerHostApi.setUp(binding.binaryMessenger, null)
         PlayerStillHostApi.setUp(binding.binaryMessenger, null)
+        PlayerFrameHostApi.setUp(binding.binaryMessenger, null)
         stills?.dispose()
         stills = null
         reset()
+        frames = null
         focus.abandon()
         background.enabled = false
     }
@@ -71,6 +75,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     override fun reset() {
         players.values.forEach { release(it) }
         players.clear()
+        frames?.closeAll()
         // A previous isolate's focus goes with its players.
         focus.abandon()
     }

@@ -50,7 +50,7 @@ class MpxCapturePlugin :
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
         textures = binding.textureRegistry
-        transcoder = CaptureTranscoder(context, ::emit)
+        transcoder = CaptureTranscoder(context, background, ::emit)
         methods = MethodChannel(binding.binaryMessenger, "dev.mpx.capture/methods")
         methods.setMethodCallHandler(this)
         events = EventChannel(binding.binaryMessenger, "dev.mpx.capture/events")

@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop with its view, the canvas and the render of the geometry; the other
-> tools and the editor itself follow.
+> crop with its view, the canvas, the entities without their view and the
+> render of both; the other tools and the editor itself follow.
 
 ## Install
 
@@ -109,6 +109,22 @@ final still = await EditRender.still(
 
 [`example/`](example/lib/crop_page.dart) runs this page.
 
+Texts, the host's stickers and photos are one more controller. The host
+names its content by a key and gives its picture when the render asks:
+
+```dart
+final entities = EntitiesController(source: const MediaDimensions(4000, 3000));
+await entities.pick(() async => EntityPick.host(
+  content: const HostContentKey('sticker/42'),
+  size: SourceSize(512, 512),
+));
+final part = entities.value.part;
+
+final content = RenderContent(
+  entityPicture: (key, maxSide) => stickerImage(key.value, maxSide),
+);
+```
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -127,6 +143,9 @@ final still = await EditRender.still(
   shape is a hint; `OutputSpec.clip` cuts the file to one
 - `EditCanvas`: the result with pinch, trackpad and wheel zoom, and one tool at
   a time worked on it (`CanvasTool`)
+- `EntitiesController`: move, scale and turn with one or two fingers, a
+  trackpad or handles, snapping, a menu, texts in place, with
+  `EntitiesPolicy` presets per platform
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs
