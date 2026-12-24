@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
 
 /// The words of the editor, shown and read by screen readers; the host's own
@@ -10,6 +12,7 @@ final class EditorLabels {
     this.done = 'Done',
     this.cancel = 'Cancel',
     this.reset = 'Reset',
+    this.auto = 'Auto',
     this.undo = 'Undo',
     this.redo = 'Redo',
     this.discardTitle = 'Discard changes',
@@ -20,7 +23,9 @@ final class EditorLabels {
     this.notFinished = 'Could not finish the edit',
     this.videoTooLarge = 'The video is too large to send',
     this.paintFull = 'There is no room for more drawing',
+    this.photoQuality = 'High quality',
     this.photoHd = 'HD',
+    this.photoSd = 'SD',
     this.frame = 'Crop',
     this.wheel = 'Straighten',
     this.turn = 'Rotate',
@@ -33,6 +38,30 @@ final class EditorLabels {
     this.tints = 'Tints',
     this.blur = 'Blur',
     this.curves = 'Curves',
+    this.skin = 'Soften skin',
+    this.enhance = 'Enhance',
+    this.exposure = 'Exposure',
+    this.contrast = 'Contrast',
+    this.saturation = 'Saturation',
+    this.warmth = 'Warmth',
+    this.fade = 'Fade',
+    this.highlights = 'Highlights',
+    this.shadows = 'Shadows',
+    this.vignette = 'Vignette',
+    this.grain = 'Grain',
+    this.sharpen = 'Sharpen',
+    this.brightness = 'Brightness',
+    this.tintShadows = 'Shadows',
+    this.tintHighlights = 'Highlights',
+    this.intensity = 'Intensity',
+    this.none = 'None',
+    this.blurOff = 'Off',
+    this.blurRadial = 'Radial',
+    this.blurLinear = 'Linear',
+    this.curveAll = 'All',
+    this.curveRed = 'Red',
+    this.curveGreen = 'Green',
+    this.curveBlue = 'Blue',
     this.brush = 'Draw',
     this.shapes = 'Shapes',
     this.text = 'Text',
@@ -55,6 +84,9 @@ final class EditorLabels {
 
   /// Puts the tool back to where it changes nothing.
   final String reset;
+
+  /// Turns an untouched crop to the angle that levels it.
+  final String auto;
 
   /// Takes the last step back.
   final String undo;
@@ -92,8 +124,14 @@ final class EditorLabels {
 
   // --- Settings beside the edit ---
 
-  /// Sends the photo in high quality.
+  /// Whether the photo is sent in high quality, for screen readers.
+  final String photoQuality;
+
+  /// On the button of [photoQuality] while it is on: two or three letters.
   final String photoHd;
+
+  /// And while it is off.
+  final String photoSd;
 
   // --- Crop ---
 
@@ -134,6 +172,78 @@ final class EditorLabels {
 
   /// [EditTool.curves].
   final String curves;
+
+  /// [AdjustTool.skin].
+  final String skin;
+
+  /// [AdjustTool.enhance].
+  final String enhance;
+
+  /// [AdjustTool.exposure].
+  final String exposure;
+
+  /// [AdjustTool.contrast].
+  final String contrast;
+
+  /// [AdjustTool.saturation].
+  final String saturation;
+
+  /// [AdjustTool.warmth].
+  final String warmth;
+
+  /// [AdjustTool.fade].
+  final String fade;
+
+  /// [AdjustTool.highlights].
+  final String highlights;
+
+  /// [AdjustTool.shadows].
+  final String shadows;
+
+  /// [AdjustTool.vignette].
+  final String vignette;
+
+  /// [AdjustTool.grain].
+  final String grain;
+
+  /// [AdjustTool.sharpen].
+  final String sharpen;
+
+  /// [AdjustTool.exposure] in a browser, where it is known by this name.
+  final String brightness;
+
+  /// The colours for the dark areas.
+  final String tintShadows;
+
+  /// The colours for the light areas.
+  final String tintHighlights;
+
+  /// How strong a tint or the blur is.
+  final String intensity;
+
+  /// No tint.
+  final String none;
+
+  /// No blur.
+  final String blurOff;
+
+  /// A blur around a circle.
+  final String blurRadial;
+
+  /// A blur beside a band.
+  final String blurLinear;
+
+  /// The curve of all colours at once.
+  final String curveAll;
+
+  /// The curve of red.
+  final String curveRed;
+
+  /// The curve of green.
+  final String curveGreen;
+
+  /// The curve of blue.
+  final String curveBlue;
 
   // --- Paint and entities ---
 
@@ -190,5 +300,50 @@ final class EditorLabels {
     EditTool.quality => quality,
     EditTool.cover => cover,
     EditTool.cutout => cutout,
+  };
+
+  /// The name of the slider of [tool].
+  String nameOfAdjust(AdjustTool tool) => switch (tool) {
+    AdjustTool.skin => skin,
+    AdjustTool.enhance => enhance,
+    AdjustTool.exposure => exposure,
+    AdjustTool.contrast => contrast,
+    AdjustTool.saturation => saturation,
+    AdjustTool.warmth => warmth,
+    AdjustTool.fade => fade,
+    AdjustTool.highlights => highlights,
+    AdjustTool.shadows => shadows,
+    AdjustTool.vignette => vignette,
+    AdjustTool.grain => grain,
+    AdjustTool.sharpen => sharpen,
+  };
+
+  /// The name of the tint of [range].
+  String nameOfTint(AdjustTintRange range) => switch (range) {
+    AdjustTintRange.shadows => tintShadows,
+    AdjustTintRange.highlights => tintHighlights,
+  };
+
+  /// The name of a blur of [shape], or of none.
+  String nameOfBlur(RegionalBlurShape? shape) => switch (shape) {
+    null => blurOff,
+    RegionalBlurShape.radial => blurRadial,
+    RegionalBlurShape.linear => blurLinear,
+  };
+
+  /// The name of the curve of [channel].
+  String nameOfCurve(CurveChannel channel) => switch (channel) {
+    CurveChannel.all => curveAll,
+    CurveChannel.red => curveRed,
+    CurveChannel.green => curveGreen,
+    CurveChannel.blue => curveBlue,
+  };
+
+  /// The name of [ratio].
+  String nameOfRatio(CropRatio ratio) => switch (ratio) {
+    CropRatio$Free() => ratioFree,
+    CropRatio$Original() => ratioOriginal,
+    CropRatio$Of(width: 1, height: 1) => ratioSquare,
+    CropRatio$Of(:final width, :final height) => '$width:$height',
   };
 }
