@@ -209,6 +209,7 @@ void main() {
       int? trimmedTo,
       String directory = '/edits',
       String? fingerprint,
+      Duration? moving,
     }) async {
       final input = PreparationInput(
         source.path,
@@ -224,6 +225,19 @@ void main() {
                     ),
                   ),
                 ),
+                motion: moving == null
+                    ? null
+                    : EditMotion(
+                        overlays: [
+                          MovingOverlay(
+                            loop: RecipeAssetId('duck.mpxf'),
+                            period: moving,
+                            frameRate: 30,
+                            center: SourcePoint(100, 100),
+                            size: SourceSize(100, 100),
+                          ),
+                        ],
+                      ),
                 directory: directory,
               ),
       );
@@ -240,7 +254,7 @@ void main() {
     }
 
     for (final (index, fingerprint) in [null, 'asset-1'].indexed) {
-      final before = index * 3;
+      final before = index * 4;
       await send(fingerprint: fingerprint);
       await send(trimmedTo: 2, fingerprint: fingerprint);
       await send(trimmedTo: 3, fingerprint: fingerprint);
@@ -249,6 +263,15 @@ void main() {
       // The files may have moved between runs; the edits are the same.
       await send(trimmedTo: 3, directory: '/moved', fingerprint: fingerprint);
       expect(preparation.handles, hasLength(before + 3));
+
+      for (var times = 0; times < 2; times++) {
+        await send(
+          trimmedTo: 3,
+          moving: const Duration(seconds: 1),
+          fingerprint: fingerprint,
+        );
+        expect(preparation.handles, hasLength(before + 4));
+      }
     }
   });
 

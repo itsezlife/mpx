@@ -10,7 +10,7 @@
   quarter turns, mirror, colour changes and the overlay image are applied, HDR
   is reduced to SDR, and the thumbnail is of the result. When no pixel changes
   and the start is kept the samples are copied. Elsewhere, and for a colour
-  tool for stills, a cutout or moving content, the item fails with
+  tool for stills, a cutout or something that moves, the item fails with
   `unsupportedEdits`; with `missingFile` when a file of the edits is gone.
 - Android: an HDR video that is compressed comes out as SDR H.264, edited or
   not. On a phone that encodes HDR it used to come out as HDR H.265.
@@ -21,6 +21,8 @@
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
   edits. `TranscodeRequest` takes `edits`, and its `preset` may be null: the
   source's own size and bitrate. `SourceVideo` has a `frameRate`.
+- `TranscodePlan` holds what moves over a video, or over a photo that becomes
+  one: `moving`, `overlayAbovePath` and `picturePath`.
 - **Breaking:** `SourceVideo`, `SourceCodec` and `CompressionPlan` moved to
   `mpx_core`; import them from there. `CompressionPreset.planFor` stays here.
 - `CaptureFailed` carries a `code`, `unreadable` unless given.

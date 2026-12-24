@@ -143,4 +143,35 @@ abstract final class RecipeFixture {
     radiusY: 60.5,
     angle: EditAngle.degrees(-170),
   );
+
+  /// A motion that uses every field, over a video.
+  static EditMotion motion({MotionPicture? picture}) => EditMotion(
+    overlays: [
+      MovingOverlay(
+        loop: RecipeAssetId('duck.mpxf'),
+        period: const Duration(milliseconds: 2017),
+        frameRate: 30,
+        center: SourcePoint(40.5, 30),
+        size: SourceSize(120, 90.25),
+        angle: EditAngle.degrees(-12.5),
+        mirrored: true,
+      ),
+      MovingOverlay(
+        loop: RecipeAssetId('cat.mpxf'),
+        period: const Duration(seconds: 3),
+        frameRate: 24,
+        center: SourcePoint(400, 300),
+        size: SourceSize(200, 200),
+      ),
+    ],
+    above: RecipeAssetId('above.png'),
+    picture: picture,
+  );
+
+  /// The frames of a photo with something moving over it.
+  static MotionPicture picture() => MotionPicture(
+    file: RecipeAssetId('picture.png'),
+    size: const MediaDimensions(854, 480),
+    duration: const Duration(seconds: 3),
+  );
 }

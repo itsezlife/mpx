@@ -11,7 +11,8 @@ import 'package:mpx_core/mpx_core.dart' show SourceVideo;
 /// A [Transcoder] over videos it is told about, writing stand-in files.
 ///
 /// [sources] maps a source path to what [probe] answers for it; any other
-/// path is not a video. [compress] plans with [TranscodePlan.of], edits
+/// path is not a video, but for a photo that becomes one, whose
+/// `MotionPicture` says all there is to know. [compress] plans with [TranscodePlan.of], edits
 /// included (it reads no file they name), and writes the output in [steps] chunks, one per [stepDelay], reporting after
 /// each. The file holds `(video + audio bitrate) × seconds / 8 / 1024` bytes
 /// (the real size scaled down, at least [steps]); its first byte is patched at
@@ -66,7 +67,8 @@ final class FakeTranscoder implements Transcoder {
     try {
       await Future<void>.delayed(stepDelay);
       if (cancelled()) return;
-      final source = sources[request.sourcePath];
+      final source =
+          request.edits?.motion?.picture?.video ?? sources[request.sourcePath];
       if (source == null) {
         throw CaptureFailed('not a video: ${request.sourcePath}');
       }

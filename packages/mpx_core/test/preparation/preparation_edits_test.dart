@@ -58,7 +58,9 @@ void main() {
       PreparationEdits(recipe: _muted(), directory: '/edits');
     });
 
-    test('content that moves is not the overlay\'s to hold', () {
+    group('hold all that is drawn, or say what is missing:', () {
+      final full = RecipeFixture.full();
+      final still = EditRecipe(source: _source, paint: full.paint);
       final moving = EditRecipe(
         source: _source,
         entities: EntitiesPart([
@@ -72,11 +74,61 @@ void main() {
           ),
         ]),
       );
-
-      expect(
-        PreparationEdits(recipe: moving, directory: '/edits').overlay,
-        isNull,
+      final both = EditRecipe(
+        source: _source,
+        paint: full.paint,
+        entities: moving.entities,
       );
+      final image = RecipeAssetId('overlay.png');
+      final whole = RecipeFixture.motion();
+      final bare = EditMotion(overlays: whole.overlays);
+      final photo = EditMotion(
+        overlays: whole.overlays,
+        picture: RecipeFixture.picture(),
+      );
+      for (final (name, recipe, overlay, motion, missing) in [
+        ('nothing drawn', _muted(), null, null, null),
+        ('stills, nothing', still, null, null, 'overlay'),
+        ('stills, an image', still, image, null, null),
+        ('moving, nothing', moving, null, null, 'motion'),
+        ('moving, as a still', moving, image, null, null),
+        ('moving, a loop', moving, null, bare, null),
+        ('both, only a loop', both, null, bare, 'overlay'),
+        ('both, an image below', both, image, bare, null),
+        ('both, an image above', both, null, whole, null),
+        ('both, in the picture', both, null, photo, null),
+        ('both, twice below', both, image, photo, 'overlay'),
+      ]) {
+        test(name, () {
+          PreparationEdits make() => PreparationEdits(
+            recipe: recipe,
+            overlay: overlay,
+            motion: motion,
+            directory: '/edits',
+          );
+          if (missing == null) {
+            expect(make().motion, motion);
+          } else {
+            expect(
+              make,
+              throwsA(isArgumentError.having((e) => e.name, 'name', missing)),
+            );
+          }
+        });
+      }
+    });
+
+    test('name the files of the motion', () {
+      final edits = PreparationEdits(
+        recipe: _muted(),
+        motion: RecipeFixture.motion(),
+        directory: '/edits',
+      );
+      expect(edits.files, {
+        '/edits/duck.mpxf',
+        '/edits/cat.mpxf',
+        '/edits/above.png',
+      });
     });
 
     test('compare by value, inside their input too', () {
@@ -128,6 +180,33 @@ void main() {
           'directory': '/edits',
         },
       });
+    });
+
+    test('motion takes a version of its own as well', () {
+      PreparationInput input(EditMotion motion) => PreparationInput(
+        '/clip.mp4',
+        edits: PreparationEdits(
+          recipe: _muted(),
+          motion: motion,
+          directory: '/edits',
+        ),
+      );
+      for (final motion in [
+        RecipeFixture.motion(),
+        RecipeFixture.motion(picture: RecipeFixture.picture()),
+      ]) {
+        final stored = _stored(input(motion));
+        expect(stored['v'], 3);
+        expect(const PreparationInputCodec().decode(stored), input(motion));
+
+        // One that says 2 is not read as if nothing moved.
+        final bare = _stored(input(motion));
+        (bare['edits']! as Map).remove('motion');
+        expect(
+          () => const PreparationInputCodec().decode(bare),
+          throwsFormatException,
+        );
+      }
     });
 
     test('an input without edits keeps the first version', () {

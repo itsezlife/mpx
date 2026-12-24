@@ -312,7 +312,7 @@ void main() {
     );
   });
 
-  group('refuses what no video export draws:', () {
+  group('what moves', () {
     final host = EditEntity$Host(
       id: const EntityId('1'),
       placement: EntityPlacement(center: SourcePoint(10, 10)),
@@ -321,6 +321,139 @@ void main() {
       baseSize: SourceSize(100, 100),
       animated: true,
     );
+    final overlays = [
+      MovingOverlay(
+        loop: RecipeAssetId('duck.mpxf'),
+        period: const Duration(milliseconds: 2017),
+        frameRate: 30,
+        center: SourcePoint(100, 50),
+        size: SourceSize(120, 90),
+        angle: EditAngle.degrees(30),
+        mirrored: true,
+      ),
+      MovingOverlay(
+        loop: RecipeAssetId('duck.mpxf'),
+        period: const Duration(milliseconds: 2017),
+        frameRate: 30,
+        center: SourcePoint(400, 300),
+        size: SourceSize(60, 45),
+      ),
+    ];
+    PreparationEdits edits({
+      EditMotion? motion,
+      AdjustPart? adjust,
+      GeometryPart? geometry,
+      RecipeAssetId? overlay,
+    }) => PreparationEdits(
+      recipe: EditRecipe(
+        source: const RecipeSource(MediaDimensions(960, 540)),
+        entities: EntitiesPart([host]),
+        adjust: adjust,
+        geometry: geometry,
+      ),
+      motion: motion,
+      overlay: overlay,
+      directory: '/edits',
+    );
+
+    test('lies between the images, in the pixels of the probed source', () {
+      final plan = TranscodePlan.of(
+        _source(),
+        edits: edits(
+          overlay: RecipeAssetId('below.png'),
+          motion: EditMotion(
+            overlays: overlays,
+            above: RecipeAssetId('above.png'),
+          ),
+        ),
+      );
+      expect(plan.isEdited, isTrue);
+      expect(plan.compression.passthrough, isFalse);
+      expect(plan.frameRate, 30);
+      expect(plan.overlayPath, '/edits/below.png');
+      expect(plan.overlayAbovePath, '/edits/above.png');
+      expect(plan.picturePath, isNull);
+      expect(plan.moving, [
+        TranscodeOverlay(
+          path: '/edits/duck.mpxf',
+          period: const Duration(milliseconds: 2017),
+          frameRate: 30,
+          center: SourcePoint(200, 100),
+          size: SourceSize(240, 180),
+          angle: EditAngle.degrees(30),
+          mirrored: true,
+        ),
+        TranscodeOverlay(
+          path: '/edits/duck.mpxf',
+          period: const Duration(milliseconds: 2017),
+          frameRate: 30,
+          center: SourcePoint(800, 600),
+          size: SourceSize(120, 90),
+          angle: EditAngle.zero,
+          mirrored: false,
+        ),
+      ]);
+      expect(
+        plan,
+        isNot(
+          TranscodePlan.of(
+            _source(),
+            edits: edits(
+              overlay: RecipeAssetId('below.png'),
+              motion: EditMotion(overlays: overlays),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('is a still where the edits have it in an image', () {
+      final plan = TranscodePlan.of(
+        _source(),
+        edits: edits(overlay: RecipeAssetId('all.png')),
+      );
+      expect(plan.overlayPath, '/edits/all.png');
+      expect(plan.moving, isEmpty);
+    });
+
+    test('makes a silent video of a photo, coloured already', () {
+      final motion = EditMotion(
+        overlays: overlays,
+        picture: MotionPicture(
+          file: RecipeAssetId('photo.png'),
+          size: const MediaDimensions(1920, 1080),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      final plan = TranscodePlan.of(
+        motion.picture!.video,
+        edits: edits(
+          motion: motion,
+          // A tool no video has: the picture has it.
+          adjust: AdjustPart(values: const {AdjustTool.enhance: 0.4}),
+          geometry: GeometryPart(
+            center: SourcePoint(480, 270),
+            size: SourceSize(400, 400),
+          ),
+        ),
+      );
+      expect(plan.picturePath, '/edits/photo.png');
+      expect(plan.tone, isNull);
+      expect(plan.overlayPath, isNull);
+      expect(plan.duration, const Duration(seconds: 3));
+      expect(plan.frameRate, 30);
+      expect(plan.geometry!.size, SourceSize(800, 800));
+      expect(plan.moving.first.center, SourcePoint(200, 100));
+      expect(plan.compression.size, const MediaDimensions(800, 800));
+      expect(plan.compression.passthrough, isFalse);
+      expect(
+        plan.compression.videoBitrate,
+        CompressionPreset.side854.videoBitrateFor(plan.compression.size),
+      );
+    });
+  });
+
+  group('refuses what no video export draws:', () {
     final rows = <String, PreparationEdits>{
       for (final tool in AdjustTool.values)
         if (!VideoTone.support.tools.contains(tool))
@@ -342,7 +475,6 @@ void main() {
           ),
         ),
       ),
-      'moving content': _edits(entities: EntitiesPart([host]), overlay: true),
     };
     for (final MapEntry(key: name, value: edits) in rows.entries) {
       test(name, () {

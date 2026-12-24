@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:mpx_core/src/edit/edit_motion.dart';
 import 'package:mpx_core/src/edit/edit_recipe.dart';
 import 'package:mpx_core/src/edit/entities_part.dart';
 import 'package:mpx_core/src/edit/export_settings.dart';
@@ -17,7 +18,17 @@ import 'package:mpx_core/src/edit/recipe_keys.dart';
 /// pictures: it gets them drawn, as [overlay], one image with alpha that
 /// covers the whole upright source at any resolution. It goes over the
 /// picture after `EditRecipe.adjust` and before `EditRecipe.geometry`.
-/// Content that moves (`EditEntity$Host.animated`) is not in the overlay.
+///
+/// Content that moves (`EditEntity$Host.animated`) is in the [motion], and so
+/// is what is drawn above it; the overlay then holds what lies below. Where
+/// nothing is made to move, on a platform without a way to, the overlay shows
+/// that content too, as a still.
+///
+/// With an `EditMotion.picture` the item is a photo that becomes a video: the
+/// implementation takes that picture for its frames and does not read the
+/// input's own file. The picture has `EditRecipe.adjust` and what lies below
+/// in it already, so there is no [overlay], and what is left is the [motion]
+/// and `EditRecipe.geometry`.
 ///
 /// `EditRecipe.paint` is therefore not read once the overlay exists. A caller
 /// that journals the input may leave the paint out of [recipe], which keeps a
@@ -25,15 +36,21 @@ import 'package:mpx_core/src/edit/recipe_keys.dart';
 @immutable
 final class PreparationEdits {
   /// Creates the edits. Throws an [ArgumentError] when [recipe] has something
-  /// to draw and there is no [overlay] with it: it would be lost silently.
+  /// to draw that neither [overlay] nor [motion] can hold ([missing]): it would
+  /// be lost silently. So it does for an [overlay] beside a picture that has
+  /// it already.
   PreparationEdits({
     required this.recipe,
     required this.directory,
     this.settings = const ExportSettings(),
     this.overlay,
+    this.motion,
   }) {
-    if (overlay == null && needsOverlay(recipe)) {
-      throw ArgumentError.notNull('overlay');
+    if (missing(recipe, overlay: overlay, motion: motion) case final name?) {
+      throw ArgumentError.notNull(name);
+    }
+    if (overlay != null && motion?.picture != null) {
+      throw ArgumentError.value(overlay, 'overlay', 'The picture has it');
     }
   }
 
@@ -43,11 +60,14 @@ final class PreparationEdits {
   /// How well the result is kept.
   final ExportSettings settings;
 
-  /// The image of everything drawn over the picture, or null when nothing
-  /// is.
+  /// The image of everything drawn over the picture and below the [motion], or
+  /// null when nothing is.
   final RecipeAssetId? overlay;
 
-  /// The directory that holds [overlay] and the files [recipe] names.
+  /// What moves over the picture, or null when nothing does.
+  final EditMotion? motion;
+
+  /// The directory that holds [overlay], the files of [motion] and the files [recipe] names.
   final String directory;
 
   /// Where the file of [asset] is.
@@ -57,6 +77,8 @@ final class PreparationEdits {
   /// prepared.
   Set<String> get files => {
     if (overlay case final overlay?) pathOf(overlay),
+    if (motion case final motion?)
+      for (final asset in motion.assets) pathOf(asset),
     for (final asset in recipe.assets) pathOf(asset),
   };
 
@@ -72,18 +94,39 @@ final class PreparationEdits {
           ) ??
           false);
 
+  /// What [recipe] draws and nothing holds: `overlay` or `motion`, by the
+  /// name of the field; null when all of it is held.
+  ///
+  /// It cannot tell which entity is in which file, only that there is a file
+  /// that can hold it.
+  static String? missing(
+    EditRecipe recipe, {
+    RecipeAssetId? overlay,
+    EditMotion? motion,
+  }) {
+    if (overlay != null) return null;
+    if (needsOverlay(recipe) &&
+        motion?.above == null &&
+        motion?.picture == null) {
+      return 'overlay';
+    }
+    return recipe.entities != null && motion == null ? 'motion' : null;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PreparationEdits &&
       other.recipe == recipe &&
       other.settings == settings &&
       other.overlay == overlay &&
+      other.motion == motion &&
       other.directory == directory;
 
   @override
-  int get hashCode => Object.hash(recipe, settings, overlay, directory);
+  int get hashCode => Object.hash(recipe, settings, overlay, motion, directory);
 
   @override
   String toString() =>
-      'PreparationEdits($recipe, $settings, overlay: ${overlay != null})';
+      'PreparationEdits($recipe, $settings, overlay: ${overlay != null}, '
+      '$motion)';
 }

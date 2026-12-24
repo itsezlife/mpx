@@ -46,6 +46,12 @@
   `PreparationFailed.unsupportedEdits` instead of sending the original. An
   edited input is stored as version 2; an input without edits is stored as
   before.
+- `PreparationEdits.motion` carries what moves over an edited item
+  (`EditMotion`): the loops with their places, the image drawn above them,
+  and for a photo the picture that becomes a short video. A `FrameLoop` is
+  such a loop, `FrameLoopPacker` writes its file and `FrameLoopFile` reads
+  it; `FrameLoopSample` in `testing.dart` has small ones to test a reader
+  with. An input with motion is stored as version 3.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

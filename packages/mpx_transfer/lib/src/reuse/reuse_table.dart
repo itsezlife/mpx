@@ -82,6 +82,9 @@ final class ReuseKey {
             const EditRecipeCodec().encode(edits.recipe),
             const ExportSettingsCodec().encode(edits.settings),
             edits.overlay?.value,
+            // A key made before there was motion stays what it was.
+            if (edits.motion case final motion?)
+              const EditMotionCodec().encode(motion),
           ]),
         ),
       )

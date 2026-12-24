@@ -36,6 +36,10 @@ final class PlatformTranscoder implements Transcoder {
         _ => false,
       };
 
+  // Whether the native side reads the keys of what moves. Not yet: it would
+  // leave it out.
+  static const bool _appliesMotion = false;
+
   @override
   Future<SourceVideo> probe(String path) async {
     final map = await _channel.invoke<Map<Object?, Object?>>('probe', {
@@ -80,7 +84,15 @@ final class PlatformTranscoder implements Transcoder {
     bool Function() cancelled,
   ) async {
     try {
-      final source = await probe(request.sourcePath);
+      if (request.edits?.motion != null && !_appliesMotion) {
+        throw const CaptureFailed(
+          'nothing that moves is laid over a video here',
+          code: PreparationFailed.unsupportedEdits,
+        );
+      }
+      final source =
+          request.edits?.motion?.picture?.video ??
+          await probe(request.sourcePath);
       if (cancelled()) return;
       final plan = TranscodePlan.of(
         source,

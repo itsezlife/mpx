@@ -1,9 +1,9 @@
-/// The stored form of an edit recipe and of the export settings beside it:
-/// what a host keeps with a draft and what preparation is handed, read back
+/// The stored form of an edit recipe, and of the export settings and the
+/// motion beside it: what a host keeps with a draft and what preparation is handed, read back
 /// after a restart.
 ///
-/// The form is a JSON-safe map ([EditRecipeCodec], [ExportSettingsCodec]);
-/// [EditRecipeBytesCodec] is the same map as UTF-8 JSON, for a host that
+/// The form is a JSON-safe map ([EditRecipeCodec], [ExportSettingsCodec],
+/// [EditMotionCodec]); [EditRecipeBytesCodec] is the same map as UTF-8 JSON, for a host that
 /// stores a recipe without looking into it.
 ///
 /// ## Envelope
@@ -82,6 +82,7 @@ import 'package:mpx_core/src/edit/adjust_part.dart';
 import 'package:mpx_core/src/edit/cutout_part.dart';
 import 'package:mpx_core/src/edit/edit_color.dart';
 import 'package:mpx_core/src/edit/edit_grid.dart';
+import 'package:mpx_core/src/edit/edit_motion.dart';
 import 'package:mpx_core/src/edit/edit_recipe.dart';
 import 'package:mpx_core/src/edit/entities_part.dart';
 import 'package:mpx_core/src/edit/export_settings.dart';
@@ -143,6 +144,30 @@ final class ExportSettingsCodec
       const _SettingsDecoder();
 }
 
+/// An [EditMotion] to and from its stored map. It fails as [EditRecipeCodec]
+/// does, and writes numbers as that does.
+///
+/// | Value | Keys |
+/// |---|---|
+/// | [EditMotion] | `v`; `overlays`, the lowest first; `above`, a file name, and `picture`, each left out when absent |
+/// | [MovingOverlay] | `loop` (a file name), `periodUs`, `frameRate`, `x`, `y`, `width`, `height`, `angle`, `mirrored` |
+/// | [MotionPicture] | `file` (a file name), `width`, `height` in pixels, `durationUs`, `frameRate` |
+final class EditMotionCodec extends Codec<EditMotion, Map<String, Object?>> {
+  /// The codec.
+  const EditMotionCodec();
+
+  /// The version every map written carries.
+  static const int version = _version;
+
+  @override
+  Converter<EditMotion, Map<String, Object?>> get encoder =>
+      const _MotionEncoder();
+
+  @override
+  Converter<Map<String, Object?>, EditMotion> get decoder =>
+      const _MotionDecoder();
+}
+
 /// The input was written by a newer version than this code reads.
 ///
 /// Apart from other format errors because nothing is damaged: the app went
@@ -159,7 +184,8 @@ final class RecipeVersionException extends FormatException {
   final int version;
 }
 
-/// The version of the envelope, of each part and of the settings. They start
+/// The version of the envelope, of each part, of the settings and of the
+/// motion. They start
 /// together and are raised apart: the first that differs gets a constant of
 /// its own.
 const int _version = 1;
@@ -256,6 +282,15 @@ abstract final class _Key {
   // Export settings.
   static const String videoStep = 'videoStep';
   static const String photoHd = 'photoHd';
+
+  // Motion.
+  static const String overlays = 'overlays';
+  static const String loop = 'loop';
+  static const String periodUs = 'periodUs';
+  static const String frameRate = 'frameRate';
+  static const String above = 'above';
+  static const String picture = 'picture';
+  static const String file = 'file';
 }
 
 /// The `type` names of paint items and entities.
@@ -868,6 +903,78 @@ final class _SettingsDecoder
     read.close();
     return settings;
   }
+}
+
+final class _MotionEncoder extends Converter<EditMotion, Map<String, Object?>> {
+  const _MotionEncoder();
+
+  @override
+  Map<String, Object?> convert(EditMotion input) => {
+    _Key.version: _version,
+    _Key.overlays: [
+      for (final overlay in input.overlays)
+        {
+          _Key.loop: overlay.loop.value,
+          _Key.periodUs: overlay.period.inMicroseconds,
+          _Key.frameRate: overlay.frameRate,
+          ..._RecipeEncoder._point(overlay.center),
+          ..._RecipeEncoder._size(overlay.size),
+          _Key.angle: _RecipeEncoder._angle(overlay.angle),
+          _Key.mirrored: overlay.mirrored,
+        },
+    ],
+    _Key.above: ?input.above?.value,
+    if (input.picture case final picture?)
+      _Key.picture: {
+        _Key.file: picture.file.value,
+        _Key.width: picture.size.width,
+        _Key.height: picture.size.height,
+        _Key.durationUs: picture.duration.inMicroseconds,
+        _Key.frameRate: picture.frameRate,
+      },
+  };
+}
+
+final class _MotionDecoder extends Converter<Map<String, Object?>, EditMotion> {
+  const _MotionDecoder();
+
+  @override
+  EditMotion convert(Map<String, Object?> input) {
+    final read = _Read.versioned(input, '');
+    final overlays = read.objects(_Key.overlays, _overlay);
+    if (overlays.isEmpty) throw read.error(_Key.overlays, 'Empty list');
+    final above = read.has(_Key.above) ? read.asset(_Key.above) : null;
+    MotionPicture? picture;
+    if (read.optionalObject(_Key.picture) case final object?) {
+      picture = _picture(object);
+      object.close();
+    }
+    read.close();
+    return EditMotion(overlays: overlays, above: above, picture: picture);
+  }
+
+  static MovingOverlay _overlay(_Read read) => MovingOverlay(
+    loop: read.asset(_Key.loop),
+    period: _span(read, _Key.periodUs),
+    frameRate: read.integer(_Key.frameRate, min: 1),
+    center: _RecipeDecoder._point(read),
+    size: _RecipeDecoder._size(read),
+    angle: read.angle(_Key.angle),
+    mirrored: read.flag(_Key.mirrored),
+  );
+
+  static MotionPicture _picture(_Read read) => MotionPicture(
+    file: read.asset(_Key.file),
+    size: MediaDimensions(
+      read.integer(_Key.width, min: 1),
+      read.integer(_Key.height, min: 1),
+    ),
+    duration: _span(read, _Key.durationUs),
+    frameRate: read.integer(_Key.frameRate, min: 1),
+  );
+
+  static Duration _span(_Read read, String key) =>
+      Duration(microseconds: read.integer(key, min: 1));
 }
 
 /// Typed reads of one stored object at [_path]. Every failure is a

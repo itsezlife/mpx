@@ -130,4 +130,41 @@ void main() {
       await job.cancel();
     },
   );
+
+  test('refuses what moves while no platform draws it', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final job = const PlatformTranscoder().compress(
+      TranscodeRequest(
+        sourcePath: '/in.mp4',
+        outputPath: '/out.mp4',
+        preset: null,
+        edits: PreparationEdits(
+          recipe: EditRecipe(source: const RecipeSource(size)),
+          motion: EditMotion(
+            overlays: [
+              MovingOverlay(
+                loop: RecipeAssetId('a.mpxf'),
+                period: const Duration(seconds: 1),
+                frameRate: 30,
+                center: SourcePoint(10, 10),
+                size: SourceSize(10, 10),
+              ),
+            ],
+          ),
+          directory: '/edits',
+        ),
+      ),
+    );
+    await expectLater(
+      job.output,
+      throwsA(
+        isA<CaptureFailed>().having(
+          (error) => error.code,
+          'code',
+          PreparationFailed.unsupportedEdits,
+        ),
+      ),
+    );
+    expect(compressions, isEmpty);
+  });
 }
