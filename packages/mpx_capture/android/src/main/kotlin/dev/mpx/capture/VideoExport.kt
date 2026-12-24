@@ -1,5 +1,7 @@
 package dev.mpx.capture
 
+import dev.mpx.core.VideoTone
+
 /** What an export must know of its source beyond the plan. */
 internal class VideoSource(
     /** The upright frame, as `probe` reports it: the plan's geometry is in its pixels. */
@@ -13,6 +15,9 @@ internal class VideoSource(
 
 /** One change to a frame. */
 internal sealed interface VideoStep {
+    /** The colours changed, over the whole frame. */
+    data class Tone(val tone: VideoTone) : VideoStep
+
     /** The image at [path] laid over the whole frame, which is [width] by [height]. */
     data class Overlay(val path: String, val width: Int, val height: Int) : VideoStep
 
@@ -93,6 +98,9 @@ internal class VideoExport private constructor(
                     ?.let { maxOf(1, it.toInt()) },
                 steps = buildList {
                     if (lead > 0) add(VideoStep.Lead(lead))
+                    // Before the overlay, which keeps its own colours, and
+                    // before the cut, which a vignette is not measured by.
+                    edit.tone?.let { add(VideoStep.Tone(it)) }
                     edit.overlay?.let { add(VideoStep.Overlay(it, source.width, source.height)) }
                     add(
                         VideoStep.Frame(
