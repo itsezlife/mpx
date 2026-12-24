@@ -74,12 +74,10 @@ internal class MpxVideoPlayer(
     private val standing = StandingFrame()
     private var toneChanged = false
 
-    // A paused player under a finger is told where to go faster than it shows
-    // frames, and a seek drops the frame of the one before. So one is on its
-    // way at a time, and the last place asked for meanwhile comes after it.
-    private var isSeeking = false
-    private var nextUs: Long? = null
-    private val seekOver = Runnable { endSeek() }
+    // The seeks of a paused player, and the look now and then at the one under
+    // way.
+    private val seeks = SeekQueue()
+    private val seekCheck = Runnable { checkSeek() }
     private val settle = Runnable { if (standing.settle(moves)) send() }
 
     private val tick =
@@ -299,7 +297,9 @@ internal class MpxVideoPlayer(
         // Playing at the end of a pass that does not loop starts it again.
         if (exo.playbackState == Player.STATE_ENDED) {
             seek(0)
-        } else if (nextUs != null) {
+        } else if (seeks.nextUs != null) {
+            // From where the finger was last, not from where the seek under way
+            // goes, and without waiting for that one.
             endSeek()
         } else {
             dropFramesAhead()
@@ -351,28 +351,39 @@ internal class MpxVideoPlayer(
     fun seekTo(positionUs: Long, id: Long) {
         if (disposed) return
         seekId = id
-        if (isSeeking && !exo.playWhenReady) nextUs = positionUs else startSeek(positionUs)
+        if (exo.playWhenReady || seeks.asks(positionUs)) startSeek(positionUs)
         send()
     }
 
     private fun startSeek(positionUs: Long) {
-        nextUs = null
         // A read blocked on bytes the seek no longer needs would hold the
         // loader until they land.
         readers.cancelAll()
         Log.d(TAG, "player $id seek ${positionUs / 1000} ms")
         seek(positionUs)
-        handler.removeCallbacks(seekOver)
-        isSeeking = !exo.playWhenReady
-        // Bytes that are not there yet do not hold the next one up.
-        if (isSeeking) handler.postDelayed(seekOver, SEEK_WAIT_MS)
+        handler.removeCallbacks(seekCheck)
+        if (exo.playWhenReady) {
+            seeks.stop()
+        } else {
+            seeks.started(SystemClock.elapsedRealtime())
+            handler.postDelayed(seekCheck, SeekQueue.CHECK_MS)
+        }
     }
 
-    // Its frame shows, or it took too long.
+    private fun checkSeek() {
+        val isGivenUp =
+            seeks.isGivenUp(
+                nowMs = SystemClock.elapsedRealtime(),
+                waitMs = readers.waitMs,
+                hasMedia = exo.bufferedPosition > exo.currentPosition,
+            )
+        if (isGivenUp) endSeek() else handler.postDelayed(seekCheck, SeekQueue.CHECK_MS)
+    }
+
+    // Its frame shows, or it is not waited for any longer.
     private fun endSeek() {
-        handler.removeCallbacks(seekOver)
-        isSeeking = false
-        nextUs?.let(::startSeek)
+        handler.removeCallbacks(seekCheck)
+        seeks.ended()?.let(::startSeek)
     }
 
     fun setSpeed(speed: Double) {
@@ -451,6 +462,7 @@ internal class MpxVideoPlayer(
             prepared = true
         }
         if (playbackState == Player.STATE_ENDED) settleSoon()
+        // Ready again after a seek only with its frame on the surface.
         if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) endSeek()
         send()
     }
@@ -530,7 +542,7 @@ internal class MpxVideoPlayer(
             resizeSurface(layout.surfaceWidth, layout.surfaceHeight)
         }
         val duration = exo.duration
-        val positionUs = nextUs ?: (exo.currentPosition * 1000)
+        val positionUs = seeks.nextUs ?: (exo.currentPosition * 1000)
         return NativePlayerSnapshot(
             playerId = id,
             phase = phase,
@@ -580,9 +592,6 @@ internal class MpxVideoPlayer(
 
         // Longer than a released frame needs to be told of.
         private const val SETTLE_MS = 80L
-
-        // The longest a seek of a paused player holds the next one up.
-        private const val SEEK_WAIT_MS = 100L
         private const val FAST_PITCH = 0.98f
         private const val START_BUFFER_MS = 100
         private const val RESTART_BUFFER_MS = 1000
