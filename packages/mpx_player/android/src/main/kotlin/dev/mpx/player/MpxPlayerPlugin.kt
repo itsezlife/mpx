@@ -133,6 +133,9 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         players[playerId]?.setVolume(volume)
     }
 
+    // No player here has an effect chain yet: the Dart side asks for none.
+    override fun setTone(playerId: Long, tone: NativeTone?) = Unit
+
     override fun dispose(playerId: Long) {
         players.remove(playerId)?.let { release(it) }
     }
