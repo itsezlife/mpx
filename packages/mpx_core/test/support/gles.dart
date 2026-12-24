@@ -89,6 +89,8 @@ final class Gles {
           DynamicLibrary.open('libEGL.so.1'),
           DynamicLibrary.open('libGLESv2.so.2'),
         );
+        // What a library that is not there throws.
+        // ignore: avoid_catching_errors
       } on ArgumentError {
         return null;
       }
@@ -96,8 +98,7 @@ final class Gles {
     if (!Platform.isMacOS) return null;
     final directories = [
       ?Platform.environment['MPX_GLES_DIR'],
-      '/Applications/Visual Studio Code.app/Contents/Frameworks/'
-          'Electron Framework.framework/Versions/A/Libraries',
+      '$_editor/Electron Framework.framework/Versions/A/Libraries',
     ];
     for (final directory in directories) {
       if (!File('$directory/libEGL.dylib').existsSync()) continue;
@@ -106,8 +107,9 @@ final class Gles {
           DynamicLibrary.open('$directory/libEGL.dylib'),
           DynamicLibrary.open('$directory/libGLESv2.dylib'),
         );
+        // What a library built for another processor throws.
+        // ignore: avoid_catching_errors
       } on ArgumentError {
-        // Built for another processor.
         continue;
       }
     }
@@ -346,6 +348,8 @@ final class Gles {
         argument,
       );
 
+  static const String _editor =
+      '/Applications/Visual Studio Code.app/Contents/Frameworks';
   static const int _none = 0x3038;
   static const int _texture2d = 0x0DE1;
   static const int _framebuffer = 0x8D40;

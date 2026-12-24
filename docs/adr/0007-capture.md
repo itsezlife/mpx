@@ -184,6 +184,11 @@ native AAC, which stays LGPL.
   first frame at or after its start; the plan wants the one that shows there,
   so the clip starts at that frame and its lead is taken off both tracks
   again (`VideoStep.Lead`, `SoundLead`).
+- Colour changes on Android are one more step (`VideoStep.Tone`), after the
+  lead and before the overlay and the geometry: the overlay keeps its colours
+  and a vignette is measured over the whole frame. The step draws with
+  `mpx_core`'s `ToneProgram`, the one the player's effect chain draws with
+  (ADR 0014).
 - An encode on Android always asks for tone mapping: left alone, Media3 keeps
   HDR where the device can and then writes H.265 whatever codec was asked
   for. A copy must not ask, since asking makes Media3 encode.
