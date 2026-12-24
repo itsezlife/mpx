@@ -37,6 +37,14 @@ flutter:
     # stored as 192x108 and shown as 108x192: frame N is flat grey of luma
     # 30 + N, with a white block in the shown top left corner; ffmpeg's geq.
     - assets/turned.mp4
-    # The same clip cut into an HLS stream (ffmpeg's hls muxer, 4 s
+    # 3 s, 25 fps, 320x180 H.264 Main, a key frame every second, BT.709:
+    # hue over the width and the time, lightness over the height, greys on the
+    # right; and the same samples turned by the track. ffmpeg's geq; mpx_capture's
+    # example has the same two files.
+    - assets/tones.mp4
+    - assets/tones_turned.mp4
+    # 2 s, 640x360 HEVC Main 10 in HLG, also from mpx_capture's example.
+    - assets/hdr.mp4
+    # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

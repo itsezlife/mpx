@@ -66,6 +66,7 @@ void main() {
       outputDirectory: temp.path,
       reprobeOutputs: true,
       appliesEdits: applies,
+      appliesTone: Platform.isIOS || Platform.isMacOS,
     ),
   );
 
