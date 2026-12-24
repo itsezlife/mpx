@@ -1,6 +1,7 @@
-/// A sticker that moves, over a photo and over a video in the whole editor, at
-/// the width of a phone, with the real Lottie renderer, player and encoder
-/// (`flutter test integration_test/moving_sticker_test.dart -d macos`).
+/// A sticker that moves, over a photo and over a video: played in the whole
+/// editor at the width of a phone, exported, and the frames of the export held
+/// to the editor's. The Lottie renderer, the player and the transcoder are the
+/// real ones (`flutter test integration_test/moving_sticker_test.dart -d macos`).
 ///
 /// With `--dart-define=FRAMES=DIR` what was shown and made is also written
 /// there; on macOS `DIR` must be one the app's sandbox lets it write to.
@@ -8,6 +9,7 @@
 library;
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -193,12 +195,196 @@ final class _Editor {
     expect(loop.pixelsOf(0).any((value) => value != 0), isTrue);
   }
 
+  /// Prepares the file at [path] with [result], as a host does to send it.
+  Future<PreparedMedia> export(
+    String path,
+    EditResult result, {
+    required PreparationIntent intent,
+  }) async {
+    final clock = Stopwatch()..start();
+    final prepared =
+        await CaptureMediaPreparation(
+              preparer: MediaPreparer(
+                codec: const PlatformPreparationCodec(),
+                transcoder: const PlatformTranscoder(),
+                outputDirectory: '${directory.path}/prepared',
+              ),
+              policy: PreparationPolicy.$Android,
+            )
+            .prepare(
+              PreparationInput(
+                path,
+                edits: PreparationEdits(
+                  directory: '${directory.path}/edits',
+                  recipe: result.recipe,
+                  settings: result.settings,
+                  overlay: result.overlay,
+                  still: result.stillFile,
+                  motion: result.motion,
+                ),
+              ),
+              intent,
+            )
+            .result;
+    debugPrint(
+      '$name: exported in ${clock.elapsedMilliseconds} ms: '
+      '${prepared.dimensions}, ${prepared.duration}',
+    );
+    write('${name}_export.mp4', File(prepared.path).readAsBytesSync());
+    return prepared;
+  }
+
+  /// Holds frames of the exported video to what the editor's preview shows at
+  /// their time, over [sourceAt]: no more than [most] of 255 apart.
+  Future<void> compare(
+    PlayerPool player,
+    EditResult result, {
+    required Future<EditSource> Function(Duration time) sourceAt,
+    required double most,
+  }) async {
+    final frames = player.openFrames(_exported);
+    final period = result.motion!.overlays.single.period;
+    try {
+      for (final part in const [0.3, 0.45, 0.55, 0.7]) {
+        final frame = (await frames.frameAt(period * part))!;
+        final size = Size(
+          frame.image.width.toDouble(),
+          frame.image.height.toDouble(),
+        );
+        Future<ui.Image> shownAt(Duration time) async =>
+            _preview(await sourceAt(frame.time), result, time, size);
+        // A coarse time scale may put a frame a little before its own time.
+        final time = frame.time + const Duration(microseconds: 500);
+        final same = await shownAt(time);
+        final apart = await _apart(frame.image, same);
+        // Four frames of the loop before and after are both further from it.
+        final others = <double>[];
+        for (final shift in const [-4, 4]) {
+          final other = await shownAt(
+            time + period + const Duration(seconds: 1) * (shift / 30),
+          );
+          others.add(await _apart(frame.image, other));
+          other.dispose();
+        }
+        final nearest = others.reduce(math.min);
+        debugPrint(
+          '$name: ${frame.time}: ${apart.toStringAsFixed(2)} of 255 from the '
+          'editor, ${nearest.toStringAsFixed(2)} from it four frames away',
+        );
+        if (_framesDirectory.isNotEmpty) {
+          for (final (kind, image) in [('out', frame.image), ('in', same)]) {
+            final png = await image.toByteData(format: ui.ImageByteFormat.png);
+            write('${name}_${part}_$kind.png', png!.buffer.asUint8List());
+          }
+        }
+        same.dispose();
+        frame.dispose();
+        expect(apart, lessThan(most));
+        expect(nearest, greaterThan(apart));
+      }
+    } finally {
+      frames.release();
+    }
+  }
+
+  // The editor's own preview, [time] after its start.
+  Future<ui.Image> _preview(
+    EditSource source,
+    EditResult result,
+    Duration time,
+    Size size,
+  ) async {
+    final preview = await EditPreview.load(
+      source,
+      maxSide: result.recipe.source.size.width,
+      recipe: result.recipe,
+      content: RenderContent(entityPicture: stickers.pictureOf),
+    );
+    ui.Image draw() {
+      final recorder = ui.PictureRecorder();
+      preview.paint(Canvas(recorder), size);
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(size.width.ceil(), size.height.ceil());
+      picture.dispose();
+      return image;
+    }
+
+    await until(() {
+      draw().dispose();
+      return preview.isSettled && preview.motion.needsFrames.value;
+    });
+    var hasCome = false;
+    preview.motion
+      ..addListener(() => hasCome = true)
+      ..advance(time);
+    await until(() => hasCome);
+    final image = draw();
+    preview.dispose();
+    return image;
+  }
+
+  // How far two pictures are apart on average, in the middle, where the
+  // sticker is.
+  static Future<double> _apart(ui.Image one, ui.Image other) async {
+    final a = (await one.toByteData())!;
+    final b = (await other.toByteData())!;
+    final ui.Image(:width, :height) = one;
+    final half = math.min(width, height) ~/ 5;
+    var sum = 0;
+    for (var y = height ~/ 2 - half; y < height ~/ 2 + half; y++) {
+      for (var x = width ~/ 2 - half; x < width ~/ 2 + half; x++) {
+        for (var channel = 0; channel < 3; channel++) {
+          final at = (y * width + x) * 4 + channel;
+          sum += (a.getUint8(at) - b.getUint8(at)).abs();
+        }
+      }
+    }
+    return sum / (4 * half * half * 3);
+  }
+
   Future<void> close() async {
     await tester.pumpWidget(const SizedBox());
     stickers.dispose();
     directory.deleteSync(recursive: true);
   }
 }
+
+/// The native player over some files, one at a time in the process.
+final class _Player {
+  _Player._(this._readers, this._client, Map<MediaKey, String> paths)
+    : pool = PlayerPool(
+        backend: NativePlayerBackend(
+          readers: _readers,
+          sourcesOf: (key) => [PlayerSource.local(Uri.file(paths[key]!))],
+        ),
+      );
+
+  static Future<_Player> open(
+    Directory directory,
+    Map<MediaKey, String> paths,
+  ) async {
+    final client = HttpBytesClient();
+    final store = await BytesCache.open(directory: '${directory.path}/cache');
+    return _Player._(
+      NativeRangedReaders(RangedBytes(store: store, client: client)),
+      client,
+      paths,
+    );
+  }
+
+  final NativeRangedReaders _readers;
+  final HttpBytesClient _client;
+  final PlayerPool pool;
+
+  Future<void> close() async {
+    pool.dispose();
+    await _readers.close();
+    await _client.close();
+  }
+}
+
+const MediaKey _original = MediaKey.remote('original');
+const MediaKey _exported = MediaKey.remote('exported');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized().framePolicy =
@@ -214,6 +400,7 @@ void main() {
     final surface = await editor.open(item);
     expect(await editor.changes(), 0);
     editor.addSticker(surface);
+    surface.session.crop.turn();
     await editor.wait(500);
     expect(await editor.changes(), greaterThan(3));
 
@@ -225,6 +412,26 @@ void main() {
     final again = await editor.open(item, saved: result);
     expect(await editor.changes(), greaterThan(3));
     again.session.discard();
+    await editor.wait(600);
+
+    final path = '${editor.directory.path}/photo.png';
+    File(path).writeAsBytesSync(photo);
+    final prepared = await editor.export(
+      path,
+      result,
+      intent: const PreparationIntent.photo(),
+    );
+    expect(prepared.hasAudio, isFalse);
+    final player = await _Player.open(editor.directory, {
+      _exported: prepared.path,
+    });
+    await editor.compare(
+      player.pool,
+      result,
+      sourceAt: (_) async => EditSource.bytes(photo),
+      most: 5,
+    );
+    await player.close();
   });
 
   testWidgets('over a video it plays while the video stands', (tester) async {
@@ -234,23 +441,14 @@ void main() {
       ..writeAsBytesSync(
         (await rootBundle.load('assets/media/clip.mp4')).buffer.asUint8List(),
       );
-    final store = await BytesCache.open(
-      directory: '${editor.directory.path}/cache',
-    );
-    final client = HttpBytesClient();
-    final pool = PlayerPool(
-      backend: NativePlayerBackend(
-        readers: NativeRangedReaders(RangedBytes(store: store, client: client)),
-        sourcesOf: (_) => [PlayerSource.local(Uri.file(clip.path))],
-      ),
-    );
-    addTearDown(pool.dispose);
+    final paths = {_original: clip.path};
+    final native = await _Player.open(editor.directory, paths);
+    addTearDown(native.close);
     final player = PlayerVideoSurface(
-      pool: pool,
-      key: const MediaKey.remote('clip'),
+      pool: native.pool,
+      key: _original,
       effects: true,
     );
-    addTearDown(player.release);
     final surface = await editor.open(
       EditItem.video(
         surface: player,
@@ -271,6 +469,25 @@ void main() {
     final result = await editor.done(surface);
     expect(result.becomesVideo, isFalse);
     await editor.look(result);
+    player.release();
+
+    final prepared = await editor.export(
+      clip.path,
+      result,
+      intent: const PreparationIntent.video(),
+    );
+    paths[_exported] = prepared.path;
+    final frames = native.pool.openFrames(_original);
+    final size = result.recipe.source.size;
+    await editor.compare(
+      native.pool,
+      result,
+      sourceAt: (time) async =>
+          EditSource.image((await frames.frameAt(time))!.image, size: size),
+      // Its 144 lines have half as many of colour: every edge is a little off.
+      most: 16,
+    );
+    frames.release();
   });
 }
 
