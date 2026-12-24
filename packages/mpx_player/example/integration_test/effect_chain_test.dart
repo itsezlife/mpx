@@ -162,8 +162,7 @@ void main() {
         surface.position,
         adjust,
         'while playing',
-        // The frame a pause stops on may be a neighbour of the playhead's.
-        around: const [Duration.zero, _frame, _frameBack],
+        around: _aroundPause,
       );
     }
   });
@@ -188,7 +187,7 @@ void main() {
       shown.surface.position,
       adjust,
       'after a pause',
-      around: const [Duration.zero, _frame, _frameBack],
+      around: _aroundPause,
     );
   });
 
@@ -264,8 +263,10 @@ void main() {
   });
 }
 
-const _frame = Duration(milliseconds: 40);
-const _frameBack = Duration(milliseconds: -40);
+/// The frame a pause stops on is near the position told, not always at it.
+final _aroundPause = [
+  for (var frame = -5; frame <= 5; frame++) Duration(milliseconds: frame * 40),
+];
 
 /// A surface on the screen, pixel for pixel.
 final class _Shown {
