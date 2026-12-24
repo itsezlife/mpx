@@ -1,0 +1,229 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/color/color_painting.dart';
+import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
+import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
+import 'package:mpx_editor/src/skin/menu/editor_popover.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
+
+/// The colour of the brush or the text, in a ring of all colours. A tap opens
+/// the palette, and from there all of them.
+class EditorColourButton extends StatelessWidget {
+  /// The button on [actions].
+  const EditorColourButton({
+    required this.actions,
+    required this.look,
+    super.key,
+  });
+
+  static const double _side = 24;
+
+  /// What it sets.
+  final EditorDrawActions actions;
+
+  /// The look.
+  final EditorLook look;
+
+  void _take(EditColor colour) {
+    actions.setColour(colour);
+    actions.surface.palette.take(colour);
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final surface = actions.surface;
+    final anchor = EditorMenu.anchorOf(context);
+    if (anchor == null) return;
+    final wantsAll = await surface.popups.show<bool>(
+      // A text is typed on in its new colour.
+      keepsKeyboard: true,
+      (context, close) => ListenableBuilder(
+        listenable: actions.changes,
+        builder: (context, _) => _Palette(
+          actions: actions,
+          look: look,
+          anchor: anchor,
+          onClose: close,
+          onAll: () => close(true),
+        ),
+      ),
+    );
+    if ((wantsAll ?? false) && context.mounted) await _openAll(context);
+  }
+
+  Future<void> _openAll(BuildContext context) async {
+    final surface = actions.surface;
+    final colour = actions.colour;
+    if (colour == null) return;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final pick = await ColorPickerSheet.show(
+      context,
+      color: colour,
+      hasEyedropper: surface.session.preview != null,
+      labels: look.colours,
+      onChanged: (colour) => actions.setColour(colour, isDone: false),
+    );
+    switch (pick) {
+      case ColorPick$Color(:final color):
+        _take(color);
+      case ColorPick$Eyedropper():
+        final colour = await surface.takeColour(pixelRatio: pixelRatio);
+        if (colour != null) _take(colour);
+      case null:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = actions.colour;
+    final tokens = look.draw.tokens;
+    return EditorPress(
+      label: look.draw.labels.colour,
+      radius: 20,
+      onPressed: colour == null ? null : () => unawaited(_open(context)),
+      child: SizedBox(
+        height: tokens.pillExtent,
+        child: Center(
+          child: SizedBox.square(
+            dimension: _side,
+            child: TweenAnimationBuilder(
+              tween: ColorTween(
+                end: colour == null
+                    ? const Color(0x00000000)
+                    : Color(colour.argb),
+              ),
+              duration: const Duration(milliseconds: 150),
+              builder: (context, colour, _) => CustomPaint(
+                painter: _RingPainter(
+                  colour!,
+                  opacity: actions.colour == null ? 0.4 : 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The colours one tap away, over the row they are for.
+class _Palette extends StatelessWidget {
+  const _Palette({
+    required this.actions,
+    required this.look,
+    required this.anchor,
+    required this.onClose,
+    required this.onAll,
+  });
+
+  static const double _wheel = 44;
+  static const double _maxWidth = 376;
+
+  final EditorDrawActions actions;
+  final EditorLook look;
+  final Rect anchor;
+  final VoidCallback onClose;
+  final VoidCallback onAll;
+
+  @override
+  Widget build(BuildContext context) => EditorPopover(
+    anchor: anchor,
+    label: look.draw.labels.colour,
+    tokens: look.draw.popover,
+    padding: EditorMenu.paddingOf(context),
+    maxWidth: _maxWidth,
+    onOutdated: onClose,
+    builder: (context, share) => Padding(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: ColorLine(
+              palette: actions.surface.palette,
+              color: actions.colour ?? const EditColor(0xFFFFFFFF),
+              labels: look.colours,
+              onPicked: (colour) {
+                actions.setColour(colour);
+                onClose();
+              },
+            ),
+          ),
+          EditorPress(
+            label: look.labels.allColours,
+            onPressed: onAll,
+            child: const SizedBox.square(
+              dimension: _wheel,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 28,
+                  child: CustomPaint(painter: _RingPainter(null)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// All hues in a ring around a colour, or in a full circle.
+class _RingPainter extends CustomPainter {
+  const _RingPainter(this.colour, {this.opacity = 1});
+
+  static const double _width = 2;
+  static const SweepGradient _hues = SweepGradient(
+    colors: [
+      Color(0xFFEB4B4B),
+      Color(0xFFEE82EE),
+      Color(0xFF6080E4),
+      Color(0xFF00FFFF),
+      Color(0xFF8FCE00),
+      Color(0xFFFFFF00),
+      Color(0xFFFFA500),
+      Color(0xFFEB4B4B),
+    ],
+  );
+
+  final Color? colour;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final place = Offset.zero & size;
+    final hues = Paint()
+      ..shader = _hues.createShader(place)
+      ..color = Color.fromRGBO(0, 0, 0, opacity);
+    final colour = this.colour;
+    if (colour == null) {
+      canvas.drawOval(place, hues);
+      return;
+    }
+    final radius = size.shortestSide / 2 - _width / 2;
+    canvas.drawCircle(
+      place.center,
+      radius,
+      hues
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _width,
+    );
+    if (colour.a == 0) return;
+    ColorPainting.swatch(
+      canvas,
+      place.center,
+      radius - 3,
+      EditColor(colour.toARGB32()),
+      const ColorTokens(),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter oldDelegate) =>
+      oldDelegate.colour != colour || oldDelegate.opacity != opacity;
+}

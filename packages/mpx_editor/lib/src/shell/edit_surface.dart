@@ -191,7 +191,7 @@ class _SurfaceState extends State<_Surface>
   }
 
   void _onPopup() {
-    if (_surface.popups.value != null) {
+    if (_surface.popups.value case final popup? when !popup.keepsKeyboard) {
       FocusManager.instance.primaryFocus?.unfocus();
     }
   }
@@ -220,15 +220,12 @@ class _SurfaceState extends State<_Surface>
           fit: StackFit.expand,
           children: [
             ExcludeFocus(
-              excluding: popup != null,
+              excluding: popup != null && !popup.keepsKeyboard,
               // What a tool puts over the picture by itself, a text's handles,
               // lies on this overlay: under the popups.
               child: Overlay.wrap(child: _buildEditor(context)),
             ),
-            if (popup != null)
-              BlockSemantics(
-                child: _PopupHost(popup: popup, skin: widget.skin),
-              ),
+            _PopupHost(popup: popup, skin: widget.skin),
           ],
         );
       },
@@ -517,16 +514,68 @@ class _NoticeHost extends StatelessWidget {
   );
 }
 
+/// The popup that is up. One that was built for the surface fades once it is
+/// closed, and is not touched meanwhile.
 class _PopupHost extends StatelessWidget {
   const _PopupHost({required this.popup, required this.skin});
+
+  static const Duration _goes = Duration(milliseconds: 150);
+
+  final EditPopup? popup;
+  final EditSkin skin;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: Duration.zero,
+    reverseDuration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : _goes,
+    layoutBuilder: (current, previous) => Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final gone in previous)
+          _PopupLane(key: gone.key, isUp: false, child: gone),
+        if (current != null)
+          _PopupLane(key: current.key, isUp: popup != null, child: current),
+      ],
+    ),
+    child: switch (popup) {
+      null => null,
+      final popup => _Popup(key: ObjectKey(popup), popup: popup, skin: skin),
+    },
+  );
+}
+
+// One widget for a popup that is up and one that goes, so that it keeps its
+// state on the way.
+class _PopupLane extends StatelessWidget {
+  const _PopupLane({required this.isUp, required this.child, super.key});
+
+  final bool isUp;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => BlockSemantics(
+    blocking: isUp,
+    child: ExcludeSemantics(
+      excluding: !isUp,
+      child: ExcludeFocus(
+        excluding: !isUp,
+        child: IgnorePointer(ignoring: !isUp, child: child),
+      ),
+    ),
+  );
+}
+
+class _Popup extends StatelessWidget {
+  const _Popup({required this.popup, required this.skin, super.key});
 
   final EditPopup popup;
   final EditSkin skin;
 
   @override
   Widget build(BuildContext context) => FocusScope(
-    key: ObjectKey(popup),
-    autofocus: true,
+    autofocus: !popup.keepsKeyboard,
     child: switch (popup) {
       final EditPopup$Discard popup => skin.buildDiscard(context, popup),
       EditPopup$Built(
