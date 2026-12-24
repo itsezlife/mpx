@@ -2,13 +2,17 @@
 
 ## Unreleased
 
-- Edited videos on iOS and macOS: `MediaPreparer` applies
+- Edited videos on Android, iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
   quarter turns, mirror and the overlay image are applied, HDR is reduced to
   SDR, and the thumbnail is of the result. When no pixel changes and the start
   is kept the samples are copied. Elsewhere, and for colour changes, a cutout or moving content,
   the item fails with `unsupportedEdits`; with `missingFile` when a file of
   the edits is gone.
+- Android: an HDR video that is compressed comes out as SDR H.264, edited or
+  not. On a phone that encodes HDR it used to come out as HDR H.265.
+- Android: a source's duration is its longest track's, so sound that goes on
+  after the last frame is kept; `SourceVideo.frameRate` is read too.
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
   edits. `TranscodeRequest` takes `edits`, and its `preset` may be null: the
   source's own size and bitrate. `SourceVideo` has a `frameRate`.

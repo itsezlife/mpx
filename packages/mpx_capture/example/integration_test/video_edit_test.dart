@@ -497,11 +497,11 @@ void main() {
       await Future<void>.delayed(wait);
       await job.cancel();
       await ended;
-      expect(File(path).existsSync(), isFalse);
       await export(
         'pattern.mp4',
         geometry: GeometryPart.full(frame).copyWith(mirrored: true),
       );
+      // Not before: Apple's side deletes it shortly after the cancel returns.
       expect(File(path).existsSync(), isFalse);
     });
   }

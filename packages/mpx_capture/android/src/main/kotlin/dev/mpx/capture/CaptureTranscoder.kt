@@ -230,7 +230,7 @@ class CaptureTranscoder(
     private fun shownAt(startUs: Long, path: String): Long {
         val extractor = MediaExtractorCompat(context)
         try {
-            extractor.setDataSource(path)
+            extractor.setDataSource(Uri.fromFile(File(path)), 0)
             val video = (0 until extractor.trackCount).first {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
                     ?.startsWith("video/") == true

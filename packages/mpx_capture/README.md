@@ -70,7 +70,7 @@ thumbnail only.
 
 A video with `PreparationInput.edits` (an edit recipe, its overlay image and
 the export settings, `mpx_core`) comes out with them applied, in the pass that
-compresses it, on iOS and macOS:
+compresses it, on Android, iOS and macOS:
 
 ```dart
 final job = preparer.prepare(
@@ -88,8 +88,8 @@ final job = preparer.prepare(
   the step, its samples are copied. A trimmed start is always encoded: a copy
   would keep the cut frames in the file, hidden but readable.
 - Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
-  never sent without them: any on Android, Windows, Linux and the web; colour
-  changes, a cutout and moving content everywhere.
+  never sent without them: any on Windows, Linux and the web; colour changes, a
+  cutout and moving content everywhere.
 - The recipe's cover is a still of its own and is left to the host.
 
 A host that hands preparation to a user such as a publish job passes
