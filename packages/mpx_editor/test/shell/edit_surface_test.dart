@@ -124,7 +124,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(surface.value.tool, EditTool.brush);
     expect(findPress('Done').hitTestable(), findsOneWidget);
-    expect(draw.hitTestable(), findsNothing);
+    expect(
+      find.byType(EditorToolRow).hitTestable(),
+      findsNothing,
+      reason: 'the row of tools is away',
+    );
 
     await tester.tap(findPress('Done').hitTestable());
     await tester.tap(findPress('Cancel').hitTestable());
@@ -207,7 +211,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
       final area = surface.canvas!.view.value!.area;
-      expect(area.bottom, 800 - 300 - 48 - 92);
+      expect(area.bottom, 800 - 300 - 48 - 64);
       expect(
         tester.getRect(find.byType(EditableText)).bottom,
         lessThan(area.bottom + 1),
@@ -368,6 +372,9 @@ void main() {
       await tester.tap(find.text('Three'));
       await tester.pump();
       expect(await answer, 3);
+      // It fades, and is not there for anyone meanwhile.
+      expect(find.text('Three').hitTestable(), findsNothing);
+      await tester.pumpAndSettle();
       expect(find.text('Three'), findsNothing);
     });
 
@@ -509,7 +516,9 @@ void main() {
       final SurfaceDriver(:surface) = await tester.open();
       surface.enter(EditTool.brush);
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('All colours'));
+      await tester.tap(findPress('Colour'));
+      await tester.pumpAndSettle();
+      await tester.tap(findPress('All colours'));
       await tester.pumpAndSettle();
       EditorTextCheck.expectRooted(tester);
       await tester.tap(find.bySemanticsLabel(const ColorLabels().eyedropper));

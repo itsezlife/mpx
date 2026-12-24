@@ -3,9 +3,8 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos, on narrow layouts and with plain
-> controls. Its designed panels, a wide layout, the video tools' timeline and
-> the cutout follow.
+> Early: the whole editor opens for photos, on narrow layouts. A wide layout,
+> the video tools' timeline and the cutout follow.
 
 ## Install
 

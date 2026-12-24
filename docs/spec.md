@@ -309,7 +309,10 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   `EditSkin` with an `EditModePanel` per mode is what draws it, and
   `EditSurfaceLayout` puts the regions in place, per width.
 - The look: `EditorSkin`, `EditorTokens`, `EditorLabels`, `EditorMotion`.
-  `MediaEditor.open` is the route form.
+  `MediaEditor.open` is the route form. The drawing has one row of controls at
+  a time (`EditorDrawActions` says which) and its own words, signs and tokens
+  in `EditorDrawLook`. Every menu is an `EditorMenu` with an
+  `EditorMenuPolicy` per platform.
 
 ### mpx_segmentation
 

@@ -57,6 +57,13 @@
 - `EditEntryRow`, drawn by `EditSkin.buildEntryRow`: the tools on a host's page
   before an edit is open. `EditSurface` takes the page's `background`, its own
   `toolRow`, and a `coverDelay` for a finish too short to be told of.
+- Drawing, texts and stickers in the shipped look: the brushes, their size,
+  colours and shapes, a text's letters and style, undo, and the frame and
+  handles on the picture (`EntityMarks`, `PaintMarksPainter`). `EditorLook.draw`
+  holds their words, signs and tokens.
+- `EditorMenu` is the editor's one menu, a row or a column by the platform's
+  `EditorMenuPolicy`; `EditPopups.show(keepsKeyboard: true)` leaves an open
+  keyboard as it is.
 - The example opens the whole editor and shows a host's own screen over the
   session.
 - The look of the tools' row, the crop and the colour tools: signs instead of

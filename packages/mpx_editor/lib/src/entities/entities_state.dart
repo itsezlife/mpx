@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/entities/entity_text_look.dart';
 
 /// What the entities are at: for the picture, which draws the [part], and for
 /// the controls around it.
@@ -12,6 +13,7 @@ final class EntitiesState {
     required this.part,
     required this.selected,
     required this.phase,
+    this.look = const EntityTextLook(),
     this.isPicking = false,
   });
 
@@ -25,6 +27,9 @@ final class EntitiesState {
 
   /// What is going on.
   final EntitiesPhase phase;
+
+  /// How the next text looks.
+  final EntityTextLook look;
 
   /// Whether the host was asked for content and has not answered; another
   /// request is dropped until it has.
@@ -51,10 +56,11 @@ final class EntitiesState {
       other.part == part &&
       other.selected == selected &&
       other.phase == phase &&
+      other.look == look &&
       other.isPicking == isPicking;
 
   @override
-  int get hashCode => Object.hash(part, selected, phase, isPicking);
+  int get hashCode => Object.hash(part, selected, phase, look, isPicking);
 
   @override
   String toString() =>

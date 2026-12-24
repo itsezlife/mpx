@@ -21,7 +21,8 @@ enum EditDiscardReason {
 ///
 /// They lie on the surface's own host, over its bars and its notices, inside
 /// its text root. While one is up nothing under it is touched, focused or
-/// commanded, and the keyboard is closed; it is not given back.
+/// commanded, and the keyboard is closed; it is not given back. Only what goes
+/// on with typing, a text's colour, leaves the keyboard as it is.
 final class EditPopups implements ValueListenable<EditPopup?> {
   final ValueNotifier<EditPopup?> _popup = ValueNotifier(null);
   bool _isDisposed = false;
@@ -34,16 +35,19 @@ final class EditPopups implements ValueListenable<EditPopup?> {
   /// beside it or goes back ([isDismissible]). Completes with its answer; null
   /// without one, and at once when another one is up.
   ///
-  /// [barrier] lies under it and over the surface.
+  /// [barrier] lies under it and over the surface. [keepsKeyboard] leaves
+  /// what is typed into its focus, for a popup that changes the text.
   Future<T?> show<T extends Object>(
     EditPopupBuilder<T> builder, {
     bool isDismissible = true,
+    bool keepsKeyboard = false,
     Color barrier = const Color(0x00000000),
   }) => _open(
     (finish) => EditPopup$Built._(
       (context) => builder(context, ([answer]) => finish(answer)),
       close: () => finish(null),
       isDismissible: isDismissible,
+      keepsKeyboard: keepsKeyboard,
       barrier: barrier,
     ),
   );
@@ -101,13 +105,20 @@ final class EditPopups implements ValueListenable<EditPopup?> {
 
 /// One popup.
 sealed class EditPopup {
-  const EditPopup({required this.close, required this.isDismissible});
+  const EditPopup({
+    required this.close,
+    required this.isDismissible,
+    this.keepsKeyboard = false,
+  });
 
   /// Takes it away without an answer.
   final VoidCallback close;
 
   /// Whether a tap beside it takes it away.
   final bool isDismissible;
+
+  /// Whether what has the focus under it keeps it.
+  final bool keepsKeyboard;
 }
 
 /// What [EditPopups.show] put up.
@@ -116,6 +127,7 @@ final class EditPopup$Built extends EditPopup {
     this.builder, {
     required super.close,
     required super.isDismissible,
+    required super.keepsKeyboard,
     required this.barrier,
   });
 
