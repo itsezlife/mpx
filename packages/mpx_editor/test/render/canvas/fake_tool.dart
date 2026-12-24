@@ -4,7 +4,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 
 /// A tool that writes down what the canvas tells it. It takes as many
 /// pointers at once as [takes] says.
-final class FakeTool with CanvasTool {
+class FakeTool with CanvasTool {
   FakeTool({
     this.takes = 1,
     this.takesTransform = false,

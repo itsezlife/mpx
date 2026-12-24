@@ -165,6 +165,7 @@ class _EditCanvasState extends State<EditCanvas>
         _tell();
       }
       return Stack(
+        alignment: Alignment.topLeft,
         fit: StackFit.expand,
         children: [
           Listener(
