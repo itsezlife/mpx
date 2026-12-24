@@ -12,6 +12,7 @@ final class TranscodeRequest {
     required this.outputPath,
     required this.preset,
     this.edits,
+    this.excerpt,
   });
 
   /// Absolute path of the video to compress.
@@ -28,10 +29,15 @@ final class TranscodeRequest {
   /// What the user changed, or null for the video as it is.
   final PreparationEdits? edits;
 
+  /// The range of the source to make instead of the whole, as the whole would
+  /// be made: for looking at. Null for an export.
+  final VideoTrim? excerpt;
+
   @override
   String toString() =>
       'TranscodeRequest($sourcePath -> $outputPath, $preset'
-      '${edits == null ? '' : ', edited'})';
+      '${edits == null ? '' : ', edited'}'
+      '${excerpt == null ? '' : ', excerpt'})';
 }
 
 /// Compresses a picked video against the shared [CompressionPreset] table
@@ -56,5 +62,8 @@ abstract interface class Transcoder {
   /// fails; its output file is deleted then, and on cancel. Edits the
   /// transcoder cannot apply fail it with the code
   /// [PreparationFailed.unsupportedEdits]: none is ever left out silently.
+  ///
+  /// An excerpt gives way: an export that comes cancels it, and one asked for
+  /// while an export runs or waits fails with the code `busy`.
   CaptureJob compress(TranscodeRequest request);
 }

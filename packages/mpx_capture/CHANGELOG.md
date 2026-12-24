@@ -24,6 +24,9 @@
   source's own size and bitrate. `SourceVideo` has a `frameRate`.
 - **Breaking:** `SourceVideo`, `SourceCodec` and `CompressionPlan` moved to
   `mpx_core`; import them from there. `CompressionPreset.planFor` stays here.
+- `CaptureVideoExcerpts` makes a short range of a video as its export would
+  look (`TranscodeRequest.excerpt`). An export stops one that runs, and none
+  starts while an export runs.
 - `CaptureFailed` carries a `code`, `unreadable` unless given.
 - Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
   `TranscodePlan`s, and `TranscoderContract` checks edits
