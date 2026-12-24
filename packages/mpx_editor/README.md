@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop without its view and the render of the geometry; the other tools and
-> the editor itself follow.
+> crop and the video tools without their views and the render of the geometry;
+> the other tools and the editor itself follow.
 
 ## Install
 
@@ -84,6 +84,31 @@ crop
 final geometry = crop.value.geometry;
 ```
 
+The video tools work on a `VideoSurface` and what a transcoder read from the
+file:
+
+```dart
+final video = VideoEditController(
+  surface: surface, // package:mpx_ui: PlayerVideoSurface
+  source: await transcoder.probe(path), // package:mpx_capture
+  sourceBytes: await File(path).length(),
+  policy: VideoEditPolicy.$Android,
+  limits: const VideoEditLimits(uploadLimit: 2000 * 1024 * 1024),
+  memory: memory, // your key-value store behind EditorMemory
+);
+video
+  ..toggleMute()
+  ..moveHandle(VideoHandle.end, const Duration(seconds: 8));
+
+final part = video.value.part; // for the recipe
+final settings = video.settingsOver(const ExportSettings());
+final bytes = video.value.output.estimatedBytes;
+final refusal = video.value.refusal; // null when it can be finished
+```
+
+A timeline calls `layout` with the place of its strip, draws `strip` and the
+handles at `xOf`, and passes pointers on.
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -97,6 +122,9 @@ final geometry = crop.value.geometry;
 - `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
   wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
   presets per platform
+- `VideoEditController`: trim with three handles, a strip that zooms in,
+  playback inside the trim, mute, quality steps, cover and avatar still, and
+  the size of the result against an upload limit
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

@@ -134,9 +134,7 @@ void main() {
     });
 
     test('a crop and an overlay are encoded', () {
-      final half = GeometryPart.full(
-        _hd,
-      ).copyWith(size: SourceSize(960, 1080));
+      final half = GeometryPart.full(_hd).copyWith(size: SourceSize(960, 1080));
       final cropped = VideoOutput.of(
         _source(),
         step: top,
