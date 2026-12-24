@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 import 'package:mpx_editor/src/render/steps/render_step.dart';
 import 'package:mpx_editor/src/render/steps/render_steps.dart';
@@ -19,13 +20,15 @@ final class EditPicture {
   /// Creates the picture over [source], whose image it takes over.
   /// Intermediates are of [pixels], the image's own size when null.
   /// [onChanged] is called when a step that needed time has what it needs, or
-  /// failed.
+  /// failed. What the host has moving plays with [motion], and shows its first
+  /// frame without.
   EditPicture(
     LoadedSource source, {
     MediaDimensions? pixels,
     RenderContent content = const RenderContent(),
     ui.FilterQuality sampling = ui.FilterQuality.medium,
     PaintRaster? paintRaster,
+    PreviewMotion? motion,
     List<RenderStep<Object>>? steps,
     this.onChanged,
   }) : _source = source.image,
@@ -39,6 +42,7 @@ final class EditPicture {
          content: content,
          sampling: sampling,
          paintRaster: paintRaster,
+         motion: motion,
        );
 
   /// The sizes it is drawn at.

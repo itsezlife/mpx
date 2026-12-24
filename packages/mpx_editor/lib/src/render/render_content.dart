@@ -4,12 +4,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
-
-/// Gives the picture of host content [key], no longer than [maxSide] pixels
-/// where the host can choose; the receiver disposes it. For content that moves
-/// it is the first frame. Null when the host has none.
-typedef EntityPicture =
-    Future<ui.Image?> Function(HostContentKey key, int maxSide);
+import 'package:mpx_editor/src/render/host_picture.dart';
 
 /// What a recipe only names and a render has to get from the host: the files
 /// it owns and the pictures of host content.
@@ -65,18 +60,47 @@ final class RenderContent {
 
   /// The picture of host content [key]; the caller disposes it. Fails with
   /// [EditRenderFailed.missingContent].
-  Future<ui.Image> loadEntity(HostContentKey key, int maxSide) async {
-    final ui.Image? picture;
+  Future<HostPicture> loadEntity(HostContentKey key, int maxSide) async {
+    final picture = await _host<HostPicture?>(
+      () async => entityPicture?.call(key, maxSide),
+    );
+    return picture ??
+        (throw const EditRenderFailed(EditRenderFailed.missingContent));
+  }
+
+  /// The picture of host content [key] standing still, a moving one at its
+  /// first frame; the caller disposes it. Fails as [loadEntity] does.
+  Future<ui.Image> loadEntityStill(HostContentKey key, int maxSide) async {
+    switch (await loadEntity(key, maxSide)) {
+      case HostPicture$Still(:final image):
+        return image;
+      case final HostPicture$Animated picture:
+        try {
+          return await frameOf(picture, Duration.zero, maxSide);
+        } finally {
+          picture.dispose();
+        }
+    }
+  }
+
+  /// [picture] at [time]; the caller disposes the image, and the picture still.
+  /// Fails with [EditRenderFailed.missingContent].
+  Future<ui.Image> frameOf(
+    HostPicture$Animated picture,
+    Duration time,
+    int maxSide,
+  ) => _host(() => picture.frameAt(time, maxSide));
+
+  // What the host answers, whatever it throws being that it has nothing.
+  static Future<T> _host<T>(Future<T> Function() ask) async {
     try {
-      picture = await entityPicture?.call(key, maxSide);
+      return await ask();
     } on Object catch (error, stackTrace) {
       Error.throwWithStackTrace(
         EditRenderFailed(EditRenderFailed.missingContent, cause: error),
         stackTrace,
       );
     }
-    return picture ??
-        (throw const EditRenderFailed(EditRenderFailed.missingContent));
   }
 }
 

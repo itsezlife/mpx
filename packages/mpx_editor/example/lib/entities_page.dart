@@ -25,7 +25,7 @@ class _EntitiesPageState extends State<EntitiesPage> {
   ];
 
   static final _content = RenderContent(
-    entityPicture: (key, maxSide) async => _sticker(),
+    entityPicture: (key, maxSide) async => HostPicture.still(_sticker()),
   );
 
   ui.Image? _photo;

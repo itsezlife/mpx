@@ -215,7 +215,7 @@ void main() {
         policy: (_) => EditPolicy.$Android,
         files: files,
         encoder: const PlatformPixelEncoder(),
-        entityPicture: (_, _) => _sticker(),
+        entityPicture: (_, _) async => HostPicture.still(await _sticker()),
         slots: EditSlots(
           pickEntity: (_) async => EntityPick.host(
             content: const HostContentKey('dot'),

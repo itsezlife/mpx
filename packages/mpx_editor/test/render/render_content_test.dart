@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
 
 import 'exif_picture.dart';
 import 'render_fixtures.dart';
@@ -44,7 +45,9 @@ void main() {
       entityPicture: (key, maxSide) async {
         asked.add((key.value, maxSide));
         if (key.value == 'broken') throw StateError('the host\'s');
-        return key.value == 'here' ? RenderFixtures.quarters() : null;
+        return key.value == 'here'
+            ? HostPicture.still(RenderFixtures.quarters())
+            : null;
       },
     );
 
@@ -62,5 +65,24 @@ void main() {
       const RenderContent().loadEntity(const HostContentKey('here'), 512),
       _failsWith(EditRenderFailed.missingContent),
     );
+  });
+
+  test('something still of what moves is its first frame', () async {
+    final moving = FakeMovingContent();
+    final content = RenderContent(
+      entityPicture: (key, maxSide) async => moving.picture(),
+    );
+    const key = HostContentKey('here');
+
+    (await content.loadEntityStill(key, 300)).dispose();
+    expect(moving.asked, [(Duration.zero, 300)]);
+    expect(moving.open, 0);
+
+    moving.failure = StateError('no frame');
+    await expectLater(
+      content.loadEntityStill(key, 300),
+      _failsWith(EditRenderFailed.missingContent),
+    );
+    expect(moving.open, 0);
   });
 }

@@ -10,6 +10,7 @@ import 'package:mpx_editor/src/render/canvas/canvas_recognizer.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 import 'package:mpx_editor/src/render/canvas/video_layer.dart';
 import 'package:mpx_editor/src/render/edit_preview.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 
 /// The canvas: shows a [preview] and feeds fingers, a mouse and a trackpad to
 /// its [controller], which gives them to the active tool or zooms.
@@ -103,11 +104,13 @@ class _EditCanvasState extends State<EditCanvas>
   bool _isTelling = false;
 
   EditCanvasController get _canvas => widget.controller;
+  PreviewMotion get _motion => widget.preview.motion;
 
   @override
   void initState() {
     super.initState();
     widget.preview.addListener(_followPreview);
+    _motion.needsFrames.addListener(_updateTicker);
     _canvas.needsFrames.addListener(_updateTicker);
     // Nobody listens to a canvas that is not laid out yet.
     if (_canvas.view.value == null) _followPreview();
@@ -118,7 +121,10 @@ class _EditCanvasState extends State<EditCanvas>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.preview != widget.preview) {
       oldWidget.preview.removeListener(_followPreview);
+      oldWidget.preview.motion.needsFrames.removeListener(_updateTicker);
       widget.preview.addListener(_followPreview);
+      _motion.needsFrames.addListener(_updateTicker);
+      _readMedia();
     }
     if (oldWidget.controller != widget.controller) {
       final old = oldWidget.controller;
@@ -132,13 +138,21 @@ class _EditCanvasState extends State<EditCanvas>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _canvas.reducesMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _readMedia();
+  }
+
+  void _readMedia() {
+    final reducesMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    _canvas.reducesMotion = reducesMotion;
+    _motion
+      ..reducesMotion = reducesMotion
+      ..pixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
   }
 
   @override
   void dispose() {
     widget.preview.removeListener(_followPreview);
+    _motion.needsFrames.removeListener(_updateTicker);
     _canvas.needsFrames.removeListener(_updateTicker);
     _ticker.dispose();
     _leave(_canvas);
@@ -165,8 +179,10 @@ class _EditCanvasState extends State<EditCanvas>
     });
   }
 
+  // One ticker for a fling and for what plays.
   void _updateTicker() {
-    if (_canvas.needsFrames.value == _ticker.isActive) return;
+    final isNeeded = _canvas.needsFrames.value || _motion.needsFrames.value;
+    if (isNeeded == _ticker.isActive) return;
     if (_ticker.isActive) {
       _ticker.stop();
     } else {
@@ -178,7 +194,8 @@ class _EditCanvasState extends State<EditCanvas>
   void _onFrame(Duration elapsed) {
     final passed = elapsed - _lastFrame;
     _lastFrame = elapsed;
-    _canvas.advance(passed);
+    if (_canvas.needsFrames.value) _canvas.advance(passed);
+    _motion.advance(passed);
   }
 
   void _hover(PointerEvent? event) {
@@ -271,6 +288,7 @@ class _PicturePainter extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            preview,
+           preview.motion,
            controller.view,
            controller.placement,
          ]),

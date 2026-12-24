@@ -105,11 +105,13 @@ final class SessionDriver {
   };
 
   /// The picture of every sticker: flat magenta.
-  static Future<ui.Image?> sticker(HostContentKey key, int maxSide) async =>
-      RenderFixtures.draw(
-        const MediaDimensions(8, 8),
-        (canvas) =>
-            canvas.drawColor(const ui.Color(0xFFFF00FF), ui.BlendMode.src),
+  static Future<HostPicture?> sticker(HostContentKey key, int maxSide) async =>
+      HostPicture.still(
+        RenderFixtures.draw(
+          const MediaDimensions(8, 8),
+          (canvas) =>
+              canvas.drawColor(const ui.Color(0xFFFF00FF), ui.BlendMode.src),
+        ),
       );
 
   late final EditSession session;

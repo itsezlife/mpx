@@ -267,11 +267,13 @@ final _sticker = EditEntity$Host(
   animated: false,
 );
 
-Future<ui.Image?> _square(HostContentKey key, int maxSide) async =>
-    RenderFixtures.draw(
-      const MediaDimensions(10, 10),
-      (canvas) =>
-          canvas.drawColor(const ui.Color(0xFFFF00FF), ui.BlendMode.src),
+Future<HostPicture?> _square(HostContentKey key, int maxSide) async =>
+    HostPicture.still(
+      RenderFixtures.draw(
+        const MediaDimensions(10, 10),
+        (canvas) =>
+            canvas.drawColor(const ui.Color(0xFFFF00FF), ui.BlendMode.src),
+      ),
     );
 
 Future<void> _until(bool Function() isSo) async {

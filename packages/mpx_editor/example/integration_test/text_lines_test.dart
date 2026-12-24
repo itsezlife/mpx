@@ -67,7 +67,7 @@ void main() {
         final picture = recorder.endRecording();
         final image = picture.toImageSync(64, 64);
         picture.dispose();
-        return image;
+        return HostPicture.still(image);
       },
     );
     final (:different, :inked) = await EntityTextParity.pixels(

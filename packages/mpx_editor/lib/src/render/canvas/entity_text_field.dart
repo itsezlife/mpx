@@ -526,7 +526,10 @@ class _InlinePictureState extends State<_InlinePicture> {
   Future<void> _load() async {
     final ui.Image image;
     try {
-      image = await widget.content.loadEntity(widget.picture, widget.pixels);
+      image = await widget.content.loadEntityStill(
+        widget.picture,
+        widget.pixels,
+      );
     } on EditRenderFailed {
       return;
     }

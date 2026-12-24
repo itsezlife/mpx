@@ -8,6 +8,7 @@ import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
 /// The picture an editor shows while a recipe changes: the item with every
@@ -16,17 +17,22 @@ import 'package:mpx_editor/src/render/render_content.dart';
 /// It draws with the steps the still is made with, so what is seen is what is
 /// exported. Set [recipe] for each change, a slider's every move too, and
 /// draw when it notifies; nothing is skipped and nothing waits.
+///
+/// Host content that moves plays in it: draw when [motion] notifies too.
 sealed class EditPreview extends ChangeNotifier {
-  EditPreview._(this._recipe);
+  EditPreview._(this._recipe, {required bool plays})
+    : _plays = plays,
+      motion = PreviewMotion(isHeld: !plays);
 
   /// Shows [recipe] over the video on [surface], which stays its maker's; see
-  /// [EditPreview$Video].
+  /// [EditPreview$Video] and, for [plays], [load].
   factory EditPreview.video(
     VideoSurface surface, {
     required EditRecipe recipe,
     required int maxSide,
     RenderContent content,
     PaintRaster? paintRaster,
+    bool plays,
   }) = EditPreview$Video._;
 
   /// Reads [source] at no more than [maxSide] pixels on its longer side, and
@@ -34,13 +40,15 @@ sealed class EditPreview extends ChangeNotifier {
   ///
   /// [maxSide] is the longer side of the place it is shown in, in physical
   /// pixels. [paintRaster] says how finished strokes are kept; the platform's
-  /// when null. Fails with an `EditRenderFailed` when the source cannot be read.
+  /// when null. Without [plays] nothing moves, for an item whose result will
+  /// not. Fails with an `EditRenderFailed` when the source cannot be read.
   static Future<EditPreview$Photo> load(
     EditSource source, {
     required int maxSide,
     EditRecipe? recipe,
     RenderContent content = const RenderContent(),
     PaintRaster? paintRaster,
+    bool plays = true,
   }) async {
     final loaded = await source.load(
       (size) => size.within(math.max(1, maxSide)),
@@ -53,8 +61,14 @@ sealed class EditPreview extends ChangeNotifier {
       recipe: recipe,
       content: content,
       paintRaster: paintRaster,
+      plays: plays,
     );
   }
+
+  final bool _plays;
+
+  /// What moves in it, and the time it gets.
+  final PreviewMotion motion;
 
   /// The upright size of the original: what a new recipe is made for.
   MediaDimensions get sourceSize => _recipe.source.size;
@@ -89,6 +103,12 @@ sealed class EditPreview extends ChangeNotifier {
   void paintSource(ui.Canvas canvas);
 
   void _show(EditRecipe recipe);
+
+  @override
+  void dispose() {
+    motion.dispose();
+    super.dispose();
+  }
 }
 
 /// A photo's preview: the source, reduced to the screen, with every edit.
@@ -98,13 +118,16 @@ final class EditPreview$Photo extends EditPreview {
     required EditRecipe? recipe,
     required RenderContent content,
     required PaintRaster? paintRaster,
+    required super.plays,
   }) : super._(recipe ?? EditRecipe(source: RecipeSource(source.size))) {
     _picture = EditPicture(
       source,
       content: content,
       paintRaster: paintRaster,
+      motion: motion,
       onChanged: notifyListeners,
-    )..show(_recipe);
+    );
+    _show(_recipe);
   }
 
   late final EditPicture _picture;
@@ -127,15 +150,20 @@ final class EditPreview$Photo extends EditPreview {
   @override
   Object? get failure => _picture.failure;
 
+  // What a cutout is cut from is one picture: its result is a still.
   @override
-  void _show(EditRecipe recipe) => _picture.show(recipe);
+  void _show(EditRecipe recipe) {
+    motion.isHeld = !_plays || recipe.cutout != null;
+    _picture.show(recipe);
+  }
 
   @override
   void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) =>
-      _picture.paintResult(canvas, size, clip: clip);
+      motion.watch(() => _picture.paintResult(canvas, size, clip: clip));
 
   @override
-  void paintSource(ui.Canvas canvas) => _picture.paintSource(canvas);
+  void paintSource(ui.Canvas canvas) =>
+      motion.watch(() => _picture.paintSource(canvas));
 
   @override
   void dispose() {
@@ -169,12 +197,14 @@ final class EditPreview$Video extends EditPreview {
     required this.maxSide,
     RenderContent content = const RenderContent(),
     PaintRaster? paintRaster,
+    super.plays = true,
   }) : super._(recipe) {
     _over = EditPicture(
       LoadedSource(image: _nothing(), size: sourceSize),
       pixels: sourceSize.within(math.max(1, maxSide)),
       content: content,
       paintRaster: paintRaster,
+      motion: motion,
       onChanged: notifyListeners,
     );
     _found = surface.effects?.adjust.value;
@@ -312,14 +342,14 @@ final class EditPreview$Video extends EditPreview {
   @override
   void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) {
     _cover?.paintResult(canvas, size, clip: clip);
-    _over.paintResult(canvas, size, clip: clip);
+    motion.watch(() => _over.paintResult(canvas, size, clip: clip));
   }
 
   /// As [paint], before the crop.
   @override
   void paintSource(ui.Canvas canvas) {
     _cover?.paintSource(canvas);
-    _over.paintSource(canvas);
+    motion.watch(() => _over.paintSource(canvas));
   }
 
   @override

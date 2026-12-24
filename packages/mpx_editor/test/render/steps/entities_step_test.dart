@@ -73,7 +73,7 @@ final class _Host {
     },
     entityPicture: (key, maxSide) async {
       asked.add((key.value, maxSide));
-      return key.value == 'gone' ? null : _picture();
+      return key.value == 'gone' ? null : HostPicture.still(_picture());
     },
   );
 }

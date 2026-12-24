@@ -18,4 +18,6 @@ export 'edit_preview.dart';
 export 'edit_render.dart';
 export 'edit_render_failed.dart';
 export 'edit_source.dart';
-export 'render_content.dart' show EntityPicture, RenderContent;
+export 'host_picture.dart';
+export 'preview_motion.dart' show PreviewMotion;
+export 'render_content.dart' show RenderContent;

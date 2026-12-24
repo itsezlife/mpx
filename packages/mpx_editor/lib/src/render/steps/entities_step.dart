@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
+import 'package:mpx_editor/src/render/host_picture.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/steps/render_step.dart';
 
 /// Lays texts, host content and photos over the paint. A text is laid out in
@@ -10,14 +12,14 @@ import 'package:mpx_editor/src/render/steps/render_step.dart';
 ///
 /// A picture is asked for once and kept as long as the step, one that is
 /// deleted too: an undo shows it again at once. A missing one fails the
-/// render. Host content that moves is the still picture the host gives for
-/// it.
+/// render. Host content that moves plays in a preview; elsewhere, and in an
+/// entity that does not say it moves, it is its first frame.
 final class EntitiesStep extends RenderStep<EntitiesPart> {
   /// The longest side a picture is asked for. It does not follow the entity's
   /// scale: a pinch would wait for the host.
   static const int _maxPictureSide = 1920;
 
-  final Map<Object, ui.Image> _pictures = {};
+  final Map<Object, _Picture> _pictures = {};
   EntityTextPainters? _texts;
 
   @override
@@ -29,29 +31,56 @@ final class EntitiesStep extends RenderStep<EntitiesPart> {
     RenderScope scope,
     RenderBelow below,
   ) {
-    final missing = <Object, Future<ui.Image> Function()>{};
+    final missing = <Object, Future<_Picture> Function()>{};
     final maxSide = math.min(
       _maxPictureSide,
       math.max(scope.pixels.width, scope.pixels.height),
     );
     for (final content in part.hostContent) {
       if (_pictures.containsKey(_hostKey(content))) continue;
-      missing[_hostKey(content)] = () =>
-          scope.content.loadEntity(content, maxSide);
+      missing[_hostKey(content)] = () => _loadHost(content, scope, maxSide);
     }
     for (final asset in part.assets) {
       if (_pictures.containsKey(_photoKey(asset))) continue;
       missing[_photoKey(asset)] = () =>
-          scope.content.loadAsset(asset, maxSide: maxSide);
+          scope.content.loadAsset(asset, maxSide: maxSide).then(_Picture.new);
     }
     return missing.isEmpty ? null : _load(missing);
   }
 
+  static Future<_Picture> _loadHost(
+    HostContentKey key,
+    RenderScope scope,
+    int maxSide,
+  ) async {
+    final content = scope.content;
+    final motion = scope.motion;
+    if (motion == null) {
+      return _Picture(await content.loadEntityStill(key, maxSide));
+    }
+    switch (await content.loadEntity(key, maxSide)) {
+      case HostPicture$Still(:final image):
+        return _Picture(image);
+      case final HostPicture$Animated picture:
+        try {
+          final first = await content.frameOf(
+            picture,
+            Duration.zero,
+            math.min(maxSide, PreviewMotion.maxSide),
+          );
+          return _Picture(first, moving: motion.play(picture, first));
+        } on Object {
+          picture.dispose();
+          rethrow;
+        }
+    }
+  }
+
   // Waits for all, also when one fails: what came is kept, not leaked.
-  Future<void> _load(Map<Object, Future<ui.Image> Function()> missing) =>
+  Future<void> _load(Map<Object, Future<_Picture> Function()> missing) =>
       Future.wait([
         for (final MapEntry(:key, value: load) in missing.entries)
-          Future.sync(load).then((image) => _pictures[key] = image),
+          Future.sync(load).then((picture) => _pictures[key] = picture),
       ]);
 
   @override
@@ -80,19 +109,27 @@ final class EntitiesStep extends RenderStep<EntitiesPart> {
               .of(text)
               .paint(
                 canvas,
-                paintPicture: (content, place) =>
-                    _paintPicture(canvas, _pictures[_hostKey(content)]!, place),
+                paintPicture: (content, place) => _paintPicture(
+                  canvas,
+                  _pictures[_hostKey(content)]!.image,
+                  place,
+                ),
               );
-        case EditEntity$Host(:final content, :final baseSize):
-          _paintPicture(
-            canvas,
-            _pictures[_hostKey(content)]!,
-            _around(baseSize),
-          );
+        case EditEntity$Host(:final content, :final baseSize, :final animated):
+          final picture = _pictures[_hostKey(content)]!;
+          final box = _around(baseSize);
+          _paintPicture(canvas, switch (picture.moving) {
+            final moving? when animated => scope.motion!.imageOf(
+              moving,
+              canvas,
+              box,
+            ),
+            _ => picture.image,
+          }, box);
         case EditEntity$Photo(:final asset, :final baseSize):
           _paintPicture(
             canvas,
-            _pictures[_photoKey(asset)]!,
+            _pictures[_photoKey(asset)]!.image,
             _around(baseSize),
           );
       }
@@ -130,11 +167,24 @@ final class EntitiesStep extends RenderStep<EntitiesPart> {
 
   @override
   void dispose() {
-    for (final image in _pictures.values) {
-      image.dispose();
+    for (final picture in _pictures.values) {
+      picture.dispose();
     }
     _pictures.clear();
     _texts?.dispose();
     super.dispose();
+  }
+}
+
+/// What an entity shows: an image, or what plays, whose first frame it is.
+final class _Picture {
+  const _Picture(this.image, {this.moving});
+
+  final ui.Image image;
+  final MovingPicture? moving;
+
+  void dispose() {
+    if (moving case final moving?) return moving.dispose();
+    image.dispose();
   }
 }

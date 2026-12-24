@@ -109,7 +109,8 @@ void main() {
     );
     final host = RenderContent(
       typefaces: _typefaces,
-      entityPicture: (key, maxSide) async => RenderFixtures.quarters(),
+      entityPicture: (key, maxSide) async =>
+          HostPicture.still(RenderFixtures.quarters()),
     );
     final entities = await EntityTextParity.show(
       tester,

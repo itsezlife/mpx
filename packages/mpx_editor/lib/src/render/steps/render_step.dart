@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
+import 'package:mpx_editor/src/render/preview_motion.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
 /// One tool's place in the drawing of a recipe: it takes the picture made by
@@ -74,6 +75,7 @@ final class RenderScope {
     this.content = const RenderContent(),
     this.sampling = ui.FilterQuality.medium,
     PaintRaster? paintRaster,
+    this.motion,
   }) : paintRaster = paintRaster ?? PaintRaster.platform;
 
   /// The upright size of the original: the extent of source space.
@@ -93,6 +95,9 @@ final class RenderScope {
 
   /// How finished strokes are kept between frames.
   final PaintRaster paintRaster;
+
+  /// What plays; null where one moment is drawn, which is the first.
+  final PreviewMotion? motion;
 
   /// How much is seen of what the cutout takes away; only a preview sets it.
   /// Every frame reads it again.

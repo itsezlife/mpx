@@ -1,0 +1,228 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/render/host_picture.dart';
+
+/// What plays in a preview: the host's animated pictures, each at the frame of
+/// the one time they share.
+///
+/// It notifies when a picture has another frame, which is all that changes: the
+/// preview itself does not notify for it, so nothing is laid out or built.
+/// Whoever shows the preview gives it time with [advance] while [needsFrames].
+///
+/// It rests, and nothing asks for frames, while no animated picture is seen,
+/// while [reducesMotion], and while [isHeld]. At rest for one of the last two
+/// each shows its first frame, as a still does.
+final class PreviewMotion extends ChangeNotifier {
+  /// Creates the motion; with [isHeld] nothing plays until it is let go.
+  PreviewMotion({bool isHeld = false}) : _isHeld = isHeld;
+
+  /// The most frames a second a picture is asked for.
+  static const int maxRate = 30;
+
+  /// The longest side a frame is asked for. An export makes them no larger.
+  static const int maxSide = 512;
+
+  // The sides asked for: a pinch does not make each frame another size, which
+  // a host may keep a buffer for.
+  static const List<int> _sides = [64, 128, 256, maxSide];
+
+  final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  final Map<MovingPicture, double> _seen = {};
+  bool _isWatching = false;
+  bool _isTelling = false;
+  bool _isDisposed = false;
+  Duration _time = Duration.zero;
+
+  /// Whether it wants [advance] on every frame.
+  ValueListenable<bool> get needsFrames => _needsFrames;
+
+  /// Pixels of the screen to a unit of the canvas the preview is painted on.
+  double pixelRatio = 1;
+
+  /// Whether the user asked for less motion.
+  bool get reducesMotion => _reducesMotion;
+  bool _reducesMotion = false;
+  set reducesMotion(bool value) {
+    if (value == _reducesMotion) return;
+    _reducesMotion = value;
+    _changed();
+  }
+
+  /// Whether the result will not move, so that the preview must not either.
+  bool get isHeld => _isHeld;
+  bool _isHeld;
+  set isHeld(bool value) {
+    if (value == _isHeld) return;
+    _isHeld = value;
+    _changed();
+  }
+
+  bool get _rests => _reducesMotion || _isHeld;
+
+  void _changed() {
+    _tell();
+    notifyListeners();
+  }
+
+  /// [passed] went by.
+  void advance(Duration passed) {
+    if (!_needsFrames.value) return;
+    _time += passed;
+    _seen.forEach((picture, side) {
+      final wanted = side * pixelRatio;
+      picture._ask(
+        _time,
+        _sides.firstWhere((side) => side >= wanted, orElse: () => maxSide),
+      );
+    });
+  }
+
+  /// Runs [paint] and takes what it draws ([imageOf]) for what is seen.
+  void watch(VoidCallback paint) {
+    _seen.clear();
+    _isWatching = true;
+    try {
+      paint();
+    } finally {
+      _isWatching = false;
+    }
+    if (_seen.keys.any((picture) => picture.moves) != _needsFrames.value) {
+      _tell();
+    }
+  }
+
+  // After the frame's painting: who listens starts a ticker.
+  void _tell() {
+    if (_isTelling) return;
+    _isTelling = true;
+    scheduleMicrotask(() {
+      _isTelling = false;
+      if (_isDisposed) return;
+      _needsFrames.value =
+          !_rests && _seen.keys.any((picture) => picture.moves);
+    });
+  }
+
+  /// What [picture] shows now, to be drawn into [box] of [canvas].
+  ui.Image imageOf(MovingPicture picture, ui.Canvas canvas, ui.Rect box) {
+    if (_isWatching && canvas.getLocalClipBounds().overlaps(box)) {
+      final to = canvas.getTransform();
+      final scale = math.sqrt(to[0] * to[0] + to[1] * to[1]);
+      _seen[picture] = math.max(_seen[picture] ?? 0, box.longestSide * scale);
+    }
+    return _rests ? picture.first : picture._shown;
+  }
+
+  /// Starts to play [picture], whose frame at zero is [first]; both are its
+  /// from now on.
+  MovingPicture play(HostPicture$Animated picture, ui.Image first) =>
+      MovingPicture._(picture, first, () {
+        if (!_isDisposed) notifyListeners();
+      });
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _seen.clear();
+    _needsFrames.dispose();
+    super.dispose();
+  }
+}
+
+/// One of the host's animated pictures in a preview: the frame it shows and
+/// the one it waits for. A frame that comes late is followed by the one of its
+/// time, not by those in between.
+final class MovingPicture {
+  MovingPicture._(this._picture, this.first, this._onChanged);
+
+  final HostPicture$Animated _picture;
+  final VoidCallback _onChanged;
+
+  /// The frame at zero.
+  final ui.Image first;
+
+  late final FrameLoop? _loop = switch (_picture.duration) {
+    > Duration.zero => FrameLoop(
+      // The size plays no part here.
+      size: MediaDimensions(first.width, first.height),
+      period: _picture.duration,
+      frameRate: _picture.rateWithin(PreviewMotion.maxRate),
+    ),
+    _ => null,
+  };
+
+  ui.Image? _frame;
+  int _index = 0;
+  bool _isWaiting = false;
+  bool _hasFailed = false;
+  bool _isDisposed = false;
+  bool _isReleased = false;
+
+  ui.Image get _shown => _frame ?? first;
+
+  /// Whether it has a second frame to show.
+  bool get moves => !_hasFailed && (_loop?.length ?? 1) > 1;
+
+  void _ask(Duration time, int side) {
+    final loop = _loop;
+    if (loop == null || _isWaiting || _hasFailed || _isDisposed) return;
+    final index = loop.frameAt(time);
+    if (index == _index) return;
+    if (index == 0) {
+      _show(0, null);
+    } else {
+      unawaited(_load(index, loop.timeOf(index), side));
+    }
+  }
+
+  Future<void> _load(int index, Duration time, int side) async {
+    _isWaiting = true;
+    try {
+      final image = await _picture.frameAt(time, side);
+      _isWaiting = false;
+      if (_isDisposed) return image.dispose();
+      _show(index, image);
+    } on Object catch (error, stackTrace) {
+      _isWaiting = false;
+      _hasFailed = true;
+      // It goes on standing still. The export asks again, and fails with it.
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_editor',
+          context: ErrorDescription('while drawing a frame of host content'),
+        ),
+      );
+      if (!_isDisposed) _onChanged();
+    } finally {
+      if (_isDisposed) _release();
+    }
+  }
+
+  void _show(int index, ui.Image? image) {
+    _index = index;
+    _frame?.dispose();
+    _frame = image;
+    _onChanged();
+  }
+
+  /// Lets go of the picture, once the frame it waits for has come.
+  void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    first.dispose();
+    _frame?.dispose();
+    if (!_isWaiting) _release();
+  }
+
+  void _release() {
+    if (_isReleased) return;
+    _isReleased = true;
+    _picture.dispose();
+  }
+}

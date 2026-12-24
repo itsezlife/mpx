@@ -94,7 +94,8 @@ class _EditorPageState extends State<EditorPage> {
       settings: saved?.settings ?? const ExportSettings(),
       memory: ExampleMemory.instance,
       policy: _policy,
-      entityPicture: (key, maxSide) async => _Sticker.picture(key),
+      entityPicture: (key, maxSide) async =>
+          HostPicture.still(_Sticker.picture(key)),
       slots: EditSlots(
         top: _hasBars
             ? EditSlot(extent: 48, builder: (context, _) => const _Title())

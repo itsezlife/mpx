@@ -19,6 +19,7 @@ import 'edit_picture_test.dart' as edit_picture_test;
 import 'edit_preview_test.dart' as edit_preview_test;
 import 'edit_render_test.dart' as edit_render_test;
 import 'geometry_golden_test.dart' as geometry_golden_test;
+import 'preview_motion_test.dart' as preview_motion_test;
 import 'render_content_test.dart' as render_content_test;
 import 'steps/cutout_step_test.dart' as cutout_step_test;
 import 'steps/enhance_step_test.dart' as enhance_step_test;
@@ -49,6 +50,7 @@ void main() {
   group('edit_preview_test', edit_preview_test.main);
   group('edit_render_test', edit_render_test.main);
   group('geometry_golden_test', geometry_golden_test.main);
+  group('preview_motion_test', preview_motion_test.main);
   group('render_content_test', render_content_test.main);
   group('cutout_step_test', cutout_step_test.main);
   group('enhance_step_test', enhance_step_test.main);

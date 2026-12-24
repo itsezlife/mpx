@@ -9,3 +9,4 @@ export 'src/testing/editor_memory_contract.dart';
 export 'src/testing/editor_text_check.dart';
 export 'src/testing/fake_edit_files.dart';
 export 'src/testing/fake_editor_memory.dart';
+export 'src/testing/fake_moving_content.dart';
