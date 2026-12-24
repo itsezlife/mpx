@@ -8,6 +8,7 @@ export 'canvas/crop_view.dart';
 export 'canvas/edit_canvas.dart';
 export 'canvas/edit_canvas_controller.dart';
 export 'canvas/edit_canvas_policy.dart';
+export 'canvas/entity_text_field.dart';
 export 'edit_frame.dart';
 export 'edit_preview.dart';
 export 'edit_render.dart';
