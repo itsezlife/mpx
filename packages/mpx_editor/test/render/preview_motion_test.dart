@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -406,6 +409,61 @@ void main() {
     );
     expect(shown.asksForFrames, isFalse);
     expect(await shown.frame(), closeTo(last, 1));
+  });
+
+  test('a seek given up is no reason to let the picture go under the next one, '
+      'or to show its frame', () async {
+    ui.Image flat(int red) {
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(
+        recorder,
+      ).drawColor(ui.Color.fromARGB(255, red, 0, 0), ui.BlendMode.src);
+      return recorder.endRecording().toImageSync(8, 8);
+    }
+
+    final asked = <Completer<ui.Image>>[];
+    var isGone = false;
+    final motion = PreviewMotion();
+    final picture = motion.play(
+      HostPicture.animated(
+            duration: _ms * 1000,
+            frameRate: 10,
+            frameAt: (_, _) {
+              expect(isGone, isFalse);
+              asked.add(Completer());
+              return asked.last.future;
+            },
+            onDispose: () => isGone = true,
+          )
+          as HostPicture$Animated,
+      flat(0),
+    );
+    addTearDown(motion.dispose);
+    motion.watch(
+      () => motion.imageOf(
+        picture,
+        ui.Canvas(ui.PictureRecorder()),
+        const Rect.fromLTWH(0, 0, 8, 8),
+      ),
+    );
+
+    // An export that was cancelled waits no more, and another one asks.
+    final (first, second) = (motion.seek(_ms * 100), motion.seek(_ms * 200));
+    final newer = flat(2);
+    asked[1].complete(newer);
+    await second;
+    asked[0].complete(flat(1));
+    await first;
+    expect(motion.shownOf(picture), same(newer));
+
+    final (third, fourth) = (motion.seek(_ms * 300), motion.seek(_ms * 400));
+    picture.dispose();
+    asked[2].complete(flat(3));
+    await third;
+    expect(isGone, isFalse, reason: 'a frame is still being read');
+    asked[3].complete(flat(4));
+    await fourth;
+    expect(isGone, isTrue);
   });
 
   testWidgets('lets go of the picture once, a frame on its way or not', (

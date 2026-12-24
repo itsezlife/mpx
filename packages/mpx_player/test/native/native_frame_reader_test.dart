@@ -8,7 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart'
-    show VideoFrameReaderContract, VideoFrameReaderHarness;
+    show
+        RecordingDiagnostics,
+        VideoFrameReaderContract,
+        VideoFrameReaderHarness,
+        isMpxEvent;
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
