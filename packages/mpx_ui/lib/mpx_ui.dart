@@ -1,5 +1,5 @@
-/// Optional media UI for mpx: a fullscreen media viewer and feed list and
-/// pager widgets.
+/// Optional media UI for mpx: a fullscreen media viewer, feed list and pager
+/// widgets, a library grid and a file browser.
 ///
 /// `MediaViewer` pages through a host's `GallerySource`, opening from and
 /// closing to each item's place on the host's surface through an
@@ -43,8 +43,9 @@
 /// `FileBrowserSelection` (`OrderedFileSelection` by default), and what
 /// concerns the host comes to it as a `FileBrowserEvent`.
 ///
+/// `FileBrowser` is the whole of it as one widget, for a route or a panel.
 /// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
-/// that browser in the measures of its policy, with the host's
+/// the browser piece by piece, in the measures of its policy, with the host's
 /// `FileBrowserSkin`: its `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
 /// press feedback (`FilePressBuilder`). A builder gives the gallery level:
 /// `FileGalleryLevel`, the library grid picking items as files.
@@ -54,6 +55,7 @@ export 'src/feed/feed_clip.dart';
 export 'src/feed/feed_list_view.dart';
 export 'src/feed/feed_pager_view.dart';
 export 'src/files/file_badge.dart';
+export 'src/files/file_browser.dart';
 export 'src/files/file_browser_controller.dart';
 export 'src/files/file_browser_event.dart';
 export 'src/files/file_browser_glyph.dart';

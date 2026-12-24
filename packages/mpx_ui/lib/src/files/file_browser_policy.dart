@@ -4,6 +4,7 @@ import 'package:mpx_ui/src/files/file_browser_style.dart';
 import 'package:mpx_ui/src/files/file_browser_taps.dart';
 import 'package:mpx_ui/src/files/file_level_transition.dart';
 import 'package:mpx_ui/src/files/file_row_style.dart';
+import 'package:mpx_ui/src/library/library_grid_policy.dart';
 
 /// What a tap on a file does while nothing is selected.
 enum FileTapAction {
@@ -106,6 +107,7 @@ final class FileSearchButtonRule$Above extends FileSearchButtonRule {
 /// | Subtitle | size | size and date; size in search |
 /// | Nothing typed | the level | a hidden list |
 /// | Level change | slide and fade | push |
+/// | Gallery level | Android's grid | iOS's grid |
 ///
 /// A host starts from a preset and changes values with [copyWith]. What the
 /// user's actions lead to is [outcomeOf].
@@ -131,6 +133,7 @@ final class FileBrowserPolicy {
     required this.searchField,
     required this.placeholder,
     required this.notice,
+    required this.grid,
   });
 
   /// Android's values.
@@ -235,6 +238,7 @@ final class FileBrowserPolicy {
       textGap: 8,
       inset: 46,
     ),
+    grid: LibraryGridPolicy.$Android,
   );
 
   /// iOS's values.
@@ -347,6 +351,7 @@ final class FileBrowserPolicy {
       textGap: 8,
       inset: 20,
     ),
+    grid: LibraryGridPolicy.$IOS,
   );
 
   /// [$IOS] on iOS and macOS, [$Android] elsewhere.
@@ -409,6 +414,9 @@ final class FileBrowserPolicy {
 
   /// The measures of a state in place of files.
   final FileNoticeStyle notice;
+
+  /// The platform form of the media library's grid, on the gallery level.
+  final LibraryGridPolicy grid;
 
   /// What the browser does about [trigger] in [state]: the one place that
   /// says it, for every platform, state and trigger.
@@ -494,6 +502,7 @@ final class FileBrowserPolicy {
     FileSearchFieldStyle? searchField,
     FilePlaceholderStyle? placeholder,
     FileNoticeStyle? notice,
+    LibraryGridPolicy? grid,
   }) => FileBrowserPolicy(
     tapAction: tapAction ?? this.tapAction,
     systemPick: systemPick ?? this.systemPick,
@@ -513,5 +522,6 @@ final class FileBrowserPolicy {
     searchField: searchField ?? this.searchField,
     placeholder: placeholder ?? this.placeholder,
     notice: notice ?? this.notice,
+    grid: grid ?? this.grid,
   );
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
@@ -29,6 +30,7 @@ enum FileBrowserOp implements DiagnosticOp {
 
   /// Reports the [outcome] of a search for [query]; [stale] when the user
   /// had moved on and it was dropped.
+  @internal
   static void reportSearch(
     FileSearchQuery query,
     FileSearchOutcome outcome, {
@@ -72,6 +74,7 @@ enum FileBrowserOp implements DiagnosticOp {
   }
 
   /// Reports what became of the files the system picker returned.
+  @internal
   static void reportSystemPick({required int taken, required int refused}) =>
       MpxDiagnostics.current.emit(
         MpxEventLevel.debug,
@@ -85,6 +88,7 @@ enum FileBrowserOp implements DiagnosticOp {
 
   /// Reports that the system picker failed with [error]; its message stays
   /// out, since it may name a path.
+  @internal
   static void reportSystemPickFailure(Object error, StackTrace stackTrace) =>
       MpxDiagnostics.current.emit(
         MpxEventLevel.warning,

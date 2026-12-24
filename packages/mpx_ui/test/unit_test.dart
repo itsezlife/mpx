@@ -19,6 +19,7 @@ import 'files/file_browser_policy_test.dart' as file_browser_policy_test;
 import 'files/file_browser_search_test.dart' as file_browser_search_test;
 import 'files/file_browser_selection_test.dart' as file_browser_selection_test;
 import 'files/file_browser_taps_test.dart' as file_browser_taps_test;
+import 'files/file_browser_test.dart' as file_browser_test;
 import 'files/file_gallery_level_test.dart' as file_gallery_level_test;
 import 'files/file_row_golden_test.dart' as file_row_golden_test;
 import 'files/file_row_test.dart' as file_row_test;
@@ -86,6 +87,7 @@ void main() {
   group('file_browser_search_test', file_browser_search_test.main);
   group('file_browser_selection_test', file_browser_selection_test.main);
   group('file_browser_taps_test', file_browser_taps_test.main);
+  group('file_browser_test', file_browser_test.main);
   group('file_gallery_level_test', file_gallery_level_test.main);
   group('file_row_golden_test', file_row_golden_test.main);
   group('file_row_test', file_row_test.main);
