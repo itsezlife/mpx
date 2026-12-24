@@ -169,23 +169,37 @@ void main() {
     });
 
     test('over the limit finishing is refused, with the numbers', () {
-      // 19.98 MB as it opens; nine tenths of it count.
+      // 19.98 MB as it opens; a tenth more counts, as an
+      // encoder overshoots.
       const estimated = 19980000;
       VideoEditRefusal? refusal(int limit) => VideoDriver(
         limits: VideoEditLimits(uploadLimit: limit),
       ).value.refusal;
-      expect(refusal(17982000), isNull);
+      expect(refusal(21979000), isNull);
       expect(
-        refusal(17981999),
+        refusal(21977000),
         const VideoEditRefusal$TooLarge(
           estimatedBytes: estimated,
-          limit: 17981999,
+          limit: 21977000,
         ),
       );
       final driver = VideoDriver(
-        limits: const VideoEditLimits(uploadLimit: 10000000),
+        limits: const VideoEditLimits(uploadLimit: 11000000),
       )..drag(60, 30);
       expect(driver.value.refusal, isNull);
+    });
+
+    test('a copied video is held to the limit as estimated', () {
+      VideoDriver copied(int? limit) => VideoDriver(
+        size: const MediaDimensions(1280, 720),
+        bitrate: 2000000,
+        limits: VideoEditLimits(uploadLimit: limit),
+      );
+      final output = copied(null).value.output;
+      expect(output.compression.passthrough, isTrue);
+      final bytes = output.estimatedBytes!;
+      expect(copied(bytes).value.refusal, isNull);
+      expect(copied(bytes - 1).value.refusal, isA<VideoEditRefusal$TooLarge>());
     });
 
     test('a held handle and an open cover refuse too, without a word', () {
