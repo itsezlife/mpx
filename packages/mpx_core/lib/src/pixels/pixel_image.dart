@@ -37,6 +37,26 @@ final class PixelImage {
   /// The pixels.
   final Uint8List rgba;
 
+  /// A copy of the pixels with the colours as they are without the alpha
+  /// multiplied in, as encoders take them. Without [alpha] every pixel is
+  /// opaque and shows as it does over black.
+  Uint8ClampedList straight({bool alpha = true}) {
+    // Clamped by the list itself.
+    final straight = Uint8ClampedList.fromList(rgba);
+    for (var at = 0; at < straight.length; at += 4) {
+      final a = straight[at + 3];
+      if (a == 255) continue;
+      if (!alpha) {
+        straight[at + 3] = 255;
+      } else if (a != 0) {
+        for (var channel = at; channel < at + 3; channel++) {
+          straight[channel] = (straight[channel] * 255 + a ~/ 2) ~/ a;
+        }
+      }
+    }
+    return straight;
+  }
+
   @override
   String toString() => 'PixelImage(${size.width} x ${size.height})';
 }

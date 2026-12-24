@@ -64,17 +64,14 @@ final class CutoutController
     CutoutPolicy? policy,
     EditEnvironment? environment,
   }) : policy =
-           policy ?? CutoutPolicy.forEnvironment(environment ?? _thisPlatform),
+           policy ??
+           CutoutPolicy.forEnvironment(
+             environment ?? EditEnvironment.forPlatform(),
+           ),
        _part = part,
        _reported = part {
     _state = ValueNotifier(_buildState());
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// How far a finger may go and still be a tap, in logical pixels.
   static const double _tapReach = 18;

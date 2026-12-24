@@ -87,7 +87,7 @@ final class PaintController
          tools: tools,
          fillsShapes: fillsShapes,
          memory: memory,
-         environment: environment ?? _thisPlatform,
+         environment: environment ?? EditEnvironment.forPlatform(),
        );
 
   PaintController._({
@@ -112,12 +112,6 @@ final class PaintController
       unawaited(_recall(brush: brush, tools: tools, fillsShapes: fillsShapes));
     }
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// The brushes for a picture of [kind], in their order. The blur brush is
   /// for photos only: over moving frames it would have to blur each of them.
@@ -1290,15 +1284,8 @@ final class PaintController
   // Another input class has other reaches. Not in the middle of a gesture:
   // another policy would end it.
   void _pointWith(CanvasPointer pointer) {
-    final environment = _environment;
-    final input = EditInputClass.fromKind(pointer.kind);
-    if (environment == null || input == null || _gesture != null) return;
-    if (input == environment.input) return;
-    final next = EditEnvironment(
-      platform: environment.platform,
-      width: environment.width,
-      input: input,
-    );
+    final next = _environment?.pointedWith(pointer.kind);
+    if (next == null || _gesture != null) return;
     _environment = next;
     _follow(PaintPolicy.forEnvironment(next));
   }

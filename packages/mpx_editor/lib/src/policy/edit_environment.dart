@@ -92,6 +92,14 @@ final class EditEnvironment {
     required this.input,
   });
 
+  /// The environment to start from where nothing tells the live one: the
+  /// platform the code runs on, a [EditWidthClass.narrow] window.
+  factory EditEnvironment.forPlatform() => EditEnvironment(
+    platform: EditPlatform.from(defaultTargetPlatform),
+    width: EditWidthClass.narrow,
+    input: EditInputClass.forPlatform(defaultTargetPlatform),
+  );
+
   /// The platform.
   final EditPlatform platform;
 
@@ -100,6 +108,18 @@ final class EditEnvironment {
 
   /// What the user points with.
   final EditInputClass input;
+
+  /// This environment once a pointer of [kind] touched the picture; null when
+  /// that changes nothing.
+  EditEnvironment? pointedWith(PointerDeviceKind kind) =>
+      switch (EditInputClass.fromKind(kind)) {
+        final next? when next != input => EditEnvironment(
+          platform: platform,
+          width: width,
+          input: next,
+        ),
+        _ => null,
+      };
 
   @override
   bool operator ==(Object other) =>

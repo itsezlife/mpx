@@ -27,13 +27,7 @@ final class EditCanvasController {
   }
 
   static EditCanvasPolicy get _platformPolicy =>
-      EditCanvasPolicy.forEnvironment(
-        EditEnvironment(
-          platform: EditPlatform.from(defaultTargetPlatform),
-          width: EditWidthClass.narrow,
-          input: EditInputClass.forPlatform(defaultTargetPlatform),
-        ),
-      );
+      EditCanvasPolicy.forEnvironment(EditEnvironment.forPlatform());
 
   /// The scroll one notch of a mouse's wheel gives, about; a smaller one, of
   /// a smooth wheel, zooms by its share.

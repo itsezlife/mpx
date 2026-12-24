@@ -36,13 +36,8 @@ final class EditSessionPolicy {
       );
 
   /// The preset for the platform it runs on.
-  factory EditSessionPolicy.forPlatform() => EditSessionPolicy.forEnvironment(
-    EditEnvironment(
-      platform: EditPlatform.from(defaultTargetPlatform),
-      width: EditWidthClass.narrow,
-      input: EditInputClass.forPlatform(defaultTargetPlatform),
-    ),
-  );
+  factory EditSessionPolicy.forPlatform() =>
+      EditSessionPolicy.forEnvironment(EditEnvironment.forPlatform());
 
   /// Where the editor runs.
   final EditEnvironment environment;

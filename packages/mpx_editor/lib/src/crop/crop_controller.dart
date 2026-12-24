@@ -76,7 +76,7 @@ final class CropController
          motion: motion,
          hasWheel: hasWheel,
          suggestedAngle: suggestedAngle,
-         environment: environment ?? _thisPlatform,
+         environment: environment ?? EditEnvironment.forPlatform(),
        );
 
   CropController._({
@@ -98,12 +98,6 @@ final class CropController
     _grid.rest(_gridAtRest);
     _state = ValueNotifier(_buildState());
   }
-
-  static EditEnvironment get _thisPlatform => EditEnvironment(
-    platform: EditPlatform.from(defaultTargetPlatform),
-    width: EditWidthClass.narrow,
-    input: EditInputClass.forPlatform(defaultTargetPlatform),
-  );
 
   /// Scrolls closer together than this are one.
   static const Duration _scrollThrottle = Duration(milliseconds: 20);
@@ -540,16 +534,9 @@ final class CropController
   // A finger needs larger handles than a mouse. Not in the middle of a
   // gesture: another policy would end it.
   void _pointWith(CanvasPointer pointer) {
-    final environment = _environment;
-    final input = EditInputClass.fromKind(pointer.kind);
-    if (environment == null || input == null) return;
-    if (input == environment.input || _pointers.isNotEmpty) return;
+    final next = _environment?.pointedWith(pointer.kind);
+    if (next == null || _pointers.isNotEmpty) return;
     if (_phase is! CropPhase$Idle) return;
-    final next = EditEnvironment(
-      platform: environment.platform,
-      width: environment.width,
-      input: input,
-    );
     _environment = next;
     _follow(CropPolicy.forEnvironment(next));
   }

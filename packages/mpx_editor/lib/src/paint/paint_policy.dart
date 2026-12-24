@@ -328,13 +328,8 @@ final class PaintRaster {
   static const PaintRaster $Web = PaintRaster(maxSide: 1920);
 
   /// The preset for the platform the code runs on.
-  static PaintRaster get platform => PaintPolicy.forEnvironment(
-    EditEnvironment(
-      platform: EditPlatform.from(defaultTargetPlatform),
-      width: EditWidthClass.narrow,
-      input: EditInputClass.forPlatform(defaultTargetPlatform),
-    ),
-  ).raster;
+  static PaintRaster get platform =>
+      PaintPolicy.forEnvironment(EditEnvironment.forPlatform()).raster;
 
   /// The longest side of an image. The images are never larger than the
   /// picture they lie over is on screen.

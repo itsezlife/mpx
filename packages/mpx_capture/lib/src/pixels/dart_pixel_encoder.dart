@@ -26,9 +26,7 @@ final class DartPixelEncoder implements PixelEncoder {
       throw const PixelEncodeFailed(PixelEncodeFailed.unsupportedFormat);
     }
     final encoded = await _run((
-      width: pixels.size.width,
-      height: pixels.size.height,
-      rgba: pixels.rgba,
+      pixels: pixels,
       format: format,
       quality: quality,
       alpha: alpha && format.hasAlpha,
@@ -51,9 +49,9 @@ final class DartPixelEncoder implements PixelEncoder {
     final Uint8List bytes;
     try {
       final image = img.Image.fromBytes(
-        width: request.width,
-        height: request.height,
-        bytes: _straight(request.rgba, alpha: request.alpha).buffer,
+        width: request.pixels.size.width,
+        height: request.pixels.size.height,
+        bytes: request.pixels.straight(alpha: request.alpha).buffer,
         numChannels: 4,
       );
       bytes = switch (request.format) {
@@ -82,31 +80,10 @@ final class DartPixelEncoder implements PixelEncoder {
     }
     return (size: bytes.length, bytes: null);
   }
-
-  // Encoders take colours without the alpha multiplied in. Opaque, the
-  // multiplied ones are already what shows over black.
-  static Uint8List _straight(Uint8List rgba, {required bool alpha}) {
-    final straight = Uint8List.fromList(rgba);
-    for (var at = 0; at < straight.length; at += 4) {
-      final a = straight[at + 3];
-      if (a == 255) continue;
-      if (!alpha) {
-        straight[at + 3] = 255;
-      } else if (a != 0) {
-        for (var channel = at; channel < at + 3; channel++) {
-          final value = (straight[channel] * 255 + a ~/ 2) ~/ a;
-          straight[channel] = value > 255 ? 255 : value;
-        }
-      }
-    }
-    return straight;
-  }
 }
 
 typedef _Request = ({
-  int width,
-  int height,
-  Uint8List rgba,
+  PixelImage pixels,
   StillFormat format,
   int quality,
   bool alpha,
