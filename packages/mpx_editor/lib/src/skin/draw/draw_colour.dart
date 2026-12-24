@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/color/color_painting.dart';
+import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
@@ -62,7 +63,7 @@ class EditorColourButton extends StatelessWidget {
     final pick = await ColorPickerSheet.show(
       context,
       color: colour,
-      hasEyedropper: surface.session.preview != null,
+      hasEyedropper: surface.session.preview is EditPreview$Photo,
       labels: look.colours,
       onChanged: (colour) => actions.setColour(colour, isDone: false),
     );

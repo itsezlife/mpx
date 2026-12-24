@@ -475,13 +475,15 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   /// Lets the user take a colour from the picture as it is seen. Completes
   /// with it, or with null when the user went back, when a colour is being
-  /// taken already, and for a video, which has no still picture.
+  /// taken already, and for a video, whose moving picture is not read.
   ///
   /// [pixelRatio] is the screen's.
   Future<EditColor?> takeColour({double pixelRatio = 1}) async {
     final (canvas, preview) = (_canvas, session.preview);
     final view = canvas?.view.value;
-    if (!_mayCommand || preview == null || view == null) return null;
+    if (!_mayCommand || preview is! EditPreview$Photo || view == null) {
+      return null;
+    }
     final sampling = _sampling = Completer<EditColor?>();
     final CanvasView(:size, :area) = view;
     try {

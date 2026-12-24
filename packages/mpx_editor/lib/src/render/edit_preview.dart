@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -9,26 +10,24 @@ import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
-/// The picture an editor shows while a recipe changes: the source, reduced to
-/// the screen, with every edit drawn on it.
+/// The picture an editor shows while a recipe changes: the item with every
+/// edit drawn on it.
 ///
 /// It draws with the steps the still is made with, so what is seen is what is
 /// exported. Set [recipe] for each change, a slider's every move too, and
 /// draw when it notifies; nothing is skipped and nothing waits.
-final class EditPreview extends ChangeNotifier {
-  EditPreview._(
-    LoadedSource source, {
-    required EditRecipe? recipe,
-    required RenderContent content,
-    required PaintRaster? paintRaster,
-  }) : _recipe = recipe ?? EditRecipe(source: RecipeSource(source.size)) {
-    _picture = EditPicture(
-      source,
-      content: content,
-      paintRaster: paintRaster,
-      onChanged: notifyListeners,
-    )..show(_recipe);
-  }
+sealed class EditPreview extends ChangeNotifier {
+  EditPreview._(this._recipe);
+
+  /// Shows [recipe] over the video on [surface], which stays its maker's; see
+  /// [EditPreview$Video].
+  factory EditPreview.video(
+    VideoSurface surface, {
+    required EditRecipe recipe,
+    required int maxSide,
+    RenderContent content,
+    PaintRaster? paintRaster,
+  }) = EditPreview$Video._;
 
   /// Reads [source] at no more than [maxSide] pixels on its longer side, and
   /// shows [recipe], or the source as it is without one.
@@ -46,7 +45,7 @@ final class EditPreview extends ChangeNotifier {
     final loaded = await source.load(
       (size) => size.within(math.max(1, maxSide)),
     );
-    return EditPreview._(
+    return EditPreview$Photo._(
       LoadedSource(
         image: loaded.image,
         size: recipe?.source.size ?? loaded.size,
@@ -57,10 +56,8 @@ final class EditPreview extends ChangeNotifier {
     );
   }
 
-  late final EditPicture _picture;
-
   /// The upright size of the original: what a new recipe is made for.
-  MediaDimensions get sourceSize => _picture.scope.sourceSize;
+  MediaDimensions get sourceSize => _recipe.source.size;
 
   /// The recipe it shows.
   EditRecipe get recipe => _recipe;
@@ -68,7 +65,7 @@ final class EditPreview extends ChangeNotifier {
   set recipe(EditRecipe recipe) {
     if (recipe == _recipe) return;
     _recipe = recipe;
-    _picture.show(recipe);
+    _show(recipe);
     notifyListeners();
   }
 
@@ -76,20 +73,56 @@ final class EditPreview extends ChangeNotifier {
   EditFrame get frame => EditFrame(sourceSize, _recipe.geometry);
 
   /// Whether it shows all of [recipe], or for how much it still loads
-  /// something: a shader the first time, a host's picture.
-  bool get isSettled => _picture.isSettled;
+  /// something: a shader the first time, a host's picture, a video's frame.
+  bool get isSettled;
 
   /// Why an edit of [recipe] does not show, or null. The rest is drawn; the
   /// still would fail with this.
-  Object? get failure => _picture.failure;
+  Object? get failure;
 
   /// Draws the result into a rectangle of [size] at the origin, cut to [clip]
   /// when the output will be. Keep the shape of [frame].
-  void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) =>
-      _picture.paintResult(canvas, size, clip: clip);
+  void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip});
 
   /// Draws the whole picture before the crop, in source space: for a view
   /// that shows what the crop leaves out and places the picture itself.
+  void paintSource(ui.Canvas canvas);
+
+  void _show(EditRecipe recipe);
+}
+
+/// A photo's preview: the source, reduced to the screen, with every edit.
+final class EditPreview$Photo extends EditPreview {
+  EditPreview$Photo._(
+    LoadedSource source, {
+    required EditRecipe? recipe,
+    required RenderContent content,
+    required PaintRaster? paintRaster,
+  }) : super._(recipe ?? EditRecipe(source: RecipeSource(source.size))) {
+    _picture = EditPicture(
+      source,
+      content: content,
+      paintRaster: paintRaster,
+      onChanged: notifyListeners,
+    )..show(_recipe);
+  }
+
+  late final EditPicture _picture;
+
+  @override
+  bool get isSettled => _picture.isSettled;
+
+  @override
+  Object? get failure => _picture.failure;
+
+  @override
+  void _show(EditRecipe recipe) => _picture.show(recipe);
+
+  @override
+  void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) =>
+      _picture.paintResult(canvas, size, clip: clip);
+
+  @override
   void paintSource(ui.Canvas canvas) => _picture.paintSource(canvas);
 
   @override
@@ -97,4 +130,212 @@ final class EditPreview extends ChangeNotifier {
     _picture.dispose();
     super.dispose();
   }
+}
+
+/// A video's preview: what Flutter draws over the moving picture of its
+/// [surface]. `EditCanvas` puts the two on top of each other; neither is the
+/// video under edit alone.
+///
+/// Paint and entities are always drawn here. The colours are drawn by the
+/// player's effect chain while the video moves. When it stands still the
+/// untouched frame is read and drawn with the steps a photo is drawn with, so
+/// a slider answers at once, which no chain does for a paused picture.
+///
+/// **The frame read covers the surface exactly while the surface stands on the
+/// same frame** (`VideoSurface.standingAt`): it appears over an equal picture,
+/// stays after a play or a seek until the surface has another frame, and goes
+/// with that one. There is no moment at which the time could step back or the
+/// colours of an older value could show.
+///
+/// A video whose colours were never changed is the surface alone: nothing is
+/// drawn twice, and nothing can differ. The frame is read all the same, to be
+/// there for the first move of a slider.
+final class EditPreview$Video extends EditPreview {
+  EditPreview$Video._(
+    this.surface, {
+    required EditRecipe recipe,
+    required this.maxSide,
+    RenderContent content = const RenderContent(),
+    PaintRaster? paintRaster,
+  }) : super._(recipe) {
+    _over = EditPicture(
+      LoadedSource(image: _nothing(), size: sourceSize),
+      pixels: sourceSize.within(math.max(1, maxSide)),
+      content: content,
+      paintRaster: paintRaster,
+      onChanged: notifyListeners,
+    );
+    _found = surface.effects?.adjust.value;
+    _hasColours = _found != null;
+    _show(recipe);
+    surface.standingAt.addListener(_follow);
+    _follow();
+  }
+
+  /// The video, moving. Its picture lies under what this draws.
+  final VideoSurface surface;
+
+  /// The longest side its frames are read at, in pixels.
+  final int maxSide;
+
+  // The paint and the entities, over nothing: the same pictures whoever draws
+  // the video below, so a stroke is not made again at a pause.
+  late final EditPicture _over;
+
+  // What the chain drew before, given back at the end.
+  late final AdjustPart? _found;
+  // Whether the surface's frames may have been drawn with other colours than
+  // their own. From then on only a frame read is known to be right.
+  late bool _hasColours;
+
+  // The frame that covers, or will once its shader is there.
+  _StandingFrame? _frame;
+  _FrameRequest? _request;
+  Object? _readFailure;
+
+  static ui.Image _nothing() {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(1, 1);
+    picture.dispose();
+    return image;
+  }
+
+  // --- The colours -------------------------------------------------------------
+
+  @override
+  void _show(EditRecipe recipe) {
+    final chain = surface.effects;
+    if (chain != null) {
+      chain.setAdjust(recipe.adjust);
+      if (chain.adjust.value != null) _hasColours = true;
+      _frame?.picture.show(_coloured);
+    }
+    _over.show(recipe.withAdjust(null));
+  }
+
+  // The colours as the chain has them, what it leaves out left out here too,
+  // and nothing of what lies over them.
+  EditRecipe get _coloured =>
+      EditRecipe(source: _recipe.source, adjust: surface.effects?.adjust.value);
+
+  // --- The frame ---------------------------------------------------------------
+
+  // The surface stands on a frame, on another one, or moves.
+  void _follow() {
+    final at = surface.standingAt.value;
+    if (surface.effects == null) return;
+    if (at != _request?.at) {
+      _request?.token.cancel();
+      _request = null;
+    }
+    if (at != _frame?.at) _dropFrame();
+    _readFailure = null;
+    if (at != null && _frame == null && _request == null) {
+      unawaited(_read(_request = _FrameRequest(at)));
+    }
+    notifyListeners();
+  }
+
+  Future<void> _read(_FrameRequest request) async {
+    VideoFrame? frame;
+    Object? failure;
+    try {
+      frame = await surface.frames.frameAt(
+        request.at,
+        maxSide: maxSide,
+        cancellation: request.token,
+      );
+    } on Object catch (error) {
+      failure = error;
+    }
+    if (!identical(request, _request)) return frame?.dispose();
+    _request = null;
+    _readFailure = failure;
+    if (frame != null) {
+      _frame = _StandingFrame(
+        at: request.at,
+        picture: EditPicture(
+          LoadedSource(image: frame.image, size: sourceSize),
+          onChanged: notifyListeners,
+        )..show(_coloured),
+      );
+    }
+    notifyListeners();
+  }
+
+  void _dropFrame() {
+    _frame?.picture.dispose();
+    _frame = null;
+  }
+
+  // Null while the surface is what is to be seen.
+  EditPicture? get _cover {
+    final frame = _frame;
+    if (!_hasColours || frame == null) return null;
+    return frame.isReady ? frame.picture : null;
+  }
+
+  /// Whether the video is drawn here now, from the frame read, and not by the
+  /// [surface].
+  bool get covers => _cover != null;
+
+  // --- The picture -------------------------------------------------------------
+
+  @override
+  bool get isSettled =>
+      _over.isSettled &&
+      (!_hasColours || _request == null && (_frame?.picture.isSettled ?? true));
+
+  @override
+  Object? get failure =>
+      _over.failure ??
+      (_hasColours ? _readFailure ?? _frame?.picture.failure : null);
+
+  /// Draws what lies over the [surface]'s picture; nothing where that shows
+  /// through.
+  @override
+  void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) {
+    _cover?.paintResult(canvas, size, clip: clip);
+    _over.paintResult(canvas, size, clip: clip);
+  }
+
+  /// As [paint], before the crop.
+  @override
+  void paintSource(ui.Canvas canvas) {
+    _cover?.paintSource(canvas);
+    _over.paintSource(canvas);
+  }
+
+  @override
+  void dispose() {
+    surface.standingAt.removeListener(_follow);
+    _request?.token.cancel();
+    _request = null;
+    surface.effects?.setAdjust(_found);
+    _dropFrame();
+    _over.dispose();
+    super.dispose();
+  }
+}
+
+/// The frame a surface stands on, read and drawn with the photo steps.
+final class _StandingFrame {
+  _StandingFrame({required this.at, required this.picture});
+
+  final Duration at;
+  final EditPicture picture;
+
+  // Until its shader is loaded, the first time in an app, it would cover the
+  // surface without the colours. Ready once, it stays so.
+  bool _wasReady = false;
+  bool get isReady => _wasReady = _wasReady || picture.isSettled;
+}
+
+final class _FrameRequest {
+  _FrameRequest(this.at);
+
+  final Duration at;
+  final CancellationToken token = CancellationToken();
 }

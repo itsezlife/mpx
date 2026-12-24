@@ -17,10 +17,12 @@ import 'package:mpx_editor/src/render/steps/render_steps.dart';
 /// still makes one at its own size, shows one recipe and draws it once.
 final class EditPicture {
   /// Creates the picture over [source], whose image it takes over.
+  /// Intermediates are of [pixels], the image's own size when null.
   /// [onChanged] is called when a step that needed time has what it needs, or
   /// failed.
   EditPicture(
     LoadedSource source, {
+    MediaDimensions? pixels,
     RenderContent content = const RenderContent(),
     PaintRaster? paintRaster,
     List<RenderStep<Object>>? steps,
@@ -31,7 +33,8 @@ final class EditPicture {
        ],
        scope = RenderScope(
          sourceSize: source.size,
-         pixels: MediaDimensions(source.image.width, source.image.height),
+         pixels:
+             pixels ?? MediaDimensions(source.image.width, source.image.height),
          content: content,
          paintRaster: paintRaster,
        );
