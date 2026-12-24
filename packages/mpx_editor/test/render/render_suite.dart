@@ -29,6 +29,7 @@ import 'steps/regional_blur_step_test.dart' as regional_blur_step_test;
 import 'steps/sharpen_step_test.dart' as sharpen_step_test;
 import 'steps/skin_step_test.dart' as skin_step_test;
 import 'steps/tone_step_test.dart' as tone_step_test;
+import 'still_budget_test.dart' as still_budget_test;
 
 void main() {
   group('adjust_scene_painter_test', adjust_scene_painter_test.main);
@@ -56,4 +57,5 @@ void main() {
   group('sharpen_step_test', sharpen_step_test.main);
   group('skin_step_test', skin_step_test.main);
   group('tone_step_test', tone_step_test.main);
+  group('still_budget_test', still_budget_test.main);
 }

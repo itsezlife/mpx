@@ -38,6 +38,8 @@ extension on WidgetTester {
   Future<void> show(
     EditSurfaceController surface, {
     bool disableAnimations = false,
+    Widget? toolRow,
+    Duration coverDelay = Duration.zero,
   }) async {
     await pumpWidget(
       MaterialApp(
@@ -50,7 +52,12 @@ extension on WidgetTester {
         home: EditorTextCheck.unrooted(
           RepaintBoundary(
             key: _shot,
-            child: EditSurface(controller: surface, skin: const EditorSkin()),
+            child: EditSurface(
+              controller: surface,
+              skin: const EditorSkin(),
+              toolRow: toolRow,
+              coverDelay: coverDelay,
+            ),
           ),
         ),
       ),
@@ -427,6 +434,30 @@ void main() {
       await tester.pump();
       expect(driver.surface.session.value, isA<EditSessionState$Editing>());
       expect(findPress('Done').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("a page's own row, and a cover only for a long finish", (
+      tester,
+    ) async {
+      final driver = await tester.open();
+      await tester.show(
+        driver.surface,
+        toolRow: const Text('own row'),
+        coverDelay: const Duration(milliseconds: 300),
+      );
+      expect(find.byType(EditorToolRow), findsNothing);
+      expect(find.text('own row'), findsOneWidget);
+      driver.session.addShape();
+      driver.session.pixels.hold = true;
+      expect(driver.surface.done(), isTrue);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(EditorCover), findsNothing);
+      expect(find.text('own row').hitTestable(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(EditorCover), findsOneWidget);
+      expect(driver.surface.back(), isTrue);
+      await tester.pump();
     });
 
     testWidgets('its cover over an item that cannot be opened', (tester) async {

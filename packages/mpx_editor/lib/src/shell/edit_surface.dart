@@ -36,6 +36,9 @@ class EditSurface extends StatefulWidget {
     required this.skin,
     this.policy,
     this.padding = EdgeInsets.zero,
+    this.background,
+    this.toolRow,
+    this.coverDelay = Duration.zero,
     super.key,
   });
 
@@ -53,6 +56,19 @@ class EditSurface extends StatefulWidget {
   /// in what the surface takes the place of, so that it does not jump. The
   /// bars lie over the picture there.
   final EdgeInsets padding;
+
+  /// Behind the picture in place of the skin's, where the surface takes the
+  /// place of a page with a colour of its own.
+  final Color? background;
+
+  /// In place of the skin's row of tools, for a page that has its own; it goes
+  /// and comes with the bars, and the skin's ends are left out with it. Where
+  /// the tools stay beside an open one they are the skin's there.
+  final Widget? toolRow;
+
+  /// How long finishing takes before the skin's cover shows that. The surface
+  /// takes no touch from the first moment.
+  final Duration coverDelay;
 
   @override
   State<EditSurface> createState() => _EditSurfaceState();
@@ -76,6 +92,9 @@ class _EditSurfaceState extends State<EditSurface> {
           skin: widget.skin,
           policy: widget.policy,
           padding: widget.padding,
+          background: widget.background ?? widget.skin.background,
+          toolRow: widget.toolRow,
+          coverDelay: widget.coverDelay,
         ),
       ),
     ),
@@ -88,12 +107,18 @@ class _Surface extends StatefulWidget {
     required this.skin,
     required this.policy,
     required this.padding,
+    required this.background,
+    required this.toolRow,
+    required this.coverDelay,
   });
 
   final EditSurfaceController surface;
   final EditSkin skin;
   final EditPolicy Function(EditPolicy preset)? policy;
   final EdgeInsets padding;
+  final Color background;
+  final Widget? toolRow;
+  final Duration coverDelay;
 
   @override
   State<_Surface> createState() => _SurfaceState();
@@ -287,7 +312,7 @@ class _SurfaceState extends State<_Surface>
       final isOpen = panel != null && !state.isHome;
 
       return ColoredBox(
-        color: skin.background,
+        color: widget.background,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -304,7 +329,7 @@ class _SurfaceState extends State<_Surface>
                   absorbing: !state.isResting || !isEditing,
                   child: _Picture(
                     surface: _surface,
-                    background: skin.background,
+                    background: widget.background,
                     padding: layout.paddingOf(metrics),
                     resting: _surface.isBetweenTools
                         ? layout.betweenOf(metricsOf(null))
@@ -328,6 +353,7 @@ class _SurfaceState extends State<_Surface>
                         child: slots.bottom!.builder(context, _surface),
                       ),
                 toolRow: skin.buildToolRow(context, _surface),
+                pageRow: widget.toolRow,
                 modeBar: isOpen
                     ? skin.buildModeBar(
                         context,
@@ -336,10 +362,19 @@ class _SurfaceState extends State<_Surface>
                       )
                     : null,
                 controls: panel?.buildControls(context, _surface),
-                ends: skin.buildEnds(context, _surface),
+                ends: widget.toolRow == null
+                    ? skin.buildEnds(context, _surface)
+                    : null,
               ),
             ),
-            if (!isEditing) skin.buildCover(context, _surface),
+            if (!isEditing)
+              switch (skin.buildCover(context, _surface)) {
+                final cover
+                    when widget.coverDelay > Duration.zero &&
+                        _surface.session.value is EditSessionState$Finishing =>
+                  _LateCover(delay: widget.coverDelay, cover: cover),
+                final cover => cover,
+              },
             _NoticeHost(
               surface: _surface,
               skin: skin,
@@ -350,6 +385,38 @@ class _SurfaceState extends State<_Surface>
       );
     },
   );
+}
+
+/// Finishing is short most times: [cover] comes only when it is not.
+class _LateCover extends StatefulWidget {
+  const _LateCover({required this.delay, required this.cover});
+
+  final Duration delay;
+  final Widget cover;
+
+  @override
+  State<_LateCover> createState() => _LateCoverState();
+}
+
+class _LateCoverState extends State<_LateCover> {
+  late final Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.delay, () => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _timer.isActive
+      ? const AbsorbPointer(child: SizedBox.expand())
+      : widget.cover;
 }
 
 /// The canvas with the open tool's overlay, and the way of the picture from

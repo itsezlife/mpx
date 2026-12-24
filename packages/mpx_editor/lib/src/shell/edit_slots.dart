@@ -18,6 +18,7 @@ final class EditSlots {
     this.hasOwnEnd = false,
     this.pickEntity,
     this.hasFace,
+    this.segmenter,
     this.confirmDiscard,
   });
 
@@ -41,6 +42,12 @@ final class EditSlots {
   /// open; the answer may come late. Without a detector, or when it fails, the
   /// tool that softens skin is not offered.
   final Future<bool> Function(EditSource photo)? hasFace;
+
+  /// Finds the objects of a photo that can be cut out. It looks at the photo
+  /// once it is open, where the scenario has the cutout. Without one, or on a
+  /// device it has no model for, the user cuts by hand. The host's to dispose,
+  /// after the surface.
+  final SubjectSegmenter? segmenter;
 
   /// Asks the user whether to drop changes, in place of the skin's own
   /// prompt; true drops them.

@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/edited_mark.dart';
 import 'package:mpx_ui/src/library/library_grid_diagnostics.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 
 /// One cell of the library grid: the thumbnail through the asset cache, the
@@ -32,6 +34,7 @@ class LibraryGridCell extends StatelessWidget {
     this.decoration,
     this.originIndex,
     this.highQuality = false,
+    this.edited,
     super.key,
   });
 
@@ -81,6 +84,10 @@ class LibraryGridCell extends StatelessWidget {
   /// Whether the checked photo goes in high quality: its badge says so.
   final bool highQuality;
 
+  /// The item's edited picture, shown and marked in place of its thumbnail;
+  /// null when it is as it was.
+  final EditedPicture? edited;
+
   bool get _selected => order != null;
 
   // The check and the marks fade out while the viewer shows this item, and
@@ -105,7 +112,8 @@ class LibraryGridCell extends StatelessWidget {
       );
     }
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    final thumbnail = PickerCaptureKeys.thumbnailKeyOf(asset, thumbnailPixels);
+    final thumbnail =
+        edited?.key ?? PickerCaptureKeys.thumbnailKeyOf(asset, thumbnailPixels);
     final preset = AssetPresets.square(
       extent: extent,
       devicePixelRatio: dpr,
@@ -140,7 +148,7 @@ class LibraryGridCell extends StatelessWidget {
       children: [
         ColoredBox(color: tokens.cellPlaceholder),
         Semantics(
-          label: labels.describe(asset),
+          label: labels.describe(asset, edited: edited != null),
           selected: _selected,
           button: true,
           onTapHint: labels.open,
@@ -159,6 +167,7 @@ class LibraryGridCell extends StatelessWidget {
             tokens: tokens,
             labels: labels,
             highQuality: highQuality && _selected,
+            edited: edited != null,
           ),
         ),
         PositionedDirectional(
@@ -204,7 +213,7 @@ class LibraryGridCell extends StatelessWidget {
 /// cell and the selected-items preview on its items: a video's duration
 /// (after a play mark on `$Android`), GIF (`$IOS`), the subtype icons
 /// (`$IOS`) or a live photo's corner mark (`$Android`), and HD on a checked
-/// photo sent in high quality. Fills the item's box.
+/// photo sent in high quality, and a pencil on an edited item. Fills the item's box.
 class LibraryAssetMarks extends StatelessWidget {
   /// Creates the marks of [asset].
   const LibraryAssetMarks({
@@ -213,6 +222,7 @@ class LibraryAssetMarks extends StatelessWidget {
     required this.tokens,
     required this.labels,
     this.highQuality = false,
+    this.edited = false,
     super.key,
   });
 
@@ -230,6 +240,9 @@ class LibraryAssetMarks extends StatelessWidget {
 
   /// Whether a photo's badge says HD.
   final bool highQuality;
+
+  /// Whether the item is edited: a pencil among its marks.
+  final bool edited;
 
   @override
   Widget build(BuildContext context) =>
@@ -278,10 +291,20 @@ class LibraryAssetMarks extends StatelessWidget {
               if (asset.has(subtype)) subtype,
           ]
         : const <LibraryAssetSubtype>[];
-    if (text == null && marks.isEmpty) return live;
+    if (text == null && marks.isEmpty && !edited) return live;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (edited)
+          Padding(
+            padding: EdgeInsetsDirectional.only(
+              end: text == null && marks.isEmpty ? 0 : 3,
+            ),
+            child: EditedMark(
+              color: tokens.badgeForeground,
+              size: policy.durationFontSize + 1,
+            ),
+          ),
         if (play)
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 3),

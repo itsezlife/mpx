@@ -82,7 +82,7 @@ mpx_library              ---> mpx_core                    (plugin: media library
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
 mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
-                              mpx_library                 library grid)
+                              mpx_library, mpx_editor     library grid, the picker's editor)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
 mpx_transfer             ---> mpx_core, http_bytes_cache  (plugin: transfer jobs, journal, upload transports,
                                                            publish jobs, OS envelope)
@@ -299,6 +299,12 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   `ToneValues`; `ToneReference` (`mpx_core/testing.dart`) is their formulas.
   Skin, enhance (`EnhanceTable`), sharpen and the regional blur have passes of
   their own, whose intermediates are kept until something below them changes.
+- The cutout: `CutoutController` with `CutoutPolicy` presets takes a
+  `SubjectSegmenter` through `EditSlots.segmenter` and works by hand without
+  one. A picked object's mask is a file of the recipe; the outline is drawn
+  from what is left of the picture.
+- `EditRender.still` holds a file to a limit of bytes (`EditBrief.maxBytes`):
+  quality or a PNG's colours give way first, then the size.
 - The session: `EditSession` over an `EditItem`, an `EditBrief` (what a
   scenario comes to) and `EditFiles` (where results go). Sealed states, one
   history with tool marks, and an `EditResult` that names every file it owns.
@@ -520,7 +526,7 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and
   `mpx_transfer` are optional.
   Nothing below them imports them, and none imports another except
-  `mpx_ui -> mpx_library`; they meet at seams in `mpx_core` (ADR 0012).
+  `mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor`; they meet at seams in `mpx_core` (ADR 0012).
 - No citations of the source clients (file names, line numbers, client names) in
   code, tests, READMEs or CHANGELOGs. Provenance lives in ADRs and planning
   scratch only.

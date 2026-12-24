@@ -9,6 +9,7 @@ import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
+import 'package:mpx_editor/src/render/still_budget.dart';
 
 /// Makes files from recipes, without a widget.
 abstract final class EditRender {
@@ -29,10 +30,15 @@ abstract final class EditRender {
   /// the bytes come back. Its format is the spec's, or PNG where [encoder]
   /// has no such: read [RenderedStill.format].
   ///
+  /// With [maxBytes] the file is no larger than that. What gives way, and only
+  /// as far as it must: the quality down to 40, or in a PNG, which has none,
+  /// the colours, down to 6 values a channel; then the size. A
+  /// still that is too large even so fails with [EditRenderFailed.tooLarge].
+  ///
   /// [onProgress] is called with a growing fraction, 1 at the end. Cancelling
   /// [cancellation] fails the render with [EditRenderFailed.cancelled] at
-  /// once and leaves no file; once the encoding has begun it runs to its end
-  /// and the caller, who gets the result, drops it.
+  /// once and leaves no file; once the encoding of the file has begun it runs
+  /// to its end and the caller, who gets the result, drops it.
   ///
   /// Fails with an [EditRenderFailed], or the encoder's [PixelEncodeFailed].
   static Future<RenderedStill> still({
@@ -41,6 +47,7 @@ abstract final class EditRender {
     required PixelEncoder encoder,
     OutputSpec output = const OutputSpec(),
     String? outputPath,
+    int? maxBytes,
     RenderContent content = const RenderContent(),
     ValueChanged<double>? onProgress,
     CancellationToken? cancellation,
@@ -55,43 +62,66 @@ abstract final class EditRender {
     );
     onProgress?.call(0.3);
 
-    final PixelImage pixels;
+    void check() {
+      if (cancellation?.isCancelled ?? false) {
+        throw const EditRenderFailed(EditRenderFailed.cancelled);
+      }
+    }
+
+    final EncodedPixels encoded;
     final picture = EditPicture(
       // The recipe's size, not the file's: source space is what the recipe
       // was made in, and the picture is stretched over it.
       LoadedSource(image: loaded.image, size: recipe.source.size),
       content: content,
     );
-    try {
-      picture.show(recipe);
-      await _wait(cancellation, picture.settled());
-      onProgress?.call(0.5);
+    Future<PixelImage> draw(
+      MediaDimensions size, {
+      VoidCallback? onDrawn,
+    }) async {
       final image = await _wait(
         cancellation,
         _draw(picture, size, output),
         release: (image) => image.dispose(),
       );
-      onProgress?.call(0.6);
       try {
-        pixels = await _wait(cancellation, PixelImage.read(image));
+        onDrawn?.call();
+        return await _wait(cancellation, PixelImage.read(image));
       } finally {
         image.dispose();
       }
+    }
+
+    try {
+      picture.show(recipe);
+      await _wait(cancellation, picture.settled());
+      onProgress?.call(0.5);
+      final pixels = await draw(size, onDrawn: () => onProgress?.call(0.6));
+      check();
+      // Not needed again without a limit; the encoding takes memory too.
+      if (maxBytes == null) picture.dispose();
+      onProgress?.call(0.7);
+      encoded = await (maxBytes == null
+          ? encoder.encode(
+              pixels,
+              format: encoder.formatFor(output.format),
+              quality: output.quality,
+              alpha: output.alpha,
+              outputPath: outputPath,
+            )
+          : StillBudget(
+              maxBytes: maxBytes,
+              encoder: encoder,
+              output: output,
+            ).encode(
+              pixels,
+              redraw: draw,
+              check: check,
+              outputPath: outputPath,
+            ));
     } finally {
       picture.dispose();
     }
-    if (cancellation?.isCancelled ?? false) {
-      throw const EditRenderFailed(EditRenderFailed.cancelled);
-    }
-    onProgress?.call(0.7);
-
-    final encoded = await encoder.encode(
-      pixels,
-      format: encoder.formatFor(output.format),
-      quality: output.quality,
-      alpha: output.alpha,
-      outputPath: outputPath,
-    );
     onProgress?.call(1);
     return RenderedStill(
       format: encoded.format,

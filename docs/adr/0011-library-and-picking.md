@@ -225,6 +225,13 @@ grid cell under the viewer hides while open. The viewer structure, policies
 and seams of 0006 do not change; a slot the composition lacks is added to
 0006's pieces, not to a second viewer.
 
+### The editor on the picker's page (2026-12-24)
+
+`LibraryPicker.editor` takes a `PickerEditor`, which the host makes and owns.
+With one, the picker-mode viewer has a row of tools and the grid, the strip
+and the selected preview show edited items edited; without one nothing here
+changes. See ADR 0014, *Settled in implementation*.
+
 ### The album list a host presents (2026-12-08)
 
 `LibraryAlbumSwitcher.presentMenu` (through `LibraryPicker.albumMenu`) hands

@@ -3,6 +3,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
+import 'package:mpx_editor/src/shell/edit_entry_row.dart';
 import 'package:mpx_editor/src/shell/edit_notice.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
@@ -46,6 +47,11 @@ abstract class EditSkin {
   /// apart from the row of tools; null when that row has it.
   Widget? buildEnds(BuildContext context, EditSurfaceController surface) =>
       null;
+
+  /// What enters the tools from a page of the host's that shows the item while
+  /// no edit is open. Nothing by default.
+  Widget buildEntryRow(BuildContext context, EditEntryRow row) =>
+      const SizedBox.shrink();
 
   /// What leaves the open tool, with the panel's [actions] between.
   Widget buildModeBar(

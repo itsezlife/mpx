@@ -16,6 +16,7 @@ export 'editor_bars.dart';
 export 'editor_button.dart';
 export 'editor_choice.dart';
 export 'editor_cover.dart';
+export 'editor_entry_row.dart';
 export 'editor_glyph.dart';
 export 'editor_glyphs.dart';
 export 'editor_labels.dart';

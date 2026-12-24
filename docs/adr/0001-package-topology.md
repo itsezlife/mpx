@@ -65,7 +65,7 @@ mpx_player         -> mpx_core, http_bytes_cache
 mpx_library        -> mpx_core
 mpx_editor         -> mpx_core
 mpx_segmentation   -> mpx_core
-mpx_ui             -> mpx_player, mpx_core, mpx_library
+mpx_ui             -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture        -> mpx_core, http_bytes_cache
 mpx_transfer       -> mpx_core, http_bytes_cache
 mpx                -> mpx_core, http_bytes_cache
@@ -139,7 +139,7 @@ reasons.
 | Fakes | Exported only from `testing.dart`; `flutter_test` stays a regular dependency |
 | Native code | Lives in the package whose Dart code calls it; plugins are single, not federated; a plugin may also carry a build hook |
 | Native names | C symbols, libraries, asset ids, channel ids and env vars start with `mpx_` / `dev.mpx.` / `MPX_` and the component that owns them (ADR 0009) |
-| Optional layers | `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and `mpx_transfer` are opt-in; nothing below imports them, and none of them imports another except `mpx_ui -> mpx_library` (for its library grid). They meet at seams in `mpx_core` |
+| Optional layers | `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and `mpx_transfer` are opt-in; nothing below imports them, and none of them imports another except `mpx_ui -> mpx_library` (for its library grid) and `mpx_ui -> mpx_editor` (for the picker's viewer). They meet at seams in `mpx_core` |
 | Identity | Media is keyed by `MediaKey`, never by URL |
 
 `mpx_transfer` follows ADR 0008: one package, not federated, with Swift
@@ -253,8 +253,9 @@ mpx_ui             -> mpx_editor   (new edge)
 - `mpx_ui -> mpx_editor` joins `mpx_ui -> mpx_library` as the second edge
   between optional packages. `mpx` depends on neither new package.
 - `mpx_editor` and `mpx_segmentation` are in the workspace and in the tables
-  above; the `mpx_ui -> mpx_editor` edge joins them with the code that needs
-  it.
+  above, the `mpx_ui -> mpx_editor` edge with the picker's editor. The editor's
+  shaders reach an app only through its own dependency, so an app that turns
+  the editor on depends on `mpx_editor` itself.
 
 ## Settled in implementation
 

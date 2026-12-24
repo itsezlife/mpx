@@ -115,6 +115,7 @@ final class EditSurfaceRegions {
     this.modeBar,
     this.controls,
     this.ends,
+    this.pageRow,
   });
 
   /// The picture and the open tool's overlay, as large as the surface.
@@ -145,6 +146,10 @@ final class EditSurfaceRegions {
   /// What closes and finishes the edit, where the skin has it apart from the
   /// [toolRow]. It comes and goes with the [bars].
   final Widget? ends;
+
+  /// The row of the page the surface took the place of, at the bottom of it:
+  /// in place of the [toolRow] outside of the tools.
+  final Widget? pageRow;
 }
 
 /// The layout of a phone: the picture over the whole surface, the host's bar
@@ -220,7 +225,7 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
           child: EditComing(
             share: bars,
             from: const Offset(0, 0.5),
-            child: regions.toolRow,
+            child: regions.pageRow ?? regions.toolRow,
           ),
         ),
         if (bottom != null)

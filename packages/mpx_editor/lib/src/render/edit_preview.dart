@@ -83,6 +83,18 @@ final class EditPreview extends ChangeNotifier {
   /// still would fail with this.
   Object? get failure => _picture.failure;
 
+  /// The untouched source, at the size it was read in.
+  Future<PixelImage> readSource() => _picture.readSource();
+
+  /// How much is seen of what the cutout takes away, 0 to 1: while the user
+  /// brings some of it back. A still never shows it.
+  double get ghost => _picture.scope.ghost;
+  set ghost(double ghost) {
+    if (ghost == _picture.scope.ghost) return;
+    _picture.scope.ghost = ghost;
+    notifyListeners();
+  }
+
   /// Draws the result into a rectangle of [size] at the origin, cut to [clip]
   /// when the output will be. Keep the shape of [frame].
   void paint(ui.Canvas canvas, ui.Size size, {OutputClip? clip}) =>

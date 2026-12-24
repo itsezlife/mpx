@@ -99,6 +99,13 @@ void main() {
     expect(limits.minDuration, const Duration(milliseconds: 800));
     expect(limits.maxDuration, const Duration(seconds: 3));
     expect(limits.maxBytes, 261120);
+    expect(
+      EditPolicy.$Android
+          .briefFor(EditScenario.sticker, EditSourceKind.photo)
+          .maxBytes,
+      261120,
+      reason: 'the still is held to it, too',
+    );
   });
 
   test('only message media may end without a result', () {

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
+import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 import 'package:mpx_editor/src/render/steps/render_step.dart';
 import 'package:mpx_editor/src/render/steps/render_steps.dart';
@@ -57,10 +58,24 @@ final class _Probe extends RenderStep<double> {
   }
 }
 
-final class _Unbuilt extends RenderStep<AdjustPart>
-    with UnbuiltStep<AdjustPart> {
+final class _Refusing extends RenderStep<AdjustPart> {
   @override
   AdjustPart? partOf(EditRecipe recipe) => recipe.adjust;
+
+  @override
+  Future<void>? prepare(
+    AdjustPart part,
+    RenderScope scope,
+    RenderBelow below,
+  ) => throw const EditRenderFailed(EditRenderFailed.notDrawn);
+
+  @override
+  void paint(
+    ui.Canvas canvas,
+    AdjustPart part,
+    RenderScope scope,
+    RenderBelow below,
+  ) => fail('a step that was not prepared is left out');
 }
 
 void main() {
@@ -242,7 +257,7 @@ void main() {
   test('taking the edit away clears its failure', () {
     final failing = EditPicture(
       LoadedSource(image: RenderFixtures.quarters(), size: RenderFixtures.size),
-      steps: [_Unbuilt()],
+      steps: [_Refusing()],
     );
     addTearDown(failing.dispose);
 

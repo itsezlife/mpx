@@ -2,6 +2,7 @@
 /// with its layouts and host slots. No colours, glyphs or words.
 library;
 
+export 'edit_entry_row.dart';
 export 'edit_input_class_scope.dart';
 export 'edit_notice.dart';
 export 'edit_policy.dart';

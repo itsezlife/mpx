@@ -7,6 +7,7 @@ export 'canvas/adjust_scene_painter.dart';
 export 'canvas/canvas_marks.dart' show CanvasMarkTokens, PaintMarksPainter;
 export 'canvas/crop_frame_painter.dart';
 export 'canvas/crop_view.dart';
+export 'canvas/cutout_scene_painter.dart';
 export 'canvas/edit_canvas.dart';
 export 'canvas/edit_canvas_controller.dart';
 export 'canvas/edit_canvas_policy.dart';

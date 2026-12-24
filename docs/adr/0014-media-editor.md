@@ -67,8 +67,8 @@ These rest on a device check at the head of the stage that needs them, each
 with a fallback: a free wheel angle on video (quarter turns only), HDR
 sources (no effects, or refused with feedback), the sample copy path (always
 re-encode when trimmed), the paused frame's match with the player (native
-redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG), and
-the frame asset of an animated entity.
+redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG; held in
+Chrome, Apple writes none), and the frame asset of an animated entity.
 
 ## Settled in implementation
 
@@ -257,6 +257,49 @@ the frame asset of an animated entity.
   place are policy. A group opens inside of the menu, on every platform: a
   second menu beside the first has no room on a phone. The entity's menu is
   open as long as the engine says, not a popup.
+- **A new cut starts the mask over.** The recipe draws strokes over the base
+  mask, so a cut made after strokes drops them, in one step that undo takes
+  back. So whatever lies over a cut was made after it, and undo reaches the
+  strokes before the cut without an order of its own.
+- **The mask is a file of the recipe, softened once.** A model's edge is blurred
+  (and on iOS and desktop drawn together again) when the object is picked, not
+  at each draw. It is as large as the preview, in memory until Done.
+- **The segmenter runs once per session**, on the untouched preview, and is
+  asked again every two seconds while its model comes. Nothing found, a run that
+  fails and no segmenter are one case to the user: the mask is worked by hand. A
+  picture that has transparency counts as cut out and is not looked at.
+- **The outline is a dilation**, 40/1080 of the result's shorter side at the
+  widest, in passes with rings that halve, on the GPU. It follows the paint, the
+  entities and every stroke, needs no traced path, and ends at the picture's
+  edge. The contours that glow while an object is picked are traced; they are for
+  the eye only.
+- **A still over its bytes loses quality, then size.** A PNG has no quality, so
+  its colours get fewer values a channel, down to 6, with the alpha whole. The
+  side goes last, because who takes a sticker may insist on it. Tries are in
+  memory, so no file over the limit is ever written.
+
+### In the picker's viewer
+
+- **A visit to a tool is a session of its own.** `PickerEditor` (`mpx_ui`)
+  opens the untouched original with the item's last recipe when a tool is
+  tapped, and leaving the tool finishes it. Outside a tool the page shows real
+  files, so paging, the grid and a send button need not know of an open edit.
+  The price: an undo does not reach back past the visit, and paging waits for
+  the still to be written.
+- **The picture changes hands without a cross-fade.** The surface lies over the
+  viewer's page with the same place, size and ground, and goes only once the
+  page has the new picture decoded and has drawn it. Measured on macOS over
+  every frame: at most 0.4 points apart while the picture rests, a wide and a
+  tall photo, edited or not.
+- **An edited still has a key of its own** (`EditedKeys`) named by its file, so
+  no cache holds an old one. It is the shown picture only: the selection keeps
+  the item's key.
+- **The page is held, not disabled.** `ViewerController.hold` ends paging, the
+  dismiss and the zoom, and sends what would close the viewer to the editor.
+  It is refused while the page moves, which is also the guard against a tap
+  into a swipe.
+- **An edit that could not be finished stays open** with the editor's own row,
+  so the user tries again or discards it.
 
 ## Rejected
 

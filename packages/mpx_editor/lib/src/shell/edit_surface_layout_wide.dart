@@ -68,8 +68,8 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
     EditSurfaceMetrics metrics,
     EditSurfaceRegions regions,
   ) {
-    final EditSurfaceMetrics(:safe, :panel) = metrics;
-    final EditSurfaceRegions(:bars, :top, :bottom) = regions;
+    final EditSurfaceMetrics(:safe) = metrics;
+    final EditSurfaceRegions(:bars, :top, :bottom, :pageRow) = regions;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -92,11 +92,26 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
           Positioned(
             left: safe.left,
             right: _right(metrics),
-            bottom: _floor(metrics),
+            bottom: math.max(
+              metrics.safe.bottom + (pageRow == null ? 0 : metrics.bar),
+              metrics.keyboard,
+            ),
             child: EditComing(
               share: bars,
               from: const Offset(0, 0.5),
               child: bottom,
+            ),
+          ),
+        if (pageRow != null)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: metrics.bar + safe.bottom,
+            child: EditComing(
+              share: bars,
+              from: const Offset(0, 0.5),
+              child: pageRow,
             ),
           ),
         Positioned(
@@ -149,7 +164,13 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
           right: safe.right,
           top: safe.top + margin,
           height: bar,
-          child: regions.toolRow,
+          child: regions.pageRow == null || metrics.hasBars && panel != null
+              ? regions.toolRow
+              : EditComing(
+                  share: _Rest(bars),
+                  from: Offset.zero,
+                  child: regions.toolRow,
+                ),
         ),
         if (panel != null && controls != null)
           Positioned(

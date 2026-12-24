@@ -1,6 +1,7 @@
 # mpx_ui
 
-Optional media UI for mpx: a fullscreen media viewer and feed list and pager widgets.
+Optional media UI for mpx: a fullscreen media viewer, feed list and pager
+widgets, and a media picker with an editor.
 
 > Early: the API may still change before the first release.
 
@@ -197,6 +198,33 @@ picker-mode viewer (`PickerViewer`): the fullscreen viewer over the album
 with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with
 nothing checked its `keys` are the item shown).
+
+### Editing in the picker
+
+With a `PickerEditor` (over `mpx_editor`) the viewer's page has a row of tools
+for photos, and edited items show edited and marked in the grid, the strip and
+the selected preview:
+
+```dart
+final editor = PickerEditor(
+  sourceOf: (asset, cancellation) =>
+      PickerEditSource.ofLibrary(library, asset, cancellation),
+  files: files,                     // an EditFiles
+  encoder: encoder,                 // a PixelEncoder
+  onChanged: (key, result) => draft.keep(key, result),
+);
+LibraryPicker(editor: editor, /* ... */);
+```
+
+- The app depends on `mpx_editor` itself, which brings its shaders.
+- The asset pipeline serves the edited pictures: send the keys
+  `EditedFetcher.handles` to an `EditedFetcher` over the same files.
+- Before sending, wait for `editor.settled`, then read `editor.results`: an
+  item without an entry goes as it is.
+- `editor.drop(key)` forgets an item's edit and deletes its files.
+- `editor.open(context, asset)` shows the whole editor over a place that has no
+  viewer.
+- `EditPolicyScope`, or `PickerEditor.policy`, chooses the tools.
 
 ## Docs
 

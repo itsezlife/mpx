@@ -171,6 +171,33 @@ void main() {
     });
   });
 
+  testWidgets('a page that has the row of tools keeps it at rest', (
+    tester,
+  ) async {
+    final driver = await tester.openSkin(width: 1000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditSurface(
+          controller: driver.surface,
+          skin: const EditorSkin(),
+          toolRow: const Center(child: Text('page')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.text('page')).dx, 500);
+    expect(findPress('Crop').hitTestable(), findsNothing);
+    expect(findPress('Done').hitTestable(), findsNothing);
+    await tester.goInto(driver, EditTool.adjust);
+    expect(find.text('page').hitTestable(), findsNothing);
+    await tester.burst('Crop');
+    expect(driver.surface.value.tool, EditTool.frame);
+    driver.surface.accept();
+    await tester.pumpAndSettle();
+    expect(find.text('page'), findsOneWidget);
+    expect(findPress('Crop').hitTestable(), findsNothing);
+  });
+
   group('the crop', () {
     testWidgets('has its ratios and the reset in the open', (tester) async {
       final driver = await tester.openSkin(width: 1000);

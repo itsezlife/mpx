@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
@@ -18,10 +16,6 @@ class EditorColumnTools extends StatelessWidget {
     required this.modes,
     super.key,
   });
-
-  static const double _item = 56;
-  static const double _plate = 44;
-  static const double _side = 8;
 
   /// The surface.
   final EditSurfaceController surface;
@@ -50,7 +44,7 @@ class EditorColumnTools extends StatelessWidget {
               isAccented: surface.hasEditsOf(mode),
               isOpen: mode == open,
               width: double.infinity,
-              height: _plate,
+              height: 44,
               // Another tool of the open mode is its panel's to choose.
               onPressed: () {
                 if (surface.value.mode != mode) surface.enter(first);
@@ -59,34 +53,11 @@ class EditorColumnTools extends StatelessWidget {
           ),
       if (session.brief.hdOutput != null &&
           session.brief.tools.contains(EditTool.quality))
-        EditorPhotoQuality(session: session, look: look),
+        EditorToolRow.qualityOf(session, look),
     ];
-    if (items.isEmpty) return const SizedBox.shrink();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final item = math.min(
-          _item,
-          (constraints.maxWidth - 2 * _side - 4) / items.length,
-        );
-        return Center(
-          child: SizedBox(
-            height: _plate,
-            child: EditorPill(
-              tokens: tokens,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final child in items)
-                      SizedBox(width: item, child: child),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: EditorToolPlate(tokens: tokens, items: items),
     );
   }
 }

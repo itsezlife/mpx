@@ -72,6 +72,13 @@ final class EditorLabels {
     this.quality = 'Quality',
     this.cover = 'Cover',
     this.cutout = 'Cut out',
+    this.cutoutHint = 'Tap an object to cut it out',
+    this.undoCut = 'Undo cut',
+    this.erase = 'Erase',
+    this.restore = 'Restore',
+    this.outline = 'Outline',
+    this.brushSize = 'Size',
+    this.notCutOut = 'Could not cut this out',
   });
 
   // --- The bars ---
@@ -280,6 +287,27 @@ final class EditorLabels {
 
   /// [EditTool.cutout].
   final String cutout;
+
+  /// While the objects can be tapped.
+  final String cutoutHint;
+
+  /// Brings the whole picture back.
+  final String undoCut;
+
+  /// Takes from the picture with a finger.
+  final String erase;
+
+  /// Brings back with a finger what was taken.
+  final String restore;
+
+  /// The white line around what was cut out, and its width.
+  final String outline;
+
+  /// The width of the finger that erases or restores.
+  final String brushSize;
+
+  /// The object that was tapped could not be cut out.
+  final String notCutOut;
 
   /// The name of [tool].
   String nameOf(EditTool tool) => switch (tool) {

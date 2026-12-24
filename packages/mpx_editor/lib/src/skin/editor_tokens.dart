@@ -31,6 +31,7 @@ final class EditorTokens {
     this.wheel = const EditorWheelTokens(),
     this.cropFrame = const CropFrameTokens(),
     this.adjustScene = const AdjustSceneTokens(),
+    this.cutoutScene = const CutoutSceneTokens(),
   });
 
   /// Behind the picture.
@@ -94,6 +95,9 @@ final class EditorTokens {
 
   /// The region of the blur and the curves over the picture.
   final AdjustSceneTokens adjustScene;
+
+  /// The objects that can be cut out, and the brush of the mask.
+  final CutoutSceneTokens cutoutScene;
 }
 
 /// The look of the column that has the controls in a wide window.
