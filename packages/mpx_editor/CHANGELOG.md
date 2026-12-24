@@ -14,6 +14,8 @@
   square around the circle. Signs have one ripple in a circle of 20, words one
   on all of the word with corners of 6 (`EditorPressShape.word`), iOS a plate
   (`EditorPressTokens.$IOS`).
+- `EditKeys(key, withShift: false)`: a key that means something else with
+  Shift, as Enter does in a text.
 - **Breaking:** `EditorPress.shape` (`EditorPressShape`: a circle with its
   radius, a row, a word) is in place of `radius` and `fills`.
 - `EditorMenuEntry` has a constructor per entry (`EditorMenuEntry.item`,

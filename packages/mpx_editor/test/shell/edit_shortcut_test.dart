@@ -140,6 +140,26 @@ void main() {
     expect(policy, isNot(EditPolicy.$Desktop));
   });
 
+  test('a key may leave Shift to something else', () {
+    const enter = (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter);
+    EditShortcut? pressed(EditKeys keys, Set<LogicalKeyboardKey> held) => of(
+      enter,
+      held,
+      isApple: false,
+      shortcuts: {
+        EditShortcut.done: [keys],
+      },
+    );
+    const any = EditKeys(LogicalKeyboardKey.enter);
+    const alone = EditKeys(LogicalKeyboardKey.enter, withShift: false);
+    final shift = {LogicalKeyboardKey.shiftRight};
+    expect(pressed(any, shift), EditShortcut.done);
+    expect(pressed(alone, shift), isNull);
+    expect(pressed(alone, {}), EditShortcut.done);
+    expect(pressed(alone, {LogicalKeyboardKey.controlLeft}), EditShortcut.done);
+    expect(alone, isNot(any));
+  });
+
   test('a menu names the keys as the system does', () {
     const keys = EditKeys.command(LogicalKeyboardKey.keyZ, shift: true);
     expect(keys.nameFor(isApple: true), '⇧⌘Z');

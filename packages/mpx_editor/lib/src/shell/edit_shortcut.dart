@@ -116,13 +116,20 @@ enum EditShortcut {
 @immutable
 final class EditKeys {
   /// [key] by itself, whatever is held beside it.
-  const EditKeys(this.key) : isCommand = false, shift = false, onApple = true;
+  ///
+  /// Turn [withShift] off for a key that means something else with Shift, as
+  /// Enter does in a text.
+  const EditKeys(this.key, {this.withShift = true})
+    : isCommand = false,
+      shift = false,
+      onApple = true;
 
   /// [key] with Ctrl, on an Apple system Cmd, and with Shift or without it.
   ///
   /// Turn [onApple] off for keys an Apple system has no use for.
   const EditKeys.command(this.key, {this.shift = false, this.onApple = true})
-    : isCommand = true;
+    : isCommand = true,
+      withShift = shift;
 
   /// The key. A letter is where it is on a Latin keyboard when the user's own
   /// has others.
@@ -133,6 +140,9 @@ final class EditKeys {
 
   /// Whether Shift is.
   final bool shift;
+
+  /// Whether they count while Shift is held.
+  final bool withShift;
 
   /// Whether they count on an Apple system.
   final bool onApple;
@@ -188,9 +198,13 @@ final class EditKeys {
         ? event.logicalKey
         : _letters[event.physicalKey] ?? event.logicalKey;
     if (pressed != key) return false;
-    if (!isCommand) return true;
     bool has(LogicalKeyboardKey left, LogicalKeyboardKey right) =>
         held.contains(left) || held.contains(right);
+    final hasShift = has(
+      LogicalKeyboardKey.shiftLeft,
+      LogicalKeyboardKey.shiftRight,
+    );
+    if (!isCommand) return withShift || !hasShift;
     final hasControl = has(
       LogicalKeyboardKey.controlLeft,
       LogicalKeyboardKey.controlRight,
@@ -202,8 +216,7 @@ final class EditKeys {
     return (isApple ? hasMeta && !hasControl : hasControl && !hasMeta) &&
         // Alt with Control types a letter on many keyboards.
         !has(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight) &&
-        shift ==
-            has(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftRight);
+        shift == hasShift;
   }
 
   @override
@@ -212,8 +225,9 @@ final class EditKeys {
       other.key == key &&
       other.isCommand == isCommand &&
       other.shift == shift &&
+      other.withShift == withShift &&
       other.onApple == onApple;
 
   @override
-  int get hashCode => Object.hash(key, isCommand, shift, onApple);
+  int get hashCode => Object.hash(key, isCommand, shift, withShift, onApple);
 }
