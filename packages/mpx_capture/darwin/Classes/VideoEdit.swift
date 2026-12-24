@@ -21,10 +21,22 @@ struct VideoEdit {
     let mirrored: Bool
   }
 
+  /// A frame loop and where it lies in the upright frame.
+  struct Moving {
+    let path: String
+    let placement: MpxVideoPlacement
+  }
+
   let timeRange: CMTimeRange?
   let muted: Bool
   let tone: MpxVideoTone?
   let overlay: String?
+  /// What moves over that, the lowest first.
+  let moving: [Moving]
+  /// Path of the image over those.
+  let overlayAbove: String?
+  /// Path of a photo that is every frame, in place of a source video.
+  let picture: String?
   let geometry: Geometry?
   let maxFrameRate: Float?
 
@@ -48,6 +60,9 @@ struct VideoEdit {
       tone = nil
     }
     overlay = args["overlay"] as? String
+    moving = try (args["moving"] as? [[String: Any]] ?? []).map(Self.moving)
+    overlayAbove = args["overlayAbove"] as? String
+    picture = args["picture"] as? String
     maxFrameRate = number("frameRate").map { Float($0) }
     if let x = number("cropCenterX") {
       guard let y = number("cropCenterY"), let width = number("cropWidth"),
@@ -63,6 +78,23 @@ struct VideoEdit {
     }
   }
 
+  private static func moving(_ args: [String: Any]) throws -> Moving {
+    func number(_ key: String) throws -> Double {
+      guard let value = args[key] as? NSNumber else {
+        throw CaptureError.failed("compress: missing \(key) of what moves")
+      }
+      return value.doubleValue
+    }
+    guard let path = args["path"] as? String, let mirrored = args["mirrored"] as? Bool
+    else { throw CaptureError.failed("compress: incomplete moving") }
+    return Moving(
+      path: path,
+      placement: MpxVideoPlacement(
+        center: CGPoint(x: try number("centerX"), y: try number("centerY")),
+        size: CGSize(width: try number("width"), height: try number("height")),
+        angle: try number("angle") * .pi / 180, mirrored: mirrored))
+  }
+
   /// What the encoder writes about the drawn frames.
   static let outputColor: [String: Any] = [
     AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
@@ -76,17 +108,27 @@ struct VideoEdit {
     return track.frameRate > 0 ? min(track.frameRate, limit) : limit
   }
 
-  /// The composition that draws every frame of `track` edited, at
-  /// `width` by `height`, in SDR.
-  func composition(over track: MpxVideoTrack, width: Int, height: Int) throws
+  /// What makes a frame of `track` one of an `output` of that size. Reads the
+  /// files of the edit.
+  func drawing(on track: MpxVideoTrack, output: CGSize) throws -> MpxVideoDrawing {
+    for path in [overlay, overlayAbove].compactMap({ $0 }) + moving.map({ $0.path })
+    where !FileManager.default.fileExists(atPath: path) {
+      throw CaptureError.missingFile
+    }
+    return try MpxVideoDrawing(
+      map: frameMap(of: track, output: output), tone: tone, overlay: overlay,
+      moving: moving.map {
+        try MpxVideoMovingOverlay(path: $0.path, placement: $0.placement)
+      },
+      above: overlayAbove, start: timeRange?.start ?? .zero)
+  }
+
+  /// The composition that draws `drawing` on every frame of `track`, in SDR.
+  func composition(over track: MpxVideoTrack, _ drawing: MpxVideoDrawing, output: CGSize) throws
     -> AVVideoComposition
   {
-    let output = CGSize(width: width, height: height)
-    return try MpxVideoCompositor.composition(
-      over: track,
-      drawing: MpxVideoDrawing(
-        map: frameMap(of: track, output: output), tone: tone, overlay: overlay),
-      size: output, maxFrameRate: frameRate(of: track))
+    try MpxVideoCompositor.composition(
+      over: track, drawing: drawing, size: output, maxFrameRate: frameRate(of: track))
   }
 
   /// Where in the source each output pixel is read. Points are y down, as

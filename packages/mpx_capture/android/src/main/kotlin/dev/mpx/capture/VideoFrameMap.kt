@@ -14,8 +14,8 @@ import kotlin.math.sin
  * would have to be stated in the grown frame, rounded to its whole pixels.
  */
 internal class VideoFrameMap(
-    sourceWidth: Int,
-    sourceHeight: Int,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
     geometry: VideoEdit.Geometry,
     val outputWidth: Int,
     val outputHeight: Int,

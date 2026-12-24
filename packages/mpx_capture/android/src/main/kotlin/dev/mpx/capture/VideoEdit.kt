@@ -12,9 +12,32 @@ data class VideoEdit(
     /** Path of the image laid over the whole upright frame. */
     val overlay: String? = null,
     val geometry: Geometry? = null,
-    /** The most frames a second. */
+    /** The most frames a second; of a [picture], exactly those. */
     val frameRate: Double? = null,
+    /** What moves over the frame and [overlay], the last in front. */
+    val moving: List<Moving> = emptyList(),
+    /** Path of the image laid over [moving], as [overlay] is. */
+    val overlayAbove: String? = null,
+    /** Path of a photo that is every frame, in place of a source video. */
+    val picture: String? = null,
 ) {
+    /** The files that must be there. */
+    val files: List<String>
+        get() = listOfNotNull(picture, overlay, overlayAbove) + moving.map { it.path }
+
+    /** A frame loop and where it lies in the upright frame, in its pixels, y down. */
+    data class Moving(
+        val path: String,
+        val centerX: Double,
+        val centerY: Double,
+        val width: Double,
+        val height: Double,
+        /** Degrees, clockwise. */
+        val angle: Double = 0.0,
+        /** Before the turn. */
+        val mirrored: Boolean = false,
+    )
+
     data class Range(val startUs: Long, val endUs: Long)
 
     /** What is kept of the upright frame and how it is turned, in its pixels, y down. */
@@ -61,7 +84,28 @@ data class VideoEdit(
                     )
                 },
                 frameRate = number("frameRate")?.toDouble(),
+                moving = movingOf(args),
+                overlayAbove = args["overlayAbove"] as? String,
+                picture = args["picture"] as? String,
             )
+        }
+
+        private fun movingOf(args: Map<*, *>): List<Moving> {
+            fun refused() = CaptureException.failed("compress: malformed moving")
+            val list = (args["moving"] ?: return emptyList()) as? List<*> ?: throw refused()
+            return list.map { entry ->
+                val fields = entry as? Map<*, *> ?: throw refused()
+                fun need(key: String) = (fields[key] as? Number)?.toDouble() ?: throw refused()
+                Moving(
+                    path = fields["path"] as? String ?: throw refused(),
+                    centerX = need("centerX"),
+                    centerY = need("centerY"),
+                    width = need("width"),
+                    height = need("height"),
+                    angle = need("angle"),
+                    mirrored = fields["mirrored"] == true,
+                )
+            }
         }
 
         // Anything but the documented form is refused: a video that lost its
