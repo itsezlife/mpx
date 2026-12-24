@@ -8,6 +8,9 @@
   edit goes on without it. It was a `FlutterError` before, or nothing.
 - **Breaking:** `EditReach.movingStickers` is gone: `MotionPolicy.isSupported`
   says whether content moves in a result.
+- A stroke, a brush, a colour or a size chosen while an arrow's head still grows
+  counts: the arrow is there at once. A colour tried on a shape stays when the
+  eyedropper is put away without one.
 - Done, taken back and tapped again at once: the first attempt no longer deletes
   the user's own pictures in the second one's result.
 - **Breaking:** `EntityPicture` answers with a `HostPicture`: wrap an image in

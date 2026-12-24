@@ -117,19 +117,25 @@ class EditorAllColoursButton extends StatelessWidget {
     final colour = actions.colour;
     if (colour == null) return;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    EditColor? tried;
     final pick = await ColorPickerSheet.show(
       context,
       color: colour,
       hasEyedropper: surface.session.preview is EditPreview$Photo,
       labels: look.colours,
-      onChanged: (colour) => actions.setColour(colour, isDone: false),
+      onChanged: (colour) {
+        tried = colour;
+        actions.setColour(colour, isDone: false);
+      },
     );
     switch (pick) {
       case ColorPick$Color(:final color):
         take(color);
       case ColorPick$Eyedropper():
-        final colour = await surface.takeColour(pixelRatio: pixelRatio);
-        if (colour != null) take(colour);
+        // Put away without one, the last colour tried stays, as it does when
+        // the sheet is put away.
+        final taken = await surface.takeColour(pixelRatio: pixelRatio);
+        if (taken ?? tried case final colour?) take(colour);
       case null:
         break;
     }
