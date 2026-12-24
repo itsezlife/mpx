@@ -48,27 +48,35 @@ extension EditFilesSweep on EditFiles {
   /// Deletes every file but [keep], the files of all results the host still
   /// stores, and returns what went. Not while a session finishes: its new
   /// files are in no stored result yet.
-  Future<Set<RecipeAssetId>> sweep({required Set<RecipeAssetId> keep}) =>
-      throw UnimplementedError();
+  Future<Set<RecipeAssetId>> sweep({required Set<RecipeAssetId> keep}) async {
+    final gone = (await list()).difference(keep);
+    await delete(gone);
+    return gone;
+  }
 }
 
 final class _MemoryEditFiles implements EditFiles {
-  @override
-  String? pathOf(RecipeAssetId name) => throw UnimplementedError();
+  final Map<RecipeAssetId, Uint8List> _files = {};
 
   @override
-  EditSource sourceOf(RecipeAssetId name) => throw UnimplementedError();
+  String? pathOf(RecipeAssetId name) => null;
+
+  // No bytes are no picture, so reading a file that is not there fails.
+  @override
+  EditSource sourceOf(RecipeAssetId name) =>
+      EditSource.bytes(_files[name] ?? Uint8List(0));
 
   @override
-  Future<void> prepare() => throw UnimplementedError();
+  Future<void> prepare() async {}
 
   @override
-  Future<Set<RecipeAssetId>> list() => throw UnimplementedError();
+  Future<Set<RecipeAssetId>> list() async => {..._files.keys};
 
   @override
-  Future<void> write(RecipeAssetId name, Uint8List bytes) =>
-      throw UnimplementedError();
+  Future<void> write(RecipeAssetId name, Uint8List bytes) async =>
+      _files[name] = bytes;
 
   @override
-  Future<void> delete(Set<RecipeAssetId> names) => throw UnimplementedError();
+  Future<void> delete(Set<RecipeAssetId> names) async =>
+      names.forEach(_files.remove);
 }
