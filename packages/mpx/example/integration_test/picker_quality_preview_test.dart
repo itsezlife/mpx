@@ -510,4 +510,65 @@ void main() {
     await page.until('the end', () => page.filesHeld == 0);
     await desk.closed;
   }, skip: _clip.isEmpty);
+
+  testWidgets('an editor of its own has it where its picture lies', (
+    tester,
+  ) async {
+    final page = _Page(tester);
+    await page.open();
+    addTearDown(page.close);
+    final asset = page.desk.asset;
+    page.editor.closeDesk();
+    final result = page.editor.open(
+      tester.element(find.byType(LibraryPicker)),
+      asset,
+    );
+    EditSurfaceController? surface() => tester
+        .widgetList<EditSurface>(find.byType(EditSurface))
+        .firstOrNull
+        ?.controller;
+    await page.until(
+      'the editor',
+      () => surface()?.session.value is EditSessionState$Editing,
+    );
+    final editor = surface()!;
+    await page.wait(600);
+    expect(editor.enter(EditTool.frame), isTrue);
+    await page.wait(600);
+    editor.session.crop
+      ..turn()
+      ..setAngle(EditAngle.degrees(7));
+    await page.wait(900);
+    editor.accept();
+    await page.wait(600);
+    expect(editor.enter(EditTool.trim), isTrue);
+    await page.wait(600);
+    final video = editor.session.video!;
+    video.surface
+      ..pause()
+      ..seekTo(const Duration(seconds: 3));
+    expect(video.openQuality(), isTrue);
+    await page.wait(900);
+    final before = await page.shot();
+
+    bool isShown() =>
+        tester.widget<EditCanvas>(find.byType(EditCanvas)).excerpt?.isShown ??
+        false;
+    video.selectStep(video.value.quality.steps.first);
+    await page.until('the excerpt', isShown);
+    await page.wait(300);
+    final difference = await page.difference(before, await page.shot());
+    debugPrintSynchronously(
+      'QUALITY alone: mean difference ${difference.toStringAsFixed(2)}',
+    );
+    expect(difference, lessThan(8));
+
+    video.closeQuality();
+    await page.until('no file', () => page.filesHeld == 0);
+    expect(isShown(), isFalse);
+    editor.session.cancelTool();
+    expect(editor.session.done(), isTrue);
+    expect((await result)!.recipe.geometry, isNotNull);
+    await page.wait(500);
+  }, skip: _clip.isEmpty);
 }
