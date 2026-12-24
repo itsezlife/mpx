@@ -113,13 +113,15 @@ final class FileLevelReader extends ValueNotifier<FileLevelPhase> {
       await body();
     } on FileSourceException catch (failure) {
       _fail(reading, failure);
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       // Outside the source's contract. Only the type is told: a message may
       // name a path.
       _fail(
         reading,
         FilesOp.reportFailure(
           FileLevelUnreadable(root, code: 'threw.${error.runtimeType}'),
+          error: error,
+          stackTrace: stackTrace,
         ),
       );
     }

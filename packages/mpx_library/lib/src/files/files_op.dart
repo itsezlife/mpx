@@ -65,11 +65,18 @@ enum FilesOp implements DiagnosticOp {
     return roots;
   }
 
-  /// Reports that the platform's storage was not told, for [code].
-  static void reportRootsFailure(String code) => MpxDiagnostics.current.emit(
+  /// Reports that the platform's storage was not told, for [code]. An [error]
+  /// goes by its type and code, never its message.
+  static void reportRootsFailure(
+    String code, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) => MpxDiagnostics.current.emit(
     MpxEventLevel.warning,
     rootsFailed,
     fields: () => {'code': MpxEvent.clip(code)},
+    error: _summaryOf(error),
+    stackTrace: stackTrace,
   );
 
   /// Reports the new [access] of [root].
@@ -109,7 +116,12 @@ enum FilesOp implements DiagnosticOp {
   }
 
   /// Reports [failure] of a page, and answers it for the caller to throw.
-  static FileSourceException reportFailure(FileSourceException failure) {
+  /// The [error] behind it goes by its type and code, never its message.
+  static FileSourceException reportFailure(
+    FileSourceException failure, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
     MpxDiagnostics.current.emit(
       MpxEventLevel.warning,
       levelFailed,
@@ -123,6 +135,8 @@ enum FilesOp implements DiagnosticOp {
           },
         },
       },
+      error: _summaryOf(error),
+      stackTrace: stackTrace,
     );
     return failure;
   }
@@ -154,12 +168,17 @@ enum FilesOp implements DiagnosticOp {
             'kind': kind.name,
             if (code != null) 'code': MpxEvent.clip(code),
           },
-          error: error == null ? null : SaveErrorSummary.of(error),
+          error: _summaryOf(error),
           stackTrace: stackTrace,
         );
     }
     return outcome;
   }
+
+  static SaveErrorSummary? _summaryOf(Object? error) => switch (error) {
+    null => null,
+    final error => SaveErrorSummary.of(error),
+  };
 
   /// Reports the [choice] of a fallback over [sources] sources, from the one
   /// at [index], and answers it.

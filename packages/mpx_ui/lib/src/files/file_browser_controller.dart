@@ -513,9 +513,13 @@ final class FileBrowserController {
     List<FileRoot> roots;
     try {
       roots = await source.roots();
-    } on Object catch (error) {
-      // Outside the source's contract; its type only, as for a level.
-      FilesOp.reportRootsFailure('threw.${error.runtimeType}');
+    } on Object catch (error, stackTrace) {
+      // Outside the source's contract.
+      FilesOp.reportRootsFailure(
+        'threw.${error.runtimeType}',
+        error: error,
+        stackTrace: stackTrace,
+      );
       roots = const [];
     }
     if (_disposed || reading != _rootsReading) return;

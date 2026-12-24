@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 
@@ -67,6 +68,23 @@ void main() {
     );
     expect(source.accessOf(_id), FileRootAccess.gone);
     expect(changes, 1);
+  });
+
+  test('a listing that failed is reported with the error and its stack, never '
+      'its path', () async {
+    final diagnostics = RecordingDiagnostics.install();
+    final tree = contractTree();
+    final source = DirectoryFileSource(id: _id, path: tree.path);
+    addTearDown(source.dispose);
+    await source.roots();
+    await expectLater(
+      source.page(_id, const FolderPath('Nowhere'), offset: 0, limit: 3),
+      throwsA(isA<FileLevelUnreadable>()),
+    );
+    final event = diagnostics.whereOp(FilesOp.levelFailed).single;
+    expect('${event.error}', startsWith('PathNotFoundException'));
+    expect(event.stackTrace, isNotNull);
+    expect('${diagnostics.events}', isNot(contains('Nowhere')));
   });
 
   test('a path that leaves the root is not a level', () async {

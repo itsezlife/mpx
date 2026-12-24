@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
@@ -9,6 +10,9 @@ import 'package:mpx_ui/mpx_ui.dart';
 import 'file_browser_harness.dart';
 
 final class _Unruly extends Fake implements FileSource {
+  _Unruly({this.rootsThrow = false});
+
+  final bool rootsThrow;
   final FakeFileSource _inner = FakeFileSource()..addRoot(card);
 
   @override
@@ -21,7 +25,8 @@ final class _Unruly extends Fake implements FileSource {
   }) async => throw StateError('/secret/path');
 
   @override
-  Future<List<FileRoot>> roots() => _inner.roots();
+  Future<List<FileRoot>> roots() async =>
+      rootsThrow ? throw StateError('/secret/path') : await _inner.roots();
   @override
   FileRootAccess accessOf(FileRootId root) => _inner.accessOf(root);
   @override
@@ -331,7 +336,9 @@ void main() {
       });
     });
 
-    test('a source that throws outside its contract is a failed listing', () {
+    test('a source that throws outside its contract is a failed listing, told '
+        'with its error and stack and without the message', () {
+      final diagnostics = RecordingDiagnostics.install();
       late FileBrowserController controller;
       final events = <FileBrowserEvent>[];
       harness.run((time) {
@@ -348,8 +355,30 @@ void main() {
         expect(controller.level, isA<FileBrowserLevel$Root>());
         final lost = events.single as FileBrowserEvent$LevelLost;
         expect('${lost.failure}', isNot(contains('secret')));
+        final event = diagnostics.whereOp(FilesOp.levelFailed).single;
+        expect('${event.error}', 'StateError');
+        expect(event.stackTrace, isNotNull);
+        expect('${diagnostics.events}', isNot(contains('secret')));
         controller.dispose();
       });
+    });
+
+    test('roots that throw leave none, told with their error and stack', () {
+      final diagnostics = RecordingDiagnostics.install();
+      harness.run((time) {
+        final controller = FileBrowserController(
+          source: _Unruly(rootsThrow: true),
+          intake: harness.intake,
+          selection: harness.selection,
+        );
+        time.flushMicrotasks();
+        expect(controller.roots.value, isEmpty);
+        controller.dispose();
+      });
+      final event = diagnostics.whereOp(FilesOp.rootsFailed).single;
+      expect(event.fields, {'code': 'threw.StateError'});
+      expect('${event.error}', 'StateError');
+      expect(event.stackTrace, isNotNull);
     });
 
     test('a vanished volume goes back to the root from any depth', () {

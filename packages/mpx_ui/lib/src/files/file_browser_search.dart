@@ -260,10 +260,14 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
     final request = _request;
     final query = _query;
     FileSearchOutcome outcome;
+    StackTrace? thrown;
     try {
       outcome = await source.search(query, cursor: cursor);
-    } on Object {
-      outcome = const FileSearchOutcome.failed(code: 'threw');
+    } on Object catch (error, stackTrace) {
+      // Outside the source's contract. Only the type is told: a message may
+      // hold the query.
+      outcome = FileSearchOutcome.failed(code: 'threw.${error.runtimeType}');
+      thrown = stackTrace;
     }
     final stale = request != _request;
     FileBrowserOp.reportSearch(
@@ -271,6 +275,7 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
       outcome,
       more: cursor != null,
       stale: stale,
+      stackTrace: thrown,
     );
     if (stale) return;
     // What an earlier page gave stays when a further one gives nothing.

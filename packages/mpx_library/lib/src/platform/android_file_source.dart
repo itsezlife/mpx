@@ -32,8 +32,12 @@ final class AndroidFileSource implements FileSource {
       (_) => unawaited(refresh()),
       // No events from this platform side: the roots are still read at
       // every resume and every [roots].
-      onError: (Object error, StackTrace _) =>
-          FilesOp.reportRootsFailure(AndroidStorageReader.codeOf(error)),
+      onError: (Object error, StackTrace stackTrace) =>
+          FilesOp.reportRootsFailure(
+            AndroidStorageReader.codeOf(error),
+            error: error,
+            stackTrace: stackTrace,
+          ),
     );
     if (watchLifecycle) {
       _lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
@@ -78,8 +82,12 @@ final class AndroidFileSource implements FileSource {
     if (accessOf(root) != FileRootAccess.needsGrant) return accessOf(root);
     try {
       await _methods.invokeMethod<void>('requestAccess');
-    } on PlatformException catch (error) {
-      FilesOp.reportRootsFailure(error.code);
+    } on PlatformException catch (error, stackTrace) {
+      FilesOp.reportRootsFailure(
+        error.code,
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
     await refresh();
     return FilesOp.reportRequest(root, accessOf(root));

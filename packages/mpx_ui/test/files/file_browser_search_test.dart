@@ -396,10 +396,10 @@ void main() {
           searchAndRest(time, 'note');
           expect(results().remote, isA<FileRemotePhase$Failed>());
         });
-      expect(
-        events.whereOp(FileBrowserOp.searchFailed).single.fields['code'],
-        'threw',
-      );
+      final event = events.whereOp(FileBrowserOp.searchFailed).single;
+      expect(event.fields['code'], 'threw.StateError');
+      expect(event.stackTrace, isNotNull);
+      expect('${events.events}', isNot(contains('secret')));
     });
   });
 }
