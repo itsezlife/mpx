@@ -451,6 +451,51 @@ void main() {
       expect(h.producer.attempts.map((a) => a.request.key), contains(key));
     });
 
+    testWidgets('the list draws its covers from the cache around the switcher, '
+        'also where the navigator has none', (tester) async {
+      final h = PickerHarness();
+      addTearDown(() async {
+        h.scope.dispose();
+        h.clock.dispose();
+        await h.library.dispose();
+      });
+      final cover = FakeMediaLibrary.assetAt(5);
+      final album = LibraryAlbum(
+        id: const LibraryAlbumId('camera'),
+        kind: LibraryAlbumKind.camera,
+        title: '',
+        count: 2,
+        cover: cover,
+      );
+      await tester.pumpWidget(
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+            settings: settings,
+            pageBuilder: (context, _, _) => builder(context),
+          ),
+          home: AssetCacheProvider(
+            scope: h.scope,
+            child: Center(
+              child: LibraryAlbumSwitcher(
+                albums: [album],
+                selected: album,
+                onSelected: (_) {},
+                labels: stateLabels,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('mpx-album-switcher')));
+      await PickerHarness.settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        h.producer.known.map((descriptor) => descriptor.key),
+        contains(LibraryKeys.thumbnailKeyOf(cover, 120)),
+      );
+    });
+
     testWidgets('an album that starts at the end opens scrolled to it', (
       tester,
     ) async {
