@@ -17,8 +17,12 @@ final class AndroidStorageReader {
       final map = await methods.invokeMethod<Map<Object?, Object?>>('storage');
       if (map != null) return const AndroidStorageCodec().decode(map);
       FilesOp.reportRootsFailure('noAnswer');
-    } on Exception catch (error) {
-      FilesOp.reportRootsFailure(codeOf(error));
+    } on Exception catch (error, stackTrace) {
+      FilesOp.reportRootsFailure(
+        codeOf(error),
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
     return null;
   }

@@ -14,7 +14,8 @@ enum FileBrowserOp implements DiagnosticOp {
   searched,
 
   /// The host's search source did not answer (warning; `length`, `more`, and
-  /// its `code` when it gave one: `threw` for a source that threw).
+  /// its `code` when it gave one: `threw.` and the error's type for a source
+  /// that threw).
   searchFailed,
 
   /// The system file picker returned (debug; `count` of files, `taken`,
@@ -29,13 +30,15 @@ enum FileBrowserOp implements DiagnosticOp {
   String get category => 'browser';
 
   /// Reports the [outcome] of a search for [query]; [stale] when the user
-  /// had moved on and it was dropped.
+  /// had moved on and it was dropped. [stackTrace] is that of a source that
+  /// threw.
   @internal
   static void reportSearch(
     FileSearchQuery query,
     FileSearchOutcome outcome, {
     required bool more,
     required bool stale,
+    StackTrace? stackTrace,
   }) {
     final length = query.text.length;
     switch (outcome) {
@@ -48,6 +51,7 @@ enum FileBrowserOp implements DiagnosticOp {
             'more': more,
             if (code != null) 'code': MpxEvent.clip(code),
           },
+          stackTrace: stackTrace,
         );
       case FileSearchOutcome$Page() || FileSearchOutcome$Nothing():
         MpxDiagnostics.current.emit(

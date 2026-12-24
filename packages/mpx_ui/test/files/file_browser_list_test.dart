@@ -225,10 +225,48 @@ void main() {
       await browser.tap('Card');
       expect(find.text('No access'), findsOneWidget);
       expect(find.text('Allow'), findsNothing);
-      for (var i = 0; i < 4; i++) {
+      expect(find.text('Settings'), findsOneWidget);
+    });
+
+    testWidgets('a notice takes the host\'s picture over the stock words, '
+        'where it has one', (tester) async {
+      final browser = BrowserPump(tester)
+        ..noticePicture = (context, notice) => switch (notice) {
+          FileBrowserNotice$EmptyFolder() => const ColoredBox(
+            key: ValueKey('picture'),
+            color: Color(0xFF00FF00),
+          ),
+          _ => null,
+        };
+      browser.harness.source.setLevel(card.id, FolderPath.top, const []);
+      await browser.show();
+      final picture = find.byKey(const ValueKey('picture'));
+      expect(find.text('No recent files'), findsOneWidget);
+      expect(picture, findsNothing);
+      await browser.tap('Card');
+      expect(tester.getSize(picture), const Size.square(117));
+      expect(
+        tester.getRect(picture).bottom,
+        lessThan(browser.topOf('Empty folder')),
+      );
+      expect(find.text('Nothing in it'), findsOneWidget);
+      expectThemedText(tester);
+    });
+
+    testWidgets('a burst on the settings button of a refused root opens them '
+        'once', (tester) async {
+      final browser = BrowserPump(tester);
+      browser.harness.source.setAccess(card.id, FileRootAccess.denied);
+      await browser.show();
+      await browser.tap('Card');
+      for (var i = 0; i < 5; i++) {
         await tester.tap(find.text('Settings'));
+        await tester.pump(const Duration(milliseconds: 20));
       }
       expect(browser.settingsOpened, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Settings'));
+      expect(browser.settingsOpened, 2);
       await tester.pump(const Duration(seconds: 1));
     });
 
@@ -502,6 +540,89 @@ void main() {
       await tester.pump();
       expect(find.text('Card'), findsOneWidget);
     });
+  });
+
+  group('a host\'s search that failed', () {
+    for (final (name, policy) in [
+      ('Android', FileBrowserPolicy.$Android),
+      ('iOS', FileBrowserPolicy.$IOS),
+    ]) {
+      testWidgets('leaves the local matches, and says so without one '
+          '($name)', (tester) async {
+        final browser = BrowserPump(tester);
+        browser.harness
+          ..policy = policy
+          ..search = (FakeFileSearchSource()..failure = 'offline')
+          ..recents = [
+            FakeRecentFiles(files: [fileNamed('report.pdf')]),
+          ];
+        await browser.show();
+        browser.browser.openSearch();
+        Future<void> type(String query) async {
+          browser.browser.typeQuery(query);
+          await tester.pump(const Duration(milliseconds: 700));
+          await tester.pump(const Duration(milliseconds: 700));
+        }
+
+        await type('rep');
+        expect(find.text('report.pdf'), findsOneWidget);
+        expect(find.text('Search failed'), findsNothing);
+        await type('zzz');
+        expect(find.text('Search failed'), findsOneWidget);
+        expect(find.text('Not all of zzz'), findsOneWidget);
+        expect(find.text('No results'), findsNothing);
+        expectThemedText(tester);
+      });
+    }
+  });
+
+  group('files picked elsewhere', () {
+    for (final (name, policy, header) in [
+      ('Android', FileBrowserPolicy.$Android, 'Picked elsewhere'),
+      ('iOS', FileBrowserPolicy.$IOS, 'PICKED ELSEWHERE'),
+    ]) {
+      testWidgets('stand over the recent files, and a burst of taps lets one '
+          'go ($name)', (tester) async {
+        final browser = BrowserPump(tester);
+        browser.harness
+          ..policy = policy
+          ..recents = [
+            FakeRecentFiles(files: [fileNamed('new.txt')]),
+          ];
+        await browser.show();
+        expect(find.text(header), findsNothing);
+        browser.harness.intake.enqueuePick([
+          fileNamed('one.txt'),
+          fileNamed('two.txt'),
+        ]);
+        await browser.tap('Choose files');
+        expect(browser.row('one.txt').selected, isTrue);
+        expect(browser.topOf('Choose files'), lessThan(browser.topOf(header)));
+        expect(browser.topOf(header), lessThan(browser.topOf('one.txt')));
+        expect(browser.topOf('two.txt'), lessThan(browser.topOf('new.txt')));
+        expectThemedText(tester);
+
+        // What stands under the finger moves up into the place.
+        final place = tester.getCenter(find.text('one.txt'));
+        for (var i = 0; i < 4; i++) {
+          await tester.tapAt(place);
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(browser.harness.selection.picks, [
+          FilePick.file(fileNamed('two.txt')),
+        ]);
+        expect(find.text('one.txt'), findsNothing);
+        await tester.pump(const Duration(seconds: 1));
+        for (var i = 0; i < 4; i++) {
+          await tester.tapAt(place);
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(browser.harness.selection.isEmpty, isTrue);
+        expect(find.text(header), findsNothing);
+        expect(browser.harness.eventsOf<FileBrowserEvent$Delivered>(), isEmpty);
+        await tester.pump(const Duration(seconds: 1));
+      });
+    }
   });
 
   testWidgets('the rows are buttons, the headers headers', (tester) async {

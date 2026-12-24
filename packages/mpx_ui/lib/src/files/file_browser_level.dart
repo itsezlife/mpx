@@ -85,6 +85,28 @@ final class FileLevelPhase$NoAccess extends FileLevelPhase {
 /// One level of a file browser's stack. The same object stands for the level
 /// from entering it to leaving it, so it keeps what belongs to that visit.
 sealed class FileBrowserLevel {
+  FileBrowserLevel();
+
+  /// The first level.
+  factory FileBrowserLevel.root() = FileBrowserLevel$Root;
+
+  /// A folder at [path] under [root].
+  factory FileBrowserLevel.folder({
+    required FileRoot root,
+    required FolderPath path,
+    required String? name,
+    required ValueListenable<FileLevelPhase> phase,
+  }) = FileBrowserLevel$Folder;
+
+  /// The media library behind the gallery [root].
+  factory FileBrowserLevel.gallery(FileRoot root) = FileBrowserLevel$Gallery;
+
+  /// Whether this is the first level.
+  bool get isRoot => switch (this) {
+    FileBrowserLevel$Root() => true,
+    FileBrowserLevel$Folder() || FileBrowserLevel$Gallery() => false,
+  };
+
   /// How far the level's list is scrolled: written by the list as it
   /// scrolls, and where the list starts when it shows the level again.
   double scrollOffset = 0;

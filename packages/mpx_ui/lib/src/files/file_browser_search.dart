@@ -25,7 +25,10 @@ sealed class FileSearchPhase {
   }) = FileSearchPhase$Results;
 
   /// Whether the search is open.
-  bool get isOpen => this is! FileSearchPhase$Closed;
+  bool get isOpen => switch (this) {
+    FileSearchPhase$Closed() => false,
+    FileSearchPhase$Typing() || FileSearchPhase$Results() => true,
+  };
 }
 
 /// [FileSearchPhase.closed].
@@ -70,10 +73,24 @@ final class FileSearchPhase$Results extends FileSearchPhase {
       local.isEmpty &&
       localComplete &&
       switch (remote) {
+        FileRemotePhase$Off() || FileRemotePhase$Nothing() => true,
+        FileRemotePhase$Loading() ||
+        FileRemotePhase$Ready() ||
+        FileRemotePhase$Failed() => false,
+      };
+
+  /// Whether the host's source failed and the browser's own files, all looked
+  /// at, have no match either: the failed state. It is not [isNothing], for
+  /// there may be files that match.
+  bool get isFailed =>
+      local.isEmpty &&
+      localComplete &&
+      switch (remote) {
+        FileRemotePhase$Failed() => true,
         FileRemotePhase$Off() ||
         FileRemotePhase$Nothing() ||
-        FileRemotePhase$Failed() => true,
-        FileRemotePhase$Loading() || FileRemotePhase$Ready() => false,
+        FileRemotePhase$Loading() ||
+        FileRemotePhase$Ready() => false,
       };
 }
 
@@ -214,10 +231,10 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
       _matcher = FileNameMatcher(query);
       _publish();
     });
-    final source = this.source;
-    if (source == null || !_asksSource) return;
-    _remotePhase = const FileRemotePhase.loading();
-    _remote = Timer(remoteDebounce, () => unawaited(_ask(source)));
+    if (source case final source? when _asksSource) {
+      _remotePhase = const FileRemotePhase.loading();
+      _remote = Timer(remoteDebounce, () => unawaited(_ask(source)));
+    }
   }
 
   /// Matches the browser's own files again: they changed.
@@ -260,10 +277,14 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
     final request = _request;
     final query = _query;
     FileSearchOutcome outcome;
+    StackTrace? thrown;
     try {
       outcome = await source.search(query, cursor: cursor);
-    } on Object {
-      outcome = const FileSearchOutcome.failed(code: 'threw');
+    } on Object catch (error, stackTrace) {
+      // Outside the source's contract. Only the type is told: a message may
+      // hold the query.
+      outcome = FileSearchOutcome.failed(code: 'threw.${error.runtimeType}');
+      thrown = stackTrace;
     }
     final stale = request != _request;
     FileBrowserOp.reportSearch(
@@ -271,6 +292,7 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
       outcome,
       more: cursor != null,
       stale: stale,
+      stackTrace: thrown,
     );
     if (stale) return;
     // What an earlier page gave stays when a further one gives nothing.
@@ -325,22 +347,25 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
   }
 
   FileRemotePhase _without(List<IntakeFile> local) {
-    final phase = _remotePhase;
-    if (phase is! FileRemotePhase$Ready || local.isEmpty) return phase;
     final shown = {for (final file in local) file.source};
-    return FileRemotePhase.ready(
-      [
-        for (final FileSearchSection(:header, :files) in phase.sections)
-          if ([
-                for (final file in files)
-                  if (!shown.contains(file.source)) file,
-              ]
-              case final rest && [_, ...])
-            FileSearchSection(header, rest),
-      ],
-      hasMore: phase.hasMore,
-      loadingMore: phase.loadingMore,
-    );
+    return switch (_remotePhase) {
+      FileRemotePhase$Ready(:final sections, :final hasMore, :final loadingMore)
+          when shown.isNotEmpty =>
+        FileRemotePhase.ready(
+          [
+            for (final FileSearchSection(:header, :files) in sections)
+              if ([
+                    for (final file in files)
+                      if (!shown.contains(file.source)) file,
+                  ]
+                  case final rest && [_, ...])
+                FileSearchSection(header, rest),
+          ],
+          hasMore: hasMore,
+          loadingMore: loadingMore,
+        ),
+      final phase => phase,
+    };
   }
 
   @override

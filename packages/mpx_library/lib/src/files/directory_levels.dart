@@ -115,7 +115,7 @@ final class DirectoryLevels {
     final List<FileEntry> level;
     try {
       level = await _reading(path, sort, again: offset == 0);
-    } on FileSystemException catch (error) {
+    } on FileSystemException catch (error, stackTrace) {
       final errno = error.osError?.errorCode;
       throw FilesOp.reportFailure(
         exists
@@ -124,6 +124,8 @@ final class DirectoryLevels {
                 code: errno == null ? null : 'errno.$errno',
               )
             : FileRootUnavailable(root, FileRootAccess.gone),
+        error: error,
+        stackTrace: stackTrace,
       );
     }
     return FilesOp.reportPage(

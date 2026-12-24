@@ -163,22 +163,86 @@ final class FileFilter$Where extends FileFilter {
 }
 
 /// Why a file was not picked.
-enum FileRefusal {
+///
+/// The browser and the stock selection give the named reasons. A host's own
+/// selection or gate that refuses for another one gives [FileRefusal.host],
+/// which brings its reason back to the host as it was.
+@immutable
+sealed class FileRefusal {
+  const FileRefusal();
+
   /// It cannot be read.
-  unreadable,
+  const factory FileRefusal.unreadable() = FileRefusal$Unreadable;
 
   /// The browser's [FileFilter] leaves it out.
-  filtered,
+  const factory FileRefusal.filtered() = FileRefusal$Filtered;
 
   /// It holds no bytes.
-  empty,
+  const factory FileRefusal.empty() = FileRefusal$Empty;
 
   /// It is larger than the selection takes.
-  tooLarge,
+  const factory FileRefusal.tooLarge() = FileRefusal$TooLarge;
 
   /// The selection holds as many as it may.
-  cap,
+  const factory FileRefusal.cap() = FileRefusal$Cap;
 
-  /// Another reason of the host's.
-  other,
+  /// A [reason] of the host's.
+  const factory FileRefusal.host(Object reason) = FileRefusal$Host;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FileRefusal && other.runtimeType == runtimeType;
+
+  @override
+  int get hashCode => runtimeType.hashCode;
+}
+
+/// [FileRefusal.unreadable].
+final class FileRefusal$Unreadable extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$Unreadable();
+}
+
+/// [FileRefusal.filtered].
+final class FileRefusal$Filtered extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$Filtered();
+}
+
+/// [FileRefusal.empty].
+final class FileRefusal$Empty extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$Empty();
+}
+
+/// [FileRefusal.tooLarge].
+final class FileRefusal$TooLarge extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$TooLarge();
+}
+
+/// [FileRefusal.cap].
+final class FileRefusal$Cap extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$Cap();
+}
+
+/// [FileRefusal.host]. Two are equal when their reasons are.
+final class FileRefusal$Host extends FileRefusal {
+  /// Creates the reason.
+  const FileRefusal$Host(this.reason);
+
+  /// The host's own value, for the host to read back.
+  final Object reason;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FileRefusal$Host && other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(FileRefusal$Host, reason);
+
+  // The host's value may name the file, and a value's string ends up in logs.
+  @override
+  String toString() => 'FileRefusal.host(${reason.runtimeType})';
 }

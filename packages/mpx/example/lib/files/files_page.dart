@@ -50,7 +50,10 @@ class _FilesPageState extends State<FilesPage> {
   FileBrowserController? _browser;
   List<FilePick> _delivered = const [];
 
-  static final FileBrowserSkin _skin = FileBrowserSkin(
+  late final TargetPlatform _platform = Theme.of(context).platform;
+
+  late final FileBrowserSkin _skin = FileBrowserSkin(
+    style: FileBrowserStyle.forPlatform(_platform),
     tokens: const FileBrowserTokens(
       field: Color(0xFF1C1C1D),
       buttonFill: Color(0xFF1C1C1D),
@@ -90,6 +93,7 @@ class _FilesPageState extends State<FilesPage> {
         FileRootKind.host => FileBrowserText(root.name ?? 'Folder'),
       },
       folder: 'Folder',
+      pickedElsewhere: 'Picked elsewhere',
       recentFiles: 'Recent files',
       sentFiles: 'Recently sent files',
       filesByName: 'Files A-Z',
@@ -97,6 +101,10 @@ class _FilesPageState extends State<FilesPage> {
       noFiles: const FileBrowserText('No recent files'),
       emptyFolder: const FileBrowserText('Empty folder'),
       noResults: (query) => FileBrowserText('No results', 'Nothing for $query'),
+      searchFailed: (_) => const FileBrowserText(
+        'Search failed',
+        'Not every place could be searched.',
+      ),
       noAccess: (_) => const FileBrowserText(
         'No access to files',
         'Allow access to browse them.',
@@ -151,7 +159,7 @@ class _FilesPageState extends State<FilesPage> {
         intake: demo.intake,
         selection: _selection,
         recents: demo.recents,
-        policy: FileBrowserPolicy.forPlatform(Theme.of(context).platform),
+        policy: FileBrowserPolicy.forPlatform(_platform),
         onEvent: _onEvent,
       );
     });
@@ -174,7 +182,14 @@ class _FilesPageState extends State<FilesPage> {
         // A picker would close here; the demo stays open for the next pick.
         _browser?.resumePicking();
       case FileBrowserEvent$Refused(:final reason):
-        _say('Not picked: ${reason.name}');
+        _say(switch (reason) {
+          FileRefusal$Unreadable() => 'The file cannot be read',
+          FileRefusal$Filtered() => 'Not a file of this kind',
+          FileRefusal$Empty() => 'The file is empty',
+          FileRefusal$TooLarge() => 'The file is too large',
+          FileRefusal$Cap() => 'No more files can be picked',
+          FileRefusal$Host() => 'Not picked',
+        });
       case FileBrowserEvent$LevelLost():
         _say('The folder cannot be opened');
       case FileBrowserEvent$SystemPickFailed():

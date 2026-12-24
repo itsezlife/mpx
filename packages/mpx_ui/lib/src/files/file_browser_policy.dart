@@ -1,9 +1,5 @@
-import 'package:flutter/widgets.dart';
-import 'package:mpx_ui/src/files/file_browser_glyph.dart';
-import 'package:mpx_ui/src/files/file_browser_style.dart';
+import 'package:flutter/foundation.dart';
 import 'package:mpx_ui/src/files/file_browser_taps.dart';
-import 'package:mpx_ui/src/files/file_level_transition.dart';
-import 'package:mpx_ui/src/files/file_row_style.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 
 /// What a tap on a file does while nothing is selected.
@@ -94,8 +90,8 @@ final class FileSearchButtonRule$Above extends FileSearchButtonRule {
   final int count;
 }
 
-/// How a file browser behaves on one platform, and the measures it is
-/// drawn with.
+/// How a file browser behaves on one platform. How it looks there is a
+/// `FileBrowserStyle`.
 ///
 /// | | [$Android] | [$IOS] |
 /// | --- | --- | --- |
@@ -106,7 +102,8 @@ final class FileSearchButtonRule$Above extends FileSearchButtonRule {
 /// | Sort | offered | not offered |
 /// | Subtitle | size | size and date; size in search |
 /// | Nothing typed | the level | a hidden list |
-/// | Level change | slide and fade | push |
+/// | Files picked elsewhere | listed at the root | listed at the root |
+/// | Level change | 220 ms, 200 ms back | 500 ms |
 /// | Gallery level | Android's grid | iOS's grid |
 ///
 /// A host starts from a preset and changes values with [copyWith]. What the
@@ -125,14 +122,9 @@ final class FileBrowserPolicy {
     required this.subtitle,
     required this.searchSubtitle,
     required this.noQuery,
-    required this.levelTransition,
-    required this.row,
-    required this.section,
-    required this.folderRow,
-    required this.header,
-    required this.searchField,
-    required this.placeholder,
-    required this.notice,
+    required this.listsPickedElsewhere,
+    required this.enterDuration,
+    required this.leaveDuration,
     required this.grid,
   });
 
@@ -148,96 +140,9 @@ final class FileBrowserPolicy {
     subtitle: FileSubtitleForm.size,
     searchSubtitle: FileSubtitleForm.size,
     noQuery: FileNoQueryForm.level,
-    levelTransition: FileLevelTransition.slideFade(
-      duration: Duration(milliseconds: 220),
-      reverseDuration: Duration(milliseconds: 200),
-      curve: Curves.ease,
-      shift: 150,
-      coveredScale: 0.95,
-    ),
-    row: FileRowStyle.$Android,
-    section: FileSectionStyle(
-      inset: 12,
-      radius: 16,
-      gap: 12,
-      header: FileSectionHeaderStyle(
-        height: 40,
-        start: 20,
-        top: 7,
-        textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-      ),
-      resultsHeader: FileSectionHeaderStyle(
-        height: 32,
-        start: 16,
-        top: 0,
-        textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-        inCard: false,
-      ),
-      folderDividerStart: 72,
-    ),
-    folderRow: FileFolderRowStyle(
-      height: 64,
-      glyphStart: 15,
-      discExtent: 42,
-      glyphExtent: 28,
-      textStart: 72,
-      textGap: 4,
-      endInset: 8,
-      titleStyle: TextStyle(
-        fontSize: 16,
-        fontWeight: FontWeight.bold,
-        height: 21 / 16,
-      ),
-      subtitleStyle: TextStyle(fontSize: 13, height: 17 / 13),
-      onDisc: true,
-      textLift: 4,
-      showsSubtitle: true,
-    ),
-    header: FileHeaderStyle(
-      height: 56,
-      buttonExtent: 46,
-      buttonPitch: 38,
-      glyphExtent: 24,
-      edge: 6,
-      titleStart: 76,
-      titleStartAlone: 24,
-      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-      centresTitle: false,
-      searchFade: Duration(milliseconds: 150),
-    ),
-    searchField: FileSearchFieldStyle(
-      height: 46,
-      margin: EdgeInsets.zero,
-      textStyle: TextStyle(fontSize: 18),
-      textStart: 6,
-      clearExtent: 48,
-      glyphExtent: 24,
-      cursorWidth: 1.5,
-      clearGlyph: FileBrowserGlyph.close,
-    ),
-    placeholder: FilePlaceholderStyle(
-      rows: 16,
-      searchRows: 16,
-      rowHeight: 56,
-      tileExtent: 40,
-      tileStart: 12,
-      tileTop: 8,
-      tileRadius: 4,
-      lineStart: 68,
-      lineHeight: 8,
-      nameWidth: 72,
-      nameTop: 12,
-      subtitleWidth: 192,
-      subtitleTop: 34,
-    ),
-    notice: FileNoticeStyle(
-      glyphExtent: 117,
-      titleStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-      textStyle: TextStyle(fontSize: 14),
-      titleGap: 12,
-      textGap: 8,
-      inset: 46,
-    ),
+    listsPickedElsewhere: true,
+    enterDuration: Duration(milliseconds: 220),
+    leaveDuration: Duration(milliseconds: 200),
     grid: LibraryGridPolicy.$Android,
   );
 
@@ -253,104 +158,9 @@ final class FileBrowserPolicy {
     subtitle: FileSubtitleForm.sizeAndDate,
     searchSubtitle: FileSubtitleForm.size,
     noQuery: FileNoQueryForm.hiddenList,
-    levelTransition: FileLevelTransition.push(
-      duration: Duration(milliseconds: 500),
-      reverseDuration: Duration(milliseconds: 500),
-      curve: Curves.linearToEaseOut,
-      coveredShift: 0.3,
-      coveredDim: 0.15,
-    ),
-    row: FileRowStyle.$IOS,
-    section: FileSectionStyle(
-      inset: 16,
-      radius: 26,
-      gap: 24,
-      maxWidth: 674,
-      header: FileSectionHeaderStyle(
-        height: 28,
-        start: 15,
-        top: 0,
-        textStyle: TextStyle(fontSize: 13),
-        inCard: false,
-        upperCase: true,
-        alignsWithCard: true,
-        gap: 28,
-      ),
-      resultsHeader: FileSectionHeaderStyle(
-        height: 28,
-        start: 15,
-        top: 0,
-        textStyle: TextStyle(fontSize: 13),
-        inCard: false,
-        upperCase: true,
-        alignsWithCard: true,
-        gap: 28,
-      ),
-      folderDividerStart: 59,
-      fileDividerStart: 65,
-      dividerEnd: 16,
-    ),
-    folderRow: FileFolderRowStyle(
-      height: 50,
-      glyphStart: 1,
-      discExtent: 58,
-      glyphExtent: 30,
-      textStart: 59,
-      textGap: 0,
-      endInset: 16,
-      titleStyle: TextStyle(fontSize: 17, height: 20 / 17),
-      subtitleStyle: TextStyle(fontSize: 14, height: 16 / 14),
-      onDisc: false,
-      showsSubtitle: false,
-    ),
-    header: FileHeaderStyle(
-      height: 60,
-      buttonExtent: 44,
-      buttonPitch: 44,
-      glyphExtent: 30,
-      edge: 16,
-      titleStart: 68,
-      titleStartAlone: 68,
-      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-      centresTitle: true,
-      closesAtRoot: true,
-      searchFade: Duration(milliseconds: 300),
-    ),
-    searchField: FileSearchFieldStyle(
-      height: 48,
-      margin: EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-      textStyle: TextStyle(fontSize: 17),
-      textStart: 41,
-      clearExtent: 44,
-      glyphExtent: 24,
-      cursorWidth: 2,
-      clearGlyph: FileBrowserGlyph.clear,
-      loupeStart: 11,
-      closeGap: 10,
-    ),
-    placeholder: FilePlaceholderStyle(
-      rows: 11,
-      searchRows: 16,
-      rowHeight: 59,
-      tileExtent: 40,
-      tileStart: 12,
-      tileTop: 10,
-      tileRadius: 12,
-      lineStart: 65,
-      lineHeight: 8,
-      nameWidth: 120,
-      nameTop: 17,
-      subtitleWidth: 60,
-      subtitleTop: 35,
-    ),
-    notice: FileNoticeStyle(
-      glyphExtent: 144,
-      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-      textStyle: TextStyle(fontSize: 15),
-      titleGap: 12,
-      textGap: 8,
-      inset: 20,
-    ),
+    listsPickedElsewhere: true,
+    enterDuration: Duration(milliseconds: 500),
+    leaveDuration: Duration(milliseconds: 500),
     grid: LibraryGridPolicy.$IOS,
   );
 
@@ -391,31 +201,20 @@ final class FileBrowserPolicy {
   /// What an open search shows before anything is typed.
   final FileNoQueryForm noQuery;
 
-  /// How one level gives way to another.
-  final FileLevelTransition levelTransition;
+  /// Whether the root lists the selected files that are not among the recent
+  /// ones (from the system file picker, from a folder), so that each can be
+  /// let go there.
+  final bool listsPickedElsewhere;
 
-  /// The measures of a file row.
-  final FileRowStyle row;
+  /// How long entering a level takes. The taps are held as long, so what
+  /// draws the change takes its time from here.
+  final Duration enterDuration;
 
-  /// The shape of a section.
-  final FileSectionStyle section;
+  /// How long going back takes.
+  final Duration leaveDuration;
 
-  /// The measures of a root, a folder or an action as a row.
-  final FileFolderRowStyle folderRow;
-
-  /// The measures of the header.
-  final FileHeaderStyle header;
-
-  /// The measures of the search field.
-  final FileSearchFieldStyle searchField;
-
-  /// The rows that stand for files still loading.
-  final FilePlaceholderStyle placeholder;
-
-  /// The measures of a state in place of files.
-  final FileNoticeStyle notice;
-
-  /// The platform form of the media library's grid, on the gallery level.
+  /// The platform form of the media library's grid, on the gallery level:
+  /// how it is swiped and selected in, and its own measures.
   final LibraryGridPolicy grid;
 
   /// What the browser does about [trigger] in [state]: the one place that
@@ -473,7 +272,6 @@ final class FileBrowserPolicy {
     FileBrowserTrigger$FolderTap() => FileBrowserOutcome.enterLevel,
     FileBrowserTrigger$GalleryRootTap() => FileBrowserOutcome.enterGallery,
     FileBrowserTrigger$SystemRootTap() => FileBrowserOutcome.openSystemPicker,
-    FileBrowserTrigger$RowLongPress() => FileBrowserOutcome.nothing,
   };
 
   FileBrowserOutcome _fileTap(FileBrowserState state) => switch (tapAction) {
@@ -494,14 +292,9 @@ final class FileBrowserPolicy {
     FileSubtitleForm? subtitle,
     FileSubtitleForm? searchSubtitle,
     FileNoQueryForm? noQuery,
-    FileLevelTransition? levelTransition,
-    FileRowStyle? row,
-    FileSectionStyle? section,
-    FileFolderRowStyle? folderRow,
-    FileHeaderStyle? header,
-    FileSearchFieldStyle? searchField,
-    FilePlaceholderStyle? placeholder,
-    FileNoticeStyle? notice,
+    bool? listsPickedElsewhere,
+    Duration? enterDuration,
+    Duration? leaveDuration,
     LibraryGridPolicy? grid,
   }) => FileBrowserPolicy(
     tapAction: tapAction ?? this.tapAction,
@@ -514,14 +307,9 @@ final class FileBrowserPolicy {
     subtitle: subtitle ?? this.subtitle,
     searchSubtitle: searchSubtitle ?? this.searchSubtitle,
     noQuery: noQuery ?? this.noQuery,
-    levelTransition: levelTransition ?? this.levelTransition,
-    row: row ?? this.row,
-    section: section ?? this.section,
-    folderRow: folderRow ?? this.folderRow,
-    header: header ?? this.header,
-    searchField: searchField ?? this.searchField,
-    placeholder: placeholder ?? this.placeholder,
-    notice: notice ?? this.notice,
+    listsPickedElsewhere: listsPickedElsewhere ?? this.listsPickedElsewhere,
+    enterDuration: enterDuration ?? this.enterDuration,
+    leaveDuration: leaveDuration ?? this.leaveDuration,
     grid: grid ?? this.grid,
   );
 }

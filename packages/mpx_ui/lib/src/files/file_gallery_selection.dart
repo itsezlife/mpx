@@ -37,10 +37,11 @@ final class FileGallerySelection implements PickerSelection {
         LibraryKeys.libraryKeyOf(asset),
   ];
 
-  /// The 1-based place of [key] among everything picked, files included.
+  /// The 1-based place of [key] among everything picked, files included
+  /// ([FileBrowserSelection.orderOf]).
   @override
   int? orderOf(MediaKey key) => switch (_selected(key)) {
-    final pick? => controller.selection.picks.indexOf(pick) + 1,
+    final pick? => controller.selection.orderOf(pick),
     null => null,
   };
 
@@ -62,7 +63,11 @@ final class FileGallerySelection implements PickerSelection {
     final refusal = controller.refusalOf(pick);
     final outcome = controller.tapAsset(pick.asset);
     if (outcome == FileBrowserOutcome.refuse) {
-      return PickerToggle$Refused(_refusal(refusal ?? FileRefusal.other));
+      return PickerToggle$Refused(switch (refusal) {
+        final reason? => _refusal(reason),
+        // The selection refused what it had not said it would.
+        null => PickerRefusal.other,
+      });
     }
     return switch (orderOf(key)) {
       final order? => PickerToggle$Selected(order),
@@ -119,11 +124,11 @@ final class FileGallerySelection implements PickerSelection {
   };
 
   static PickerRefusal _refusal(FileRefusal reason) => switch (reason) {
-    FileRefusal.cap => PickerRefusal.cap,
-    FileRefusal.filtered => PickerRefusal.kind,
-    FileRefusal.unreadable ||
-    FileRefusal.empty ||
-    FileRefusal.tooLarge ||
-    FileRefusal.other => PickerRefusal.other,
+    FileRefusal$Cap() => PickerRefusal.cap,
+    FileRefusal$Filtered() => PickerRefusal.kind,
+    FileRefusal$Unreadable() ||
+    FileRefusal$Empty() ||
+    FileRefusal$TooLarge() ||
+    FileRefusal$Host() => PickerRefusal.other,
   };
 }

@@ -22,14 +22,19 @@ FilePick _asset(
   LibraryAsset(id: LibraryAssetId(id), kind: kind, byteSize: byteSize),
 );
 
+/// A reason only a host has.
+enum _Reason { locked, secret }
+
 void main() {
   FileBrowserSelectionContract.run(
     () => FileBrowserSelectionHarness(
       selection: OrderedFileSelection(
-        gate: (pick) => pick == _file('no.txt') ? FileRefusal.unreadable : null,
+        gate: (pick) => pick == _file('no.txt')
+            ? const FileRefusal.host(_Reason.locked)
+            : null,
       ),
       picks: [_file('a.txt'), _asset('1'), _file('b.txt')],
-      refused: (_file('no.txt'), FileRefusal.unreadable),
+      refused: (_file('no.txt'), const FileRefusal.host(_Reason.locked)),
     ),
   );
 
@@ -45,30 +50,66 @@ void main() {
     });
   });
 
+  group('a refusal', () {
+    test('carries the host\'s own reason, and equals one of the same', () {
+      const refusal = FileRefusal.host(_Reason.locked);
+      expect(refusal, isNot(const FileRefusal.host(_Reason.secret)));
+      expect(switch (refusal) {
+        FileRefusal$Host(:final reason) => reason,
+        _ => null,
+      }, _Reason.locked);
+      // ignore: prefer_const_constructors
+      expect(FileRefusal.cap(), const FileRefusal.cap());
+      expect(const FileRefusal.cap(), isNot(const FileRefusal.empty()));
+      expect('$refusal', isNot(contains('locked')));
+    });
+
+    test('of a gate reaches the host as the gate gave it', () {
+      final selection = OrderedFileSelection(
+        gate: (pick) => const FileRefusal.host(_Reason.locked),
+      );
+      expect(
+        selection.toggle(_file('a')),
+        isA<FileToggle$Refused>().having(
+          (toggle) => toggle.reason,
+          'reason',
+          const FileRefusal.host(_Reason.locked),
+        ),
+      );
+    });
+  });
+
   group('OrderedFileSelection', () {
     test('refuses in order: the gate, empty, too large, full', () {
       final selection = OrderedFileSelection(
         cap: 1,
         maxBytes: 100,
-        gate: (pick) => pick.name == 'locked' ? FileRefusal.unreadable : null,
+        gate: (pick) =>
+            pick.name == 'locked' ? const FileRefusal.unreadable() : null,
       );
-      expect(selection.refusalOf(_file('empty', size: 0)), FileRefusal.empty);
+      expect(
+        selection.refusalOf(_file('empty', size: 0)),
+        const FileRefusal.empty(),
+      );
       expect(
         selection.refusalOf(_file('big', size: 101)),
-        FileRefusal.tooLarge,
+        const FileRefusal.tooLarge(),
       );
       expect(selection.refusalOf(_file('edge', size: 100)), isNull);
       selection.toggle(_file('a'));
       expect(
         selection.refusalOf(_file('locked', size: 0)),
-        FileRefusal.unreadable,
+        const FileRefusal.unreadable(),
       );
-      expect(selection.refusalOf(_file('empty', size: 0)), FileRefusal.empty);
+      expect(
+        selection.refusalOf(_file('empty', size: 0)),
+        const FileRefusal.empty(),
+      );
       expect(
         selection.refusalOf(_file('big', size: 101)),
-        FileRefusal.tooLarge,
+        const FileRefusal.tooLarge(),
       );
-      expect(selection.refusalOf(_file('b')), FileRefusal.cap);
+      expect(selection.refusalOf(_file('b')), const FileRefusal.cap());
       expect(selection.refusalOf(_file('a')), isNull);
     });
 
@@ -77,7 +118,7 @@ void main() {
       expect(selection.refusalOf(_asset('1')), isNull);
       expect(
         selection.refusalOf(_asset('2', byteSize: 101)),
-        FileRefusal.tooLarge,
+        const FileRefusal.tooLarge(),
       );
     });
 

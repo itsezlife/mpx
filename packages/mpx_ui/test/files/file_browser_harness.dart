@@ -77,8 +77,15 @@ final class BrowserHarness {
   FileSearchSource? search;
   FileBrowserSelection selection = OrderedFileSelection();
   FileBrowserPolicy policy = FileBrowserPolicy.$Android;
+
+  /// The look that goes with [policy].
+  FileBrowserStyle get style => switch (policy.searchPlacement) {
+    FileSearchPlacement.header => FileBrowserStyle.$Android,
+    FileSearchPlacement.bottom => FileBrowserStyle.$IOS,
+  };
   FileFilter filter = const FileFilter.any();
   bool singleSelect = false;
+  bool Function(FileRoot root)? offersRoot;
   int pageSize = 60;
 
   final List<FileBrowserEvent> events = [];
@@ -102,6 +109,7 @@ final class BrowserHarness {
           policy: policy,
           filter: filter,
           singleSelect: singleSelect,
+          offersRoot: offersRoot,
           pageSize: pageSize,
           onEvent: events.add,
         );

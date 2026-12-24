@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 import 'package:mpx_ui/testing.dart';
 
+import '../library/library_picker_test.dart' show gridLabels, stateLabels;
 import 'file_browser_harness.dart';
 import 'file_browser_widgets.dart';
 
@@ -160,6 +162,28 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('its buttons do not act while a level change runs', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final browser = await show(tester);
+    await tester.tap(find.text('Card'));
+    await tester.pump();
+    expect(browser.browser.change.value, isNotNull);
+    for (final label in ['By name', 'Search', 'Back']) {
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(button(label));
+      }
+    }
+    await tester.pump(settled);
+    await tester.pump();
+    expect(browser.browser.sort.value, FileSort.date);
+    expect(browser.browser.search.value.isOpen, isFalse);
+    expect(browser.browser.levels.value, hasLength(2));
+    expect(left, 0);
+    semantics.dispose();
+  });
+
   testWidgets('the search field takes the title\'s place, the sort hides', (
     tester,
   ) async {
@@ -219,6 +243,58 @@ void main() {
     await browser.tap('Gallery');
     expect(inHeader('All albums'), findsOneWidget);
     expectThemedText(tester);
+  });
+
+  testWidgets('a header of the host\'s follows the shown level with the stock '
+      'title, the album switcher included', (tester) async {
+    final browser = BrowserPump(tester);
+    final library = FakeMediaLibrary(assets: 3);
+    final albums = LibraryAlbumChoice(library);
+    addTearDown(() async {
+      albums.dispose();
+      await library.dispose();
+    });
+    await browser.show(
+      around: (list) => browser.app(
+        Column(
+          children: [
+            SizedBox(
+              height: 40,
+              child: FileBrowserTitle(
+                controller: browser.browser,
+                skin: browser.skin,
+                gallery: FileBrowserGallery(
+                  library: library,
+                  labels: gridLabels,
+                  stateLabels: stateLabels,
+                ),
+                albums: albums,
+              ),
+            ),
+            Expanded(child: list),
+          ],
+        ),
+      ),
+    );
+    Finder title(String text) => find.descendant(
+      of: find.byType(FileBrowserTitle),
+      matching: find.text(text),
+    );
+    expect(title('Files'), findsOneWidget);
+    await browser.tap('Card');
+    expect(title('Card'), findsOneWidget);
+    browser.browser.back();
+    await tester.pump(settled);
+    browser.browser.open(gallery);
+    await tester.pump(settled);
+    await tester.pump();
+    expect(title('Gallery'), findsOneWidget, reason: 'no album read yet');
+    await albums.reload();
+    await tester.pump();
+    expect(find.byType(LibraryAlbumSwitcher), findsOneWidget);
+    expectThemedText(tester);
+    browser.browser.back();
+    await tester.pump(settled);
   });
 
   testWidgets('its buttons take the host\'s press feedback', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
@@ -9,6 +10,9 @@ import 'package:mpx_ui/mpx_ui.dart';
 import 'file_browser_harness.dart';
 
 final class _Unruly extends Fake implements FileSource {
+  _Unruly({this.rootsThrow = false});
+
+  final bool rootsThrow;
   final FakeFileSource _inner = FakeFileSource()..addRoot(card);
 
   @override
@@ -21,7 +25,8 @@ final class _Unruly extends Fake implements FileSource {
   }) async => throw StateError('/secret/path');
 
   @override
-  Future<List<FileRoot>> roots() => _inner.roots();
+  Future<List<FileRoot>> roots() async =>
+      rootsThrow ? throw StateError('/secret/path') : await _inner.roots();
   @override
   FileRootAccess accessOf(FileRootId root) => _inner.accessOf(root);
   @override
@@ -29,6 +34,13 @@ final class _Unruly extends Fake implements FileSource {
   @override
   Listenable changesOf(FileRootId root) => _inner.changesOf(root);
 }
+
+const FileRoot _usb = FileRoot(
+  id: FileRootId('usb'),
+  kind: FileRootKind.removableStorage,
+  reach: FileReach.walked(),
+  name: 'Drive',
+);
 
 void main() {
   late BrowserHarness harness;
@@ -289,6 +301,23 @@ void main() {
       });
     });
 
+    test('stays while a level change runs, whatever the burst', () {
+      harness.run((time) {
+        harness.controller.open(card);
+        time.flushMicrotasks();
+        final asked = harness.source.pageRequests.length;
+        for (var i = 0; i < 3; i++) {
+          harness.controller.toggleSort();
+        }
+        time.flushMicrotasks();
+        expect(harness.controller.sort.value, FileSort.date);
+        expect(harness.source.pageRequests, hasLength(asked));
+        time.elapse(settled);
+        harness.controller.toggleSort();
+        expect(harness.controller.sort.value, FileSort.name);
+      });
+    });
+
     test('is not switched where the policy offers none', () {
       harness.policy = FileBrowserPolicy.$IOS;
       harness.run((time) {
@@ -297,6 +326,25 @@ void main() {
       });
     });
   });
+
+  test(
+    'a root the host does not offer is left out, also when it comes later',
+    () {
+      harness.offersRoot = (root) => switch (root.reach) {
+        FileReach$MediaLibrary() => false,
+        FileReach$Walked() || FileReach$SystemPicker() => true,
+      };
+      harness.run((time) {
+        expect(harness.controller.roots.value, [card, systemFiles]);
+        harness.source
+          ..removeRoot(gallery.id)
+          ..addRoot(gallery)
+          ..addRoot(_usb);
+        time.flushMicrotasks();
+        expect(harness.controller.roots.value, [card, systemFiles, _usb]);
+      });
+    },
+  );
 
   group('a level that cannot be shown', () {
     test('empty is a phase of its own', () {
@@ -331,7 +379,9 @@ void main() {
       });
     });
 
-    test('a source that throws outside its contract is a failed listing', () {
+    test('a source that throws outside its contract is a failed listing, told '
+        'with its error and stack and without the message', () {
+      final diagnostics = RecordingDiagnostics.install();
       late FileBrowserController controller;
       final events = <FileBrowserEvent>[];
       harness.run((time) {
@@ -348,8 +398,30 @@ void main() {
         expect(controller.level, isA<FileBrowserLevel$Root>());
         final lost = events.single as FileBrowserEvent$LevelLost;
         expect('${lost.failure}', isNot(contains('secret')));
+        final event = diagnostics.whereOp(FilesOp.levelFailed).single;
+        expect('${event.error}', 'StateError');
+        expect(event.stackTrace, isNotNull);
+        expect('${diagnostics.events}', isNot(contains('secret')));
         controller.dispose();
       });
+    });
+
+    test('roots that throw leave none, told with their error and stack', () {
+      final diagnostics = RecordingDiagnostics.install();
+      harness.run((time) {
+        final controller = FileBrowserController(
+          source: _Unruly(rootsThrow: true),
+          intake: harness.intake,
+          selection: harness.selection,
+        );
+        time.flushMicrotasks();
+        expect(controller.roots.value, isEmpty);
+        controller.dispose();
+      });
+      final event = diagnostics.whereOp(FilesOp.rootsFailed).single;
+      expect(event.fields, {'code': 'threw.StateError'});
+      expect('${event.error}', 'StateError');
+      expect(event.stackTrace, isNotNull);
     });
 
     test('a vanished volume goes back to the root from any depth', () {

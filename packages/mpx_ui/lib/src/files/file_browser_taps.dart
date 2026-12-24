@@ -80,10 +80,6 @@ sealed class FileBrowserTrigger {
   const factory FileBrowserTrigger.systemRootTap() =
       FileBrowserTrigger$SystemRootTap;
 
-  /// A long press on a folder, a root or a host's action row.
-  const factory FileBrowserTrigger.rowLongPress() =
-      FileBrowserTrigger$RowLongPress;
-
   /// The system file picker returned with files.
   const factory FileBrowserTrigger.systemPickReturned() =
       FileBrowserTrigger$SystemPickReturned;
@@ -155,12 +151,6 @@ final class FileBrowserTrigger$GalleryRootTap extends FileBrowserTrigger {
 final class FileBrowserTrigger$SystemRootTap extends FileBrowserTrigger {
   /// Creates the trigger.
   const FileBrowserTrigger$SystemRootTap();
-}
-
-/// [FileBrowserTrigger.rowLongPress].
-final class FileBrowserTrigger$RowLongPress extends FileBrowserTrigger {
-  /// Creates the trigger.
-  const FileBrowserTrigger$RowLongPress();
 }
 
 /// [FileBrowserTrigger.systemPickReturned].

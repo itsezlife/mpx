@@ -7,6 +7,18 @@ import 'package:mpx_library/src/files/file_sort.dart';
 sealed class FileSourceException implements Exception {
   const FileSourceException(this.root);
 
+  /// The root does not open: its access is [access].
+  const factory FileSourceException.rootUnavailable(
+    FileRootId root,
+    FileRootAccess access,
+  ) = FileRootUnavailable;
+
+  /// The root opens and the level does not; [code] is the platform's.
+  const factory FileSourceException.levelUnreadable(
+    FileRootId root, {
+    String? code,
+  }) = FileLevelUnreadable;
+
   /// The root asked.
   final FileRootId root;
 }

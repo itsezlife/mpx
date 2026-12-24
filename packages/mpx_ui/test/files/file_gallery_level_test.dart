@@ -43,7 +43,7 @@ final class _Host {
 
   final FakeMediaLibrary library;
   final FakeFileSource source = FakeFileSource()..addRoot(gallery);
-  final LibraryAlbumChoice albums = LibraryAlbumChoice();
+  late final LibraryAlbumChoice albums = LibraryAlbumChoice(library);
   final List<FileBrowserEvent> events = [];
   FileBrowserSelection selection = OrderedFileSelection();
   late final FileBrowserController browser;
@@ -86,9 +86,10 @@ final class _Host {
       clock.dispose();
       await library.dispose();
     });
-    final body = ValueListenableBuilder(
-      valueListenable: browser.levels,
-      builder: (context, levels, _) => Column(
+    final body = ListenableBuilder(
+      listenable: Listenable.merge([browser.levels, browser.change]),
+      // As the browser's list does, a level is drawn until it has given way.
+      builder: (context, _) => Column(
         children: [
           SizedBox(
             height: 56,
@@ -100,7 +101,7 @@ final class _Host {
                   onTap: browser.back,
                   child: const SizedBox.square(dimension: 48),
                 ),
-                if (ownHeader && levels.last is FileBrowserLevel$Gallery)
+                if (ownHeader && browser.level is FileBrowserLevel$Gallery)
                   Expanded(
                     child: FileGalleryTitle(
                       albums: albums,
@@ -115,8 +116,9 @@ final class _Host {
             ),
           ),
           Expanded(
-            child: switch (levels.last) {
-              FileBrowserLevel$Gallery() => FileGalleryLevel(
+            child: switch ((browser.level, browser.change.value?.from)) {
+              (FileBrowserLevel$Gallery(), _) ||
+              (_, FileBrowserLevel$Gallery()) => FileGalleryLevel(
                 controller: browser,
                 library: library,
                 albums: ownHeader ? albums : null,
@@ -165,6 +167,38 @@ final class _Host {
     expectThemedText(tester, within: find.byType(FileGalleryLevel));
     expectThemedText(tester, within: find.byType(FileGalleryTitle));
   }
+}
+
+/// A host's selection that holds one thing no pick can name, picked first.
+final class _WithOneElsewhere implements FileBrowserSelection {
+  final OrderedFileSelection _files = OrderedFileSelection();
+
+  @override
+  List<FilePick> get picks => _files.picks;
+
+  @override
+  bool get isEmpty => false;
+
+  @override
+  bool contains(FilePick pick) => _files.contains(pick);
+
+  @override
+  int? orderOf(FilePick pick) => switch (_files.orderOf(pick)) {
+    final order? => order + 1,
+    null => null,
+  };
+
+  @override
+  FileRefusal? refusalOf(FilePick pick) => _files.refusalOf(pick);
+
+  @override
+  FileToggle toggle(FilePick pick) => _files.toggle(pick);
+
+  @override
+  void addListener(VoidCallback listener) => _files.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _files.removeListener(listener);
 }
 
 Offset _checkOf(WidgetTester tester, int index) =>
@@ -240,6 +274,17 @@ void main() {
       h.browser.tap(fileNamed('b.txt'));
       expect(h.picks, hasLength(3));
       await h.enter(tester);
+      expect(tester.widget<LibraryGridCell>(_cell(2)).order, 2);
+    });
+
+    testWidgets('are numbered by the selection, which may hold more than it '
+        'can name', (tester) async {
+      final h = _Host()..selection = _WithOneElsewhere();
+      await h.pump(tester);
+      await h.enter(tester);
+      await tester.tap(_cell(2));
+      await _Host.settle(tester);
+      expect(h.picks, [_pick(2)]);
       expect(tester.widget<LibraryGridCell>(_cell(2)).order, 2);
     });
 
@@ -363,8 +408,8 @@ void main() {
       await tester.tapAt(_checkOf(tester, 1));
       await _Host.settle(tester);
       expect(h.refusals, [
-        (_pick(3), FileRefusal.filtered),
-        (_pick(1), FileRefusal.cap),
+        (_pick(3), const FileRefusal.filtered()),
+        (_pick(1), const FileRefusal.cap()),
       ]);
       expect(h.picks, [_pick(0)]);
     });

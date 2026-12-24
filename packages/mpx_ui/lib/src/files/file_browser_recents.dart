@@ -104,7 +104,7 @@ final class FileRecentsReader extends ValueNotifier<FileRecentsPhase> {
     _next = null;
     switch (outcome) {
       case final RecentFilesOutcome$Page page:
-        _land(page.sortedBy(sort));
+        if (source case final source?) _land(source.kind, page.sortedBy(sort));
       case RecentFilesOutcome$Nothing():
         value = const FileRecentsPhase.none();
       case RecentFilesOutcome$Failed():
@@ -115,16 +115,21 @@ final class FileRecentsReader extends ValueNotifier<FileRecentsPhase> {
   /// Reads the next page of up to [limit] files; nothing while one is being
   /// read or when none follows.
   Future<void> loadMore({int? limit}) async {
-    final phase = value;
-    final source = _source;
-    if (phase is! FileRecentsPhase$Ready ||
-        phase.loadingMore ||
-        !phase.hasMore ||
-        source == null) {
-      return;
+    if ((value, _source) case (
+      FileRecentsPhase$Ready(:final files, loadingMore: false, hasMore: true),
+      final source?,
+    )) {
+      await _readMore(source, files, limit ?? pageSize);
     }
+  }
+
+  Future<void> _readMore(
+    RecentFiles source,
+    List<IntakeFile> files,
+    int limit,
+  ) async {
     final reading = _reading;
-    final FileRecentsPhase$Ready(:files, :kind) = phase;
+    final kind = source.kind;
     value = FileRecentsPhase.ready(
       files,
       kind: kind,
@@ -133,11 +138,7 @@ final class FileRecentsReader extends ValueNotifier<FileRecentsPhase> {
     );
     RecentFilesOutcome outcome;
     try {
-      outcome = await source.page(
-        limit: limit ?? pageSize,
-        cursor: _next,
-        sort: _sort,
-      );
+      outcome = await source.page(limit: limit, cursor: _next, sort: _sort);
     } on Object catch (error, stackTrace) {
       outcome = FilesOp.reportRecents(
         kind,
@@ -152,24 +153,25 @@ final class FileRecentsReader extends ValueNotifier<FileRecentsPhase> {
         final all = [...files, ...more];
         // A source with an order of its own is sorted whole, not by page.
         _land(
+          kind,
           RecentFilesOutcome$Page(
             order == _sort ? all : _sort.sorted(all),
             next: outcome.next,
           ),
         );
       case RecentFilesOutcome$Nothing() || RecentFilesOutcome$Failed():
-        _land(RecentFilesOutcome$Page(files));
+        _land(kind, RecentFilesOutcome$Page(files));
     }
   }
 
   /// Drops every answer still to come.
   void close() => _reading++;
 
-  void _land(RecentFilesOutcome$Page page) {
+  void _land(RecentFilesKind kind, RecentFilesOutcome$Page page) {
     _next = page.next;
     value = FileRecentsPhase.ready(
       page.files,
-      kind: _source!.kind,
+      kind: kind,
       hasMore: page.next != null,
     );
   }

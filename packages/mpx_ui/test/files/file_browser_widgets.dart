@@ -42,6 +42,9 @@ final FileBrowserLabels testLabels = FileBrowserLabels(
   loading: 'Loading',
   noFiles: const FileBrowserText('No recent files'),
   emptyFolder: const FileBrowserText('Empty folder', 'Nothing in it'),
+  pickedElsewhere: 'Picked elsewhere',
+  searchFailed: (query) =>
+      FileBrowserText('Search failed', 'Not all of $query'),
   noResults: (query) => FileBrowserText('No results', 'Nothing for $query'),
   noAccess: (access) => FileBrowserText('No access', access.name),
   allowAccess: 'Allow',
@@ -62,6 +65,7 @@ final class BrowserPump {
   List<FileBrowserAction> actions = const [];
   FileBrowserLevelBuilder? gallery;
   FilePressBuilder? press;
+  Widget? Function(BuildContext, FileBrowserNotice)? noticePicture;
   TextDirection direction = TextDirection.ltr;
   bool disableAnimations = false;
   TextScaler textScaler = TextScaler.noScaling;
@@ -90,7 +94,12 @@ final class BrowserPump {
     ),
   );
 
-  FileBrowserSkin get skin => FileBrowserSkin(labels: testLabels, press: press);
+  FileBrowserSkin get skin => FileBrowserSkin(
+    style: harness.style,
+    labels: testLabels,
+    press: press,
+    noticePicture: noticePicture,
+  );
 
   /// Shows the browser. [around] puts more than the list on the screen.
   Future<void> show({Widget Function(Widget list)? around}) async {

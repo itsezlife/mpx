@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/src/files/folder_recent_files.dart';
 import 'package:mpx_library/testing.dart';
@@ -53,6 +54,17 @@ void main() {
     final files = FolderRecentFiles(() async => [folder.path]);
     expect(files.kind, RecentFilesKind.local);
     expect(await names(files), ['b.txt', 'E.txt', 'a.txt', 'd.txt', 'C.txt']);
+  });
+
+  test('a folder that breaks is reported with its error and stack, never its '
+      'path', () async {
+    final diagnostics = RecordingDiagnostics.install();
+    final files = FolderRecentFiles(() async => ['${_downloads().path}/a.txt']);
+    expect(await files.page(limit: 5), isA<RecentFilesOutcome$Failed>());
+    final event = diagnostics.whereOp(FilesOp.recentsFailed).single;
+    expect('${event.error}', startsWith('FileSystemException'));
+    expect(event.stackTrace, isNotNull);
+    expect('${diagnostics.events}', isNot(contains('a.txt')));
   });
 
   test('several folders come as one list, a folder named twice once', () async {

@@ -272,7 +272,7 @@ rotation are built in. Tokens come from the host. ADR 0006.
   bottom slot).
 - File browser (ADR 0014): `FileBrowserController` over a file source, recent
   files, a search seam and a selection seam, with `FileBrowserPolicy.$Android`
-  / `$IOS`; the pieces that draw it (list, header, search field, the library
+  / `$IOS` for behaviour and `FileBrowserStyle` for the look; the pieces that draw it (list, header, search field, the library
   grid as a level), `FileBrowser` for a host with no header of its own, and
   `FileRow` with its badge. No in-app screen on desktop and web.
 

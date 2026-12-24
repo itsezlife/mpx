@@ -35,8 +35,9 @@
 /// host's units.
 ///
 /// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
-/// on a platform; its `outcomeOf` answers what a tap, a long press, a
-/// returned system pick or back does in a `FileBrowserState`.
+/// on a platform, `FileBrowserStyle` how it looks there. The policy's
+/// `outcomeOf` answers what a tap, a long press, a returned system pick or
+/// back does in a `FileBrowserState`.
 /// `FileBrowserController` is the headless browser over a file source, recent
 /// files and a host's search: the stack of levels, the search, the sort and
 /// what is picked, each a listenable of its own. The picks go into a
@@ -45,8 +46,8 @@
 ///
 /// `FileBrowser` is the whole of it as one widget, for a route or a panel.
 /// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
-/// the browser piece by piece, in the measures of its policy, with the host's
-/// `FileBrowserSkin`: its `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
+/// the browser piece by piece, with the host's `FileBrowserSkin`: its
+/// `FileBrowserStyle`, `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
 /// press feedback (`FilePressBuilder`). A builder gives the gallery level:
 /// `FileGalleryLevel`, the library grid picking items as files.
 library;
@@ -62,6 +63,7 @@ export 'src/files/file_browser_glyph.dart';
 export 'src/files/file_browser_header.dart';
 export 'src/files/file_browser_level.dart';
 export 'src/files/file_browser_list.dart';
+export 'src/files/file_browser_notice.dart';
 export 'src/files/file_browser_op.dart';
 export 'src/files/file_browser_policy.dart';
 export 'src/files/file_browser_recents.dart' hide FileRecentsReader;
@@ -72,6 +74,7 @@ export 'src/files/file_browser_selection.dart';
 export 'src/files/file_browser_skin.dart';
 export 'src/files/file_browser_style.dart';
 export 'src/files/file_browser_taps.dart';
+export 'src/files/file_browser_title.dart';
 export 'src/files/file_gallery_level.dart';
 export 'src/files/file_gallery_selection.dart';
 export 'src/files/file_level_transition.dart';
@@ -88,6 +91,7 @@ export 'src/gallery/gallery_pager.dart';
 export 'src/gallery/gallery_pager_physics.dart';
 export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
 export 'src/library/edge_auto_scroll.dart';
+export 'src/library/library_album_choice.dart';
 export 'src/library/library_album_menu.dart';
 export 'src/library/library_album_switcher.dart';
 export 'src/library/library_grid.dart';

@@ -7,6 +7,7 @@ import 'package:mpx_ui/src/files/file_browser_policy.dart';
 import 'package:mpx_ui/src/files/file_browser_search_field.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
+import 'package:mpx_ui/src/files/file_browser_title.dart';
 import 'package:mpx_ui/src/files/file_glyph_button.dart';
 import 'package:mpx_ui/src/files/file_tap_guard.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
@@ -41,7 +42,7 @@ class FileBrowserHeader extends StatefulWidget {
   final VoidCallback? onBack;
 
   /// Builds the title of a level (an album switcher over the gallery's);
-  /// null, or an answer of null, for the level's name.
+  /// null, or an answer of null, for a [FileBrowserTitle].
   final Widget? Function(BuildContext context, FileBrowserLevel level)? title;
 
   @override
@@ -65,7 +66,7 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
   @override
   Widget build(BuildContext context) {
     final FileBrowserHeader(:controller, :skin) = widget;
-    final style = controller.policy.header;
+    final style = skin.style.header;
     return MpxTextRoot.wrap(
       context,
       SizedBox(
@@ -226,7 +227,11 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
     required bool searching,
   }) {
     final browser = widget.controller;
-    if (searching || browser.level is FileBrowserLevel$Gallery) return const [];
+    final hasFiles = switch (browser.level) {
+      FileBrowserLevel$Root() || FileBrowserLevel$Folder() => true,
+      FileBrowserLevel$Gallery() => false,
+    };
+    if (searching || !hasFiles) return const [];
     FileGlyphButton button(
       FileBrowserGlyph glyph,
       String label,
@@ -258,40 +263,4 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
         },
     ];
   }
-}
-
-/// The name of a level as a `FileBrowserHeader` draws it, for a host's own
-/// title of that level to fall back on (the gallery's before its albums are
-/// read).
-class FileBrowserTitle extends StatelessWidget {
-  /// Creates the title of [level].
-  const FileBrowserTitle({
-    required this.controller,
-    required this.skin,
-    required this.level,
-    super.key,
-  });
-
-  /// The browser.
-  final FileBrowserController controller;
-
-  /// The words and the colour.
-  final FileBrowserSkin skin;
-
-  /// The level named.
-  final FileBrowserLevel level;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    header: true,
-    child: Text(
-      skin.labels.titleOf(level),
-      style: controller.policy.header.titleStyle.copyWith(
-        color: skin.tokens.title,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-  );
 }

@@ -20,7 +20,8 @@
   and gallery, and iOS's gallery and system picker; `DirectoryFileSource`
   offers a folder of the host's, `CombinedFileSource` joins sources.
   `FakeFileSource` and `FileSourceContract` are in `testing.dart`. Events
-  under category `files` (`FilesOp`). The plugin declares no new permission.
+  under category `files` (`FilesOp`), a failure with its error's type and
+  stack and without a name or a path. The plugin declares no new permission.
 - `LibraryAsset.name`: the original's file name, read with the page. On
   iOS each asset also carries `byteSize` and `mimeType` now, from the
   resource `original` lends (the full-size render of an edit, named after

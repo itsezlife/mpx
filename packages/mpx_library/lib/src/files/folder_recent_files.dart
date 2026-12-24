@@ -8,6 +8,8 @@ import 'package:mpx_library/src/files/files_op.dart';
 import 'package:mpx_library/src/files/recent_files.dart';
 import 'package:mpx_library/src/intake/file_intake.dart';
 
+typedef _Broken = ({String code, Object error, StackTrace stackTrace});
+
 /// The [RecentFiles] of folders on this device: the files directly in them,
 /// as one list.
 ///
@@ -45,8 +47,14 @@ final class FolderRecentFiles implements RecentFiles {
 
     var reading = cursor == null ? null : _reading;
     if (reading == null || reading.sort != sort) {
-      final (:files, :code) = await _read(sort);
-      if (files.isEmpty && code != null) return _failed(code);
+      final (:files, :broken) = await _read(sort);
+      if (broken case (
+        :final code,
+        :final error,
+        :final stackTrace,
+      ) when files.isEmpty) {
+        return _failed(code, error: error, stackTrace: stackTrace);
+      }
       reading = _reading = (files: files, sort: sort);
     }
     final files = reading.files.skip(offset).take(limit).toList();
@@ -63,30 +71,47 @@ final class FolderRecentFiles implements RecentFiles {
     );
   }
 
-  RecentFilesOutcome _failed(String code) =>
-      FilesOp.reportRecents(kind, RecentFilesOutcome.failed(code: code));
+  RecentFilesOutcome _failed(
+    String code, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) => FilesOp.reportRecents(
+    kind,
+    RecentFilesOutcome.failed(code: code),
+    error: error,
+    stackTrace: stackTrace,
+  );
 
-  // The files of every folder that could be read, and the code of the first
-  // one that broke.
-  Future<({List<IntakeFile> files, String? code})> _read(FileSort sort) async {
+  // The files of every folder that could be read, and what the first one that
+  // broke did it with.
+  Future<({List<IntakeFile> files, _Broken? broken})> _read(
+    FileSort sort,
+  ) async {
     final paths = {...await folders()};
     final files = <IntakeFile>[];
-    String? code;
+    _Broken? broken;
     for (final path in paths) {
       try {
         for (final entry in await DirectoryListing.read(path, sort: sort)) {
           if (entry case FileEntry$File(:final file)) files.add(file);
         }
-      } on FileSystemException catch (error) {
+      } on FileSystemException catch (error, stackTrace) {
         switch (error.osError?.errorCode) {
           case _notPermitted || _notFound || _accessDenied:
             break;
           case final errno:
-            code ??= errno == null ? 'failed' : 'errno.$errno';
+            broken ??= (
+              code: errno == null ? 'failed' : 'errno.$errno',
+              error: error,
+              stackTrace: stackTrace,
+            );
         }
       }
     }
     // One folder comes sorted already.
-    return (files: paths.length > 1 ? sort.sorted(files) : files, code: code);
+    return (
+      files: paths.length > 1 ? sort.sorted(files) : files,
+      broken: broken,
+    );
   }
 }

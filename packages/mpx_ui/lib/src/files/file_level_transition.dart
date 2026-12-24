@@ -1,22 +1,17 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 
-/// How a file browser moves from one level to the next and back. Back is the
-/// same motion reversed.
+/// The form in which one level of a file browser gives way to the next, and
+/// back, which is the same motion reversed. How long it takes is the
+/// policy's.
 @immutable
 sealed class FileLevelTransition {
-  const FileLevelTransition({
-    required this.duration,
-    required this.reverseDuration,
-    required this.curve,
-  });
+  const FileLevelTransition({required this.curve});
 
   /// The new level slides in over [FileLevelTransition$SlideFade.shift]
   /// while it fades in; the old one shrinks to
   /// [FileLevelTransition$SlideFade.coveredScale] while it fades out.
   const factory FileLevelTransition.slideFade({
-    required Duration duration,
-    required Duration reverseDuration,
     required Curve curve,
     required double shift,
     required double coveredScale,
@@ -27,20 +22,12 @@ sealed class FileLevelTransition {
   /// [FileLevelTransition$Push.coveredShift] and darkens by
   /// [FileLevelTransition$Push.coveredDim].
   const factory FileLevelTransition.push({
-    required Duration duration,
-    required Duration reverseDuration,
     required Curve curve,
     required double coveredShift,
     double coveredDim,
   }) = FileLevelTransition$Push;
 
-  /// How long entering a level takes.
-  final Duration duration;
-
-  /// How long going back takes.
-  final Duration reverseDuration;
-
-  /// The curve of both.
+  /// The curve, either way.
   final Curve curve;
 }
 
@@ -48,8 +35,6 @@ sealed class FileLevelTransition {
 final class FileLevelTransition$SlideFade extends FileLevelTransition {
   /// Creates the transition.
   const FileLevelTransition$SlideFade({
-    required super.duration,
-    required super.reverseDuration,
     required super.curve,
     required this.shift,
     required this.coveredScale,
@@ -67,8 +52,6 @@ final class FileLevelTransition$SlideFade extends FileLevelTransition {
 final class FileLevelTransition$Push extends FileLevelTransition {
   /// Creates the transition.
   const FileLevelTransition$Push({
-    required super.duration,
-    required super.reverseDuration,
     required super.curve,
     required this.coveredShift,
     this.coveredDim = 0,

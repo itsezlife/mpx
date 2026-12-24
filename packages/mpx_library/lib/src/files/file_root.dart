@@ -35,10 +35,8 @@ sealed class FileReach {
   /// The app lists the root's levels itself.
   const factory FileReach.walked() = FileReach$Walked;
 
-  /// The root opens the system file picker; [location] is where it should
-  /// open, a hint for a picker that takes one.
-  const factory FileReach.systemPicker({Uri? location}) =
-      FileReach$SystemPicker;
+  /// The root opens the system file picker.
+  const factory FileReach.systemPicker() = FileReach$SystemPicker;
 
   /// The root's files are the media library's items.
   const factory FileReach.mediaLibrary() = FileReach$MediaLibrary;
@@ -62,17 +60,13 @@ final class FileReach$Walked extends FileReach {
 /// The [FileReach] of a root that opens the system file picker.
 final class FileReach$SystemPicker extends FileReach {
   /// Creates the reach.
-  const FileReach$SystemPicker({this.location});
-
-  /// Where the picker should open; null for where it opens by itself.
-  final Uri? location;
+  const FileReach$SystemPicker();
 
   @override
-  bool operator ==(Object other) =>
-      other is FileReach$SystemPicker && other.location == location;
+  bool operator ==(Object other) => other is FileReach$SystemPicker;
 
   @override
-  int get hashCode => Object.hash(FileReach$SystemPicker, location);
+  int get hashCode => (FileReach$SystemPicker).hashCode;
 
   @override
   String toString() => 'FileReach.systemPicker()';

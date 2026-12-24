@@ -38,6 +38,7 @@ final class _NativeStorage {
   AndroidReadAccess read = AndroidReadAccess.granted;
   List<AndroidVolume> volumes = [];
   bool fails = false;
+  bool failsRequest = false;
   int requests = 0;
   String? downloads;
 
@@ -57,6 +58,9 @@ final class _NativeStorage {
         );
       case 'requestAccess':
         requests++;
+        if (failsRequest) {
+          throw PlatformException(code: 'busy', message: '/secret');
+        }
         read = AndroidReadAccess.granted;
         return null;
     }
@@ -213,6 +217,27 @@ void main() {
     expect(diagnostics.whereOp(FilesOp.rootsFailed), [
       isMpxEvent(fields: {'code': 'failed'}),
     ]);
+    final event = diagnostics.whereOp(FilesOp.rootsFailed).single;
+    expect('${event.error}', 'PlatformException(failed)');
+    expect(event.stackTrace, isNotNull);
+    expect('${diagnostics.events}', isNot(contains('secret')));
+  });
+
+  test('a refused request keeps its error and its stack', () async {
+    final diagnostics = RecordingDiagnostics.install();
+    native
+      ..read = AndroidReadAccess.notAsked
+      ..failsRequest = true
+      ..volumes = [AndroidVolume(path: contractTree().path, primary: true)];
+    final source = create();
+    addTearDown(source.dispose);
+    await source.roots();
+    await source.requestAccess(_device);
+    final event = diagnostics.whereOp(FilesOp.rootsFailed).single;
+    expect(event.fields, {'code': 'busy'});
+    expect('${event.error}', 'PlatformException(busy)');
+    expect(event.stackTrace, isNotNull);
+    expect('${diagnostics.events}', isNot(contains('secret')));
   });
 
   group('PlatformFileSource', () {
