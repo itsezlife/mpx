@@ -1,6 +1,6 @@
 # ADR 0001: Package topology of mpx
 
-mpx is a pub workspace of eleven packages: nine under the `mpx_` prefix, the
+mpx is a pub workspace of twelve packages: ten under the `mpx_` prefix, the
 bytes cache `http_bytes_cache`, and the umbrella `mpx`. A package boundary
 stands only where a host would otherwise pay for what it does not use: heavy
 native code, platform permissions, or a standalone pure-Dart library. Logical
@@ -48,6 +48,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_ui` | Flutter, optional | Fullscreen viewer with its own tokens (ADR 0006); feed list and pager widgets (ADR 0005) |
 | `mpx_library` | Plugin, optional | The device media library (access, albums, paged assets, changes, originals) and the file intake (system file dialog, system camera, drop, paste); library keys and their fetcher (ADR 0011) |
 | `mpx_capture` | Plugin, optional | Compression, still preparation, the camera session and round video; CameraX, Media3 Transformer, MediaCodec and AVFoundation capture code (ADR 0007, 0011); the `MediaPreparation` implementation over `MediaPreparer` |
+| `mpx_editor` | Flutter, optional | The media editor over the core's edit recipe: engines, render, session, shell, skin and shaders (ADR 0014) |
 | `mpx_transfer` | Plugin, optional | Transfer jobs (uploads, tracked downloads) and their query on the `Transfers` facade; the journal; the upload scheduler with lanes; the `UploadTransport` seam and its multipart, tus and numbered-parts adapters; publish jobs and the publisher registry; the `TrackedTransfers` implementation; the OS envelope's native part (Android user-initiated job and `dataSync` service with their notification, iOS continued-processing and background tasks) (ADR 0012) |
 | `mpx` | Plugin | Composition root `MpxStack.create(...)`; the `ContentFetcher` adapter `BytesCacheFetcher` over `http_bytes_cache`; device signals (network class, power saving, thermal status); the set's README and example app |
 
@@ -61,6 +62,7 @@ mpx_video_decoder  -> mpx_core
 mpx_svg            -> mpx_core
 mpx_player         -> mpx_core, http_bytes_cache
 mpx_library        -> mpx_core
+mpx_editor         -> mpx_core
 mpx_ui             -> mpx_player, mpx_core, mpx_library
 mpx_capture        -> mpx_core, http_bytes_cache
 mpx_transfer       -> mpx_core, http_bytes_cache
@@ -77,7 +79,8 @@ mpx                -> mpx_core, http_bytes_cache
 
 `mpx_core` and `http_bytes_cache` never depend on each other; `mpx` joins
 them. `mpx` never depends on `mpx_lottie`, `mpx_video_decoder`, `mpx_svg`,
-`mpx_player`, `mpx_ui`, `mpx_library`, `mpx_capture` or `mpx_transfer`: the
+`mpx_player`, `mpx_ui`, `mpx_editor`, `mpx_library`, `mpx_capture` or
+`mpx_transfer`: the
 host passes decoders into the stack and wires the optional packages itself,
 so taking `mpx` never links FFmpeg, Media3, camera or transfer code.
 
@@ -109,7 +112,7 @@ the same mapping `mpx`'s fetcher uses, so no edge to `mpx` is needed.
 | Platform permissions | `mpx_capture` (camera, microphone), `mpx_library` (photo library, the camera through the system camera intent), `mpx_transfer` (user-initiated data transfer jobs, the `dataSync` foreground service, background task registration; the host declares the permissions when it asks for `system` durability) |
 | A standalone pure-Dart library with value outside media | `http_bytes_cache` |
 | A dependency that constrains the host's resolution (an exact upper bound on a common package) | `mpx_svg` (the SVG compiler pins `xml` exactly) |
-| Large optional UI | `mpx_ui` |
+| Large optional UI | `mpx_ui`, `mpx_editor` |
 | Wiring that would otherwise force an edge between two of the above | `mpx` |
 
 Anything else is a folder under `lib/src/`. A new package needs one of these
@@ -134,7 +137,7 @@ reasons.
 | Fakes | Exported only from `testing.dart`; `flutter_test` stays a regular dependency |
 | Native code | Lives in the package whose Dart code calls it; plugins are single, not federated; a plugin may also carry a build hook |
 | Native names | C symbols, libraries, asset ids, channel ids and env vars start with `mpx_` / `dev.mpx.` / `MPX_` and the component that owns them (ADR 0009) |
-| Optional layers | `mpx_ui`, `mpx_library`, `mpx_capture` and `mpx_transfer` are opt-in; nothing below imports them, and none of them imports another except `mpx_ui -> mpx_library` (for its library grid). They meet at seams in `mpx_core` |
+| Optional layers | `mpx_ui`, `mpx_editor`, `mpx_library`, `mpx_capture` and `mpx_transfer` are opt-in; nothing below imports them, and none of them imports another except `mpx_ui -> mpx_library` (for its library grid). They meet at seams in `mpx_core` |
 | Identity | Media is keyed by `MediaKey`, never by URL |
 
 `mpx_transfer` follows ADR 0008: one package, not federated, with Swift
@@ -247,6 +250,8 @@ mpx_ui             -> mpx_editor   (new edge)
   player.
 - `mpx_ui -> mpx_editor` joins `mpx_ui -> mpx_library` as the second edge
   between optional packages. `mpx` depends on neither new package.
+- `mpx_editor` is in the workspace and in the tables above; `mpx_segmentation`
+  and the `mpx_ui -> mpx_editor` edge join them with the code that needs them.
 
 ## Settled in implementation
 

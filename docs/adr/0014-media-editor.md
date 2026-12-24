@@ -53,6 +53,28 @@ re-encode when trimmed), the paused frame's match with the player (native
 redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG), and
 the frame asset of an animated entity.
 
+## Settled in implementation
+
+- **Folders of `mpx_editor`**, bottom up: `policy` and `text`; the engines
+  `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
+  `session`; `shell`; `skin`. A folder imports only the layers under its own;
+  an engine imports no widgets, so its view on the canvas lives in `render`.
+  The package's structure test holds this.
+- **`policy` lies under the engines.** It holds the tool ids, the tool table's
+  types and `EditEnvironment` (platform, live width class, live input class).
+  The session names tools and each engine picks its own policy preset by the
+  environment, so neither may need the shell. The scenarios and `EditPolicy`,
+  the shell's own behaviour, are in `shell`.
+- ***Can* is two values**: a scenario's row and `EditReach`, what the engines
+  do per platform and kind of source. A host's scenario is read through the
+  same reach. `EditStage.landed` says how far the video work has come; a
+  milestone that completes a stage moves it.
+- **No regional blur on video on any platform**, although the iOS reference's
+  row names it: the video chain has no second pass.
+- **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
+  `mpx_ui`, and the core has no surface of its own to keep a root for.
+- **Narrow is up to 800 logical pixels**, the web reference's own bound.
+
 ## Rejected
 
 | Alternative | Why not |

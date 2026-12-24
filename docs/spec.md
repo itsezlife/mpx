@@ -51,7 +51,7 @@ domain (rich text, packs, the glyph atlas, embeds, presets).
   download service).
 - HLS on Apple. Apple v1 plays progressive MP4 only; HLS comes later through a
   loopback HTTP proxy for segments (ADR 0004).
-- The in-app camera for regular photo and video, and the pre-send editor.
+- The in-app camera for regular photo and video.
 - Upload while recording or converting. The capture output seam keeps it
   possible; v1 uploads the finished file.
 - FFmpeg encoders. The FFmpeg build stays decode-only under LGPL.
@@ -79,6 +79,7 @@ mpx_video_decoder        ---> mpx_core                    (+ build hook: FFmpeg 
 mpx_svg                  ---> mpx_core                    (SVG decoder: sanitizer, limits, worker compile)
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
+mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
                               mpx_library                 library grid)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
@@ -89,8 +90,8 @@ mpx                      ---> mpx_core, http_bytes_cache  (plugin: composition r
 ```
 
 `mpx_core` and `http_bytes_cache` do not depend on each other; `mpx` joins
-them. `mpx` depends on no decoder, player, UI, library, capture or transfer
-package; the host passes decoders into the stack and wires the optional
+them. `mpx` depends on no decoder, player, UI, editor, library, capture or
+transfer package; the host passes decoders into the stack and wires the optional
 packages. `mpx_ui` takes no edge to `mpx_capture`: the library grid leaves a
 camera slot the host fills (ADR 0011). The other optional packages meet at
 two seams in `mpx_core`, `MediaPreparation` and `TrackedTransfers`, never
@@ -270,6 +271,24 @@ rotation are built in. Tokens come from the host. ADR 0006.
   library access state with its banners, and the **picker-mode viewer**
   (`PickerViewer`, the viewer under the picker's check, counter and host
   bottom slot).
+
+### mpx_editor
+
+The optional media editor over the core's `EditRecipe`. ADR 0014.
+
+- Layers as folders, dependencies pointing down: engines (`crop`, `adjust`,
+  `paint`, `entities`, `cutout`, `video`; one headless controller each, no
+  widgets, no sibling), `render`, `session`, `shell`, `skin`. A host takes one
+  tool, its own screen over the session and canvas, or the full editor.
+- An **edit scenario** (`EditScenario.attach`, `replace`, `avatar`,
+  `avatarCropOnly`, `sticker`, `wallpaper`) is const data: an `EditToolTable`,
+  a `CropFrame`, an `OutputSpec` and `EditLimits`.
+- The **tool policy**: a scenario's rows give the tools on by default and the
+  ones a host may turn on, per platform and kind of source; `EditReach` leaves
+  out what the engines cannot do there. `EditPolicy.$Android`, `$IOS`,
+  `$Desktop`, `$Web` hold the behaviour, chosen by a live `EditEnvironment`
+  (platform, width class, input class); `EditPolicyScope` is the host's way in.
+- The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
 
 ### mpx_library
 
@@ -465,7 +484,8 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - Native names (C symbols, libraries, asset ids, channel ids, env vars) start
   with the `mpx` prefix and the owning component: `mpx_lottie_*`, `dev.mpx.frame_texture`,
   `MPX_VIDEO_FFMPEG_DIR`, `http_bytes_cache_*` / `hbc_*`. No `chat_` remains.
-- `mpx_ui`, `mpx_library`, `mpx_capture` and `mpx_transfer` are optional.
+- `mpx_ui`, `mpx_editor`, `mpx_library`, `mpx_capture` and `mpx_transfer` are
+  optional.
   Nothing below them imports them, and none imports another except
   `mpx_ui -> mpx_library`; they meet at seams in `mpx_core` (ADR 0012).
 - No citations of the source clients (file names, line numbers, client names) in
