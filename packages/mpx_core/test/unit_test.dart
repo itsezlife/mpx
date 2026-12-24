@@ -123,6 +123,7 @@ import 'video/fake_video_effect_chain_test.dart'
 import 'video/fake_video_frame_reader_test.dart'
     as fake_video_frame_reader_test;
 import 'video/fake_video_surface_test.dart' as fake_video_surface_test;
+import 'video/late_picture_test.dart' as late_picture_test;
 import 'video/video_tone_test.dart' as video_tone_test;
 import 'widget/asset_cache_provider_test.dart' as asset_cache_provider_test;
 import 'widget/asset_view_round_test.dart' as asset_view_round_test;
@@ -256,5 +257,6 @@ void main() {
   group('fake_video_effect_chain_test', fake_video_effect_chain_test.main);
   group('fake_video_frame_reader_test', fake_video_frame_reader_test.main);
   group('fake_video_surface_test', fake_video_surface_test.main);
+  group('late_picture_test', late_picture_test.main);
   group('video_tone_test', video_tone_test.main);
 }

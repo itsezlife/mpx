@@ -58,6 +58,12 @@ flutter:
     - assets/named.mp4
     - assets/named_turned.mp4
     - assets/named_hlg.mp4
+    # 2 s, 30 fps, 320x180, sound from 0 and a picture that begins later: at
+    # 500 ms by an empty edit, at 67 ms as frames reordered without an edit
+    # list. Grey, white for frames 30 to 32, and a beep in the silence; ffmpeg's
+    # sources. Also in mpx_capture's example.
+    - assets/late_empty_edit.mp4
+    - assets/late_no_edit_list.mp4
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

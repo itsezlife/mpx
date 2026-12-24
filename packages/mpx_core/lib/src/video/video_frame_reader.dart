@@ -17,7 +17,8 @@ final class VideoFrame {
   /// Creates the frame.
   const VideoFrame({required this.time, required this.image});
 
-  /// When it shows in the video; not after the asked time for an exact one.
+  /// When it shows in the video; not after the asked time for an exact one,
+  /// but where the first frame shows later than that.
   final Duration time;
 
   /// The picture, upright and as the file holds it, without the effects a
@@ -41,7 +42,8 @@ final class VideoFrame {
 /// `VideoFrameReaderContract` (in `testing.dart`) holds every implementation
 /// to this.
 abstract interface class VideoFrameReader {
-  /// The frame at [position], which is clamped to the video.
+  /// The frame at [position], which is clamped to the video's picture: where
+  /// that begins later than its sound, the first frame stands for the start.
   ///
   /// The longer side is at most [maxSide] pixels, the shape kept and never
   /// scaled up; without it the frame comes at its full size.

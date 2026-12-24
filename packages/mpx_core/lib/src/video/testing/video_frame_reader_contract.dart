@@ -16,6 +16,7 @@ final class VideoFrameReaderHarness {
     required this.frameDuration,
     required this.release,
     this.unreadable,
+    this.firstFrame = Duration.zero,
   });
 
   /// The implementation under test, over a video that reads.
@@ -36,6 +37,10 @@ final class VideoFrameReaderHarness {
   /// A reader over something that is no video, or null when none can be
   /// made.
   final VideoFrameReader? unreadable;
+
+  /// When the video's first frame shows: later than zero where its sound
+  /// begins before its picture. Half a second at most.
+  final Duration firstFrame;
 }
 
 /// The contract every [VideoFrameReader] meets: the frame of a time, at the
@@ -73,8 +78,10 @@ abstract final class VideoFrameReaderContract {
       test('clamps the time to the video', () async {
         expect(
           (await frameAt(const Duration(seconds: -1))).time,
-          Duration.zero,
+          harness.firstFrame,
         );
+        // Where there is no picture yet, the first one stands for it.
+        expect((await frameAt(Duration.zero)).time, harness.firstFrame);
 
         final last = await frameAt(harness.duration * 2);
         expect(last.time, lessThanOrEqualTo(harness.duration));
@@ -137,7 +144,7 @@ abstract final class VideoFrameReaderContract {
         cancellation.cancel();
 
         expect(await cancelled, isNull);
-        expect((await next).time, Duration.zero);
+        expect((await next).time, harness.firstFrame);
       });
 
       test('a video that cannot be read fails', () async {

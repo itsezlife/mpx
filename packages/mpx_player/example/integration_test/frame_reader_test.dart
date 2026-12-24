@@ -24,6 +24,7 @@ void main() {
     required MediaDimensions size,
     required Duration duration,
     required Duration frameDuration,
+    Duration firstFrame = Duration.zero,
   }) => group(name, () {
     VideoFrameReaderContract.run(() {
       final reader = media.backend.openFrames(key);
@@ -36,6 +37,7 @@ void main() {
         frameDuration: frameDuration,
         release: reader.release,
         unreadable: unreadable,
+        firstFrame: firstFrame,
       );
     });
   });
@@ -57,6 +59,25 @@ void main() {
       size: const MediaDimensions(108, 192),
       duration: const Duration(seconds: 6),
       frameDuration: const Duration(milliseconds: 40),
+    );
+  }
+
+  // Rounded up to the microsecond, as the reader tells it.
+  for (final (name, key, first) in [
+    ('begins at 500 ms', LocalMedia.late, const Duration(milliseconds: 500)),
+    (
+      'begins at 67 ms, unlisted',
+      LocalMedia.lateUnlisted,
+      const Duration(microseconds: 66667),
+    ),
+  ]) {
+    contract(
+      name,
+      key,
+      size: const MediaDimensions(320, 180),
+      duration: const Duration(seconds: 2) + first,
+      frameDuration: const Duration(milliseconds: 34),
+      firstFrame: first,
     );
   }
 
