@@ -7,11 +7,11 @@
   implementation of `mpx_core`'s `PixelEncoder`.
 - Edited videos on Android, iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
-  quarter turns, mirror and the overlay image are applied, HDR is reduced to
-  SDR, and the thumbnail is of the result. When no pixel changes and the start
-  is kept the samples are copied. Elsewhere, and for colour changes, a cutout or moving content,
-  the item fails with `unsupportedEdits`; with `missingFile` when a file of
-  the edits is gone.
+  quarter turns, mirror, colour changes and the overlay image are applied, HDR
+  is reduced to SDR, and the thumbnail is of the result. When no pixel changes
+  and the start is kept the samples are copied. Elsewhere, and for a colour
+  tool for stills, a cutout or moving content, the item fails with
+  `unsupportedEdits`; with `missingFile` when a file of the edits is gone.
 - Android: an HDR video that is compressed comes out as SDR H.264, edited or
   not. On a phone that encodes HDR it used to come out as HDR H.265.
 - Android: a source's duration is its longest track's, so sound that goes on

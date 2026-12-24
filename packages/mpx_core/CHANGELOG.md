@@ -19,6 +19,11 @@
   `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
   live colour changes, with `AdjustSupport` saying which it can draw.
   `SubjectSegmenter` finds the subjects of a still.
+- `VideoTone` holds the colour changes of a video as the platform sides read
+  them, and `VideoTone.support` the tools a video can have. On Android the
+  package brings `VideoTone` and `ToneProgram` (Kotlin), the OpenGL ES program
+  the export and the player draw with. `VideoToneParity` in `testing.dart`
+  holds a renderer to the formulas.
 - `VideoOutput` works out what sending a video makes of it before anything
   runs: the frame, the length, whether samples are copied, and about how many
   bytes. `SourceVideo`, `SourceCodec` and `CompressionPlan` moved here from

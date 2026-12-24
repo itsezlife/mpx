@@ -5,14 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/canvas/canvas_snap_track.dart';
+import 'package:mpx_editor/src/color/color_memory.dart';
 import 'package:mpx_editor/src/entities/entities_policy.dart';
 import 'package:mpx_editor/src/entities/entities_scene.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
 import 'package:mpx_editor/src/entities/entity_pick.dart';
-import 'package:mpx_editor/src/entities/entity_snap_track.dart';
 import 'package:mpx_editor/src/entities/entity_text_look.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
+import 'package:mpx_editor/src/policy/editor_memory.dart';
 
 /// Gives the size of a text at scale 1, in source pixels.
 typedef EntityTextMeasure = SourceSize Function(EditEntity$Text text);
@@ -50,24 +52,35 @@ final class EntitiesController
   ///
   /// [policy] is the preset of [environment] when null, and that is this
   /// platform's when null; a policy that was not given goes on following what
-  /// the user points with. [look] is how a new text looks. [measureText] is
-  /// the size the render draws a text at when null.
+  /// the user points with. [look] is how a new text looks; when null, the
+  /// preset look in the colour the last text had, by what [memory] holds.
+  /// [measureText] is the size the render draws a text at when null.
   EntitiesController({
     required this.source,
     EntitiesPart? part,
     EntitiesPolicy? policy,
     EditEnvironment? environment,
-    EntityTextLook look = const EntityTextLook(),
+    EntityTextLook? look,
+    EditorMemory? memory,
     EntityTextMeasure? measureText,
-  }) : _look = look,
-       _measureText = measureText,
-       _painters = EntityTextPainters(source) {
+  }) : _look = look ?? const EntityTextLook(),
+       _colors = ColorMemory(memory),
+       _measureText = measureText {
     final place = environment ?? _thisPlatform;
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
     _environment = policy == null ? place : null;
+    _painters = EntityTextPainters(source, typefaces: _policy.typefaces);
     _entities = [...?part?.entities];
     _reported = _part;
     _state = ValueNotifier(_buildState());
+    if (look == null) unawaited(_recallColor());
+  }
+
+  Future<void> _recallColor() async {
+    final color = await _colors.colorOf(ColorMemory.text);
+    // What the user chose meanwhile counts.
+    if (color == null || _isDisposed || _hasChosenColor) return;
+    _look = _look.copyWith(color: color);
   }
 
   static EditEnvironment get _thisPlatform => EditEnvironment(
@@ -86,11 +99,13 @@ final class EntitiesController
   final MediaDimensions source;
 
   final EntityTextMeasure? _measureText;
-  final EntityTextPainters _painters;
+  late EntityTextPainters _painters;
   late EntitiesPolicy _policy;
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
   EntityTextLook _look;
+  final ColorMemory _colors;
+  bool _hasChosenColor = false;
 
   late final ValueNotifier<EntitiesState> _state;
   final ValueNotifier<EntitiesScene?> _scene = ValueNotifier(null);
@@ -132,6 +147,10 @@ final class EntitiesController
   void _follow(EntitiesPolicy policy) {
     if (policy == _policy) return;
     _finish();
+    if (policy.typefaces != _policy.typefaces) {
+      _painters.dispose();
+      _painters = EntityTextPainters(source, typefaces: policy.typefaces);
+    }
     _policy = policy;
     _publish();
   }
@@ -391,11 +410,15 @@ final class EntitiesController
     _publish();
   }
 
-  /// The text being edited says [text] now, with [pictures] inside it.
+  /// The text being edited says [text] now, with [pictures] inside it. A
+  /// large paste makes its letters smaller ([EntitiesPolicy.pasteFit]).
   void editText(String text, {Iterable<InlinePicture> pictures = const []}) {
     final edited = selected;
     if (_edit == null || edited is! EditEntity$Text) return;
-    _replace(edited.copyWith(text: text, pictures: pictures));
+    final next = edited.copyWith(text: text, pictures: pictures);
+    final isPaste =
+        text.length - edited.text.length >= _policy.pasteFit.leastLetters;
+    _replace(isPaste ? _fitted(next) : next);
     _publish();
   }
 
@@ -441,6 +464,10 @@ final class EntitiesController
       align: align,
       size: fontSize,
     );
+    if (color != null) {
+      _hasChosenColor = true;
+      if (isDone) unawaited(_colors.keep(ColorMemory.text, color));
+    }
     if (selected case final EditEntity$Text text) {
       _replace(
         text.copyWith(
@@ -790,10 +817,10 @@ final class EntitiesController
     final snapping = _policy.snapping;
     final width = _shown.result.width;
     final reach = math.max(snapping.reach, snapping.reachShare * width);
-    EntitySnapTrack<EntityGuide> side(
+    CanvasSnapTrack<EntityGuide> side(
       double value,
       Map<EntityGuide, double> places,
-    ) => EntitySnapTrack(
+    ) => CanvasSnapTrack(
       value,
       places,
       reach: reach,
@@ -815,7 +842,7 @@ final class EntitiesController
       selectedBefore: selectedBefore,
       x: side(box.center.dx, _placesAcross(box)),
       y: side(box.center.dy, _placesDown(box)),
-      angle: EntitySnapTrack(
+      angle: CanvasSnapTrack(
         box.degrees,
         _anglesNear(box.degrees),
         reach: snapping.angleReach,
@@ -1180,6 +1207,26 @@ final class EntitiesController
     if (_isBlank(_find(edit.id))) _remove(edit.id);
   }
 
+  // In the letters' size that lets it be as high as a paste may.
+  EditEntity$Text _fitted(EditEntity$Text text) {
+    final EntityPasteFit(:heightShare, :step) = _policy.pasteFit;
+    final most =
+        _visible.height * heightShare / (_shown.scale * text.placement.scale);
+    final least = math.min(text.size, _policy.minTextSize);
+    var size = text.size;
+    var fitted = text;
+    for (
+      var height = _sizeOf(text).height;
+      height > most && size > least;
+      height = _sizeOf(fitted).height
+    ) {
+      size = math.max(least, size * (step ?? most / height));
+      fitted = text.copyWith(size: size);
+      if (step == null) break;
+    }
+    return fitted;
+  }
+
   static bool _isBlank(EditEntity? entity) =>
       entity is EditEntity$Text && entity.text.trim().isEmpty;
 
@@ -1325,8 +1372,7 @@ final class EntitiesController
     final EntityPlacement(:center, :scale, :angle, :mirrored) =
         entity.placement;
     final size = switch (entity) {
-      EditEntity$Text() =>
-        _measureText?.call(entity) ?? _painters.of(entity).size,
+      EditEntity$Text() => _sizeOf(entity),
       EditEntity$Host(:final baseSize) => baseSize,
       EditEntity$Photo(:final baseSize) => baseSize,
     };
@@ -1340,6 +1386,9 @@ final class EntitiesController
       inset: _policy.frameInset,
     );
   }
+
+  SourceSize _sizeOf(EditEntity$Text text) =>
+      _measureText?.call(text) ?? _painters.of(text).size;
 
   // Nearer to a handle than to the middle: a small entity can still be moved.
   bool _isOnHandle(Offset position) {
@@ -1498,9 +1547,9 @@ final class _Gesture {
   final List<EditEntity> before;
   final EntityId? selectedBefore;
 
-  final EntitySnapTrack<EntityGuide> x;
-  final EntitySnapTrack<EntityGuide> y;
-  final EntitySnapTrack<int> angle;
+  final CanvasSnapTrack<EntityGuide> x;
+  final CanvasSnapTrack<EntityGuide> y;
+  final CanvasSnapTrack<int> angle;
 
   Offset baseFocus = Offset.zero;
   double baseSpan = 1;

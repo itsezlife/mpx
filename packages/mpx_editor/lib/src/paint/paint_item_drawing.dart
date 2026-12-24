@@ -19,8 +19,8 @@ sealed class PaintItemDrawing {
       PaintItem$Stroke(:final brush) => switch (brush) {
         PaintBrush.pen => _Filled(color, _outline(item, 1)),
         PaintBrush.marker => _Filled(
-          color.withValues(alpha: color.a * _markerOpacity),
-          _outline(item, _markerWidth),
+          color.withValues(alpha: color.a * markerOpacity),
+          _outline(item, markerWidth),
         ),
         PaintBrush.arrow => _Filled(color, _arrowOutline(item)),
         PaintBrush.neon => _Neon(
@@ -30,7 +30,7 @@ sealed class PaintItemDrawing {
           sigma: item.size * _neonBlur,
         ),
         PaintBrush.eraser => _Erased(_outline(item, 1)),
-        PaintBrush.blur => throw UnsupportedError('Not drawn: ${brush.name}'),
+        PaintBrush.blur => _Blurred(_outline(item, 1)),
       },
       PaintShape() => _Shape(color, item),
     };
@@ -39,11 +39,13 @@ sealed class PaintItemDrawing {
   PaintItemDrawing._(Color color) : _color = color;
 
   // A brush's own width, as a factor of the stroke's size.
-  static const double _markerWidth = 1.5;
+  /// How much wider than its size a marker is.
+  static const double markerWidth = 1.5;
   static const double _neonWidth = 1.45;
   static const double _neonCore = 0.45;
 
-  static const double _markerOpacity = 0.4;
+  /// What a marker has of its colour's alpha.
+  static const double markerOpacity = 0.4;
   static const double _neonBlur = 0.35;
 
   // An arrow brush's head, in stroke sizes and radians.
@@ -54,10 +56,10 @@ sealed class PaintItemDrawing {
   // shorter than this has no direction yet, and no head: a tap is a dot.
   static const double _headBase = 1.5;
 
-  /// Whether [item] can be drawn. The blur brush needs the picture below, and
-  /// is not drawn yet.
-  static bool canDraw(PaintItem item) =>
-      item is! PaintItem$Stroke || item.brush != PaintBrush.blur;
+  /// Whether [item] shows the picture under the paint blurred: what is kept
+  /// of it is wrong once that picture changes.
+  static bool showsBelow(PaintItem item) =>
+      item is PaintItem$Stroke && item.brush == PaintBrush.blur;
 
   /// Whether [item] takes paint away, so that it must be drawn on a layer
   /// that holds the paint and nothing else.
@@ -66,8 +68,12 @@ sealed class PaintItemDrawing {
 
   final Color _color;
 
-  /// Draws the item.
-  void paint(Canvas canvas);
+  /// Draws the item. [paintBlurred] covers the canvas with a blurred copy of
+  /// the picture under the paint; only an item that [showsBelow] calls it.
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  });
 
   static Path _outline(PaintItem$Stroke stroke, double factor) =>
       (StrokeOutlineBuilder()..addStroke(stroke.path, stroke.size * factor))
@@ -75,21 +81,33 @@ sealed class PaintItemDrawing {
 
   static Path _arrowOutline(PaintItem$Stroke stroke) {
     final builder = StrokeOutlineBuilder()..addStroke(stroke.path, stroke.size);
+    if (arrowHeadEnds(stroke) case (final left, final right)?) {
+      final last = stroke.path.points.last;
+      final tip = Offset(last.x, last.y);
+      for (final end in [left, right]) {
+        builder.addLine(tip, end, stroke.size * last.width);
+      }
+    }
+    return builder.build();
+  }
+
+  /// Where the two sides of the head of an arrow brush's [stroke] end; null
+  /// for one too short to point anywhere.
+  static (Offset, Offset)? arrowHeadEnds(PaintItem$Stroke stroke) {
     final points = stroke.path.points;
     final tip = Offset(points.last.x, points.last.y);
     for (final point in points.reversed) {
       final way = tip - Offset(point.x, point.y);
       if (way.distance < stroke.size * _headBase) continue;
-      for (final angle in const [_headAngle, -_headAngle]) {
-        final end = Offset.fromDirection(
-          way.direction + math.pi + angle,
-          stroke.size * _headLength,
-        );
-        builder.addLine(tip, tip + end, stroke.size * points.last.width);
-      }
-      break;
+      Offset end(double angle) =>
+          tip +
+          Offset.fromDirection(
+            way.direction + math.pi + angle,
+            stroke.size * _headLength,
+          );
+      return (end(_headAngle), end(-_headAngle));
     }
-    return builder.build();
+    return null;
   }
 }
 
@@ -101,7 +119,10 @@ final class _Filled extends PaintItemDrawing {
   final Path _path;
 
   @override
-  void paint(Canvas canvas) => canvas.drawPath(_path, Paint()..color = _color);
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  }) => canvas.drawPath(_path, Paint()..color = _color);
 }
 
 /// A glow around a white core.
@@ -121,7 +142,10 @@ final class _Neon extends PaintItemDrawing {
   final double _sigma;
 
   @override
-  void paint(Canvas canvas) => canvas
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  }) => canvas
     ..drawPath(
       _glow,
       Paint()
@@ -141,8 +165,30 @@ final class _Erased extends PaintItemDrawing {
   final Path _path;
 
   @override
-  void paint(Canvas canvas) =>
-      canvas.drawPath(_path, Paint()..blendMode = BlendMode.clear);
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  }) => canvas.drawPath(_path, Paint()..blendMode = BlendMode.clear);
+}
+
+/// A place where the picture under the paint is seen blurred. It is a mask:
+/// what it shows is worked out anew from whatever that picture is by then.
+final class _Blurred extends PaintItemDrawing {
+  _Blurred(this._path) : super._(const Color(0xFF000000));
+
+  final Path _path;
+
+  @override
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  }) {
+    canvas
+      ..save()
+      ..clipPath(_path);
+    paintBlurred(canvas);
+    canvas.restore();
+  }
 }
 
 /// A shape: a line around it, and its inside when it is filled.
@@ -247,7 +293,10 @@ final class _Shape extends PaintItemDrawing {
   }
 
   @override
-  void paint(Canvas canvas) {
+  void paint(
+    Canvas canvas, {
+    required void Function(Canvas canvas) paintBlurred,
+  }) {
     final inside = _inside;
     // The line lies half over the inside: see-through, both are drawn solid
     // on a layer of their own, and the layer is what is seen through.

@@ -54,6 +54,14 @@ final class _Video {
 }
 
 void main() {
+  test('the blur brush is there for a photo and not for a video', () async {
+    final video = await _Video().open();
+    final photo = await SessionDriver.open();
+
+    expect(video.session.paint.brushes, isNot(contains(PaintBrush.blur)));
+    expect(photo.session.paint.brushes, contains(PaintBrush.blur));
+  });
+
   test('trim, mute and cover are steps of the one history, outside of any '
       'tool', () async {
     final driver = await _Video(

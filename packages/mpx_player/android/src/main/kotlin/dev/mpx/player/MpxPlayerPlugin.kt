@@ -2,6 +2,7 @@ package dev.mpx.player
 
 import android.content.Context
 import androidx.media3.common.util.UnstableApi
+import dev.mpx.core.VideoTone
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -88,6 +89,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
             "The bytes cache's native reader speaks version $version; " +
                 "this player expects ${HbcNative.expectedVersion()} or later."
         }
+        val chain = if (settings.effects) EffectChain(settings.tone?.toVideoTone()) else null
         val id = nextId++
         players[id] =
             MpxPlayerTrace.section("create", id) {
@@ -97,7 +99,8 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     source = source,
                     settings = settings,
                     producer = textures.createSurfaceProducer(),
-                    renderers = MpxRenderersFactory(context),
+                    chain = chain,
+                    renderers = MpxRenderersFactory(context, chained = chain != null),
                     parts = parts,
                     report = { snapshot ->
                         flutter.onSnapshot(snapshot) {}
@@ -133,8 +136,11 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         players[playerId]?.setVolume(volume)
     }
 
-    // No player here has an effect chain yet: the Dart side asks for none.
-    override fun setTone(playerId: Long, tone: NativeTone?) = Unit
+    override fun setTone(playerId: Long, tone: NativeTone?) {
+        players[playerId]?.setTone(tone?.toVideoTone())
+    }
+
+    private fun NativeTone.toVideoTone() = VideoTone(values, curves)
 
     override fun dispose(playerId: Long) {
         players.remove(playerId)?.let { release(it) }

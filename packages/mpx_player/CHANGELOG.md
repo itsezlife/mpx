@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A player can change the colours of its video live, for an editor's preview:
+  take its lease with `PlayerPool.lease(key, effects: true)` and set the values
+  on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says
+  which tools it draws. Players without the wish are made as before.
 - The playhead no longer trails the player by up to a tenth of a second in
   the first half second of playback (Apple reports playing before it moves);
   a pause or a short loop there showed it jump.

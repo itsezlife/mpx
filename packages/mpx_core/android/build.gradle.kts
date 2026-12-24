@@ -49,6 +49,9 @@ android {
         getByName("main") {
             java.srcDirs("src/main/kotlin")
         }
+        getByName("test") {
+            java.srcDirs("src/test/kotlin")
+        }
     }
 
     // libmpx_frame_texture.so: the texture table the render workers lock and
@@ -62,4 +65,9 @@ android {
     defaultConfig {
         minSdk = 24
     }
+}
+
+dependencies {
+    // JVM unit tests (src/test): the numbers of a video's colours.
+    testImplementation("junit:junit:4.13.2")
 }

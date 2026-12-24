@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
 
 import 'entities_driver.dart';
 
@@ -411,5 +412,42 @@ void main() {
     expect(driver.tool.back(), isTrue);
     expect(driver.state.selected, isNull);
     expect(driver.tool.back(), isFalse);
+  });
+
+  group('the colour of the last text', () {
+    const teal = EditColor(0xFF008080);
+    const pink = EditColor(0xFFFF66AA);
+    EntitiesController open(EditorMemory memory, {EntityTextLook? look}) {
+      final entities = EntitiesController(
+        source: const MediaDimensions(400, 300),
+        memory: memory,
+        look: look,
+      );
+      addTearDown(entities.dispose);
+      return entities;
+    }
+
+    test('is that of the next one, the next time too', () async {
+      final memory = FakeEditorMemory();
+      open(memory)
+        ..restyle(color: pink, isDone: false)
+        ..restyle(color: teal);
+      await pumpEventQueue();
+      expect(memory.values, {'text.color': 'FF008080'});
+
+      final next = open(memory);
+      await pumpEventQueue();
+      expect(next.look.color, teal);
+    });
+
+    test("gives way to the user's choice and to the host's look", () async {
+      final memory = FakeEditorMemory({'text.color': 'FF008080'});
+      final chosen = open(memory)..restyle(color: pink);
+      final given = open(memory, look: const EntityTextLook(color: pink));
+      await pumpEventQueue();
+
+      expect(chosen.look.color, pink);
+      expect(given.look.color, pink);
+    });
   });
 }

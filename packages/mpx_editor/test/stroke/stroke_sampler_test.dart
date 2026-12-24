@@ -93,4 +93,37 @@ void main() {
 
     expect([for (final point in sampler.path.points) point.width], [1, 1]);
   });
+
+  test('a straight line goes from where the hand was to where it is, with '
+      'corners at both ends, and the hand goes on from there', () {
+    List<(double, double)> placesOf(StrokeSampler sampler) => [
+      for (final point in sampler.path.points) (point.x, point.y),
+    ];
+    final sampler = StrokeSampler(start: Offset.zero, scale: 1, step: 5)
+      ..add(const Offset(10, 0))
+      ..add(const Offset(12, 0))
+      ..lineTo(const Offset(20, 8))
+      ..lineTo(const Offset(40, 28));
+    const line = [
+      (0.0, 0.0),
+      (10.0, 0.0),
+      (12.0, 0.0),
+      (12.0, 0.0),
+      (40.0, 28.0),
+    ];
+    expect(placesOf(sampler), line);
+
+    sampler.add(const Offset(50, 28));
+    expect(placesOf(sampler), [...line, (40, 28), (50, 28)]);
+  });
+
+  test('a straight line may be the whole stroke, or no more than a dot', () {
+    final sampler = StrokeSampler(start: Offset.zero, scale: 1, step: 5)
+      ..lineTo(const Offset(3, 0));
+    expect(sampler.hasMoved, isFalse);
+    expect(sampler.path.points, hasLength(1));
+
+    sampler.lineTo(const Offset(30, 0));
+    expect(sampler.path.points, hasLength(2));
+  });
 }

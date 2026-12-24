@@ -21,7 +21,6 @@ final class TranscoderHarness {
     required this.outputDirectory,
     this.reprobeOutputs = false,
     this.appliesEdits = true,
-    this.appliesTone = true,
   });
 
   /// The transcoder under test.
@@ -43,10 +42,6 @@ final class TranscoderHarness {
   /// Whether the transcoder applies edits here; one that does not refuses
   /// them.
   final bool appliesEdits;
-
-  /// Whether it changes the colours of a video here; one that does not refuses
-  /// that.
-  final bool appliesTone;
 }
 
 /// The contract every [Transcoder] meets; see its documentation.
@@ -259,7 +254,7 @@ abstract final class TranscoderContract {
           path,
           adjust: AdjustPart(values: const {AdjustTool.exposure: 0.5}),
         );
-        if (!harness.appliesEdits || !harness.appliesTone) {
+        if (!harness.appliesEdits) {
           await expectLater(job.output, refusal());
           expect(File(path).existsSync(), isFalse);
           return;

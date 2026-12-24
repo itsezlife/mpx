@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 
@@ -15,20 +16,32 @@ typedef EntityPicture =
 final class RenderContent {
   /// Creates the content from the host's answers. Without one, a recipe that
   /// needs it fails the render.
-  const RenderContent({this.asset, this.entityPicture});
+  const RenderContent({
+    this.asset,
+    this.entityPicture,
+    this.typefaces = EntityTypefaces.system,
+  });
 
   /// Assets as files in [directory], as a host stores them.
-  RenderContent.directory(String directory, {EntityPicture? entityPicture})
-    : this(
-        asset: (id) => EditSource.file('$directory/${id.value}'),
-        entityPicture: entityPicture,
-      );
+  RenderContent.directory(
+    String directory, {
+    EntityPicture? entityPicture,
+    EntityTypefaces typefaces = EntityTypefaces.system,
+  }) : this(
+         asset: (id) => EditSource.file('$directory/${id.value}'),
+         entityPicture: entityPicture,
+         typefaces: typefaces,
+       );
 
   /// Where the file of an asset is.
   final EditSource Function(RecipeAssetId id)? asset;
 
   /// The pictures of host content.
   final EntityPicture? entityPicture;
+
+  /// What the texts' typefaces are: the same as the policy of whoever edits
+  /// them.
+  final EntityTypefaces typefaces;
 
   /// The picture in the file [id], within [maxSide] pixels when given; the
   /// caller disposes it. Fails with [EditRenderFailed.missingAsset].

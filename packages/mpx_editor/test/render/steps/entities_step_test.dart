@@ -58,6 +58,9 @@ EditEntity$Text _text(String says, {List<InlinePicture> pictures = const []}) =>
       pictures: pictures,
     );
 
+InlinePicture _inline(String key) =>
+    InlinePicture(start: 0, end: 1, content: HostContentKey(key));
+
 /// A host that has [_picture] for everything but `gone`, and remembers what
 /// it was asked for.
 final class _Host {
@@ -216,24 +219,30 @@ void main() {
       );
     });
 
-    test('a picture inside a text: not drawn yet, so refused', () async {
-      await UnbuiltEdit.expectRefused(
-        RenderFixtures.recipe(
-          entities: EntitiesPart([
-            _text(
-              'X',
-              pictures: [
-                InlinePicture(
-                  start: 0,
-                  end: 1,
-                  content: const HostContentKey('a'),
-                ),
-              ],
-            ),
-          ]),
+    test('a picture inside a text', () async {
+      await expectLater(
+        _still([
+          _text('X', pictures: [_inline('gone')]),
+        ]),
+        throwsA(
+          isA<EditRenderFailed>().having(
+            (error) => error.code,
+            'code',
+            EditRenderFailed.missingContent,
+          ),
         ),
       );
     });
+  });
+
+  test('a picture inside a text is drawn in its place', () async {
+    // 48 wide: the font's size and a fifth, white and then black.
+    final image = await _still([
+      _text('X', pictures: [_inline('smile')]),
+    ]);
+    expect(image.letterAt(20, 30), 'W');
+    expect(_isBlackAt(image, 60, 30), '#');
+    expect(image.letterAt(10, 32), 'B');
   });
 
   test('a picture is asked for once, whatever the entities do', () async {

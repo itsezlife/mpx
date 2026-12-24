@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 
@@ -96,5 +97,6 @@ final class CanvasRecognizer extends OneSequenceGestureRecognizer {
               .toDouble()
         : null,
     isSecondary: event.buttons & kSecondaryButton != 0,
+    isConstrained: HardwareKeyboard.instance.isShiftPressed,
   );
 }

@@ -153,6 +153,20 @@ final content = RenderContent(
 );
 ```
 
+A text is typed where it stands: lay `EntityTextField` over the canvas and
+show `entities.value.partUnderEdit` in the preview.
+
+```dart
+EditCanvas(
+  controller: canvas,
+  preview: preview,
+  overlay: EntityTextField(controller: entities, content: content, hint: 'Text'),
+)
+```
+
+Typefaces of your own go to `EntitiesPolicy.typefaces` and to
+`RenderContent.typefaces`; an `EditSession` passes them on by itself.
+
 The video tools work on a `VideoSurface` and what a transcoder read from the
 file:
 
@@ -233,12 +247,23 @@ store.
   and tone curves, with compare and reset and an `AdjustPolicy` preset per
   platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
   face: set `hasFace` from your detector
-- `PaintController`: pen, arrow, marker, neon and eraser, each with its own
-  colour and size, a stylus's pressure, and shapes with handles, with
-  `PaintPolicy` presets per platform. The blur brush is not drawn yet
+- `PaintController`: pen, arrow, marker, neon, eraser and, for a photo, blur,
+  each with its own colour and size; a stylus's pressure; shapes with handles.
+  `PaintPolicy` presets say per platform what a hand can do besides: rest to
+  fill, or to turn a drawn figure into a shape, Shift for a straight line,
+  snapping, copies, shapes drawn from corner to corner
+- Colours for every tool: `ColorPalette` with `ColorLine` (presets and the last
+  ones made), `ColorPickerSheet` (table, spectrum, sliders, opacity), and
+  `Eyedropper` over `EditCanvas.samplesOf`. An `EditorMemory` keeps them
+- `EditorSheet` and `EditorPress`, for surfaces of your own in the editor's look
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform
+- Texts in four styles with a frame around their lines, six typefaces of the
+  system's fonts or your own (`EntityTypefaces`), and your pictures among the
+  letters
+- `EntityTextField`: the text under edit on the canvas, with its lines broken
+  as in the result
 - `VideoEditController`: trim with three handles, a strip that zooms in,
   playback inside the trim, mute, quality steps, cover and avatar still, and
   the size of the result against an upload limit

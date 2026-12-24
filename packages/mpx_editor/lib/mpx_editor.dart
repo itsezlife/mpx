@@ -3,6 +3,9 @@
 /// Every change is an `EditRecipe` of `mpx_core`, a value over the untouched
 /// original. From the bottom up:
 ///
+/// - **surface** and **color**: the sheet and the buttons of the editor's own
+///   surfaces, and choosing a colour (palette, picker, eyedropper), for every
+///   tool;
 /// - **engines** (`crop`, `adjust`, `paint`, `entities`, `cutout`, `video`):
 ///   one tool each, without widgets, over its own part of the recipe;
 /// - **render**: the preview, the still export and the canvas;
@@ -20,6 +23,7 @@ library;
 // One library per folder, which holds that folder's exports.
 export 'src/adjust/adjust.dart';
 export 'src/canvas/canvas.dart';
+export 'src/color/color.dart';
 export 'src/crop/crop.dart';
 export 'src/cutout/cutout.dart';
 export 'src/entities/entities.dart';
@@ -30,5 +34,6 @@ export 'src/session/session.dart';
 export 'src/shell/shell.dart';
 export 'src/skin/skin.dart';
 export 'src/stroke/stroke.dart';
+export 'src/surface/surface.dart';
 export 'src/text/text.dart';
 export 'src/video/video.dart';

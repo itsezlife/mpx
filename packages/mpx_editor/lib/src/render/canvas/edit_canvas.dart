@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/color/color_samples.dart';
 import 'package:mpx_editor/src/render/canvas/canvas_recognizer.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 import 'package:mpx_editor/src/render/edit_preview.dart';
@@ -41,6 +43,43 @@ class EditCanvas extends StatefulWidget {
   /// in its coordinates. Where it takes pointers the canvas gets none, so put
   /// what is only painted under an [IgnorePointer].
   final Widget? overlay;
+
+  /// The canvas's pixels as [controller] shows [preview] now, for an
+  /// `Eyedropper` laid over it: the picture with every edit, over black.
+  /// [pixelRatio] is how many there are to a logical pixel; null while the
+  /// canvas is not laid out.
+  static Future<ColorSamples?> samplesOf({
+    required EditCanvasController controller,
+    required EditPreview preview,
+    EdgeInsets padding = EdgeInsets.zero,
+    OutputClip? clip,
+    double pixelRatio = 1,
+  }) async {
+    final size = controller.view.value?.size;
+    if (size == null || size.isEmpty) return null;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(pixelRatio)
+      ..drawColor(const Color(0xFF000000), BlendMode.src);
+    _PicturePainter(
+      controller: controller,
+      preview: preview,
+      padding: padding,
+      clip: clip,
+    ).paint(canvas, size);
+    final picture = recorder.endRecording();
+    ui.Image? image;
+    try {
+      image = picture.toImageSync(
+        (size.width * pixelRatio).ceil(),
+        (size.height * pixelRatio).ceil(),
+      );
+      return await ColorSamples.read(image);
+    } finally {
+      picture.dispose();
+      image?.dispose();
+    }
+  }
 
   @override
   State<EditCanvas> createState() => _EditCanvasState();
