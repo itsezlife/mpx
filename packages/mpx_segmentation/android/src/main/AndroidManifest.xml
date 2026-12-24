@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- No com.google.mlkit.vision.DEPENDENCIES here on purpose: it would
+         make Play services fetch the model with every install of the host.
+         The model comes at the first look; a host that wants it at install
+         adds the entry itself (README, "Android"). -->
+</manifest>

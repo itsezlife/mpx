@@ -14,6 +14,7 @@ workspace:
   - packages/mpx_player/example
   - packages/mpx_ui
   - packages/mpx_editor
+  - packages/mpx_segmentation
   - packages/mpx_capture
   - packages/mpx_capture/example
   - packages/mpx_library
