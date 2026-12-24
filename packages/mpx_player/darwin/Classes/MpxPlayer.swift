@@ -316,9 +316,12 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private func frameTime(at time: CMTime) -> CMTime {
     guard drawing != nil, !playing, #available(iOS 16.0, macOS 10.15, *),
       (item.asset as? AVURLAsset)?.url.isFileURL == true,
-      let track = item.asset.tracks(withMediaType: .video).first,
-      track.canProvideSampleCursors
+      let track = item.asset.tracks(withMediaType: .video).first
     else { return time }
+    #if os(macOS)
+      // iOS has no such question: there a track without cursors gives none.
+      guard track.canProvideSampleCursors else { return time }
+    #endif
     return MpxVideoCompositor.frameTime(at: time, in: track)
   }
 
