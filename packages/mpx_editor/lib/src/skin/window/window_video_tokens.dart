@@ -22,6 +22,7 @@ final class EditorWindowVideoTokens {
       grip: Size(2, 16),
       playhead: Size(3, 64),
       playheadLine: 1,
+      keepsPlayhead: true,
       framesUnderHandles: false,
       cursor: SystemMouseCursors.resizeLeftRight,
       empty: Color(0x26FFFFFF),

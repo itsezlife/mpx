@@ -574,6 +574,7 @@ final class EditorVideoTokens {
     this.gripColor = const Color(0xFF000000),
     this.playheadShade = const Color(0x26000000),
     this.playheadLine = 2 / 3,
+    this.keepsPlayhead = false,
     this.framesUnderHandles = true,
     this.cursor = MouseCursor.defer,
     this.fill = const Color(0x7F000000),
@@ -642,6 +643,11 @@ final class EditorVideoTokens {
   /// How thick [playheadShade] is.
   final double playheadLine;
 
+  /// Whether the play handle stays, where it stood, while an end or what is
+  /// kept is held, and always lies whole inside what is kept. Else it goes for
+  /// as long, and may lie over the edge.
+  final bool keepsPlayhead;
+
   /// Whether the first and the last frame go on under the handles beside them.
   final bool framesUnderHandles;
 
@@ -704,6 +710,7 @@ final class EditorVideoTokens {
     Color? gripColor,
     Color? playheadShade,
     double? playheadLine,
+    bool? keepsPlayhead,
     bool? framesUnderHandles,
     MouseCursor? cursor,
     Color? fill,
@@ -735,6 +742,7 @@ final class EditorVideoTokens {
     gripColor: gripColor ?? this.gripColor,
     playheadShade: playheadShade ?? this.playheadShade,
     playheadLine: playheadLine ?? this.playheadLine,
+    keepsPlayhead: keepsPlayhead ?? this.keepsPlayhead,
     framesUnderHandles: framesUnderHandles ?? this.framesUnderHandles,
     cursor: cursor ?? this.cursor,
     fill: fill ?? this.fill,
@@ -770,6 +778,7 @@ final class EditorVideoTokens {
       other.gripColor == gripColor &&
       other.playheadShade == playheadShade &&
       other.playheadLine == playheadLine &&
+      other.keepsPlayhead == keepsPlayhead &&
       other.framesUnderHandles == framesUnderHandles &&
       other.cursor == cursor &&
       other.fill == fill &&
@@ -803,6 +812,7 @@ final class EditorVideoTokens {
     gripColor,
     playheadShade,
     playheadLine,
+    keepsPlayhead,
     framesUnderHandles,
     cursor,
     fill,

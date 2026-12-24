@@ -11,13 +11,20 @@ import 'package:mpx_editor/src/video/video.dart';
 @immutable
 final class EditorVideoTimeline implements EditorVideoTrackSource {
   /// The timeline of [video].
-  const EditorVideoTimeline(this.video, this.labels);
+  const EditorVideoTimeline(
+    this.video,
+    this.labels, {
+    this.keepsPlayhead = false,
+  });
 
   /// The engine.
   final VideoEditController video;
 
   /// The names of the handles.
   final EditorLabels labels;
+
+  /// `EditorVideoTokens.keepsPlayhead`.
+  final bool keepsPlayhead;
 
   @override
   Listenable get changes => Listenable.merge([
@@ -42,12 +49,12 @@ final class EditorVideoTimeline implements EditorVideoTrackSource {
     };
   }
 
-  // What is held shows the frame it begins or ends with; the play handle would
-  // lie over it.
+  // What is held shows the frame it begins or ends with; a play handle that
+  // follows that frame would lie over it.
   @override
   double? get playhead => switch (video.value.phase) {
     VideoEditPhase$Dragging(:final handle) when handle != VideoHandle.play =>
-      null,
+      keepsPlayhead ? video.xOf(video.stoodAt) : null,
     _ => video.xOf(video.playhead),
   };
 
@@ -98,8 +105,10 @@ final class EditorVideoTimeline implements EditorVideoTrackSource {
 
   @override
   bool operator ==(Object other) =>
-      other is EditorVideoTimeline && identical(other.video, video);
+      other is EditorVideoTimeline &&
+      identical(other.video, video) &&
+      other.keepsPlayhead == keepsPlayhead;
 
   @override
-  int get hashCode => identityHashCode(video);
+  int get hashCode => Object.hash(identityHashCode(video), keepsPlayhead);
 }

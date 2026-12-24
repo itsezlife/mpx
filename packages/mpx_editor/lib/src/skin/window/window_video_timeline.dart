@@ -127,7 +127,11 @@ class _EditorWindowVideoTimelineState extends State<EditorWindowVideoTimeline>
       clipBehavior: Clip.none,
       children: [
         EditorVideoTrackView(
-          source: EditorVideoTimeline(_video, labels),
+          source: EditorVideoTimeline(
+            _video,
+            labels,
+            keepsPlayhead: tokens.track.keepsPlayhead,
+          ),
           look: widget.look,
           tokens: tokens.track,
         ),

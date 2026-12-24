@@ -423,12 +423,25 @@ class _TrackPainter extends CustomPainter {
     if (kept != null) _paintKept(canvas, plate, kept);
 
     if (source.playhead case final x?) {
+      final (from, to) = _reachOfPlayhead(plate);
       final (share, leaving) = clock.playhead;
-      _paintPlayhead(canvas, x.clamp(plate.left, plate.right), plate, share);
+      _paintPlayhead(canvas, x.clamp(from, to), plate, share);
       if (leaving case (final x, final share)) {
-        _paintPlayhead(canvas, x.clamp(plate.left, plate.right), plate, share);
+        _paintPlayhead(canvas, x.clamp(from, to), plate, share);
       }
     }
+  }
+
+  // Where the middle of the play handle may be.
+  (double, double) _reachOfPlayhead(Rect plate) {
+    if (!tokens.keepsPlayhead) return (plate.left, plate.right);
+    final (start, end) =
+        source.kept ??
+        (plate.left + tokens.handle, plate.right - tokens.handle);
+    final half = tokens.playhead.width / 2;
+    // Narrower than the handle is wide, it lies on the start.
+    final from = (start + half).clamp(plate.left, plate.right);
+    return (from, math.max(from, math.min(end - half, plate.right)));
   }
 
   void _paintFrames(Canvas canvas, Rect plate) {

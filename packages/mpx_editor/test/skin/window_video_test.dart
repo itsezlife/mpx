@@ -264,6 +264,39 @@ void main() {
       expect(window.range, (0.0, 30.0));
     });
 
+    testWidgets('the play handle stays while an end or what is kept is held, '
+        'inside what is kept', (tester) async {
+      final window = await _Window.open(tester);
+      window.player.seekTo(const Duration(seconds: 30));
+      await tester.pump();
+      // The middle of the play handle, over the strip, where nothing else is.
+      Future<bool> stands(double x) async {
+        final colorAt = await window.pixels();
+        return colorAt(Offset(x, window.timeline.top + 32)) == Colors.white;
+      }
+
+      expect(await stands(window.at(30).dx), isTrue);
+      final end = await window.press(window.at(60));
+      await end.moveTo(window.at(50));
+      await tester.pump();
+      expect(await stands(window.at(30).dx), isTrue, reason: 'an end is held');
+      await end.moveTo(window.at(20));
+      await tester.pump();
+      expect(await stands(window.at(30).dx), isFalse);
+      // Whole inside, against the end.
+      expect(await stands(window.at(20).dx - 1.5), isTrue);
+      await end.up();
+      await tester.pumpAndSettle();
+
+      window.player.seekTo(const Duration(seconds: 10));
+      final range = await window.press(window.at(40));
+      expect(window.range, (30.0, 50.0));
+      await tester.pump();
+      expect(await stands(window.at(30).dx + 1.5), isTrue);
+      await range.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('has a cursor of its own', (tester) async {
       final window = await _Window.open(tester);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In a window the play handle of a video stays while an end or what is kept is
+  held, whole inside what is kept (`EditorVideoTokens.keepsPlayhead`,
+  `VideoEditController.stoodAt`). It went for as long.
 - The play handle follows the finger on every frame. It moved only when the
   player told something, about ten times a second.
 - `VideoEditPolicy.$Android` seeks with every move (`seekInterval` is zero): the

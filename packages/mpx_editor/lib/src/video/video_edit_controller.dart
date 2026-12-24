@@ -152,6 +152,14 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _ => surface.position,
   };
 
+  /// Where the play handle was before a handle was taken, kept inside what is
+  /// kept now; [playhead] while none is held.
+  Duration get stoodAt => switch (_phase) {
+    VideoEditPhase$Dragging() => _clamp(_stoodAt, _start, _end),
+    _ => playhead,
+  };
+  Duration _stoodAt = Duration.zero;
+
   @override
   void addListener(VoidCallback listener) => _state.addListener(listener);
 
@@ -534,7 +542,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
 
   bool _grab(VideoHandle handle) {
     if (handle != VideoHandle.play && !value.canTrim) return false;
-    _held = playhead;
+    _held = _stoodAt = playhead;
     _wasPlaying = surface.state.value.playing;
     surface.pause();
     _phase = VideoEditPhase$Dragging(handle);
