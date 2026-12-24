@@ -377,36 +377,42 @@ final class CompressionJob {
     writer.startSession(atSourceTime: .zero)
     startTimer()
 
-    let step = CMTime(value: 1000, timescale: CMTimeScale((rate * 1000).rounded()))
+    let perSecond = Int64((rate * 1000).rounded())
     let end = CMTime(value: request.durationUs, timescale: 1_000_000)
-    var next = CMTime.zero
+    // The rule of a loop's frames: one for each step begun within the length.
+    let count = (request.durationUs - 1) * perSecond / 1_000_000_000 + 1
+    var index: Int64 = 0
     input.requestMediaDataWhenReady(on: queue) { [weak self] in
       guard let self, !self.finished else { return }
-      while input.isReadyForMoreMediaData, !self.cancelled {
-        guard next < end else {
-          input.markAsFinished()
-          return self.finishWriting(at: end)
-        }
-        do {
-          // Else what a frame leaves behind stays until the queue rests.
-          try autoreleasepool {
-            var buffer: CVPixelBuffer?
-            if let pool = adaptor.pixelBufferPool {
-              CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            }
-            guard let buffer else { throw CaptureError.failed("no memory for a frame") }
-            try still.draw(drawing, at: next, into: buffer)
-            guard adaptor.append(buffer, withPresentationTime: next) else {
-              throw CaptureError.failed(writer.error?.localizedDescription ?? "cannot encode")
-            }
-          }
-        } catch {
-          input.markAsFinished()
-          return self.fail(error)
-        }
-        self.position = next
-        next = next + step
+      // One frame a call, and it is called again while there is room: a still
+      // keeps the encoder waiting, so a loop here would hold the queue, and a
+      // cancel with it, to the last frame.
+      guard input.isReadyForMoreMediaData else { return }
+      guard index < count else {
+        input.markAsFinished()
+        return self.finishWriting(at: end)
       }
+      let time = CMTime(value: index * 1000, timescale: CMTimeScale(perSecond))
+      do {
+        // Else what a frame leaves behind stays until the queue rests.
+        try autoreleasepool {
+          var buffer: CVPixelBuffer?
+          if let pool = adaptor.pixelBufferPool {
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+          }
+          guard let buffer else { throw CaptureError.failed("no memory for a frame") }
+          try still.draw(drawing, at: time, into: buffer)
+          guard adaptor.append(buffer, withPresentationTime: time) else {
+            throw CaptureError.failed(writer.error?.localizedDescription ?? "cannot encode")
+          }
+        }
+      } catch {
+        input.markAsFinished()
+        writer.cancelWriting()
+        return self.fail(error)
+      }
+      self.position = time
+      index += 1
     }
   }
 

@@ -89,6 +89,55 @@ class VideoExportTest {
         assertEquals(listOf("Tone", "Frame"), export(VideoEdit(tone = tone)).stepNames())
     }
 
+    private val moving = VideoEdit.Moving("/loop.mpxf", 100.0, 80.0, 60.0, 40.0)
+
+    // On the frame already cut, so that each picture is sampled once.
+    @Test
+    fun whatMovesGoesOnAfterTheGeometry() {
+        val export = export(
+            VideoEdit(
+                range = VideoEdit.Range(715_000, 1_500_000),
+                overlay = "/below.png",
+                moving = listOf(moving),
+                movingOffsetUs = 400_000,
+                overlayAbove = "/above.png",
+            ),
+            firstFrameUs = 700_000,
+        )
+        assertEquals(listOf("Lead", "Overlay", "Frame", "Layers"), export.stepNames())
+        val layers = export.steps.last() as VideoStep.Layers
+        assertEquals(listOf(moving), layers.moving)
+        assertEquals("/above.png", layers.above)
+        assertEquals(400_000, layers.offsetUs)
+        assertEquals((export.steps[2] as VideoStep.Frame).map, layers.map)
+        assertEquals(listOf("Frame", "Layers"), export(VideoEdit(moving = listOf(moving))).stepNames())
+    }
+
+    @Test
+    fun aPhotoIsEveryFrame() {
+        val export = export(
+            VideoEdit(picture = "/photo.jpg", moving = listOf(moving), muted = true, frameRate = 30.0),
+        )
+        assertEquals("/photo.jpg", export.picture)
+        assertEquals(30, export.maxFrameRate)
+        assertFalse(export.toneMap)
+        assertNull(export.clip)
+        assertEquals(listOf("Frame", "Layers"), export.stepNames())
+    }
+
+    // As many frames as begin within the length, whatever Media3 rounds to.
+    @Test
+    fun aPhotoIsShownForWholeFrames() {
+        for ((durationUs, frames) in listOf(
+            3_000_000L to 90, 2_017_000L to 61, 2_016_666L to 61, 33_333L to 1,
+            33_334L to 1, 33_335L to 2, 1L to 1, 1_000_000L to 30,
+        )) {
+            val shownUs = VideoExport.pictureDurationUs(durationUs, 30)
+            // Media3's ConstantRateTimestampIterator.
+            assertEquals("$durationUs", frames, Math.round(30f * (shownUs / 1_000_000f)))
+        }
+    }
+
     @Test
     fun withoutGeometryTheWholeFrameIsKept() {
         val export = export(VideoEdit(overlay = "/over.png"))

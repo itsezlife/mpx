@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
+import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
 import 'package:mpx_core/mpx_core.dart';
 
 const _size = MediaDimensions(1920, 1080);
@@ -478,6 +479,79 @@ void main() {
       );
       expect(plan.overlayPath, '/edits/all.png');
       expect(plan.moving, isEmpty);
+    });
+
+    test('goes on in an excerpt where the whole has it', () {
+      final edits = PreparationEdits(
+        recipe: EditRecipe(
+          source: const RecipeSource(MediaDimensions(960, 540)),
+          video: VideoPart(
+            trim: VideoTrim(
+              const Duration(seconds: 1),
+              const Duration(seconds: 5),
+            ),
+          ),
+        ),
+        motion: EditMotion(
+          overlays: overlays,
+          above: RecipeAssetId('above.png'),
+        ),
+        directory: '/edits',
+      );
+      Duration offsetOf(int startMs) => TranscodePlan.of(
+        _source(),
+        edits: edits,
+        excerpt: VideoTrim(
+          Duration(milliseconds: startMs),
+          const Duration(seconds: 5),
+        ),
+      ).movingOffset;
+      expect(offsetOf(1000), Duration.zero);
+      expect(offsetOf(2715), const Duration(milliseconds: 1715));
+
+      final whole = TranscodePlan.of(_source(), edits: edits);
+      final part = TranscodePlan.of(
+        _source(),
+        edits: edits,
+        excerpt: VideoTrim(
+          const Duration(seconds: 2),
+          const Duration(seconds: 5),
+        ),
+      );
+      expect(whole.movingOffset, Duration.zero);
+      expect(part.moving, whole.moving);
+      expect(part.overlayAbovePath, whole.overlayAbovePath);
+      expect(
+        const TranscodePlanEncoder().convert(whole),
+        isNot(contains('movingOffsetUs')),
+      );
+      expect(
+        const TranscodePlanEncoder().convert(part),
+        containsPair('movingOffsetUs', 1000000),
+      );
+    });
+
+    test('goes on in an excerpt of a photo, which has no range', () {
+      final motion = EditMotion(
+        overlays: overlays,
+        picture: MotionPicture(
+          file: RecipeAssetId('photo.png'),
+          size: const MediaDimensions(1920, 1080),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      final part = TranscodePlan.of(
+        motion.picture!.video,
+        edits: edits(motion: motion),
+        excerpt: VideoTrim(
+          const Duration(seconds: 1),
+          const Duration(seconds: 2),
+        ),
+      );
+      expect(part.picturePath, '/edits/photo.png');
+      expect(part.trim, isNull);
+      expect(part.duration, const Duration(seconds: 1));
+      expect(part.movingOffset, const Duration(seconds: 1));
     });
 
     test('makes a silent video of a photo, coloured already', () {

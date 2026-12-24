@@ -131,40 +131,80 @@ void main() {
     },
   );
 
-  test('refuses what moves while no platform draws it', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    final job = const PlatformTranscoder().compress(
-      TranscodeRequest(
-        sourcePath: '/in.mp4',
-        outputPath: '/out.mp4',
-        preset: null,
-        edits: PreparationEdits(
-          recipe: EditRecipe(source: const RecipeSource(size)),
-          motion: EditMotion(
-            overlays: [
-              MovingOverlay(
-                loop: RecipeAssetId('a.mpxf'),
-                period: const Duration(seconds: 1),
-                frameRate: 30,
-                center: SourcePoint(10, 10),
-                size: SourceSize(10, 10),
-              ),
-            ],
+  EditMotion motion({MotionPicture? picture}) => EditMotion(
+    overlays: [
+      MovingOverlay(
+        loop: RecipeAssetId('a.mpxf'),
+        period: const Duration(seconds: 1),
+        frameRate: 30,
+        center: SourcePoint(10, 10),
+        size: SourceSize(10, 10),
+      ),
+    ],
+    picture: picture,
+  );
+
+  CaptureJob move({MotionPicture? picture}) =>
+      const PlatformTranscoder().compress(
+        TranscodeRequest(
+          sourcePath: '/in.mp4',
+          outputPath: '/out.mp4',
+          preset: null,
+          edits: PreparationEdits(
+            recipe: EditRecipe(source: const RecipeSource(size)),
+            motion: motion(picture: picture),
+            directory: '/edits',
           ),
-          directory: '/edits',
         ),
+      );
+
+  test('sends what moves', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final job = move();
+    await pumpEventQueue();
+    final moving = (compressions.single.arguments as Map)['moving'] as List;
+    expect(moving.single, containsPair('path', '/edits/a.mpxf'));
+    await job.cancel();
+  });
+
+  test('a photo that becomes a video is not probed', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    var probes = 0;
+    messenger.setMockMethodCallHandler(CaptureChannel.methods, (call) async {
+      if (call.method == 'probe') probes++;
+      if (call.method == 'compress') compressions.add(call);
+      return null;
+    });
+    final job = move(
+      picture: MotionPicture(
+        file: RecipeAssetId('photo.jpg'),
+        size: size,
+        duration: const Duration(seconds: 3),
       ),
     );
-    await expectLater(
-      job.output,
-      throwsA(
-        isA<CaptureFailed>().having(
-          (error) => error.code,
-          'code',
-          PreparationFailed.unsupportedEdits,
-        ),
+    await pumpEventQueue();
+    expect(probes, 0);
+    expect(
+      compressions.single.arguments,
+      allOf(
+        containsPair('picture', '/edits/photo.jpg'),
+        containsPair('durationUs', 3000000),
       ),
     );
-    expect(compressions, isEmpty);
+    await job.cancel();
+  });
+
+  test('says which file of the edits was the matter', () async {
+    for (final (code, expected) in [
+      ('damagedFile', PreparationFailed.damagedFile),
+      ('missingFile', PreparationFailed.missingFile),
+      ('failed', 'unreadable'),
+      ('something else', 'unreadable'),
+    ]) {
+      expect(
+        CaptureChannel.exceptionOf(code, 'why'),
+        isA<CaptureFailed>().having((error) => error.code, 'code', expected),
+      );
+    }
   });
 }
