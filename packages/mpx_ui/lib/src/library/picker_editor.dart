@@ -336,9 +336,11 @@ final class PickerEditor {
   };
 
   /// What [asset] is for the tools; null for what is not edited here: an
-  /// animated picture, and a video without [videoOf].
+  /// animated picture, a video without [videoOf], and one that turned out to be
+  /// more than this device can encode, which the user was told.
   EditSourceKind? kindOf(LibraryAsset asset) => switch (asset.kind) {
     _ when asset.has(LibraryAssetSubtype.animated) => null,
+    _ when _fixed.contains(PickerCaptureKeys.keyOf(asset)) => null,
     LibraryAssetKind.photo => EditSourceKind.photo,
     LibraryAssetKind.video when videoOf != null => EditSourceKind.video,
     _ => null,
@@ -625,7 +627,7 @@ final class PickerEditor {
     final desk = PickerVideoDesk(
       asset: asset,
       slots: slots,
-      onNotice: tell,
+      onNotice: (notice) => _tellOf(key, notice),
       onSaved: (result) => _store(key, result),
       excerpts: excerpts,
       editsOf: () => _editsOf(key),
@@ -693,6 +695,16 @@ final class PickerEditor {
       }
     }
     _shown.tell();
+  }
+
+  // The videos that go as they are, whatever the user would.
+  final Set<MediaKey> _fixed = {};
+
+  void _tellOf(MediaKey key, EditNotice notice) {
+    if (notice case EditNotice$NotOpened(error: VideoNotEncodable())) {
+      _fixed.add(key);
+    }
+    tell(notice);
   }
 
   // --- A visit ----------------------------------------------------------------

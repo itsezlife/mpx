@@ -22,8 +22,9 @@ const _blue = Color(0xFF3366CC);
 /// A picker with an editor, its viewer open on the first photo; what the page
 /// shows and what the editor opens have one colour.
 final class _Host {
-  _Host(this.tester, {bool hasVideos = false})
-    : edit = PickerEditorDriver(hasVideos: hasVideos);
+  _Host(this.tester, {bool hasVideos = false, bool isEncodable = true})
+    : edit = PickerEditorDriver(hasVideos: hasVideos)
+        ..isEncodable = isEncodable;
 
   final WidgetTester tester;
   final PickerHarness picker = PickerHarness();
@@ -33,11 +34,12 @@ final class _Host {
     WidgetTester tester, {
     int index = 0,
     bool hasVideos = false,
+    bool isEncodable = true,
     double keyboard = 0,
     bool slotHoldsKeyboard = false,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
   }) async {
-    final host = _Host(tester, hasVideos: hasVideos);
+    final host = _Host(tester, hasVideos: hasVideos, isEncodable: isEncodable);
     await host.picker.pump(
       tester,
       editor: host.edit.editor,
@@ -143,6 +145,38 @@ Future<void> _back(WidgetTester tester) =>
     Navigator.of(tester.element(find.byType(MediaViewer))).maybePop();
 
 void main() {
+  testWidgets('a video this device cannot encode has no tools and no controls, '
+      'which is told once', (tester) async {
+    final h = await _Host.open(
+      tester,
+      index: 3,
+      hasVideos: true,
+      isEncodable: false,
+    );
+    // It may be open by now.
+    final told = <Object>[?h.edit.editor.notice.value];
+    h.edit.editor.notice.addListener(() {
+      if (h.edit.editor.notice.value case final notice?) told.add(notice);
+    });
+    await h.until(() => told.isNotEmpty);
+    expect(told, [
+      const EditNotice$NotOpened(VideoNotEncodable(SourceCodec.h264)),
+    ]);
+    await h.frames(2);
+    expect(find.text('This device cannot edit this video'), findsOneWidget);
+    expect(_press('Draw'), findsNothing);
+    expect(_press('Mute'), findsNothing);
+
+    final controller = h.viewer.widget.controller!;
+    for (final index in [0, 3]) {
+      controller.jumpTo(index);
+      await h.frames(10);
+      expect(_press('Draw'), index == 0 ? findsOneWidget : findsNothing);
+    }
+    expect(told, hasLength(1));
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('a zoomed picture asks for no frames once it is told of its '
       'item', (tester) async {
     final h = await _Host.open(tester, hasVideos: true);

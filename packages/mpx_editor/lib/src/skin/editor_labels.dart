@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// The words of the editor, shown and read by screen readers; the host's own
 /// in its language.
@@ -19,6 +20,7 @@ final class EditorLabels {
     this.discardText = 'Are you sure you want to discard all changes?',
     this.discard = 'Discard',
     this.notOpened = 'This item cannot be opened',
+    this.notEncodable = 'This device cannot edit this video',
     this.notRestored = 'The earlier edit could not be opened',
     this.notFinished = 'Could not finish the edit',
     this.videoTooLarge = 'The video is too large to send',
@@ -129,6 +131,15 @@ final class EditorLabels {
 
   /// Over an item that could not be opened.
   final String notOpened;
+
+  /// A video this device cannot make another one of.
+  final String notEncodable;
+
+  /// The word for an item that was not opened because of [error].
+  String notOpenedFor(Object error) => switch (error) {
+    VideoNotEncodable() => notEncodable,
+    _ => notOpened,
+  };
 
   /// The saved edit was left out.
   final String notRestored;

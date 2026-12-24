@@ -280,6 +280,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
         }
         return _open(preview);
       case EditItem$Video(:final surface, :final source):
+        // Any change of it would fail once it is sent.
+        if (!source.isEncodable) throw VideoNotEncodable(source.codec);
         final state = surface.state;
         await _Wait.until(
           state,

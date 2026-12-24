@@ -109,6 +109,7 @@ final class PickerEditorDriver {
         videoBitrate: 8000000,
         frameRate: 25,
         hasAudio: true,
+        isEncodable: isEncodable,
       ),
       sourceBytes: asset.byteSize,
       path: '/clip.mp4',
@@ -119,6 +120,9 @@ final class PickerEditorDriver {
       },
     );
   }
+
+  /// Whether the device makes other videos of those opened.
+  bool isEncodable = true;
 
   final FakePlayerBackend backend = FakePlayerBackend(
     videoSize: const ui.Size(1920, 1080),
