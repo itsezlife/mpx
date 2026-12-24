@@ -7,6 +7,7 @@ import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_tokens.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The row outside of the tools: closes, enters each mode the item has, sets
@@ -26,7 +27,6 @@ class EditorToolRow extends StatelessWidget {
   static const double _close = 44;
   static const double _done = 52;
   static const double _plate = 44;
-  static const double _item = 56;
 
   /// The surface.
   final EditSurfaceController surface;
@@ -61,82 +61,120 @@ class EditorToolRow extends StatelessWidget {
           ),
       if (session.brief.hdOutput != null &&
           session.brief.tools.contains(EditTool.quality))
-        _PhotoQuality(session: session, look: look),
-    ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [tokens.rowShade.withValues(alpha: 0), tokens.rowShade],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: _side),
-          child: Row(
-            children: [
-              if (hasEnds)
-                _RoundButton(
-                  width: _close,
-                  height: _plate,
-                  look: look,
-                  label: labels.cancel,
-                  onPressed: surface.close,
-                ),
-              Expanded(
-                child: items.isEmpty
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: hasEnds ? _gap : 0,
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final item = math.min(
-                              _item,
-                              (constraints.maxWidth - 4) / items.length,
-                            );
-                            return Center(
-                              child: SizedBox(
-                                height: _plate,
-                                child: EditorPill(
-                                  tokens: tokens,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 2,
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        for (final child in items)
-                                          SizedBox(width: item, child: child),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-              ),
-              if (hasEnds)
-                _RoundButton(
-                  width: _done,
-                  height: _plate,
-                  look: look,
-                  label: labels.done,
-                  isMain: true,
-                  onPressed: surface.done,
-                ),
-            ],
+        ValueListenableBuilder(
+          valueListenable: session.settings,
+          builder: (context, settings, _) => EditorPhotoQuality(
+            photoHd: settings.photoHd,
+            look: look,
+            onPressed: () => session.setPhotoHd(photoHd: !settings.photoHd),
           ),
+        ),
+    ];
+    return EditorRowShade(
+      tokens: tokens,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: _side),
+        child: Row(
+          children: [
+            if (hasEnds)
+              _RoundButton(
+                width: _close,
+                height: _plate,
+                look: look,
+                label: labels.cancel,
+                onPressed: surface.close,
+              ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: hasEnds ? _gap : 0),
+                child: EditorToolPlate(tokens: tokens, items: items),
+              ),
+            ),
+            if (hasEnds)
+              _RoundButton(
+                width: _done,
+                height: _plate,
+                look: look,
+                label: labels.done,
+                isMain: true,
+                onPressed: surface.done,
+              ),
+          ],
         ),
       ),
     );
   }
+}
+
+/// The ground of a row of tools at the bottom of a picture: a shade that gets
+/// denser downwards, and room for the system's bar.
+class EditorRowShade extends StatelessWidget {
+  /// Puts [child] on the shade.
+  const EditorRowShade({required this.tokens, required this.child, super.key});
+
+  /// The look.
+  final EditorTokens tokens;
+
+  /// The row.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [tokens.rowShade.withValues(alpha: 0), tokens.rowShade],
+      ),
+    ),
+    child: SafeArea(top: false, child: child),
+  );
+}
+
+/// The tools of a row on one plate in its middle: places of one width, which
+/// get narrower together where there are many. Nothing without [items].
+class EditorToolPlate extends StatelessWidget {
+  /// Puts [items] on a plate, each as wide as its place.
+  const EditorToolPlate({required this.tokens, required this.items, super.key});
+
+  static const double _height = 44;
+  static const double _item = 56;
+
+  /// The look.
+  final EditorTokens tokens;
+
+  /// The buttons.
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) => items.isEmpty
+      ? const SizedBox.shrink()
+      : LayoutBuilder(
+          builder: (context, constraints) {
+            final item = math.min(
+              _item,
+              (constraints.maxWidth - 4) / items.length,
+            );
+            return Center(
+              child: SizedBox(
+                height: _height,
+                child: EditorPill(
+                  tokens: tokens,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (final child in items)
+                          SizedBox(width: item, child: child),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
 }
 
 /// Closes or finishes the edit, on a plate of its own.
@@ -184,53 +222,62 @@ class _RoundButton extends StatelessWidget {
 }
 
 /// Two letters in a frame that say in which quality the photo goes.
-class _PhotoQuality extends StatelessWidget {
-  const _PhotoQuality({required this.session, required this.look});
+class EditorPhotoQuality extends StatelessWidget {
+  /// Shows [photoHd]; it is disabled without [onPressed].
+  const EditorPhotoQuality({
+    required this.photoHd,
+    required this.look,
+    required this.onPressed,
+    super.key,
+  });
 
-  final EditSession session;
+  /// Whether the photo goes in high quality.
+  final bool photoHd;
+
+  /// The look.
   final EditorLook look;
+
+  /// Chooses the other quality; null while it cannot be chosen.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final EditorLook(:tokens, :labels) = look;
-    return ValueListenableBuilder(
-      valueListenable: session.settings,
-      builder: (context, settings, _) => EditorPress(
-        label: labels.photoQuality,
-        isSelected: settings.photoHd,
-        radius: 20,
-        onPressed: () => session.setPhotoHd(photoHd: !settings.photoHd),
-        child: SizedBox(
-          height: tokens.barExtent,
-          child: Center(
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 21.33),
-              height: 17.33,
-              padding: const EdgeInsets.symmetric(horizontal: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(4),
-                border: Border.all(
-                  color: tokens.foreground,
-                  width: 1.33,
-                  strokeAlign: BorderSide.strokeAlignCenter,
-                ),
+    return EditorPress(
+      label: labels.photoQuality,
+      isSelected: photoHd,
+      radius: 20,
+      onPressed: onPressed,
+      child: SizedBox(
+        height: tokens.barExtent,
+        child: Center(
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 21.33),
+            height: 17.33,
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(
+                color: tokens.foreground,
+                width: 1.33,
+                strokeAlign: BorderSide.strokeAlignCenter,
               ),
-              child: Center(
-                widthFactor: 1,
-                child: Text(
-                  settings.photoHd ? labels.photoHd : labels.photoSd,
-                  maxLines: 1,
-                  softWrap: false,
-                  // A sign, not a text: as large as the glyphs beside it.
-                  textScaler: TextScaler.noScaling,
-                  style: DefaultTextStyle.of(context).style
-                      .merge(tokens.barButton)
-                      .copyWith(
-                        color: tokens.foreground,
-                        fontSize: 10.6,
-                        height: 1,
-                      ),
-                ),
+            ),
+            child: Center(
+              widthFactor: 1,
+              child: Text(
+                photoHd ? labels.photoHd : labels.photoSd,
+                maxLines: 1,
+                softWrap: false,
+                // A sign, not a text: as large as the glyphs beside it.
+                textScaler: TextScaler.noScaling,
+                style: DefaultTextStyle.of(context).style
+                    .merge(tokens.barButton)
+                    .copyWith(
+                      color: tokens.foreground,
+                      fontSize: 10.6,
+                      height: 1,
+                    ),
               ),
             ),
           ),

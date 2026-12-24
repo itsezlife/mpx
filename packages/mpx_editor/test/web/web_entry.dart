@@ -6,6 +6,7 @@ void main() {
   // ignore: avoid_print
   print([
     AdjustController.new,
+    CutoutController.new,
     EditScenario.attach,
     EditPolicy.$Web,
     EditPolicyScope.resolve,

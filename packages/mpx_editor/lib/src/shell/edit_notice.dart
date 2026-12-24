@@ -28,6 +28,23 @@ final class EditNotice$Text extends EditNotice {
   int get hashCode => Object.hash(EditNotice$Text, text);
 }
 
+/// The item could not be opened, so there is no surface: for a host's page
+/// that tells it itself.
+final class EditNotice$NotOpened extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotOpened(this.error);
+
+  /// Why.
+  final Object error;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$NotOpened && other.error == error;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$NotOpened, error);
+}
+
 /// The saved edit could not be opened: the original is there without it.
 final class EditNotice$NotRestored extends EditNotice {
   /// Creates the notice.
@@ -60,7 +77,8 @@ final class EditNotice$NotFinished extends EditNotice {
   int get hashCode => Object.hash(EditNotice$NotFinished, error);
 }
 
-/// Nothing more can be drawn: the policy's most strokes and shapes are there.
+/// Nothing more can be drawn, or erased from a cutout: the policy's most
+/// strokes and shapes are there.
 final class EditNotice$PaintFull extends EditNotice {
   /// Creates the notice.
   const EditNotice$PaintFull();
@@ -70,6 +88,18 @@ final class EditNotice$PaintFull extends EditNotice {
 
   @override
   int get hashCode => (EditNotice$PaintFull).hashCode;
+}
+
+/// The object the user tapped could not be cut out; it can be tapped again.
+final class EditNotice$NotCutOut extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotCutOut();
+
+  @override
+  bool operator ==(Object other) => other is EditNotice$NotCutOut;
+
+  @override
+  int get hashCode => (EditNotice$NotCutOut).hashCode;
 }
 
 /// The video cannot be finished as it is.

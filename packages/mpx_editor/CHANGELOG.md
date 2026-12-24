@@ -7,9 +7,8 @@
   `EditPolicyScope`), and the look's `EditorTokens`, `EditorLabels` and
   `EditorMotion`.
 - `EditRender.still` makes a file from a source and an `EditRecipe` without a
-  widget; `EditPreview` draws the same picture while the recipe changes. The
-  geometry is drawn; a recipe with another edit fails with
-  `EditRenderFailed.unsupportedEdit` until its tool is there.
+  widget; `EditPreview` draws the same picture while the recipe changes. An
+  edit that cannot be drawn fails the still.
 - The crop: `CropController` with its `CropPolicy` and `CropMotion` presets,
   and `CropView`, which shows it and takes the gestures.
 - `EditCanvas` shows the result, zooms it, and gives the gestures to the active
@@ -49,11 +48,20 @@
   `testing.dart`.
 - `EditRender.overlay` makes the image that is laid over a video.
 - Needs Flutter 3.41 or later.
+- The cutout: `CutoutController` with its `CutoutPolicy` presets picks an object
+  that a `SubjectSegmenter` found (`EditSlots.segmenter`), erases, restores and
+  draws an outline. The render draws it, and the sticker editor has its panel.
+- `EditRender.still` takes `maxBytes`, and `EditBrief.maxBytes` holds a photo to
+  its scenario's limit. Past it the still fails with
+  `EditRenderFailed.tooLarge`.
 - The editor's screen for photos: `MediaEditor.open` shows it in a route,
   `EditSurface` with its `EditSurfaceController` is the same as a widget.
   `EditSlots` holds the host's bars, content picker and face detector;
   `EditSkin` and `EditModePanel` are what a look fills in, and `EditorSkin` is
   the shipped one.
+- `EditEntryRow`, drawn by `EditSkin.buildEntryRow`: the tools on a host's page
+  before an edit is open. `EditSurface` takes the page's `background`, its own
+  `toolRow`, and a `coverDelay` for a finish too short to be told of.
 - Drawing, texts and stickers in the shipped look: the brushes, their size,
   colours and shapes, a text's letters and style, undo, and the frame and
   handles on the picture (`EntityMarks`, `PaintMarksPainter`). `EditorLook.draw`

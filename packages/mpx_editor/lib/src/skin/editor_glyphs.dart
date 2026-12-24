@@ -37,6 +37,10 @@ final class EditorGlyphs {
     this.quality = const EditorGlyph.icon(Icons.high_quality_outlined),
     this.cover = const EditorGlyph.icon(Icons.image_outlined),
     this.cutout = const EditorGlyph.icon(Icons.auto_fix_high_rounded),
+    this.undoCut = const EditorGlyph.icon(Icons.auto_fix_off_rounded),
+    this.erase = const EditorGlyph.path(_Paths.eraser, strokeWidth: 1.7),
+    this.restore = const EditorGlyph.icon(Icons.brush_outlined),
+    this.outline = const EditorGlyph.path(_Paths.outline, strokeWidth: 1.7),
   });
 
   // --- The bars ---
@@ -129,6 +133,18 @@ final class EditorGlyphs {
   /// [EditTool.cutout].
   final EditorGlyph cutout;
 
+  /// Brings the whole picture back.
+  final EditorGlyph undoCut;
+
+  /// Takes from the picture.
+  final EditorGlyph erase;
+
+  /// Brings back what was taken.
+  final EditorGlyph restore;
+
+  /// The line around what was cut out.
+  final EditorGlyph outline;
+
   /// The sign of [tool].
   EditorGlyph of(EditTool tool) => switch (tool) {
     EditTool.frame => frame,
@@ -193,6 +209,27 @@ abstract final class _Paths {
     ..lineTo(8.8, 11.8)
     ..moveTo(15, 11.8)
     ..lineTo(22.2, 11.8);
+
+  // A rubber that lies on its edge over a line, and the seam of its sleeve.
+  static Path eraser() => Path()
+    ..moveTo(9.4, 20.2)
+    ..lineTo(3.9, 14.7)
+    ..arcToPoint(const Offset(3.9, 12.3), radius: const Radius.circular(1.7))
+    ..lineTo(12.3, 3.9)
+    ..arcToPoint(const Offset(14.7, 3.9), radius: const Radius.circular(1.7))
+    ..lineTo(20.1, 9.3)
+    ..arcToPoint(const Offset(20.1, 11.7), radius: const Radius.circular(1.7))
+    ..lineTo(11.6, 20.2)
+    ..close()
+    ..moveTo(8.1, 8.1)
+    ..lineTo(15.9, 15.9)
+    ..moveTo(14.5, 20.2)
+    ..lineTo(20.4, 20.2);
+
+  // A shape, and the line around it.
+  static Path outline() => Path()
+    ..addOval(const Rect.fromLTWH(7.6, 7.6, 8.8, 8.8))
+    ..addOval(const Rect.fromLTWH(2.9, 2.9, 18.2, 18.2));
 
   static Path blurOff() => Path()
     ..addRect(const Rect.fromLTWH(3, 3, 18, 2))

@@ -20,7 +20,13 @@ void main() {
     tester,
   ) async {
     const key = ValueKey('sign');
-    for (final glyph in [glyphs.frame, glyphs.curves, glyphs.blurOff]) {
+    for (final glyph in [
+      glyphs.frame,
+      glyphs.curves,
+      glyphs.blurOff,
+      glyphs.erase,
+      glyphs.outline,
+    ]) {
       await tester.pumpWidget(
         Center(
           child: RepaintBoundary(

@@ -51,7 +51,7 @@ mpx_player                    -> mpx_core, http_bytes_cache
 mpx_library                   -> mpx_core
 mpx_editor                    -> mpx_core
 mpx_segmentation              -> mpx_core
-mpx_ui                        -> mpx_player, mpx_core, mpx_library
+mpx_ui                        -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture, mpx              -> mpx_core, http_bytes_cache
 mpx_transfer                  -> mpx_core, http_bytes_cache
 ```
@@ -64,7 +64,8 @@ There are no workspace lints; review holds these:
   each other; `mpx` never depends on the decoders (`mpx_svg` included), the player, the UI,
   the editor, segmentation, the library, capture or transfer. Optional packages meet at
   seams in `mpx_core` (`MediaPreparation`, `TrackedTransfers`), never through an edge
-  between them (`mpx_ui -> mpx_library` is the one exception).
+  between them (`mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor` are the two
+  exceptions).
 - No package re-exports another package's API, `mpx` included.
 - Fakes and contract suites only from each package's `lib/testing.dart`; every
   new seam gets a fake, and a contract suite when it has more than one

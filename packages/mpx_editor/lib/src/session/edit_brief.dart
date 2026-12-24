@@ -17,10 +17,12 @@ final class EditBrief {
     this.frame = const CropFrame.free(),
     this.output = const OutputSpec(),
     this.hdOutput,
+    this.maxBytes,
     this.alwaysResult = false,
     this.workingSide = 2560,
     this.videoLimits = const VideoEditLimits(),
-  }) : assert(workingSide > 0, 'workingSide must be positive.');
+  }) : assert(workingSide > 0, 'workingSide must be positive.'),
+       assert(maxBytes == null || maxBytes > 0, 'maxBytes must be positive.');
 
   /// The tools the user has; no other can be entered.
   final Set<EditTool> tools;
@@ -33,6 +35,10 @@ final class EditBrief {
 
   /// The still to make in high quality; null where there is no such choice.
   final OutputSpec? hdOutput;
+
+  /// The most bytes the still's file may have; null for no limit. See
+  /// `EditRender.still` for what gives way.
+  final int? maxBytes;
 
   /// Whether finishing without a change still makes a result.
   final bool alwaysResult;

@@ -170,29 +170,3 @@ abstract final class RenderGoldens {
     return png!.buffer.asUint8List();
   }
 }
-
-/// The check of a step that is not built yet; its ticket puts its own tests
-/// in place.
-abstract final class UnbuiltEdit {
-  /// Expects the still of [recipe] to fail and the preview to draw the rest
-  /// and say why.
-  static Future<void> expectRefused(EditRecipe recipe) async {
-    final refused = isA<EditRenderFailed>().having(
-      (error) => error.code,
-      'code',
-      EditRenderFailed.unsupportedEdit,
-    );
-    await expectLater(RenderFixtures.still(recipe), throwsA(refused));
-
-    final image = RenderFixtures.quarters();
-    addTearDown(image.dispose);
-    final preview = await EditPreview.load(
-      EditSource.image(image),
-      recipe: recipe,
-      maxSide: 80,
-    );
-    addTearDown(preview.dispose);
-    expect(preview.failure, refused);
-    expect((await RenderFixtures.shown(preview)).quarters, 'RG/BY');
-  }
-}

@@ -17,6 +17,9 @@ dependencies:
     path: ../../mpx_core
   mpx_editor:
     path: ..
+  # The cutout's half: the system's model behind the core's seam.
+  mpx_segmentation:
+    path: ../../mpx_segmentation
 
 dev_dependencies:
   flutter_test:

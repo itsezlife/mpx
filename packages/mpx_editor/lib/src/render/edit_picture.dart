@@ -76,6 +76,9 @@ final class EditPicture {
     }
   }
 
+  /// The source as pixels, without any edit.
+  Future<PixelImage> readSource() => PixelImage.read(_source);
+
   /// Draws the whole picture in source space, before the crop.
   void paintSource(ui.Canvas canvas) => _paint(canvas, _slots.length);
 

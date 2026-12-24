@@ -35,7 +35,7 @@ sealed class EditPreview extends ChangeNotifier {
   /// [maxSide] is the longer side of the place it is shown in, in physical
   /// pixels. [paintRaster] says how finished strokes are kept; the platform's
   /// when null. Fails with an `EditRenderFailed` when the source cannot be read.
-  static Future<EditPreview> load(
+  static Future<EditPreview$Photo> load(
     EditSource source, {
     required int maxSide,
     EditRecipe? recipe,
@@ -108,6 +108,18 @@ final class EditPreview$Photo extends EditPreview {
   }
 
   late final EditPicture _picture;
+
+  /// The untouched source, at the size it was read in.
+  Future<PixelImage> readSource() => _picture.readSource();
+
+  /// How much is seen of what the cutout takes away, 0 to 1: while the user
+  /// brings some of it back. A still never shows it.
+  double get ghost => _picture.scope.ghost;
+  set ghost(double ghost) {
+    if (ghost == _picture.scope.ghost) return;
+    _picture.scope.ghost = ghost;
+    notifyListeners();
+  }
 
   @override
   bool get isSettled => _picture.isSettled;
@@ -212,7 +224,7 @@ final class EditPreview$Video extends EditPreview {
       if (chain.adjust.value != null) _hasColours = true;
       _frame?.picture.show(_coloured);
     }
-    _over.show(recipe.withAdjust(null));
+    _over.show(recipe.withAdjust(null).withCutout(null));
   }
 
   // The colours as the chain has them, what it leaves out left out here too,

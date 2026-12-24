@@ -7,6 +7,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor_example/drawn_photo.dart';
 import 'package:mpx_editor_example/example_memory.dart';
+import 'package:mpx_segmentation/mpx_segmentation.dart';
 
 /// The whole editor in a route: a scenario, the behaviour of a platform, what
 /// came of the last edit, and that one opened again.
@@ -32,29 +33,47 @@ class _EditorPageState extends State<EditorPage> {
   ui.Image? _photo;
   EditResult? _result;
   bool _hasBars = false;
+  bool _hasObjects = false;
+  final PlatformSubjectSegmenter _segmenter = PlatformSubjectSegmenter();
 
   @override
   void initState() {
     super.initState();
-    unawaited(
-      DrawnPhoto.image().then((photo) {
-        if (!mounted) return photo.dispose();
-        setState(() => _photo = photo);
-      }),
-    );
+    unawaited(_draw());
+  }
+
+  Future<void> _draw() async {
+    final hasObjects = _hasObjects;
+    final photo = await (hasObjects
+        ? DrawnPhoto.objects()
+        : DrawnPhoto.image());
+    if (!mounted || hasObjects != _hasObjects) return photo.dispose();
+    _photo?.dispose();
+    setState(() => _photo = photo);
+  }
+
+  // What was made of the other picture goes with it.
+  void _show({required bool hasObjects}) {
+    setState(() {
+      _hasObjects = hasObjects;
+      _result = null;
+    });
+    unawaited(_draw());
   }
 
   @override
   void dispose() {
+    _segmenter.dispose();
     _photo?.dispose();
     super.dispose();
   }
 
-  // The behaviour of another platform, its tools included.
+  // The behaviour of another platform, its tools included; here with the
+  // cutout, which a computer leaves to the host.
   EditPolicy _policy(EditPolicy preset) {
     final platform = _platform;
     return platform == null
-        ? preset
+        ? preset.copyWith(turnedOn: {...preset.turnedOn, EditTool.cutout})
         : EditPolicy.forEnvironment(
             EditEnvironment(
               platform: platform,
@@ -86,6 +105,7 @@ class _EditorPageState extends State<EditorPage> {
         pickEntity: _pick,
         // The sun has no face; a host asks its detector.
         hasFace: (photo) async => false,
+        segmenter: _segmenter,
       ),
     );
     if (!mounted || result == null) return;
@@ -147,6 +167,11 @@ class _EditorPageState extends State<EditorPage> {
                   onSelected: (_) => setState(() => _platform = platform),
                 ),
             ],
+          ),
+          SwitchListTile(
+            title: const Text('Objects to cut out (in the sticker)'),
+            value: _hasObjects,
+            onChanged: (value) => _show(hasObjects: value),
           ),
           SwitchListTile(
             title: const Text('Bars of the host'),

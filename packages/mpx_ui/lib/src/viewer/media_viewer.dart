@@ -84,6 +84,42 @@ final class ViewerController extends ChangeNotifier {
   /// Brings the picture shown back to rest.
   void resetZoom() => _viewer?._resetZoom();
 
+  /// Holds the viewer on the item it shows, for something the host lays over
+  /// the page (an editor): until [release] it takes no finger, wheel or key,
+  /// and pages nowhere. A zoomed picture goes back to rest ([whenAtRest] says
+  /// when it is there).
+  ///
+  /// Whatever would close the viewer meanwhile (the system's back, Escape, a
+  /// call of [close]) calls [onBack] instead.
+  ///
+  /// Refused while the viewer is not open, is held, or moves: a page or a
+  /// dismiss drag on its way.
+  bool hold({required VoidCallback onBack}) =>
+      _viewer?._holdFor(onBack) ?? false;
+
+  /// Ends a [hold].
+  void release() => _viewer?._releaseHold();
+
+  /// Whether a [hold] is on.
+  bool get isHeld => _viewer?._onBack != null;
+
+  /// Completes when the picture shown lies at its fitted place, or when the
+  /// viewer goes.
+  Future<void> whenAtRest() async {
+    while (_viewer?._atRest == false) {
+      await SchedulerBinding.instance.endOfFrame;
+    }
+  }
+
+  /// Decodes the picture of [item] as the page shown would draw it and keeps
+  /// it, so that the gallery can put [item] in the place of the one shown with
+  /// no frame without a picture. Completes when it is there, when it cannot be
+  /// had, or after [patience].
+  Future<void> prepare(
+    GalleryItem item, {
+    Duration patience = const Duration(seconds: 1),
+  }) async => _viewer?._prepare(item, patience);
+
   /// Closes the viewer as the back button does; completes when it has run.
   Future<void> close() async => _viewer?.close();
 
@@ -642,6 +678,7 @@ class MediaViewerState extends State<MediaViewer>
     widget.flightLink?.detach(this);
     _releaseVideo();
     _releaseNeighbours();
+    _dropPrepared();
     _focus.dispose();
     widget.source.removeListener(_onSource);
     for (final index in _hidden) {
@@ -754,6 +791,7 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _pageTo(int index, {bool animate = true}) {
+    if (_onBack != null) return;
     if (index < 0 || index >= widget.source.count) return;
     if (animate) {
       unawaited(_pages.animateTo(index));
@@ -763,6 +801,76 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _resetZoom() => _pageKeys[_index]?.currentState?.zoomTo(_policy.minZoom);
+
+  // --- Held for the host ----------------------------------------------------
+
+  // What takes the place of a close while the host holds the viewer; null
+  // while it does not.
+  VoidCallback? _onBack;
+
+  bool _holdFor(VoidCallback onBack) {
+    if (_phase != _Phase.open || _onBack != null || !_atPage) return false;
+    setState(() => _onBack = onBack);
+    _resetZoom();
+    return true;
+  }
+
+  void _releaseHold() {
+    if (_onBack == null) return;
+    setState(() => _onBack = null);
+    // What lay over the page had the keys.
+    if (_policy.desktopInput) _focus.requestFocus();
+  }
+
+  bool get _atPage =>
+      _drag == 0 && _pages.position.value == _pages.page && !_pages.isSettling;
+
+  bool get _atRest {
+    final page = _pageKeys[_index]?.currentState;
+    return _atPage &&
+        (page == null || page.zoom == 1 && page.pan == Offset.zero);
+  }
+
+  // Keeps the last picture prepared until the next one, or the viewer's end:
+  // by then a page has it, or it was not wanted.
+  AssetBinding? _prepared;
+  Completer<void>? _preparing;
+
+  Future<void> _prepare(GalleryItem item, Duration patience) async {
+    final cache = _cache;
+    if (cache == null || _size.isEmpty) return;
+    _know(item);
+    final size = item.size;
+    final fitted = size == null || size.isEmpty
+        ? _fittedRect(_index, null).size
+        : applyBoxFit(BoxFit.contain, size, _size).destination;
+    final preset = _presetOf(item, _boxOf(fitted));
+    final binding = cache.attach(item.key, preset.spec, preset.profile)
+      ..requestsDownload = true;
+    _dropPrepared();
+    _prepared = binding;
+    final there = _preparing = Completer<void>();
+    void look() {
+      if (there.isCompleted) return;
+      if (binding.readiness.isFinal || binding.lastError != null) {
+        there.complete();
+      }
+    }
+
+    binding.addListener(look);
+    look();
+    await there.future.timeout(patience, onTimeout: () {});
+    if (identical(_prepared, binding)) binding.removeListener(look);
+  }
+
+  void _dropPrepared() {
+    if (_preparing case final waiting? when !waiting.isCompleted) {
+      waiting.complete();
+    }
+    _preparing = null;
+    _prepared?.detach();
+    _prepared = null;
+  }
 
   void _onSource() {
     if (!mounted) return;
@@ -1039,6 +1147,11 @@ class MediaViewerState extends State<MediaViewer>
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
+    if (_onBack != null) {
+      if (key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) unawaited(close());
+      return KeyEventResult.handled;
+    }
     final space = key == LogicalKeyboardKey.space;
     if (event is KeyUpEvent) {
       if (!space) return KeyEventResult.ignored;
@@ -1145,7 +1258,11 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || _phase != _Phase.open) return;
+    if (event is! PointerScrollEvent ||
+        _phase != _Phase.open ||
+        _onBack != null) {
+      return;
+    }
     final keyboard = HardwareKeyboard.instance;
     final delta = event.scrollDelta.dy != 0
         ? event.scrollDelta.dy
@@ -1183,7 +1300,7 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
-    if (_phase != _Phase.open) return;
+    if (_phase != _Phase.open || _onBack != null) return;
     if ((event.scale - _pinchAt).abs() >= _pinchStep) {
       final zoomIn = event.scale > _pinchAt;
       _pinchAt += zoomIn ? _pinchStep : -_pinchStep;
@@ -1402,6 +1519,7 @@ class MediaViewerState extends State<MediaViewer>
   Future<void> close() async {
     // Ignored while the viewer opens, as while it closes.
     if (_phase != _Phase.open) return;
+    if (_onBack case final onBack?) return onBack();
     // Every close fades the chrome out with it, as a dismiss drag does: a
     // back press, a close button, a call from the host.
     _closeRequested = true;
@@ -1980,46 +2098,49 @@ class MediaViewerState extends State<MediaViewer>
 
   Widget _pagesView() {
     final policy = _policy;
-    return Transform.translate(
-      offset: Offset(0, _drag),
-      child: GalleryPager(
-        controller: _pages,
-        count: widget.source.count,
-        gap: policy.pageGap,
-        physics: policy.pager,
-        transition: policy.transition,
-        taps: policy.taps,
-        // The item and its neighbours keep their state (zoom, the origin's
-        // frame); preparation beyond them is the viewer's own.
-        keepAlive: const GalleryKeepAlive.around(1),
-        // Media never mirrors the gallery.
-        textDirection: TextDirection.ltr,
-        dismiss: policy.dismissClaim,
-        onDismissStart: _dragEvents.onStart,
-        onDismissUpdate: _dragEvents.onUpdate,
-        onDismissEnd: _dragEvents.onEnd,
-        onPageChanged: (index) {
-          if (_relocating) return;
-          final previous = _index;
-          setState(() => _index = index);
-          _shownId = widget.source.itemAt(index)?.id;
-          // The surface hides the cell of the item the viewer shows, as the
-          // overlays over it fade: paged on, the cell of the item left shows
-          // again and the new one is empty, so a drag to close shows the
-          // picture over an empty place, not over its own twin.
-          if (_phase == _Phase.open) {
-            _hide(previous, hidden: false);
-            _hide(index, hidden: true);
-          }
-          _cover(index);
-          _dropOriginFrames(around: index);
-          _notifyController();
-          _syncVideo();
-          _syncNeighbours();
-          widget.source.loadAround(index);
-          widget.onIndexChanged?.call(index);
-        },
-        pageBuilder: (context, index) => _page(index),
+    return AbsorbPointer(
+      absorbing: _onBack != null,
+      child: Transform.translate(
+        offset: Offset(0, _drag),
+        child: GalleryPager(
+          controller: _pages,
+          count: widget.source.count,
+          gap: policy.pageGap,
+          physics: policy.pager,
+          transition: policy.transition,
+          taps: policy.taps,
+          // The item and its neighbours keep their state (zoom, the origin's
+          // frame); preparation beyond them is the viewer's own.
+          keepAlive: const GalleryKeepAlive.around(1),
+          // Media never mirrors the gallery.
+          textDirection: TextDirection.ltr,
+          dismiss: policy.dismissClaim,
+          onDismissStart: _dragEvents.onStart,
+          onDismissUpdate: _dragEvents.onUpdate,
+          onDismissEnd: _dragEvents.onEnd,
+          onPageChanged: (index) {
+            if (_relocating) return;
+            final previous = _index;
+            setState(() => _index = index);
+            _shownId = widget.source.itemAt(index)?.id;
+            // The surface hides the cell of the item the viewer shows, as the
+            // overlays over it fade: paged on, the cell of the item left shows
+            // again and the new one is empty, so a drag to close shows the
+            // picture over an empty place, not over its own twin.
+            if (_phase == _Phase.open) {
+              _hide(previous, hidden: false);
+              _hide(index, hidden: true);
+            }
+            _cover(index);
+            _dropOriginFrames(around: index);
+            _notifyController();
+            _syncVideo();
+            _syncNeighbours();
+            widget.source.loadAround(index);
+            widget.onIndexChanged?.call(index);
+          },
+          pageBuilder: (context, index) => _page(index),
+        ),
       ),
     );
   }
