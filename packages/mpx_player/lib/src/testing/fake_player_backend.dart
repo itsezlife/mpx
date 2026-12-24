@@ -3,9 +3,11 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart' show FakeVideoFrameReader;
 import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 
 /// A [PlayerBackend] that plays nothing: its engines move through the phases
@@ -59,6 +61,23 @@ final class FakePlayerBackend implements PlayerBackend {
   List<FakePlayerEngine> get live =>
       _created.where((engine) => !engine.isDisposed).toList();
 
+  /// Every frame reader opened, oldest first.
+  final List<FakePlayerFrameReader> frameReaders = [];
+
+  @override
+  FakePlayerFrameReader openFrames(MediaKey key) {
+    final frames = FakeVideoFrameReader(
+      size: MediaDimensions(videoSize.width.round(), videoSize.height.round()),
+      duration: duration,
+    );
+    if (unplayable.contains(key)) {
+      frames.failure = const VideoFrameFailed(VideoFrameFailed.unreadable);
+    }
+    final reader = FakePlayerFrameReader._(key, frames);
+    frameReaders.add(reader);
+    return reader;
+  }
+
   /// The newest engine created for [key], or null.
   FakePlayerEngine? latestFor(MediaKey key) {
     for (final engine in _created.reversed) {
@@ -72,6 +91,42 @@ final class FakePlayerBackend implements PlayerBackend {
     final engine = FakePlayerEngine._(this, key);
     _created.add(engine);
     return engine;
+  }
+}
+
+/// A frame reader of [FakePlayerBackend]: the core's [FakeVideoFrameReader]
+/// ([frames], which records the requests) with an owner.
+final class FakePlayerFrameReader implements PlayerFrameReader {
+  FakePlayerFrameReader._(this.key, this.frames);
+
+  /// The media it reads.
+  final MediaKey key;
+
+  /// What answers; a test holds or fails its answers.
+  final FakeVideoFrameReader frames;
+
+  /// Whether [release] has run.
+  bool get isReleased => _released;
+  bool _released = false;
+
+  @override
+  Future<VideoFrame?> frameAt(
+    Duration position, {
+    int? maxSide,
+    VideoFramePrecision precision = VideoFramePrecision.exact,
+    CancellationToken? cancellation,
+  }) => frames.frameAt(
+    position,
+    maxSide: maxSide,
+    precision: precision,
+    cancellation: cancellation,
+  );
+
+  @override
+  void release() {
+    if (_released) return;
+    _released = true;
+    frames.release();
   }
 }
 

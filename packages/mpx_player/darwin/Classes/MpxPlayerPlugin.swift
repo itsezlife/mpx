@@ -24,6 +24,8 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
   private var backgroundAudio = false
   // The platform's still extractor, served on its own channel.
   let stills = MpxStillExtractor()
+  // The platform's frame readers, served on their own channel.
+  let frames = MpxFrameReaders()
 
   init(registry: FlutterTextureRegistry, messenger: FlutterBinaryMessenger) {
     self.registry = registry
@@ -50,6 +52,7 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     let plugin = MpxPlayerPlugin(registry: registry, messenger: messenger)
     PlayerHostApiSetup.setUp(binaryMessenger: messenger, api: plugin)
     PlayerStillHostApiSetup.setUp(binaryMessenger: messenger, api: plugin.stills)
+    PlayerFrameHostApiSetup.setUp(binaryMessenger: messenger, api: plugin.frames)
     registrar.publish(plugin)
   }
 
@@ -64,6 +67,7 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     pictureInPicture.stop()
     for player in players.values { player.dispose() }
     players = [:]
+    frames.closeAll()
     audioSession.abandon()
   }
 
