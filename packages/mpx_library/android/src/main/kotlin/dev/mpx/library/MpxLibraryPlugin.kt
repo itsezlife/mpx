@@ -130,18 +130,26 @@ class MpxLibraryPlugin :
     }
 
     private fun requestAccess(result: MethodChannel.Result) {
-        val host: Activity = activity?.activity ?: return result.success(library.access())
+        val host: Activity = activity?.activity ?: return result.success(access())
         accessReplies += result
         if (accessReplies.size > 1) return
         library.asked = true
         host.requestPermissions(library.permissions(), ACCESS_REQUEST)
     }
 
+    // Once the user denied a permission for good, the system asks no more and
+    // no permission has a rationale left.
+    private fun access(): Map<String, Any?> = library.access(
+        rationale = activity?.activity?.let { host ->
+            library.permissions().any { host.shouldShowRequestPermissionRationale(it) }
+        } ?: false,
+    )
+
     private fun answerAccess() {
-        val access = library.access()
-        accessReplies.forEach { it.success(access) }
+        val current = access()
+        accessReplies.forEach { it.success(current) }
         accessReplies.clear()
-        sink?.success(access + ("type" to "access"))
+        sink?.success(current + ("type" to "access"))
     }
 
     // The legacy write permission saving needs on API 28 and below; one
@@ -192,7 +200,7 @@ class MpxLibraryPlugin :
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "access" -> result.success(library.access())
+            "access" -> result.success(access())
             "requestAccess" -> requestAccess(result)
             // Asking again makes Android 14 show its choice of items again.
             "manageSelected" -> requestAccess(result)

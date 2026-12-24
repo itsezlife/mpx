@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `MediaLibrary.requestAccess` asks again for a denied access on Android,
+  where the system prompts once more after the first denial; before, one
+  denial left only the settings. `MediaLibrary.canPrompt` (new on the
+  interface: a library of your own needs it) says whether the system would
+  still prompt, so a host opens the settings only once it does not.
+- `FakeMediaLibrary` scripts it with `promptsLeft`, and a slow or failing
+  read of the albums with `albumsHeld` and `albumsError`.
 - `FileSearchSource`: the seam for a host's own file search, a
   `FileSearchQuery` and a `FileCursor` in, a `FileSearchOutcome` (a page of
   sections, nothing, failed) out. `FileNameMatcher` finds the files at hand

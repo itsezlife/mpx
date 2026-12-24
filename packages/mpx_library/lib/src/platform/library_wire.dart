@@ -9,7 +9,7 @@ import 'package:mpx_library/src/library/library_asset.dart';
 ///
 /// | Map | Fields |
 /// | --- | --- |
-/// | access | `platform` (`android` / `apple`); Android: `sdk`, `images`, `video`, `selected`, `legacy`, `asked`; Apple: `status` |
+/// | access | `platform` (`android` / `apple`); Android: `sdk`, `images`, `video`, `selected`, `legacy`, `asked`, `rationale`; Apple: `status` |
 /// | asset | `id`, `kind` (`photo` / `video`), `subtypes`, `width`, `height`, `durationMs`, `createdMs`, `modifiedMs`, `mime`, `size` (bytes), `name` (the original's file name), `cloud` |
 /// | album | `id`, `kind`, `title`, `count`, `cover` (an asset), `startsAtEnd` |
 abstract final class LibraryWire {
@@ -46,6 +46,25 @@ abstract final class LibraryWire {
         return LibraryAccess.restricted;
     }
   }
+
+  /// Whether the system would still show its prompt, by an access map.
+  ///
+  /// Android says so in two parts: before the first ask (`asked` false), and
+  /// after a denial it would ask about again (`rationale`); with neither, the
+  /// denial is for good. Apple asks once.
+  static bool canPromptOf(Map<Object?, Object?> map) => switch (accessOf(map)) {
+    LibraryAccess.notDetermined => true,
+    LibraryAccess.denied => map['rationale'] == true,
+    LibraryAccess.restricted ||
+    LibraryAccess.limited ||
+    LibraryAccess.partial ||
+    LibraryAccess.full => false,
+  };
+
+  /// Whether a denied access may be asked for again at all: Android takes a
+  /// request at any time and answers by itself once it no longer prompts.
+  static bool repeatsRequestsOf(Map<Object?, Object?> map) =>
+      map['platform'] == 'android';
 
   /// The asset an asset map describes.
   static LibraryAsset assetOf(Map<Object?, Object?> map) {

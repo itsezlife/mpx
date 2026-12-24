@@ -118,7 +118,9 @@ final class ServerFileSearch implements FileSearchSource {
 
 - `MediaLibrary`: `access` as a `ValueListenable<LibraryAccess>`
   (`notDetermined`, `denied`, `restricted`, `limited`, `partial`, `full`),
-  `requestAccess`, `manageSelected` (limited and partial access only),
+  `requestAccess` (on Android a denied access is asked for again) with
+  `canPrompt` (whether the system would still show its prompt),
+  `manageSelected` (limited and partial access only),
   `openSettings`, `albums`, `page(album, offset, limit)`, `changes`,
   `thumbnail`, `original` (a `LibraryFileLease`) and `isCloudHeld`.
 - `LibraryAsset`: platform id, kind (photo or video), subtypes (live, slow
