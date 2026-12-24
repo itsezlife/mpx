@@ -2,3 +2,10 @@
 /// the canvas that shows the one and feeds the pointer to the active engine,
 /// and each engine's view on it.
 library;
+
+export 'edit_frame.dart';
+export 'edit_preview.dart';
+export 'edit_render.dart';
+export 'edit_render_failed.dart';
+export 'edit_source.dart';
+export 'render_content.dart' show EntityPicture, RenderContent;

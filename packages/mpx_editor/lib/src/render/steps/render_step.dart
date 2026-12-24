@@ -1,0 +1,165 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/render/edit_render_failed.dart';
+import 'package:mpx_editor/src/render/render_content.dart';
+
+/// One tool's place in the drawing of a recipe: it takes the picture made by
+/// everything below it and draws it with its own edit applied.
+///
+/// The steps and their order are in `RenderSteps`; each is a file of its own,
+/// and nothing else in the render knows what a step does. The same steps draw
+/// the preview and the still, so what a step must not do is behave by which
+/// of the two it is in: only the sizes in its [RenderScope] differ.
+///
+/// A step belongs to one picture and lives as long as it, so it may keep what
+/// is slow to make: programs, loaded pictures, intermediates (see [images]).
+abstract base class RenderStep<P extends Object> {
+  /// What this step reads of [recipe], or null when it has nothing to do and
+  /// is left out.
+  ///
+  /// Return only what the step draws from: everything above is redrawn when
+  /// this value changes and kept when it does not.
+  P? partOf(EditRecipe recipe);
+
+  /// Gets ready what [paint] needs and cannot make within a frame: a shader
+  /// program, a file, a host's picture, a read-back.
+  ///
+  /// Called for each change of the part or of anything below. Returns null
+  /// when all is at hand, which must be the usual case, or the preview falls
+  /// behind; else a future. One runs at a time, and until it ends the picture
+  /// shows the step's last state. Whatever it throws fails the still; the
+  /// preview reports it and goes on without the change.
+  Future<void>? prepare(P part, RenderScope scope, RenderBelow below) => null;
+
+  /// Draws the picture with [part] applied, in source space, over all of
+  /// [RenderScope.fill].
+  ///
+  /// The step draws what is below itself: with [RenderBelow.paint] when it
+  /// only adds to it, or by sampling [RenderBelow.image].
+  void paint(ui.Canvas canvas, P part, RenderScope scope, RenderBelow below);
+
+  /// Intermediates kept between frames.
+  @protected
+  final RenderImages images = RenderImages();
+
+  /// Lets go of everything the step keeps. Never called while [prepare]
+  /// runs.
+  @mustCallSuper
+  void dispose() => images.clear();
+}
+
+/// Everything under a step, as one picture.
+abstract interface class RenderBelow {
+  /// Equal while the picture below is the same: the key of whatever a step
+  /// derives from it.
+  Object get key;
+
+  /// Draws it, in source space.
+  void paint(ui.Canvas canvas);
+
+  /// It as pixels, [RenderScope.pixels] in size: what a shader samples.
+  /// Drawn once and kept while [key] holds. Not the caller's to dispose.
+  ui.Image get image;
+}
+
+/// The sizes a picture is drawn at, and where its content comes from.
+final class RenderScope {
+  /// Creates the scope of a picture of [sourceSize] worked on in [pixels].
+  RenderScope({
+    required this.sourceSize,
+    required this.pixels,
+    this.content = const RenderContent(),
+  });
+
+  /// The upright size of the original: the extent of source space.
+  final MediaDimensions sourceSize;
+
+  /// The size of intermediates: the source as it was decoded for this
+  /// picture. Smaller than the original in a preview and a reduced still.
+  final MediaDimensions pixels;
+
+  /// What the recipe only names.
+  final RenderContent content;
+
+  /// The picture in source space.
+  late final ui.Rect bounds = ui.Rect.fromLTWH(
+    0,
+    0,
+    sourceSize.width.toDouble(),
+    sourceSize.height.toDouble(),
+  );
+
+  /// The rectangle a step covers: [bounds] and a hair more. A kept rectangle
+  /// may miss the picture's edge by a rounding, and would show it as a thin
+  /// line. Samplers clamp, so the edge's colour goes on.
+  late final ui.Rect fill = bounds.inflate(1 / 8);
+
+  /// Intermediate pixels to a source pixel. A kernel measured in pixels
+  /// multiplies by it, or it looks different at each size.
+  double get scale => pixels.width / sourceSize.width;
+
+  /// Draws [draw], in source space, into an image of [pixels] size, or of
+  /// [size]. The caller disposes it.
+  ui.Image rasterize(
+    void Function(ui.Canvas canvas) draw, {
+    MediaDimensions? size,
+  }) {
+    final target = size ?? pixels;
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)
+      ..scale(
+        target.width / sourceSize.width,
+        target.height / sourceSize.height,
+      );
+    draw(canvas);
+    final picture = recorder.endRecording();
+    try {
+      return picture.toImageSync(target.width, target.height);
+    } finally {
+      picture.dispose();
+    }
+  }
+}
+
+/// Images kept while what they were made from is the same.
+final class RenderImages {
+  final Map<Object, ({Object key, ui.Image image})> _held = {};
+
+  /// The image in [slot] when it was made for an equal [key]; else the one
+  /// [build] makes, in its place. Kept here: not the caller's to dispose.
+  ui.Image of(Object slot, Object key, ui.Image Function() build) {
+    final held = _held[slot];
+    if (held != null && held.key == key) return held.image;
+    final image = build();
+    held?.image.dispose();
+    _held[slot] = (key: key, image: image);
+    return image;
+  }
+
+  /// Lets every image go.
+  void clear() {
+    for (final held in _held.values) {
+      held.image.dispose();
+    }
+    _held.clear();
+  }
+}
+
+/// A step whose tool is not built yet: a recipe with its part fails instead
+/// of losing the edit.
+base mixin UnbuiltStep<P extends Object> on RenderStep<P> {
+  @override
+  Future<void>? prepare(P part, RenderScope scope, RenderBelow below) =>
+      throw EditRenderFailed(
+        EditRenderFailed.unsupportedEdit,
+        detail: '$runtimeType',
+      );
+
+  // Never shown: a step that was not prepared is left out.
+  @override
+  void paint(ui.Canvas canvas, P part, RenderScope scope, RenderBelow below) =>
+      below.paint(canvas);
+}
