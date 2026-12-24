@@ -18,6 +18,7 @@ import 'render/render_suite.dart' as render;
 import 'session/session_suite.dart' as session;
 import 'shell/shell_suite.dart' as shell;
 import 'skin/skin_suite.dart' as skin;
+import 'stroke/stroke_suite.dart' as stroke;
 import 'text/text_suite.dart' as text;
 import 'video/video_suite.dart' as video;
 import 'web_compile_test.dart' as web_compile_test;
@@ -35,6 +36,7 @@ void main() {
   group('session', session.main);
   group('shell', shell.main);
   group('skin', skin.main);
+  group('stroke', stroke.main);
   group('text', text.main);
   group('video', video.main);
   group('web_compile_test', web_compile_test.main);
