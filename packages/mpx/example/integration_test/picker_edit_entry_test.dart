@@ -71,11 +71,14 @@ final class _Drawn implements ContentFetcher {
 typedef _Box = ({double left, double top, double right, double bottom});
 
 final class _Recorder {
-  _Recorder(this.boundary, this.surfaceOf);
+  _Recorder(this.boundary, this.surfaceOf, this.tag);
 
   static const double ratio = 2;
 
   final GlobalKey boundary;
+
+  /// Begins the names of the frames written.
+  final String tag;
   final EditSurfaceController? Function() surfaceOf;
 
   final List<(String, Future<_Box?>)> _frames = [];
@@ -115,7 +118,7 @@ final class _Recorder {
     final height = image.height;
     final number = _written++;
     if (_framesDirectory.isNotEmpty && number % 6 == 0) {
-      final name = '$number'.padLeft(4, '0');
+      final name = '${tag}_${'$number'.padLeft(4, '0')}';
       final png = await image.toByteData(format: ui.ImageByteFormat.png);
       File('$_framesDirectory/$name.png')
         ..parent.createSync(recursive: true)
@@ -303,7 +306,11 @@ void main() {
           .widget<MediaViewer>(find.byType(MediaViewer))
           .controller!;
 
-      final recorder = _Recorder(boundary, surface);
+      final recorder = _Recorder(
+        boundary,
+        surface,
+        withSlot ? 'bar' : 'no_bar',
+      );
       final report = StringBuffer();
       Future<void> visit(
         String name,
@@ -334,7 +341,6 @@ void main() {
         final rest = frames.first.$2!;
         var atRest = 0;
         var worst = 0.0;
-        var step = 0.0;
         for (final (index, (phase, box)) in frames.indexed) {
           final isAtRest = phase == 'page' || phase.startsWith('panel 0.000');
           final off = box == null ? double.infinity : _apart(box, rest);
@@ -342,7 +348,6 @@ void main() {
           final moved = box == null || before == null
               ? 0.0
               : _apart(box, before);
-          if (moved > step) step = moved;
           if (isAtRest) {
             atRest++;
             if (off > worst) worst = off;
@@ -354,8 +359,7 @@ void main() {
         }
         report.writeln(
           'REPORT ${withSlot ? 'bar' : 'no bar'}, $name: ${frames.length} frames, $atRest at rest, '
-          'dpr ${tester.view.devicePixelRatio}, at most ${worst.toStringAsFixed(2)} pt off, '
-          'the longest step ${step.toStringAsFixed(2)} pt',
+          'dpr ${tester.view.devicePixelRatio}, at most ${worst.toStringAsFixed(2)} pt off',
         );
         // A pixel of a screen of two to a point.
         expect(worst, lessThan(0.5), reason: name);
