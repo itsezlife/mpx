@@ -37,7 +37,7 @@ class ToneProgram(context: Context) {
     /** Draws the 2D [texture], a whole frame, over the whole of the bound framebuffer. */
     fun draw(texture: Int, tone: VideoTone) {
         GLES20.glUseProgram(program)
-        tone.table?.let { if (it !== uploaded) upload(it) }
+        tone.table?.let { if (!it.contentEquals(uploaded)) upload(it) }
         sample(0, "uPicture", texture)
         sample(1, "uCurveTable", table)
         tone.forEachUniform { name, numbers ->
@@ -78,7 +78,7 @@ class ToneProgram(context: Context) {
     }
 
     // Again only when the curves are others: a slider beside them moves far
-    // more often.
+    // more often, and each of its values brings the same curves in a new array.
     private fun upload(pixels: ByteArray?) {
         val size = VideoTone.CURVES_WIDTH * VideoTone.CURVES_HEIGHT * 4
         val buffer = ByteBuffer.allocateDirect(size)
