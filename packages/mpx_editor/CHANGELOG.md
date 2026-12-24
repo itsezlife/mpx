@@ -12,6 +12,9 @@
   `EditRenderFailed.unsupportedEdit` until its tool is there.
 - The crop without its view: `CropController`, its `CropPolicy` and
   `CropMotion` presets, and the `CropScene` a canvas draws.
+- Painting without its toolbar: `PaintController` with strokes, an eraser and
+  shapes, its `PaintPolicy` presets, and the paint in the render. A recipe with
+  the blur brush is refused for now.
 - Texts, host content and photos over the picture: `EntitiesController`, its
   `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
   draws them; host content comes through `RenderContent.entityPicture`. Every

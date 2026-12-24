@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop without its view, the entities without theirs and the render of both;
-> the other tools and the editor itself follow.
+> crop, the paint and the entities as controllers, and the render of all
+> three; the other tools and the editor itself follow.
 
 ## Install
 
@@ -84,6 +84,21 @@ crop
 final geometry = crop.value.geometry;
 ```
 
+The paint is one too. It is a tool of the canvas, so there one finger draws
+and two zoom:
+
+```dart
+final paint = PaintController(source: const MediaDimensions(4000, 3000));
+paint
+  ..setBrush(PaintBrush.marker)
+  ..setSize(0.6)
+  ..addShape(PaintShapeKind.arrow)
+  ..addEventListener((event) {
+    if (event case PaintEvent$Step(:final paint)) history.add(paint);
+  });
+final painted = paint.value.paint;
+```
+
 Texts, the host's stickers and photos are one more controller. The host
 names its content by a key and gives its picture when the render asks:
 
@@ -113,6 +128,9 @@ final content = RenderContent(
 - `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
   wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
   presets per platform
+- `PaintController`: pen, arrow, marker, neon and eraser, each with its own
+  colour and size, a stylus's pressure, and shapes with handles, with
+  `PaintPolicy` presets per platform. The blur brush is not drawn yet
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform

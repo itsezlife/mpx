@@ -104,6 +104,17 @@ the frame asset of an animated entity.
 - **A still without alpha lies over white**, as an unedited still does when it
   is prepared. A source is decoded at the size the result shows it in, and at
   no more than 24 megapixels.
+- **`stroke` lies under the engines**: a line of pointer samples and its
+  outline, for the brushes and for a cut-out's mask strokes alike. An outline
+  is cut into runs that all wind the same way and filled non-zero, so a stroke
+  that crosses itself has no hole and no darker spot.
+- **Finished strokes are images only in a picture drawn again and again.** The
+  first draw is always strokes, so a still has each at its own size. The
+  images hold all but the last item, are made while nothing changes, and
+  leave checkpoints for undo; their size and number are policy (`PaintRaster`).
+- **An image is drawn over the picture with `RenderScope.paintImage` only.**
+  Two image shaders in a row on one canvas crash Skia, on macOS for one, when
+  an image came from `toImageSync`; the method keeps them apart.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
