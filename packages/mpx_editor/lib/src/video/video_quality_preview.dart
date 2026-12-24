@@ -348,7 +348,9 @@ final class VideoQualityPreview
     }
     excerpt
       ..pause()
-      ..seekTo(_inExcerpt(target, range));
+      ..seekTo(
+        _isForPlaying ? target - range.start : _inExcerpt(target, range),
+      );
   }
 
   // Whether the excerpt's picture is the frame of [target].
@@ -379,7 +381,9 @@ final class VideoQualityPreview
         return _await();
       }
       final ahead = _aheadOf(range, excerpt);
-      if (ahead.abs() <= _tolerance) return _show(range, excerpt);
+      // Finer at first: how long a start takes is learnt from each.
+      final most = _tries < _attempts - 1 ? _tolerance ~/ 2 : _tolerance;
+      if (ahead.abs() <= most) return _show(range, excerpt);
       _startup -= ahead;
       if (_startup < Duration.zero) _startup = Duration.zero;
       if (_startup > _leadFrom) _startup = _leadFrom;
