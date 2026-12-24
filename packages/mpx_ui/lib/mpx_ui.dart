@@ -35,7 +35,7 @@
 /// host's units.
 ///
 /// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
-/// on a platform; its `outcomeOf` answers what a tap, a long press, a
+/// on a platform, `FileBrowserStyle` how it looks there. The policy's `outcomeOf` answers what a tap, a long press, a
 /// returned system pick or back does in a `FileBrowserState`.
 /// `FileBrowserController` is the headless browser over a file source, recent
 /// files and a host's search: the stack of levels, the search, the sort and
@@ -45,8 +45,8 @@
 ///
 /// `FileBrowser` is the whole of it as one widget, for a route or a panel.
 /// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
-/// the browser piece by piece, in the measures of its policy, with the host's
-/// `FileBrowserSkin`: its `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
+/// the browser piece by piece, with the host's `FileBrowserSkin`: its
+/// `FileBrowserStyle`, `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
 /// press feedback (`FilePressBuilder`). A builder gives the gallery level:
 /// `FileGalleryLevel`, the library grid picking items as files.
 library;

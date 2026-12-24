@@ -248,7 +248,11 @@ AssetCacheProvider(
   scope: scope,                         // its fetcher a LibraryFetcher
   child: FileBrowser(
     controller: browser,
-    skin: FileBrowserSkin(labels: labels, tokens: tokens),
+    skin: FileBrowserSkin(
+      style: FileBrowserStyle.forPlatform(defaultTargetPlatform),
+      labels: labels,
+      tokens: tokens,
+    ),
     onBack: close,
     onOfferSelect: (file, row) => showMenuAt(row, file),
     gallery: FileBrowserGallery(
@@ -260,15 +264,18 @@ AssetCacheProvider(
 );
 ```
 
-- `FileBrowserPolicy.$Android` and `$IOS` say how it behaves and what it
-  measures: a tap toggles or delivers, the search sits in the header or over
-  the keyboard, one level slides or is pushed over the other. `copyWith`
-  changes any of it.
+- `FileBrowserPolicy.$Android` and `$IOS` say how it behaves: a tap toggles
+  or delivers, the search sits in the header or over the keyboard.
+  `FileBrowserStyle` has the look under the same names: rows, sections, one
+  level sliding or pushed over the other. `copyWith` changes any of it.
 - The system's back closes the search, leaves a level, then leaves the route.
 - The browser needs an `Overlay` and Material's localizations above it for
   the search field.
 - Nothing is asked of the user before a root that needs access is opened; the
   photo library is asked for on its own level.
+- Selected files the recent ones do not show (from the system picker, from a
+  folder) are listed above them, where a tap lets each go
+  (`FileBrowserPolicy.listsPickedElsewhere`).
 
 ### The controller
 
@@ -280,9 +287,12 @@ AssetCacheProvider(
   and answer the outcome. On `offerSelect` the host shows a menu.
 - After a deliver the browser ignores taps. A host that could not finish and
   keeps it open calls `resumePicking`.
-- Each part (`levels`, `recents`, `search`, `sort`, `selecting`, ...) is a
-  listenable of its own.
-- A host with a selection of its own implements `FileBrowserSelection`.
+- Each part (`levels`, `recents`, `pickedElsewhere`, `search`, `sort`,
+  `selecting`, ...) is a listenable of its own.
+- `offersRoot` leaves out a root the host has no place for (the gallery
+  without a media library).
+- A host with a selection of its own implements `FileBrowserSelection`; its
+  own reason for a refusal travels as `FileRefusal.host(reason)`.
 
 ### The pieces
 
@@ -290,24 +300,25 @@ A host with a header or a back of its own (a sheet) places the pieces itself
 and calls `browser.back()`:
 
 ```dart
-final albums = LibraryAlbumChoice();    // one per browser; the host disposes it
+final albums = LibraryAlbumChoice(library);  // the host disposes it
+final gallery = FileBrowserGallery(
+  library: library,
+  labels: gridLabels,
+  stateLabels: stateLabels,
+);
 
 Column(children: [
   FileBrowserHeader(
     controller: browser,
     skin: skin,
     onBack: close,
-    title: (context, level) => switch (level) {
-      FileBrowserLevel$Gallery() => FileGalleryTitle(
-        albums: albums,
-        labels: stateLabels,
-        policy: browser.policy.grid,
-        child: FileBrowserTitle(
-          controller: browser, skin: skin, level: level,
-        ),
-      ),
-      _ => null,                        // the level's name
-    },
+    title: (context, level) => FileBrowserTitle(
+      controller: browser,
+      skin: skin,
+      level: level,
+      gallery: gallery,                 // its album switcher
+      albums: albums,
+    ),
   ),
   Expanded(
     child: FileBrowserList(
@@ -327,11 +338,15 @@ Column(children: [
 ]);
 ```
 
+- A header that is not `FileBrowserHeader` takes a `FileBrowserTitle` without
+  a `level`: it follows the shown one.
 - Where the policy puts the search at the bottom (`$IOS`), stand a
   `FileBrowserSearchField` over the keyboard; it shows itself while the search
-  is open. The list then keeps `policy.searchField.outerHeight` of its
+  is open. The list then keeps `skin.style.searchField.outerHeight` of its
   `padding` free.
-- `FileBrowserSkin.press` puts the host's own ink on every row and button.
+- `FileBrowserSkin.press` puts the host's own ink on every row and button,
+  and `noticePicture` its own picture over the stock words of an empty
+  folder, a search without results or one that failed.
 - `FileGalleryLevel` asks for library access when it is built, so build it for
   the gallery level only, and give it no scroll controller another list holds.
   Without `albums` its album switcher stands over the grid.

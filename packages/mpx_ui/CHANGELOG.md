@@ -12,8 +12,8 @@
   number of lines. `FileSizeLabels`: a file size in the host's units.
 - `FileBrowserPolicy.$Android` and `$IOS`: how a file browser behaves, as
   values a host changes with `copyWith` (what a tap and a system pick do, the
-  search field and button, debounces, sort, subtitles, the level transition,
-  rows and sections). `outcomeOf` is the tap table: what a
+  search field and button, debounces, sort, subtitles, how long a level change
+  takes). `outcomeOf` is the tap table: what a
   `FileBrowserTrigger` does in a `FileBrowserState`.
 - `FileBrowserController`: a file browser without widgets. It walks the roots
   and folders of a `FileSource` level by level (scroll offsets kept, pages,
@@ -22,36 +22,47 @@
   policy says about each tap. The host hears `FileBrowserEvent`s: a pick
   delivered, a refusal with its reason, selecting begun and ended, a level
   lost. `resumePicking` takes picks again after a deliver the host could not
-  finish.
+  finish. `offersRoot` leaves out a root the host has no place for.
+- `FileBrowserController.pickedElsewhere`: the selected files the recent ones
+  do not show, listed at the root above them, where a tap lets each go. The
+  policy's `listsPickedElsewhere` turns the section off.
+- A host's file search that fails is not "no results": local matches still
+  show, and without one a state of its own does
+  (`FileBrowserNotice.searchFailed`, `FileSearchPhase$Results.isFailed`).
 - `FileBrowser`: the whole file browser as one widget, for a route or a panel:
   header, list and search field placed by the policy, the photo library behind
   its gallery root (`FileBrowserGallery`) with the album switcher in the
   header, the system's back handled, clear of the safe area and the keyboard.
 - `FileBrowserPolicy.grid`: the platform form of the gallery level's grid, so
   it follows the browser's; `FileGalleryLevel` takes it when given no policy.
-  `FileBrowserTitle` is a level's plain title, for a title slot to fall back
-  on.
+  `FileBrowserTitle` is the title of a level, or of the shown one in a
+  header of the host's, with the album switcher over the gallery.
 - `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
-  browser drawn, in an Android and an iOS look by its policy. Roots, a host's
+  browser drawn, in an Android and an iOS look. Roots, a host's
   own rows (`FileBrowserAction`), recent files, folders and search results on
-  cards; placeholders while files load; empty, no-results and no-access states
-  a host may replace; both levels drawn while one gives way to the other, and
+  cards; placeholders while files load; empty, no-results, failed-search and
+  no-access states a host may replace, or give a picture of its own
+  (`FileBrowserSkin.noticePicture`); both levels drawn while one gives way to the other, and
   each opened where it was scrolled to. The gallery level is built by the
-  host. `FileBrowserSkin` holds the host's `FileBrowserLabels`,
-  `FileBrowserTokens`, glyphs and press feedback.
-- `FileBrowserPolicy` holds the measures of the header, the search field, the
-  sections, the folder rows, the placeholders and the notices; the iOS row is
+  host. `FileBrowserSkin` holds the `FileBrowserStyle` and the
+  host's `FileBrowserLabels`, `FileBrowserTokens`, glyphs and press feedback.
+- `FileBrowserStyle.$Android` and `$IOS` hold the form of a level change and
+  the measures of the rows, the header, the search field, the sections, the
+  folder rows, the placeholders and the notices; the iOS row is
   59 high, and an iOS level is pushed in half a second.
 - `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
   a library item taken as a file), with `OrderedFileSelection` as the default
-  and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says
-  which files may be picked.
+  and `FileBrowserSelectionContract` in `testing.dart`. `orderOf` is a pick's
+  place among everything selected; a `FileRefusal` is a reason of the
+  browser's or, as `FileRefusal.host`, one of the host's own. `FileFilter`
+  says which files may be picked.
 - `FileGalleryLevel`: the media library as a level of a file browser. Its
   items join the browser's selection as files, its access states show on the
   level, and `FileGalleryTitle` is the album switcher for the browser's
   header. `FileGallerySelection` joins the browser to a host's own grid.
-- `LibraryAlbumChoice` (`LibraryPicker.albumChoice`): an album switcher
-  outside the picker. `LibraryGrid.tapSelects` and `swipeSelects`, also on
+- `LibraryAlbumChoice` (`LibraryPicker.albumChoice`): the albums of a library
+  and the one shown, for an album switcher outside the picker. The host makes
+  one per library, and the album chosen in it outlives the picker. `LibraryGrid.tapSelects` and `swipeSelects`, also on
   `LibraryPicker`: whether a tap on a picture toggles it, and whether a swipe
   selects. `LibraryPages.assetOf`: an item read, by its id.
 
