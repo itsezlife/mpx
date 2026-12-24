@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/crop/crop_frame.dart';
 import 'package:mpx_editor/src/crop/crop_ratio.dart';
@@ -199,7 +201,7 @@ final class CropPolicy {
     this.minVideoFrameSide = 64,
     this.edgesWhenLocked = true,
     this.wheel = const CropWheel(
-      degreesPerPixel: 1 / (3.141592653589793 * 1.65),
+      degreesPerPixel: 1 / (math.pi * 1.65),
       deadZone: 0.05,
       notch: 2.5,
     ),
@@ -235,7 +237,7 @@ final class CropPolicy {
     handleExtent: 44,
     minFrameSide: 44,
     minVideoFrameSide: 44,
-    wheel: CropWheel(degreesPerPixel: 1 / (3.141592653589793 * 1.15)),
+    wheel: CropWheel(degreesPerPixel: 1 / (math.pi * 1.15)),
     wheelOn: {EditSourceKind.photo},
     turn: CropTurn.asIs,
     pressUnlocksRatio: true,
