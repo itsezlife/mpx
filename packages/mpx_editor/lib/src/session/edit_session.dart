@@ -6,9 +6,11 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
+import 'package:mpx_editor/src/cutout/cutout.dart';
 import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
+import 'package:mpx_editor/src/render/cutout_mask.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/edit_brief.dart';
 import 'package:mpx_editor/src/session/edit_files.dart';
@@ -176,6 +178,11 @@ final class EditSession implements ValueListenable<EditSessionState> {
   /// The texts, the host's stickers and the photos.
   EntitiesController get entities => _loadedEngines.entities;
 
+  /// The cut-out of an object. Give it a segmenter with
+  /// `CutoutController.look` for the picture's subjects to be found; without
+  /// one the mask is worked by hand.
+  CutoutController get cutout => _loadedEngines.cutout;
+
   /// The video tools; null for a photo.
   VideoEditController? get video => _loadedEngines.video;
 
@@ -297,6 +304,10 @@ final class EditSession implements ValueListenable<EditSessionState> {
       memory: memory,
       textLook: textLook,
       suggestedAngle: suggestedAngle,
+      picture: switch (_preview) {
+        final preview? => _SessionCutoutPicture(preview, addAsset),
+        null => null,
+      },
     );
     // What the brief fixes (the frame, a video's length) is on the item from
     // the start, and so no change of the user's.
@@ -693,6 +704,7 @@ final class _Engines {
     required this.adjust,
     required this.paint,
     required this.entities,
+    required this.cutout,
     required this.video,
   });
 
@@ -705,6 +717,7 @@ final class _Engines {
     required EditorMemory? memory,
     required EntityTextLook? textLook,
     required EditAngle? suggestedAngle,
+    required CutoutPicture? picture,
   }) {
     final environment = policy.environment;
     final source = recipe.source.size;
@@ -739,6 +752,13 @@ final class _Engines {
         environment: environment,
         look: textLook,
         memory: memory,
+      ),
+      cutout: CutoutController(
+        source: source,
+        part: recipe.cutout,
+        picture: picture,
+        policy: policy.cutout,
+        environment: environment,
       ),
       video: switch (item) {
         EditItem$Photo() => null,
@@ -779,6 +799,7 @@ final class _Engines {
   final AdjustController adjust;
   final PaintController paint;
   final EntitiesController entities;
+  final CutoutController cutout;
   final VideoEditController? video;
 
   /// Every engine as the session sees it.
@@ -876,8 +897,38 @@ final class _Engines {
     adjust.dispose();
     paint.dispose();
     entities.dispose();
+    cutout.dispose();
     video?.dispose();
   }
+}
+
+/// The picture as the cutout works on it: the preview's, and masks that are
+/// files of the session.
+final class _SessionCutoutPicture implements CutoutPicture {
+  const _SessionCutoutPicture(this._preview, this._addAsset);
+
+  final EditPreview _preview;
+  final RecipeAssetId Function(Uint8List bytes) _addAsset;
+
+  @override
+  Future<PixelImage> readStill() => _preview.readSource();
+
+  @override
+  Future<RecipeAssetId> addMask(
+    MediaDimensions size,
+    List<SegmentedInstance> subjects,
+    CutoutEdge edge,
+  ) async => _addAsset(
+    await CutoutMask.encode(
+      size,
+      subjects,
+      blur: edge.blur,
+      contrast: edge.contrast,
+    ),
+  );
+
+  @override
+  Future<void> shown() => _Wait.until(_preview, () => _preview.isSettled);
 }
 
 /// One engine as the session sees it: a part of the recipe that changes, tells

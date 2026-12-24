@@ -89,6 +89,10 @@ final class RenderScope {
   /// How finished strokes are kept between frames.
   final PaintRaster paintRaster;
 
+  /// How much is seen of what the cutout takes away; only a preview sets it.
+  /// Every frame reads it again.
+  double ghost = 0;
+
   /// The picture in source space.
   late final ui.Rect bounds = ui.Rect.fromLTWH(
     0,
