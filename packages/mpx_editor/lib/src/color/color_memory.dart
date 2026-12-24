@@ -17,9 +17,6 @@ final class ColorMemory {
   /// The name of the text tool for [colorOf] and [keep].
   static const String text = 'text';
 
-  /// What text is written in before the user chose anything.
-  static const EditColor standardText = EditColor(0xFFFFFFFF);
-
   static const String _recents = 'color.recents';
 
   /// The host's store.
