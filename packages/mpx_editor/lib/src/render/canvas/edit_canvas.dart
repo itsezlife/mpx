@@ -1,0 +1,248 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/render/canvas/canvas_recognizer.dart';
+import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
+import 'package:mpx_editor/src/render/edit_preview.dart';
+
+/// The canvas: shows a [preview] and feeds fingers, a mouse and a trackpad to
+/// its [controller], which gives them to the active tool or zooms.
+///
+/// It fills its place and paints nothing behind the picture.
+class EditCanvas extends StatefulWidget {
+  /// Shows [preview].
+  const EditCanvas({
+    required this.controller,
+    required this.preview,
+    this.padding = EdgeInsets.zero,
+    this.clip,
+    this.overlay,
+    super.key,
+  });
+
+  /// Where the picture lies and which tool works on it. The host's to make
+  /// and to dispose; it follows the frame of [preview].
+  final EditCanvasController controller;
+
+  /// The picture.
+  final EditPreview preview;
+
+  /// What the host's bars cover: the picture lies whole in what is left, and
+  /// passes under them when zoomed.
+  final EdgeInsets padding;
+
+  /// The shape the output is cut to, when it is cut.
+  final OutputClip? clip;
+
+  /// What the active tool shows over the picture, over the whole canvas and
+  /// in its coordinates. Where it takes pointers the canvas gets none, so put
+  /// what is only painted under an [IgnorePointer].
+  final Widget? overlay;
+
+  @override
+  State<EditCanvas> createState() => _EditCanvasState();
+}
+
+class _EditCanvasState extends State<EditCanvas>
+    with SingleTickerProviderStateMixin {
+  late final Ticker _ticker = createTicker(_onFrame);
+  Duration _lastFrame = Duration.zero;
+  MouseCursor _cursor = MouseCursor.defer;
+
+  // Which of two canvases shows a controller, while a layout moves it from one
+  // place of the tree to another: the one that goes must not end the other.
+  static final Expando<_EditCanvasState> _shownBy = Expando();
+
+  // The place the controller is told after the frame it was laid out in: it
+  // calls listeners that may build.
+  Size? _size;
+  bool _isTelling = false;
+
+  EditCanvasController get _canvas => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.preview.addListener(_followPreview);
+    _canvas.needsFrames.addListener(_updateTicker);
+    // Nobody listens to a canvas that is not laid out yet.
+    if (_canvas.view.value == null) _followPreview();
+  }
+
+  @override
+  void didUpdateWidget(EditCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.preview != widget.preview) {
+      oldWidget.preview.removeListener(_followPreview);
+      widget.preview.addListener(_followPreview);
+    }
+    if (oldWidget.controller != widget.controller) {
+      final old = oldWidget.controller;
+      old.needsFrames.removeListener(_updateTicker);
+      _leave(old);
+      _canvas.needsFrames.addListener(_updateTicker);
+    }
+    _tell();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _canvas.reducesMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  }
+
+  @override
+  void dispose() {
+    widget.preview.removeListener(_followPreview);
+    _canvas.needsFrames.removeListener(_updateTicker);
+    _ticker.dispose();
+    _leave(_canvas);
+    super.dispose();
+  }
+
+  // After the build: the tool ends what is going on, and calls its listeners.
+  void _leave(EditCanvasController canvas) => scheduleMicrotask(() {
+    if (identical(_shownBy[canvas], this)) canvas.layout(null);
+  });
+
+  void _followPreview() => _canvas.frame = widget.preview.frame;
+
+  void _tell() {
+    if (_isTelling) return;
+    _isTelling = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _isTelling = false;
+      if (!mounted) return;
+      _shownBy[_canvas] = this;
+      _followPreview();
+      _canvas.layout(_size, padding: widget.padding);
+      _updateTicker();
+    });
+  }
+
+  void _updateTicker() {
+    if (_canvas.needsFrames.value == _ticker.isActive) return;
+    if (_ticker.isActive) {
+      _ticker.stop();
+    } else {
+      _lastFrame = Duration.zero;
+      unawaited(_ticker.start());
+    }
+  }
+
+  void _onFrame(Duration elapsed) {
+    final passed = elapsed - _lastFrame;
+    _lastFrame = elapsed;
+    _canvas.advance(passed);
+  }
+
+  void _hover(PointerEvent? event) {
+    if (!mounted) return;
+    final cursor = _canvas.hover(
+      event == null ? null : CanvasRecognizer.pointerOf(event),
+    );
+    if (cursor != _cursor) setState(() => _cursor = cursor);
+  }
+
+  void _onSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
+      event as PointerScrollEvent;
+      _canvas.scroll(event.localPosition, event.scrollDelta);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      if (size != _size) {
+        _size = size;
+        _tell();
+      }
+      return Stack(
+        alignment: Alignment.topLeft,
+        fit: StackFit.expand,
+        children: [
+          Listener(
+            onPointerSignal: _onSignal,
+            child: MouseRegion(
+              cursor: _cursor,
+              onHover: _hover,
+              onExit: (_) => _hover(null),
+              child: RawGestureDetector(
+                behavior: HitTestBehavior.opaque,
+                gestures: {
+                  CanvasRecognizer:
+                      GestureRecognizerFactoryWithHandlers<CanvasRecognizer>(
+                        () =>
+                            CanvasRecognizer(canvas: _canvas, debugOwner: this),
+                        (recognizer) => recognizer.canvas = _canvas,
+                      ),
+                },
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _PicturePainter(
+                      controller: _canvas,
+                      preview: widget.preview,
+                      padding: widget.padding,
+                      clip: widget.clip,
+                    ),
+                    size: Size.infinite,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          ?widget.overlay,
+        ],
+      );
+    },
+  );
+}
+
+class _PicturePainter extends CustomPainter {
+  _PicturePainter({
+    required this.controller,
+    required this.preview,
+    required this.padding,
+    required this.clip,
+  }) : super(
+         repaint: Listenable.merge([
+           preview,
+           controller.view,
+           controller.placement,
+         ]),
+       );
+
+  final EditCanvasController controller;
+  final EditPreview preview;
+  final EdgeInsets padding;
+  final OutputClip? clip;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size);
+    if (controller.placement.value case final placement?) {
+      canvas.transform(placement);
+      preview.paintSource(canvas);
+    } else if (controller.viewOn(size, padding: padding) case final view?) {
+      canvas.translate(view.result.left, view.result.top);
+      preview.paint(canvas, view.result.size, clip: clip);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PicturePainter oldDelegate) =>
+      oldDelegate.controller != controller ||
+      oldDelegate.preview != preview ||
+      oldDelegate.padding != padding ||
+      oldDelegate.clip != clip;
+}

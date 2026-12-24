@@ -125,6 +125,7 @@ final class CropController
 
   final bool? _wheelChoice;
   CropPolicy _policy;
+  bool _isDisposed = false;
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
 
@@ -233,6 +234,7 @@ final class CropController
 
   /// Releases the controller.
   void dispose() {
+    _isDisposed = true;
     _state.dispose();
     _scene.dispose();
     _placementOnCanvas.dispose();
@@ -391,7 +393,9 @@ final class CropController
   /// outside of a build.
   void layout(Rect? area) {
     final place = area == null || area.isEmpty ? null : area;
-    if (place == _area) return;
+    // A view that goes tells it after the frame, when the owner of both may
+    // have released the crop already.
+    if (place == _area || _isDisposed) return;
     _finish();
     _area = place;
     _frame = place == null ? Rect.zero : _restFrame(_pose);

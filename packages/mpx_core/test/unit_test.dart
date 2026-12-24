@@ -41,6 +41,7 @@ import 'edit/edit_recipe_test.dart' as edit_recipe_test;
 import 'edit/entities_part_test.dart' as entities_part_test;
 import 'edit/geometry_part_test.dart' as geometry_part_test;
 import 'edit/paint_part_test.dart' as paint_part_test;
+import 'edit/tone_values_test.dart' as tone_values_test;
 import 'feed/device_inputs_test.dart' as device_inputs_test;
 import 'feed/staged_preload_test.dart' as staged_preload_test;
 import 'feed/visible_fraction_test.dart' as visible_fraction_test;
@@ -91,6 +92,7 @@ import 'preparation/fake_media_preparation_test.dart'
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
 import 'preparation/preparation_edits_test.dart' as preparation_edits_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
+import 'preparation/video_output_test.dart' as video_output_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
@@ -153,6 +155,7 @@ void main() {
   group('entities_part_test', entities_part_test.main);
   group('geometry_part_test', geometry_part_test.main);
   group('paint_part_test', paint_part_test.main);
+  group('tone_values_test', tone_values_test.main);
   group('device_inputs_test', device_inputs_test.main);
   group('media_badge_test', media_badge_test.main);
   group('media_status_control_test', media_status_control_test.main);
@@ -229,6 +232,7 @@ void main() {
   group('adjust_support_test', adjust_support_test.main);
   group('fake_pixel_encoder_test', fake_pixel_encoder_test.main);
   group('preparation_edits_test', preparation_edits_test.main);
+  group('video_output_test', video_output_test.main);
   group('fake_subject_segmenter_test', fake_subject_segmenter_test.main);
   group('fake_video_effect_chain_test', fake_video_effect_chain_test.main);
   group('fake_video_frame_reader_test', fake_video_frame_reader_test.main);

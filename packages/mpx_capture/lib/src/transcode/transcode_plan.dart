@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
 import 'package:mpx_core/mpx_core.dart';
 
 /// The flat list of instructions a native transcoder runs for one video: a
@@ -27,13 +26,8 @@ final class TranscodePlan {
   /// is the one chosen in [edits], then [preset], then none: the source's own
   /// size and bitrate.
   ///
-  /// Samples are copied ([CompressionPlan.passthrough]) when nothing changes
-  /// a pixel: no geometry, no overlay, and a source that already fits the
-  /// step. A mute or a trim of the end alone does not end that.
-  ///
-  /// A trim of the start does. A copy cannot begin between two sync frames,
-  /// so it would carry the frames back to the one before, hidden from a
-  /// viewer but there to be read: what the user cut out must not be sent.
+  /// The size, the length and whether samples are copied are the
+  /// [VideoOutput]'s, which an editor's estimate shares.
   ///
   /// The recipe's cover and avatar still are not read: they are stills of
   /// their own, not part of the video.
@@ -61,33 +55,24 @@ final class TranscodePlan {
       );
     }
 
-    // The recipe's own idea of the length may be a rounding away from the
-    // probe's, and it may have had none.
-    final video = source.duration > Duration.zero
-        ? recipe.video?.clampedTo(source.duration)
-        : recipe.video;
-    final trim = video?.trim;
-    final muted = (video?.muted ?? false) && source.hasAudio;
-    final geometry = _geometryOn(recipe, source.dimensions);
     final overlayPath = switch (edits.overlay) {
       final overlay? => edits.pathOf(overlay),
       null => null,
     };
-
-    final redrawn = geometry != null || overlayPath != null;
-    final cutsStart = trim != null && trim.start > Duration.zero;
-    final compression = CompressionPlan.of(
-      source.withDimensions(_cut(geometry, source.dimensions)),
+    final output = VideoOutput.of(
+      source,
       step: step,
-      redrawn: redrawn || cutsStart,
+      recipe: recipe,
+      overlaid: overlayPath != null,
     );
-    final changed = redrawn || trim != null || muted;
+    final compression = output.compression;
+    final changed = output.isRedrawn || output.trim != null || output.muted;
     return TranscodePlan._(
       compression: compression,
-      duration: trim?.duration ?? source.duration,
-      trim: trim,
-      muted: muted,
-      geometry: geometry,
+      duration: output.duration,
+      trim: output.trim,
+      muted: output.muted,
+      geometry: output.geometry,
       overlayPath: overlayPath,
       frameRate: changed && !compression.passthrough
           ? math.min(maxFrameRate, source.frameRate ?? _unknownFrameRate)
@@ -144,33 +129,6 @@ final class TranscodePlan {
       'moving content',
     _ => null,
   };
-
-  // The recipe's geometry in the pixels of a source probed as [size]: the
-  // editor may have measured the frame another way (a proxy, a player).
-  static GeometryPart? _geometryOn(EditRecipe recipe, MediaDimensions size) {
-    final geometry = recipe.geometry;
-    final made = recipe.source.size;
-    if (geometry == null || made == size) return geometry;
-    final x = size.width / made.width;
-    final y = size.height / made.height;
-    final scaled = geometry
-        .copyWith(
-          center: SourcePoint(geometry.center.x * x, geometry.center.y * y),
-          size: SourceSize(geometry.size.width * x, geometry.size.height * y),
-        )
-        .fittedTo(size);
-    return scaled.isIdentityOn(size) ? null : scaled;
-  }
-
-  // The size of what [geometry] leaves of a frame of [size], unscaled.
-  static MediaDimensions _cut(GeometryPart? geometry, MediaDimensions size) {
-    if (geometry == null) return size;
-    final width = geometry.size.width.round();
-    final height = geometry.size.height.round();
-    return geometry.quarterTurns.isOdd
-        ? MediaDimensions(height, width)
-        : MediaDimensions(width, height);
-  }
 
   @override
   bool operator ==(Object other) =>

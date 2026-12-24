@@ -10,8 +10,25 @@
   widget; `EditPreview` draws the same picture while the recipe changes. The
   geometry is drawn; a recipe with another edit fails with
   `EditRenderFailed.unsupportedEdit` until its tool is there.
-- The crop without its view: `CropController`, its `CropPolicy` and
-  `CropMotion` presets, and the `CropScene` a canvas draws.
+- The crop: `CropController` with its `CropPolicy` and `CropMotion` presets,
+  and `CropView`, which shows it and takes the gestures.
+- `EditCanvas` shows the result, zooms it, and gives the gestures to the active
+  tool, which meets `CanvasTool`.
+- An example app with the crop on its own.
+- The video tools without their view: `VideoEditController` trims, mutes,
+  picks a quality step, a cover and the still of an avatar on a
+  `VideoSurface`, with the frames of its timeline (`VideoStrip`) and
+  `VideoCoverPicker`. It tells the size of the result before sending and why
+  finishing is refused. `VideoEditPolicy` has presets for Android and iOS;
+  `VideoLadder` holds the quality steps.
+- `EditorMemory` is where a host keeps the choices the editor opens with
+  again, first the last video quality. `testing.dart` has a fake and a
+  contract suite.
+- The colour tools without their view: `AdjustController` and its
+  `AdjustPolicy` presets. `EditPreview` and `EditRender.still` draw exposure,
+  contrast, saturation, warmth, fade, highlights, shadows, vignette, grain and
+  tints in one shader; curves, blur, sharpen, enhance and skin are still
+  refused.
 - Painting without its toolbar: `PaintController` with strokes, an eraser and
   shapes, its `PaintPolicy` presets, and the paint in the render. A recipe with
   the blur brush is refused for now.
@@ -19,3 +36,4 @@
   `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
   draws them; host content comes through `RenderContent.entityPicture`. Every
   text is plain letters for now, and a picture inside a text is refused.
+- Needs Flutter 3.41 or later.

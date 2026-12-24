@@ -19,6 +19,16 @@
   `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
   live colour changes, with `AdjustSupport` saying which it can draw.
   `SubjectSegmenter` finds the subjects of a still.
+- `VideoOutput` works out what sending a video makes of it before anything
+  runs: the frame, the length, whether samples are copied, and about how many
+  bytes. `SourceVideo`, `SourceCodec` and `CompressionPlan` moved here from
+  `mpx_capture`, whose transcode plan is built from it.
+- Four more steps in `CompressionPreset` (`bySide`: `side480`, `side854`,
+  `side1280`, `side1920`), whose bitrate follows the short side of the frame.
+  The steps before them and what is offered by default are unchanged.
+- `ToneValues` turns an `AdjustPart` into the numbers a colour shader takes,
+  the same for pictures and videos; `ToneReference` in `testing.dart` is every
+  formula in Dart, to test a shader against.
 - `PreparationInput.edits` carries the edits of an item to its preparation:
   the recipe, the overlay image, the export settings and the directory of
   their files. An implementation that cannot apply them fails with
