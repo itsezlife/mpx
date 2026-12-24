@@ -18,7 +18,9 @@ or sending.
 0012 on 2026-11-26: a video preparation limit; `mpx_capture` implements the
 core's `MediaPreparation`, and the preparation values move into `mpx_core`;
 amended on 2026-11-26: the write side of
-`mpx_library`, `MediaSaver`)
+`mpx_library`, `MediaSaver`; amended by ADR 0014 on 2026-12-24: an in-app
+file browser beside the intake on Android and iOS, and the grid hosted as one
+of its levels)
 **Relates to**: 0001, 0002, 0003, 0006, 0007, 0010, 0012
 **Amends**: 0001 (package set and edges), 0007 (scope, presets, still
 preparation, camera), 0006 (picker mode as a composition, no structural change)
