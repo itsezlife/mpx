@@ -291,7 +291,7 @@ internal class MpxVideoPlayer(
         Log.d(TAG, "player $id play")
         // Playing at the end of a pass that does not loop starts it again.
         if (exo.playbackState == Player.STATE_ENDED) {
-            exo.seekTo(0)
+            seek(0)
         } else {
             dropFramesAhead()
         }
@@ -304,9 +304,14 @@ internal class MpxVideoPlayer(
     // Only a seek has them drawn again, so the player starts from one to the
     // frame it stands on: the first at or after the whole millisecond.
     private fun dropFramesAhead() {
-        if (!toneChanged) return
+        if (toneChanged) seek(standing.redrawUs ?: (exo.currentPosition * 1000))
+    }
+
+    // What the chain draws from here on has the tone of now.
+    private fun seek(positionUs: Long) {
         toneChanged = false
-        standing.atUs?.let { exo.seekTo(it / 1000) } ?: exo.seekTo(exo.currentPosition)
+        standing.sought(positionUs)
+        exo.seekTo(positionUs / 1000)
     }
 
     private val moves: Boolean
@@ -314,7 +319,8 @@ internal class MpxVideoPlayer(
 
     private fun onFrameShown(timeUs: Long) {
         if (disposed) return
-        if (standing.shown(timeUs, moves)) send()
+        val isThere = exo.playbackState != Player.STATE_BUFFERING
+        if (standing.shown(timeUs, moves, isThere)) send()
         settleSoon()
     }
 
@@ -340,9 +346,7 @@ internal class MpxVideoPlayer(
         readers.cancelAll()
         seekId = id
         Log.d(TAG, "player ${this.id} seek ${positionUs / 1000} ms")
-        // What the chain draws from here on has the tone of now.
-        toneChanged = false
-        exo.seekTo(positionUs / 1000)
+        seek(positionUs)
         send()
     }
 

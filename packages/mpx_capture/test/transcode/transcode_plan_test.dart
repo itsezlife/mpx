@@ -12,6 +12,7 @@ SourceVideo _source({
   int? bitrate = 5000000,
   double? frameRate = 30,
   bool hasAudio = true,
+  bool isEncodable = true,
 }) => SourceVideo(
   dimensions: size,
   duration: _length,
@@ -19,6 +20,7 @@ SourceVideo _source({
   videoBitrate: bitrate,
   frameRate: frameRate,
   hasAudio: hasAudio,
+  isEncodable: isEncodable,
 );
 
 PreparationEdits _edits({
@@ -601,6 +603,35 @@ void main() {
         plan.compression.videoBitrate,
         CompressionPreset.side854.videoBitrateFor(plan.compression.size),
       );
+    });
+  });
+
+  group('a source this device cannot encode', () {
+    final source = _source(isEncodable: false);
+    final isUnsupported = throwsA(
+      isA<CaptureFailed>().having(
+        (error) => error.code,
+        'code',
+        PreparationFailed.unsupported,
+      ),
+    );
+
+    test('is refused where its frames would be encoded', () {
+      expect(
+        () => TranscodePlan.of(source, edits: _edits(geometry: _turned)),
+        isUnsupported,
+      );
+      expect(
+        () => TranscodePlan.of(source, preset: CompressionPreset.low),
+        isUnsupported,
+      );
+    });
+
+    test('goes where its samples are copied', () {
+      final edits = _edits(video: VideoPart(trim: _endTrim, muted: true));
+      final plan = TranscodePlan.of(source, edits: edits);
+      expect(plan.compression.passthrough, isTrue);
+      expect(plan.duration, const Duration(seconds: 4));
     });
   });
 

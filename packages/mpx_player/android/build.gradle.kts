@@ -77,6 +77,9 @@ dependencies {
     // The colour changes an editor shows on a playing video (EffectChain).
     // Loaded only by a player that asks for them.
     implementation("androidx.media3:media3-effect:1.11.1")
+    // The times of a video's frames, as the player reads them
+    // (MpxFrameReaders).
+    implementation("androidx.media3:media3-inspector:1.11.1")
     // The media session that keeps the sound owner playing in the background
     // (MpxPlaybackService; the host declares the service).
     implementation("androidx.media3:media3-session:1.11.1")

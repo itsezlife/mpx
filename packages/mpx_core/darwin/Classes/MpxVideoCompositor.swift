@@ -263,11 +263,16 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
     }
     let known = track.frameRate > 0
     let rate = min(known ? track.frameRate : defaultFrameRate, maxFrameRate)
-    composition.frameDuration = CMTime(
-      value: 1000, timescale: CMTimeScale((rate * 1000).rounded()))
+    let perSecond = CMTimeScale((rate * 1000).rounded())
+    composition.frameDuration = CMTime(value: 1000, timescale: perSecond)
     // The source's own frame times, unless there are too many of them.
     if known, track.frameRate <= rate {
       composition.sourceTrackIDForFrameTiming = track.id
+      // The beat is then for times without a frame, as before the first one.
+      // Without an edit list that one lies whole frames past zero, and
+      // AVFoundation does not hand it over at its very time, only after: a
+      // beat a hair longer gets it, where an exact one is black once more.
+      composition.frameDuration = CMTime(value: 1000, timescale: perSecond - 1)
     }
     composition.instructions = [MpxVideoInstruction(trackID: track.id, drawing: drawing)]
     return composition
@@ -286,7 +291,7 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
   public var requiredPixelBufferAttributesForRenderContext: [String: Any] { Self.bufferAttributes }
 
   private let lock = NSLock()
-  private var lastFrame: CVPixelBuffer?
+  private var lastFrame: (buffer: CVPixelBuffer, time: CMTime)?
 
   public func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
@@ -294,9 +299,13 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
     guard let instruction = request.videoCompositionInstruction as? MpxVideoInstruction,
       let output = request.renderContext.newPixelBuffer()
     else { return request.finish(with: MpxVideoError("no frame to draw into")) }
-    // Past the last frame of a track shorter than its sound: it stays.
-    guard let frame = held(request.sourceFrame(byTrackID: instruction.trackID)) else {
-      return request.finish(with: MpxVideoError("no source frame"))
+    let source = request.sourceFrame(byTrackID: instruction.trackID)
+    guard let frame = held(source, at: request.compositionTime) else {
+      // Sound may begin before the picture, and a track without an edit list
+      // begins at its first frame's time, which reordering puts past zero.
+      name(output)
+      fillBlack(output)
+      return request.finish(withComposedVideoFrame: output)
     }
     do {
       let frame = try standard(frame)
@@ -322,11 +331,23 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
   /// `frame` in SDR, as the renderer reads it.
   func standard(_ frame: CVPixelBuffer) throws -> CVPixelBuffer { frame }
 
-  private func held(_ frame: CVPixelBuffer?) -> CVPixelBuffer? {
+  // What shows at `time`: `frame`, or the last one before where the source has
+  // none (past the end of a track shorter than its sound). A player may have
+  // come back from a later time, whose frame is not to be shown.
+  private func held(_ frame: CVPixelBuffer?, at time: CMTime) -> CVPixelBuffer? {
     lock.lock()
     defer { lock.unlock() }
-    if let frame { lastFrame = frame }
-    return lastFrame
+    if let frame { lastFrame = (frame, time) }
+    guard let lastFrame, lastFrame.time <= time else { return nil }
+    return lastFrame.buffer
+  }
+
+  private func fillBlack(_ output: CVPixelBuffer) {
+    CVPixelBufferLockBaseAddress(output, [])
+    defer { CVPixelBufferUnlockBaseAddress(output, []) }
+    var black: UInt32 = 0xFF00_0000
+    memset_pattern4(
+      CVPixelBufferGetBaseAddress(output), &black, CVPixelBufferGetDataSize(output))
   }
 }
 

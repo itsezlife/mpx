@@ -15,12 +15,27 @@ void main() {
   late Directory temp;
   late String source;
   late String notAVideo;
+  late List<String> lateSources;
 
   setUpAll(() async {
     temp = Directory.systemTemp.createTempSync('mpx_capture_it_');
-    final bytes = await rootBundle.load('assets/source.mp4');
-    source = '${temp.path}/source.mp4';
-    File(source).writeAsBytesSync(bytes.buffer.asUint8List());
+    Future<String> asset(String name) async {
+      final bytes = await rootBundle.load('assets/$name');
+      final file = File('${temp.path}/$name')
+        ..writeAsBytesSync(bytes.buffer.asUint8List());
+      return file.path;
+    }
+
+    source = await asset('source.mp4');
+    lateSources = [
+      for (final name in [
+        'late_no_edit_list',
+        'late_fragmented',
+        'late_empty_edit',
+        'late_reordered_50',
+      ])
+        await asset('$name.mp4'),
+    ];
     notAVideo = '${temp.path}/notes.txt';
     File(notAVideo).writeAsStringSync('not a video');
   });
@@ -34,6 +49,7 @@ void main() {
       notAVideo: notAVideo,
       outputDirectory: temp.path,
       reprobeOutputs: true,
+      lateSources: lateSources,
       appliesEdits: Platform.isAndroid || Platform.isIOS || Platform.isMacOS,
     ),
   );

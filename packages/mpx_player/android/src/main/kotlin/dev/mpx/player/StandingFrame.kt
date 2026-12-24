@@ -8,16 +8,34 @@ internal class StandingFrame {
     private var shownUs: Long? = null
     private var stands = false
 
+    // Where a seek went whose frame is not there yet.
+    private var soughtUs: Long? = null
+
     /** The frame's time, or null while frames follow one another. */
     val atUs: Long?
         get() = if (stands) shownUs else null
 
     /**
-     * The picture has the frame of [timeUs], in a player that [moves] or not.
-     * Returns whether [atUs] is another now.
+     * Where to seek to have the picture drawn again: not the frame it stands
+     * on while a seek is on its way from there. Null while frames follow one
+     * another.
      */
-    fun shown(timeUs: Long, moves: Boolean): Boolean {
+    val redrawUs: Long?
+        get() = soughtUs ?: atUs
+
+    /** The player goes to [timeUs]; the picture stays until a frame comes. */
+    fun sought(timeUs: Long) {
+        soughtUs = timeUs
+    }
+
+    /**
+     * The picture has the frame of [timeUs], in a player that [moves] or not.
+     * [isThere] unless a seek is still on its way: the frame may be one of
+     * before it. Returns whether [atUs] is another now.
+     */
+    fun shown(timeUs: Long, moves: Boolean, isThere: Boolean = true): Boolean {
         val before = atUs
+        if (isThere) soughtUs = null
         shownUs = timeUs
         // Of a picture that moved until now this may not be the last frame:
         // only [settle] tells that.

@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.ExportException
 import dev.mpx.core.FrameLoopException
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
@@ -420,12 +423,18 @@ class CaptureException(val code: String, override val message: String) : Excepti
         fun permission(message: String) = CaptureException("permission", message)
 
         /** What [error] is to Dart: its own code when one of ours is behind it. */
+        @OptIn(UnstableApi::class)
         fun of(error: Throwable): CaptureException {
             // Media3 wraps what stopped an effect more than once.
             for (cause in generateSequence(error) { it.cause }.take(8)) {
                 if (cause is CaptureException) return cause
                 if (cause is FrameLoopException) {
                     return CaptureException("damagedFile", cause.message!!)
+                }
+                if (cause is ExportException &&
+                    cause.errorCode == ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                ) {
+                    return CaptureException("unsupported", cause.message ?: "$cause")
                 }
             }
             return failed(error.message ?: "$error")

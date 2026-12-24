@@ -50,6 +50,41 @@ class StandingFrameTest {
     }
 
     @Test
+    fun isDrawnAgainWhereItStands() {
+        assertNull(frame.redrawUs)
+        stand(at = 100)
+        assertEquals(100L, frame.redrawUs)
+    }
+
+    @Test
+    fun aSeekIsWhereItIsDrawnAgainUntilItsFrameIsThere() {
+        stand(at = 100)
+        frame.sought(900)
+        // The picture is the old one still, and covered by it.
+        assertEquals(100L, frame.atUs)
+        assertEquals(900L, frame.redrawUs)
+
+        // One of before the seek, told late.
+        frame.shown(133, moves = false, isThere = false)
+        assertEquals(900L, frame.redrawUs)
+
+        frame.shown(900, moves = false)
+        assertEquals(900L, frame.redrawUs)
+        frame.shown(933, moves = true)
+        frame.shown(966, moves = false)
+        frame.settle(moves = false)
+        assertEquals(966L, frame.redrawUs)
+    }
+
+    @Test
+    fun aPlayFromTheEndIsDrawnAgainFromTheStart() {
+        stand(at = 3000)
+        frame.sought(0)
+        assertEquals(0L, frame.redrawUs)
+        assertEquals(3000L, frame.atUs)
+    }
+
+    @Test
     fun timesAreFoundByTheChainsOwn() {
         val times = FrameTimes(capacity = 3)
         times.enter(chainUs = 0, mediaUs = 1000)

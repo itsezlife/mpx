@@ -221,6 +221,16 @@ native AAC, which stays LGPL.
   a reduced frame is taken, then come the overlay and the geometry. iOS refuses GPU work in the
   background, so an edited export fails there when the app leaves the
   foreground.
+- Tone mapping on Android is Media3's shader from API 29 where shaders read YUV
+  (`EXT_YUV_target`), else the decoder from API 31, the player's own order.
+  Where there is neither, `SourceVideo.isEncodable` is false for an HDR source:
+  only a copy of its samples can be sent, and an encode is refused with
+  `PreparationFailed.unsupported` before it starts. A decoder that turns out
+  not to map tones fails the job with the same code.
+- A picture that begins later than its sound (read from Media3 1.11.1, not run):
+  with sound in the output Android holds the first frame from the start, without
+  it the lead-in is cut off. Apple shows black for as long as the source has no
+  picture. Sound and picture stay together on both.
 - An HDR frame reaches Apple's compositor as it is and is converted there with
   a `VTPixelTransferSession`. Left to AVFoundation, a Mac hands over the first
   frame unconverted but named BT.709: the first frame of every edited HDR

@@ -235,6 +235,34 @@ void main() {
     await shown.expectShows(at(33), adjust, 'taken over');
   });
 
+  testWidgets('a picture that begins later than its sound', (tester) async {
+    if (isMissing()) return;
+    for (final (name, key, first) in [
+      ('listed', LocalMedia.late, 500),
+      ('unlisted', LocalMedia.lateUnlisted, 67),
+    ]) {
+      final shown = await show(tester, key);
+      final surface = shown.surface..setMuted(muted: true);
+      // The flash, and the grey around it.
+      for (final offset in [700, 1010, 1200]) {
+        final position = Duration(milliseconds: first + offset);
+        surface.seekTo(position);
+        await shown.expectShows(position, null, 'late, $name, $offset');
+      }
+      surface
+        ..seekTo(Duration.zero)
+        ..play();
+      await shown.wait(1000);
+      expect(surface.state.value, isA<VideoSurfaceState$Ready>(), reason: name);
+      expect(
+        surface.position,
+        greaterThan(Duration(milliseconds: first)),
+        reason: name,
+      );
+      surface.release();
+    }
+  });
+
   // The first frame is the one a platform may bring to SDR in its own way.
   testWidgets('an HDR video is changed in SDR, its first frame too', (
     tester,

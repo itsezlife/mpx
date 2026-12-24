@@ -78,7 +78,11 @@ final class PreparationFailed extends PreparationException {
   /// what it should be, as a loop cut short.
   static const String damagedFile = 'damagedFile';
 
-  /// A short, stable reason: `unreadable`, `unsupported`, `noSpace`,
+  /// The [code] of an item this device can show and cannot make another of
+  /// (`SourceVideo.isEncodable`).
+  static const String unsupported = 'unsupported';
+
+  /// A short, stable reason: `unreadable`, [unsupported], `noSpace`,
   /// [unsupportedEdits], [missingFile], or the implementation's own.
   final String code;
 

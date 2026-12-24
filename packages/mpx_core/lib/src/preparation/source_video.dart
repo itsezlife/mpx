@@ -26,6 +26,7 @@ final class SourceVideo {
     this.videoBitrate,
     this.frameRate,
     this.hasAudio = true,
+    this.isEncodable = true,
   });
 
   /// The frame size as displayed, after the track's rotation.
@@ -46,6 +47,10 @@ final class SourceVideo {
   /// Whether the source has an audio track.
   final bool hasAudio;
 
+  /// Whether this device can make another video of it, as an edit or a lower
+  /// step needs. An HDR video may play where it cannot be encoded.
+  final bool isEncodable;
+
   /// This source with a frame of [dimensions].
   SourceVideo withDimensions(MediaDimensions dimensions) => SourceVideo(
     dimensions: dimensions,
@@ -54,6 +59,7 @@ final class SourceVideo {
     videoBitrate: videoBitrate,
     frameRate: frameRate,
     hasAudio: hasAudio,
+    isEncodable: isEncodable,
   );
 
   @override
@@ -64,7 +70,8 @@ final class SourceVideo {
       other.codec == codec &&
       other.videoBitrate == videoBitrate &&
       other.frameRate == frameRate &&
-      other.hasAudio == hasAudio;
+      other.hasAudio == hasAudio &&
+      other.isEncodable == isEncodable;
 
   @override
   int get hashCode => Object.hash(
@@ -74,11 +81,12 @@ final class SourceVideo {
     videoBitrate,
     frameRate,
     hasAudio,
+    isEncodable,
   );
 
   @override
   String toString() =>
       'SourceVideo($dimensions, $duration, $codec, '
       '${videoBitrate ?? '?'} bps, ${frameRate ?? '?'} fps, '
-      'audio: $hasAudio)';
+      'audio: $hasAudio${isEncodable ? '' : ', not encodable'})';
 }
