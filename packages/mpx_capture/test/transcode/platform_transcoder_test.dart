@@ -42,22 +42,24 @@ void main() {
       ..setMockMethodCallHandler(CaptureChannel.methods, null);
   });
 
-  CaptureJob start({bool edited = true}) => const PlatformTranscoder().compress(
-    TranscodeRequest(
-      sourcePath: '/in.mp4',
-      outputPath: '/out.mp4',
-      preset: CompressionPreset.low,
-      edits: PreparationEdits(
-        recipe: EditRecipe(
-          source: const RecipeSource(size),
-          geometry: edited
-              ? GeometryPart.full(size).copyWith(quarterTurns: 1)
-              : null,
+  CaptureJob start({bool edited = true, AdjustPart? adjust}) =>
+      const PlatformTranscoder().compress(
+        TranscodeRequest(
+          sourcePath: '/in.mp4',
+          outputPath: '/out.mp4',
+          preset: CompressionPreset.low,
+          edits: PreparationEdits(
+            recipe: EditRecipe(
+              source: const RecipeSource(size),
+              geometry: edited
+                  ? GeometryPart.full(size).copyWith(quarterTurns: 1)
+                  : null,
+              adjust: adjust,
+            ),
+            directory: '/edits',
+          ),
         ),
-        directory: '/edits',
-      ),
-    ),
-  );
+      );
 
   for (final platform in [
     TargetPlatform.android,
@@ -80,6 +82,38 @@ void main() {
         ),
       );
       await job.cancel();
+    });
+  }
+
+  for (final (platform, applied) in [
+    (TargetPlatform.android, false),
+    (TargetPlatform.iOS, true),
+    (TargetPlatform.macOS, true),
+  ]) {
+    test('colour changes are ${applied ? 'sent' : 'refused'} on '
+        '$platform', () async {
+      debugDefaultTargetPlatformOverride = platform;
+      final adjust = AdjustPart(values: const {AdjustTool.warmth: 0.5});
+      final job = start(edited: false, adjust: adjust);
+      if (applied) {
+        await pumpEventQueue();
+        expect(
+          compressions.single.arguments,
+          containsPair('tone', VideoTone.of(adjust)!.values),
+        );
+        return job.cancel();
+      }
+      await expectLater(
+        job.output,
+        throwsA(
+          isA<CaptureFailed>().having(
+            (error) => error.code,
+            'code',
+            PreparationFailed.unsupportedEdits,
+          ),
+        ),
+      );
+      expect(compressions, isEmpty);
     });
   }
 
