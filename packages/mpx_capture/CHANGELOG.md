@@ -17,6 +17,8 @@
   not. On a phone that encodes HDR it used to come out as HDR H.265.
 - iOS and macOS: the first frame of an edited HDR video no longer flashes
   brighter than the rest (seen on a Mac).
+- macOS: a compression in a sandboxed app no longer leaves a second file
+  (`….sb-…`) beside its output.
 - Android: a source's duration is its longest track's, so sound that goes on
   after the last frame is kept; `SourceVideo.frameRate` is read too.
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
