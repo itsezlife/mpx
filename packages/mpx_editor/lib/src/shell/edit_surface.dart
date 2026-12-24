@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:mpx_editor/src/shell/edit_input_class_scope.dart';
 import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_policy_scope.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
+import 'package:mpx_editor/src/shell/edit_shortcut.dart';
 import 'package:mpx_editor/src/shell/edit_skin.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
@@ -196,13 +198,14 @@ class _SurfaceState extends State<_Surface>
     }
   }
 
+  static bool get _isInText =>
+      FocusManager.instance.primaryFocus?.context
+          ?.findAncestorWidgetOfExactType<EditableText>() !=
+      null;
+
   // A caption of the host's that has the focus, and not one of its buttons.
   void _followFocus() {
-    final focused = FocusManager.instance.primaryFocus?.context;
-    final isTyping =
-        (_slots.hasFocus || _bottomSlot.hasFocus) &&
-        focused != null &&
-        focused.findAncestorWidgetOfExactType<EditableText>() != null;
+    final isTyping = (_slots.hasFocus || _bottomSlot.hasFocus) && _isInText;
     if (isTyping == _isTyping) return;
     _isTyping = isTyping;
     _surface.isTyping = isTyping;
@@ -234,10 +237,27 @@ class _SurfaceState extends State<_Surface>
 
   // What has the focus hears it first: a text drops what was typed.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
+    final shortcut = EditShortcut.of(
+      event,
+      held: HardwareKeyboard.instance.logicalKeysPressed,
+      isApple: switch (defaultTargetPlatform) {
+        TargetPlatform.macOS || TargetPlatform.iOS => true,
+        _ => false,
+      },
+    );
+    switch (shortcut) {
+      case EditShortcut.back:
+        _surface.back();
+      // In a text they are the text's own.
+      case EditShortcut.undo when !_isInText && _surface.offersUndo:
+        _surface.undo();
+      case EditShortcut.redo when !_isInText && _surface.offersUndo:
+        _surface.redo();
+      case _ when event.logicalKey == LogicalKeyboardKey.escape:
+        break;
+      case _:
+        return KeyEventResult.ignored;
     }
-    if (event is KeyDownEvent) _surface.back();
     return KeyEventResult.handled;
   }
 
@@ -286,7 +306,9 @@ class _SurfaceState extends State<_Surface>
                     surface: _surface,
                     background: skin.background,
                     padding: layout.paddingOf(metrics),
-                    resting: layout.paddingOf(metricsOf(null)),
+                    resting: _surface.isBetweenTools
+                        ? layout.betweenOf(metricsOf(null))
+                        : layout.paddingOf(metricsOf(null)),
                     overlay: panel?.buildOverlay(context, _surface),
                     skin: skin,
                   ),
@@ -314,10 +336,15 @@ class _SurfaceState extends State<_Surface>
                       )
                     : null,
                 controls: panel?.buildControls(context, _surface),
+                ends: skin.buildEnds(context, _surface),
               ),
             ),
             if (!isEditing) skin.buildCover(context, _surface),
-            _NoticeHost(surface: _surface, skin: skin, metrics: metrics),
+            _NoticeHost(
+              surface: _surface,
+              skin: skin,
+              padding: layout.noticeOf(metrics),
+            ),
           ],
         ),
       );
@@ -476,41 +503,33 @@ class _NoticeHost extends StatelessWidget {
   const _NoticeHost({
     required this.surface,
     required this.skin,
-    required this.metrics,
+    required this.padding,
   });
+
+  static const double _margin = 16;
 
   final EditSurfaceController surface;
   final EditSkin skin;
-  final EditSurfaceMetrics metrics;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: surface.notice,
-    builder: (context, notice, _) {
-      final EditSurfaceMetrics(:safe, :keyboard) = metrics;
-      final panel = metrics.panel;
-      final covered = panel == null
-          ? safe.bottom + metrics.bar + metrics.bottom
-          : skin
-                .layoutFor(surface.policy.environment.width)
-                .paddingOf(metrics)
-                .bottom;
-      return Positioned(
-        left: safe.left + 16,
-        right: safe.right + 16,
-        bottom: (covered > keyboard ? covered : keyboard) + 16,
-        child: AnimatedSwitcher(
-          duration: skin.timing.bars,
-          child: notice == null
-              ? const SizedBox.shrink()
-              : Semantics(
-                  key: ObjectKey(notice),
-                  liveRegion: true,
-                  child: skin.buildNotice(context, notice),
-                ),
-        ),
-      );
-    },
+    builder: (context, notice, _) => Positioned(
+      left: padding.left + _margin,
+      right: padding.right + _margin,
+      bottom: padding.bottom + _margin,
+      child: AnimatedSwitcher(
+        duration: skin.timing.bars,
+        child: notice == null
+            ? const SizedBox.shrink()
+            : Semantics(
+                key: ObjectKey(notice),
+                liveRegion: true,
+                child: skin.buildNotice(context, notice),
+              ),
+      ),
+    ),
   );
 }
 

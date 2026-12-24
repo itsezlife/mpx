@@ -9,9 +9,12 @@ import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/column/column_parts.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_choice.dart';
+import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
@@ -35,7 +38,11 @@ class EditorColourPanel extends EditModePanel {
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
-  ) => const EditPanelLayout(extent: _extent, margin: EdgeInsets.all(_margin));
+  ) => const EditPanelLayout(
+    extent: _extent,
+    margin: EdgeInsets.all(_margin),
+    fillsColumn: true,
+  );
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) {
@@ -65,9 +72,10 @@ class EditorColourPanel extends EditModePanel {
   }
 
   @override
-  Widget buildActions(BuildContext context, EditSurfaceController surface) {
+  Widget? buildActions(BuildContext context, EditSurfaceController surface) {
+    // The column has the tabs with the rest.
+    if (EditorSkin.isWide(surface)) return null;
     final adjust = surface.session.adjust;
-    final EditorLook(:labels, :tokens, :glyphs) = look;
     final width = MediaQuery.sizeOf(context).width;
     return ListenableBuilder(
       listenable: adjust,
@@ -78,19 +86,9 @@ class EditorColourPanel extends EditModePanel {
             if (sections.length > 1)
               for (final section in sections)
                 EditorGlyphButton(
-                  glyph: switch (section.first) {
-                    AdjustSection.tools => glyphs.adjust,
-                    AdjustSection.tints => glyphs.tints,
-                    AdjustSection.blur => glyphs.blur,
-                    AdjustSection.curves => glyphs.curves,
-                  },
-                  label: switch (section.first) {
-                    AdjustSection.tools => labels.adjust,
-                    AdjustSection.tints => labels.tints,
-                    AdjustSection.blur => labels.blur,
-                    AdjustSection.curves => labels.curves,
-                  },
-                  tokens: tokens,
+                  glyph: _glyphOf(section.first, look),
+                  label: _nameOf(section.first, look),
+                  tokens: look.tokens,
                   width: width < _roomy || sections.length > 3
                       ? _narrowTab
                       : _tab,
@@ -103,11 +101,28 @@ class EditorColourPanel extends EditModePanel {
     );
   }
 
+  static EditorGlyph _glyphOf(AdjustSection section, EditorLook look) =>
+      switch (section) {
+        AdjustSection.tools => look.glyphs.adjust,
+        AdjustSection.tints => look.glyphs.tints,
+        AdjustSection.blur => look.glyphs.blur,
+        AdjustSection.curves => look.glyphs.curves,
+      };
+
+  static String _nameOf(AdjustSection section, EditorLook look) =>
+      switch (section) {
+        AdjustSection.tools => look.labels.adjust,
+        AdjustSection.tints => look.labels.tints,
+        AdjustSection.blur => look.labels.blur,
+        AdjustSection.curves => look.labels.curves,
+      };
+
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) =>
       _Controls(
         adjust: surface.session.adjust,
         look: look,
+        isColumn: EditorSkin.isWide(surface),
         isWeb: surface.session.policy.environment.platform == EditPlatform.web,
       );
 }
@@ -134,11 +149,15 @@ class _Controls extends StatefulWidget {
   const _Controls({
     required this.adjust,
     required this.look,
+    required this.isColumn,
     required this.isWeb,
   });
 
   final AdjustController adjust;
   final EditorLook look;
+
+  // In the column of a wide window.
+  final bool isColumn;
   final bool isWeb;
 
   @override
@@ -180,42 +199,74 @@ class _ControlsState extends State<_Controls> {
     look: widget.look,
   );
 
-  Widget _buildLists(AdjustState state) {
-    final _Controls(:adjust, :look, :isWeb) = widget;
-    final labels = look.labels;
-    final tab = adjust.sections.firstWhere(
-      (tab) => tab.contains(state.section),
-      orElse: () => const {},
-    );
-    return Align(
-      alignment: Alignment.topCenter,
-      child: SizedBox(
-        height: _list,
-        child: ListView(
-          // Each tab stays where it was scrolled to.
-          key: PageStorageKey(tab.firstOrNull),
-          padding: EdgeInsets.zero,
-          children: [
-            if (tab.contains(AdjustSection.tools))
-              for (final tool in adjust.tools)
-                _slider(
-                  AdjustSlider.tool(tool),
-                  isWeb && tool == AdjustTool.exposure
-                      ? labels.brightness
-                      : labels.nameOfAdjust(tool),
-                ),
-            if (tab.contains(AdjustSection.tints))
-              for (final range in AdjustTintRange.values) ...[
-                _Tint(adjust: adjust, range: range, look: look),
-                if (adjust.policy.hasTintIntensity &&
-                    state.tints.containsKey(range))
-                  _slider(AdjustSlider.tint(range), labels.intensity),
+  Widget _buildColumn(AdjustState state) {
+    final _Controls(:adjust, :look) = widget;
+    final sections = adjust.sections;
+    final tab = _tabOf(state);
+    return EditorColumn(
+      look: look,
+      scrollKey: tab.firstOrNull,
+      tabs: sections.length < 2
+          ? null
+          : EditorTabs(
+              look: look,
+              tabs: [
+                for (final section in sections)
+                  (
+                    label: EditorColourPanel._nameOf(section.first, look),
+                    glyph: EditorColourPanel._glyphOf(section.first, look),
+                    isOn: section.contains(state.section),
+                    onPressed: () => adjust.open(section.first),
+                  ),
               ],
-          ],
-        ),
-      ),
+            ),
+      children: switch (state.section) {
+        AdjustSection.tools || AdjustSection.tints => _rowsOf(state),
+        AdjustSection.blur => [_buildBlur(state)],
+        AdjustSection.curves => [
+          SizedBox(height: 60, child: _channelsOf(state)),
+        ],
+      },
     );
   }
+
+  Set<AdjustSection> _tabOf(AdjustState state) => widget.adjust.sections
+      .firstWhere((tab) => tab.contains(state.section), orElse: () => const {});
+
+  List<Widget> _rowsOf(AdjustState state) {
+    final _Controls(:adjust, :look, :isWeb) = widget;
+    final labels = look.labels;
+    final tab = _tabOf(state);
+    return [
+      if (tab.contains(AdjustSection.tools))
+        for (final tool in adjust.tools)
+          _slider(
+            AdjustSlider.tool(tool),
+            isWeb && tool == AdjustTool.exposure
+                ? labels.brightness
+                : labels.nameOfAdjust(tool),
+          ),
+      if (tab.contains(AdjustSection.tints))
+        for (final range in AdjustTintRange.values) ...[
+          _Tint(adjust: adjust, range: range, look: look),
+          if (adjust.policy.hasTintIntensity && state.tints.containsKey(range))
+            _slider(AdjustSlider.tint(range), labels.intensity),
+        ],
+    ];
+  }
+
+  Widget _buildLists(AdjustState state) => Align(
+    alignment: Alignment.topCenter,
+    child: SizedBox(
+      height: _list,
+      child: ListView(
+        // Each tab stays where it was scrolled to.
+        key: PageStorageKey(_tabOf(state).firstOrNull),
+        padding: EdgeInsets.zero,
+        children: _rowsOf(state),
+      ),
+    ),
+  );
 
   Widget _buildBlur(AdjustState state) {
     final _Controls(:adjust, :look) = widget;
@@ -251,32 +302,37 @@ class _ControlsState extends State<_Controls> {
         CurveChannel.blue => const Color(0xFF3DADEE),
       };
 
-  Widget _buildCurves(AdjustState state) {
+  Widget _buildCurves(AdjustState state) => Padding(
+    padding: EdgeInsets.only(top: widget.look.tokens.slider.extent),
+    child: _channelsOf(state),
+  );
+
+  Widget _channelsOf(AdjustState state) {
     final _Controls(:adjust, :look) = widget;
-    return Padding(
-      padding: EdgeInsets.only(top: look.tokens.slider.extent),
-      child: _Options(
-        children: [
-          for (final channel in CurveChannel.values)
-            EditorOption.radio(
-              look: look,
-              color: _colourOf(channel, look.tokens.foreground),
-              label: look.labels.nameOfCurve(channel),
-              isOn: state.channel == channel,
-              onPressed: () => adjust.pickChannel(channel),
-            ),
-        ],
-      ),
+    return _Options(
+      children: [
+        for (final channel in CurveChannel.values)
+          EditorOption.radio(
+            look: look,
+            color: _colourOf(channel, look.tokens.foreground),
+            label: look.labels.nameOfCurve(channel),
+            isOn: state.channel == channel,
+            onPressed: () => adjust.pickChannel(channel),
+          ),
+      ],
     );
   }
 
   // Opaque: a picture that is zoomed in passes under it.
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: widget.look.tokens.background,
+    color: widget.isColumn
+        ? const Color(0x00000000)
+        : widget.look.tokens.background,
     child: ValueListenableBuilder(
       valueListenable: widget.adjust,
       builder: (context, state, _) => switch (state.section) {
+        _ when widget.isColumn => _buildColumn(state),
         AdjustSection.tools || AdjustSection.tints => _buildLists(state),
         AdjustSection.blur => _buildBlur(state),
         AdjustSection.curves => _buildCurves(state),

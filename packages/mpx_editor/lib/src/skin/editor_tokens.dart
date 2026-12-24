@@ -26,6 +26,7 @@ final class EditorTokens {
     this.pill = const Color(0xD91F1F1F),
     this.pillEdgeTop = const Color(0x28FFFFFF),
     this.pillEdgeBottom = const Color(0x14FFFFFF),
+    this.column = const EditorColumnTokens(),
     this.slider = const EditorSliderTokens(),
     this.wheel = const EditorWheelTokens(),
     this.cropFrame = const CropFrameTokens(),
@@ -79,6 +80,9 @@ final class EditorTokens {
   /// And at its bottom.
   final Color pillEdgeBottom;
 
+  /// The column beside the picture in a wide window.
+  final EditorColumnTokens column;
+
   /// The sliders.
   final EditorSliderTokens slider;
 
@@ -90,6 +94,50 @@ final class EditorTokens {
 
   /// The region of the blur and the curves over the picture.
   final AdjustSceneTokens adjustScene;
+}
+
+/// The look of the column that has the controls in a wide window.
+@immutable
+final class EditorColumnTokens {
+  /// Creates tokens; the defaults are the preset look.
+  const EditorColumnTokens({
+    this.width = 360,
+    this.plate = const Color(0xFF212121),
+    this.side = 16,
+    this.title = const TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.bold,
+      color: Color(0x99FFFFFF),
+    ),
+    this.cell = const Color(0x0FFFFFFF),
+    this.chosen = const Color(0x24FFFFFF),
+    this.cellExtent = 40,
+    this.cellRadius = 10,
+  });
+
+  /// Its width.
+  final double width;
+
+  /// Behind it; opaque.
+  final Color plate;
+
+  /// The room at its sides.
+  final double side;
+
+  /// The names of its parts.
+  final TextStyle title;
+
+  /// The plate of a choice.
+  final Color cell;
+
+  /// The plate of the choice that is chosen, and of the open tool.
+  final Color chosen;
+
+  /// The height of a choice, more with a larger text.
+  final double cellExtent;
+
+  /// The radius of its corners.
+  final double cellRadius;
 }
 
 /// The look of a slider in a row with its name.

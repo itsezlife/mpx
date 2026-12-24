@@ -1,9 +1,11 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/colour_panel.dart';
+import 'package:mpx_editor/src/skin/column/column_bars.dart';
 import 'package:mpx_editor/src/skin/crop_panel.dart';
 import 'package:mpx_editor/src/skin/cutout_panel.dart';
 import 'package:mpx_editor/src/skin/draw_panel.dart';
@@ -38,6 +40,20 @@ class EditorSkin extends EditSkin {
   @override
   double get barExtent => look.tokens.barExtent;
 
+  /// Whether [surface] is in a window where the controls stand beside the
+  /// picture: by its width alone, on every platform.
+  static bool isWide(EditSurfaceController surface) =>
+      surface.policy.environment.width == EditWidthClass.wide;
+
+  @override
+  EditSurfaceLayout layoutFor(EditWidthClass width) => switch (width) {
+    EditWidthClass.narrow => const EditSurfaceLayout$Narrow(),
+    EditWidthClass.wide => EditSurfaceLayout$Wide(
+      column: look.tokens.column.width,
+      plate: look.tokens.column.plate,
+    ),
+  };
+
   // One file per panel.
   @override
   EditModePanel panelOf(EditMode mode) => switch (mode) {
@@ -50,14 +66,18 @@ class EditorSkin extends EditSkin {
 
   @override
   Widget buildToolRow(BuildContext context, EditSurfaceController surface) {
+    final modes = [
+      for (final mode in EditMode.values)
+        if (panelOf(mode).isOffered(surface)) mode,
+    ];
+    if (isWide(surface)) {
+      return EditorColumnTools(surface: surface, look: look, modes: modes);
+    }
     final isCropHome = surface.home != null && surface.canvas != null;
     EditorToolRow build() => EditorToolRow(
       surface: surface,
       look: look,
-      modes: [
-        for (final mode in EditMode.values)
-          if (panelOf(mode).isOffered(surface)) mode,
-      ],
+      modes: modes,
       homeActions: isCropHome
           ? EditorCropPanel(look).buildHomeActions(surface)
           : const [],
@@ -75,7 +95,29 @@ class EditorSkin extends EditSkin {
     BuildContext context,
     EditSurfaceController surface,
     Widget? actions,
-  ) => EditorModeBar(surface: surface, look: look, actions: actions);
+  ) {
+    if (!isWide(surface)) {
+      return EditorModeBar(surface: surface, look: look, actions: actions);
+    }
+    return EditorModeBar(
+      surface: surface,
+      look: look,
+      fill: const Color(0x00000000),
+      actions: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (surface.offersUndo) EditorUndo(surface: surface, look: look),
+          if (actions != null) Flexible(child: actions),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget? buildEnds(BuildContext context, EditSurfaceController surface) =>
+      isWide(surface) && (!surface.slots.hasOwnEnd || surface.offersUndo)
+      ? EditorColumnEnds(surface: surface, look: look)
+      : null;
 
   @override
   Widget buildCover(BuildContext context, EditSurfaceController surface) =>

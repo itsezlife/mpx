@@ -28,11 +28,6 @@ class EditorColourButton extends StatelessWidget {
   /// The look.
   final EditorLook look;
 
-  void _take(EditColor colour) {
-    actions.setColour(colour);
-    actions.surface.palette.take(colour);
-  }
-
   Future<void> _open(BuildContext context) async {
     final surface = actions.surface;
     final anchor = EditorMenu.anchorOf(context);
@@ -51,29 +46,8 @@ class EditorColourButton extends StatelessWidget {
         ),
       ),
     );
-    if ((wantsAll ?? false) && context.mounted) await _openAll(context);
-  }
-
-  Future<void> _openAll(BuildContext context) async {
-    final surface = actions.surface;
-    final colour = actions.colour;
-    if (colour == null) return;
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final pick = await ColorPickerSheet.show(
-      context,
-      color: colour,
-      hasEyedropper: surface.session.preview != null,
-      labels: look.colours,
-      onChanged: (colour) => actions.setColour(colour, isDone: false),
-    );
-    switch (pick) {
-      case ColorPick$Color(:final color):
-        _take(color);
-      case ColorPick$Eyedropper():
-        final colour = await surface.takeColour(pixelRatio: pixelRatio);
-        if (colour != null) _take(colour);
-      case null:
-        break;
+    if ((wantsAll ?? false) && context.mounted) {
+      await EditorAllColoursButton.open(context, actions: actions, look: look);
     }
   }
 
@@ -111,6 +85,62 @@ class EditorColourButton extends StatelessWidget {
   }
 }
 
+/// Opens all colours for the brush or the text, with the eyedropper.
+class EditorAllColoursButton extends StatelessWidget {
+  /// The button on [actions].
+  const EditorAllColoursButton({
+    required this.actions,
+    required this.look,
+    super.key,
+  });
+
+  /// What it sets.
+  final EditorDrawActions actions;
+
+  /// The look.
+  final EditorLook look;
+
+  /// Lets the user choose a colour for [actions], of all there are or from the
+  /// picture.
+  static Future<void> open(
+    BuildContext context, {
+    required EditorDrawActions actions,
+    required EditorLook look,
+  }) async {
+    void take(EditColor colour) {
+      actions.setColour(colour);
+      actions.surface.palette.take(colour);
+    }
+
+    final surface = actions.surface;
+    final colour = actions.colour;
+    if (colour == null) return;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final pick = await ColorPickerSheet.show(
+      context,
+      color: colour,
+      hasEyedropper: surface.session.preview != null,
+      labels: look.colours,
+      onChanged: (colour) => actions.setColour(colour, isDone: false),
+    );
+    switch (pick) {
+      case ColorPick$Color(:final color):
+        take(color);
+      case ColorPick$Eyedropper():
+        final colour = await surface.takeColour(pixelRatio: pixelRatio);
+        if (colour != null) take(colour);
+      case null:
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _AllColours(
+    look: look,
+    onPressed: () => unawaited(open(context, actions: actions, look: look)),
+  );
+}
+
 /// The colours one tap away, over the row they are for.
 class _Palette extends StatelessWidget {
   const _Palette({
@@ -121,7 +151,6 @@ class _Palette extends StatelessWidget {
     required this.onAll,
   });
 
-  static const double _wheel = 44;
   static const double _maxWidth = 376;
 
   final EditorDrawActions actions;
@@ -154,20 +183,30 @@ class _Palette extends StatelessWidget {
               },
             ),
           ),
-          EditorPress(
-            label: look.labels.allColours,
-            onPressed: onAll,
-            child: const SizedBox.square(
-              dimension: _wheel,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 28,
-                  child: CustomPaint(painter: _RingPainter(null)),
-                ),
-              ),
-            ),
-          ),
+          _AllColours(look: look, onPressed: onAll),
         ],
+      ),
+    ),
+  );
+}
+
+class _AllColours extends StatelessWidget {
+  const _AllColours({required this.look, required this.onPressed});
+
+  final EditorLook look;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => EditorPress(
+    label: look.labels.allColours,
+    onPressed: onPressed,
+    child: const SizedBox.square(
+      dimension: 44,
+      child: Center(
+        child: SizedBox.square(
+          dimension: 28,
+          child: CustomPaint(painter: _RingPainter(null)),
+        ),
       ),
     ),
   );

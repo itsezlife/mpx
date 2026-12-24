@@ -160,6 +160,7 @@ final class AdjustController implements ValueListenable<AdjustState> {
 
   /// Releases the controller.
   void dispose() {
+    _hold = null;
     _dropTimers();
     _state.dispose();
   }
