@@ -294,12 +294,12 @@ final class NativeDropSource implements DropSource {
         : _Taken.of([file]);
   }
 
-  // The source names its file itself, so each is written into a folder of its
-  // own and then moved to a name no other has. The source is asked before this
+  // The source names its file itself, so each is written into a temporary
+  // folder of its own and then moved to a name no other has. The source is asked before this
   // returns: it hears nothing once the system has its answer to the drop.
   Future<_Taken> _promisedOf(clipboard.VirtualFileReceiver receiver) async {
     final target = await directory();
-    final own = await Directory(target).createTemp('drop-');
+    final own = await Directory.systemTemp.createTemp('drop-');
     final (copied, _) = receiver.copyVirtualFile(targetFolder: own.path);
     return _Taken(_moved(copied.timeout(promisePatience), own, target));
   }
@@ -312,9 +312,14 @@ final class NativeDropSource implements DropSource {
     try {
       final path = await copied;
       final name = path.split(Platform.pathSeparator).last;
-      final moved = await File(
-        path,
-      ).rename('$target${Platform.pathSeparator}${_Picture.unique()}-$name');
+      final to = '$target${Platform.pathSeparator}${_Picture.unique()}-$name';
+      File moved;
+      try {
+        moved = await File(path).rename(to);
+      } on FileSystemException {
+        // On another volume.
+        moved = await File(path).copy(to);
+      }
       final stat = moved.statSync();
       return (
         [
