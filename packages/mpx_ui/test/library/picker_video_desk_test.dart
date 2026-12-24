@@ -57,6 +57,30 @@ enum _Leave {
 }
 
 void main() {
+  testWidgets('on a desktop the page keeps the behaviour its controls are made '
+      'for, unless the host has its own', (tester) async {
+    const environment = EditEnvironment(
+      platform: EditPlatform.macOS,
+      width: EditWidthClass.wide,
+      input: EditInputClass.pointer,
+    );
+    final preset = EditPolicy.forEnvironment(environment);
+    for (final (policy, expected) in [
+      (preset, VideoEditPolicy.$IOS),
+      (
+        preset.copyWith(video: VideoEditPolicy.$Desktop),
+        VideoEditPolicy.$Desktop,
+      ),
+    ]) {
+      final d = PickerEditorDriver(hasVideos: true);
+      d.editor.show(_video, policy: policy);
+      await d.until(tester, () => d.desk.isOpen);
+      expect(d.tools.policy, expected);
+      d.editor.closeDesk();
+      await tester.pump();
+    }
+  });
+
   group('what was changed is saved', () {
     // Whatever the change and however the page goes: the result has it.
     for (final change in _Change.values) {

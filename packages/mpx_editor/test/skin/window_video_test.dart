@@ -36,7 +36,7 @@ final class _Window {
     Set<EditTool> tools = _tools,
     VideoEditLimits limits = const VideoEditLimits(hasCover: true),
     EditorSkin skin = const EditorSkin(EditorLook.$Desktop),
-    OutputSpec output = const OutputSpec(),
+    CropFrame frame = const CropFrame.free(),
     ValueNotifier<QualityPreviewPhase>? quality,
   }) async {
     final player = FakeVideoSurface(size: size);
@@ -55,7 +55,7 @@ final class _Window {
               hasAudio: true,
             ),
           ),
-          brief: EditBrief(tools: tools, videoLimits: limits, output: output),
+          brief: EditBrief(tools: tools, videoLimits: limits, frame: frame),
         ),
         policy: EditPolicy.$Desktop,
       ),
@@ -561,9 +561,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a value of the look is seen, and the bar shows a round cover', (
-    tester,
-  ) async {
+  testWidgets('a value of the look is seen', (tester) async {
     const preset = EditorLook.$Desktop;
     final window = await _Window.open(
       tester,
@@ -579,11 +577,6 @@ void main() {
           ),
         ),
       ),
-      output: const OutputSpec(
-        format: StillFormat.png,
-        alpha: true,
-        clip: OutputClip.ellipse(),
-      ),
     );
     expect(window.timeline.width, 600);
     final colorAt = await window.pixels();
@@ -591,5 +584,28 @@ void main() {
       colorAt(Offset(window.at(0).dx, window.timeline.top + 23)),
       const Color(0xFFFF0000),
     );
+  });
+
+  testWidgets('a round frame has a round bubble', (tester) async {
+    final window = await _Window.open(
+      tester,
+      frame: const CropFrame.locked(ratio: 1, shape: CropShape.ellipse()),
+    );
+    final before = await window.pixels();
+    final pointer = await window.press(window.at(30));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final colorAt = await window.pixels();
+    final bubble = Rect.fromLTWH(
+      window.at(30).dx - 31,
+      window.timeline.top - 70,
+      62,
+      62,
+    );
+    final corner = bubble.topLeft + const Offset(1, 1);
+    expect(colorAt(corner), before(corner));
+    expect(colorAt(bubble.topCenter + const Offset(0, 1)), Colors.white);
+    await pointer.up();
+    await tester.pumpAndSettle();
   });
 }

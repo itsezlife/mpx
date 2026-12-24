@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
@@ -337,10 +338,11 @@ class _CoverPainter extends CustomPainter {
 
   Path _shapeOf(Rect rect) {
     final session = surface.session;
-    return switch (session.brief.outputFor(session.settings.value).clip) {
-      null => Path()..addRect(rect),
-      OutputClip$Ellipse() => Path()..addOval(rect),
-      OutputClip$RoundedRect(:final radius) =>
+    return switch (session.crop.scene.value?.shape ??
+        session.brief.frame.shape) {
+      CropShape$Rect() => Path()..addRect(rect),
+      CropShape$Ellipse() => Path()..addOval(rect),
+      CropShape$RoundedRect(:final radius) =>
         Path()..addRRect(
           RRect.fromRectAndRadius(
             rect,

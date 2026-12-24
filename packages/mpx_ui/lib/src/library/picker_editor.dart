@@ -803,6 +803,16 @@ final class PickerEditor {
     return EditItem.photo(source.photo, kind: kind);
   }
 
+  // The page has a video's quick controls, which are made for the behaviour of
+  // a phone: the cover is chosen apart from the play handle, and the steps are
+  // opened. A video whose frame is fixed has the editor's own.
+  EditPolicy _videoOver(EditPolicy policy) =>
+      policy.video != null ||
+          scenario.frame.isLocked ||
+          policy.session.videoHere != VideoEditPolicy.$Desktop
+      ? policy
+      : policy.copyWith(video: VideoEditPolicy.$IOS);
+
   EditSession _sessionOver(EditItem item, MediaKey key, EditPolicy policy) {
     final last = _results.value[key];
     return EditSession(
@@ -812,7 +822,7 @@ final class PickerEditor {
       encoder: encoder,
       saved: last?.encoded,
       settings: last?.settings ?? const ExportSettings(),
-      policy: policy.session,
+      policy: _videoOver(policy).session,
       entityPicture: entityPicture,
       memory: memory,
       textLook: textLook,
