@@ -6,10 +6,12 @@ import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/files/file_browser_controller.dart';
 import 'package:mpx_ui/src/files/file_browser_glyph.dart';
 import 'package:mpx_ui/src/files/file_browser_level.dart';
+import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_policy.dart';
 import 'package:mpx_ui/src/files/file_browser_recents.dart';
 import 'package:mpx_ui/src/files/file_browser_search.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
+import 'package:mpx_ui/src/files/file_browser_style.dart';
 import 'package:mpx_ui/src/files/file_browser_taps.dart';
 import 'package:mpx_ui/src/files/file_folder_row.dart';
 import 'package:mpx_ui/src/files/file_level_layer.dart';
@@ -47,13 +49,13 @@ final class FileBrowserAction {
   /// The row's title.
   final String label;
 
-  /// The line under it, where the policy's rows have one.
+  /// The line under it, where the style's rows have one.
   final String? subtitle;
 
   /// The picture, drawn in the ambient [IconTheme].
   final Widget glyph;
 
-  /// The disc behind the glyph, where the policy's rows have one; null for
+  /// The disc behind the glyph, where the style's rows have one; null for
   /// the folders'.
   final Color? disc;
 
@@ -63,7 +65,7 @@ final class FileBrowserAction {
 
 /// The list of a file browser: the roots, the host's [actions] and the
 /// recent files, a folder's entries, or the results of a search, as the
-/// [controller] has them, in the measures of its policy.
+/// [controller] has them, in the skin's style.
 ///
 /// It draws both levels while one gives way to another, and starts each
 /// level where it was scrolled to. The header and the search field are
@@ -74,7 +76,8 @@ final class FileBrowserAction {
 /// - [gallery] builds the gallery level; an empty one without it.
 /// - [thumbnailOf] gives a file's picture; a tile stands in without one.
 /// - [notice] takes the place of the stock empty, no-results and no-access
-///   states where it answers a widget.
+///   states where it answers a widget; for another picture in the stock
+///   ones, see [FileBrowserSkin.noticePicture].
 /// - [onOfferSelect] shows the host's menu for a file held down; without
 ///   it such a file is selected at once.
 ///
@@ -137,56 +140,6 @@ class FileBrowserList extends StatefulWidget {
   State<FileBrowserList> createState() => _FileBrowserListState();
 }
 
-/// A state a file browser shows in place of files.
-@immutable
-sealed class FileBrowserNotice {
-  const FileBrowserNotice();
-
-  /// No source has a recent file.
-  const factory FileBrowserNotice.noFiles() = FileBrowserNotice$NoFiles;
-
-  /// The folder is empty.
-  const factory FileBrowserNotice.emptyFolder() = FileBrowserNotice$EmptyFolder;
-
-  /// The search for [FileBrowserNotice$NoResults.query] found nothing.
-  const factory FileBrowserNotice.noResults(String query) =
-      FileBrowserNotice$NoResults;
-
-  /// The root does not open.
-  const factory FileBrowserNotice.noAccess(FileRootAccess access) =
-      FileBrowserNotice$NoAccess;
-}
-
-/// [FileBrowserNotice.noFiles].
-final class FileBrowserNotice$NoFiles extends FileBrowserNotice {
-  /// Creates the notice.
-  const FileBrowserNotice$NoFiles();
-}
-
-/// [FileBrowserNotice.emptyFolder].
-final class FileBrowserNotice$EmptyFolder extends FileBrowserNotice {
-  /// Creates the notice.
-  const FileBrowserNotice$EmptyFolder();
-}
-
-/// [FileBrowserNotice.noResults].
-final class FileBrowserNotice$NoResults extends FileBrowserNotice {
-  /// Creates the notice.
-  const FileBrowserNotice$NoResults(this.query);
-
-  /// What was searched for.
-  final String query;
-}
-
-/// [FileBrowserNotice.noAccess].
-final class FileBrowserNotice$NoAccess extends FileBrowserNotice {
-  /// Creates the notice.
-  const FileBrowserNotice$NoAccess(this.access);
-
-  /// Why.
-  final FileRootAccess access;
-}
-
 class _FileBrowserListState extends State<FileBrowserList>
     with SingleTickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(
@@ -232,11 +185,10 @@ class _FileBrowserListState extends State<FileBrowserList>
         });
         _motion.value = 1;
       } else {
-        final transition = _browser.policy.levelTransition;
         _motion
           ..duration = change.forward
-              ? transition.duration
-              : transition.reverseDuration
+              ? _browser.policy.enterDuration
+              : _browser.policy.leaveDuration
           ..forward(from: 0);
       }
     }
@@ -278,7 +230,7 @@ class _FileBrowserListState extends State<FileBrowserList>
     required bool shown,
   }) => FileLevelLayer(
     key: ObjectKey(level),
-    transition: _browser.policy.levelTransition,
+    transition: widget.skin.style.levelTransition,
     part: part,
     motion: _motion,
     forward: _browser.change.value?.forward ?? true,
@@ -323,6 +275,8 @@ class _FilesView extends StatelessWidget {
 
   FileBrowserSkin get _skin => list.skin;
 
+  FileBrowserStyle get _style => list.skin.style;
+
   // Rows before the end at which the next page is read.
   static const int _rowsAhead = 10;
 
@@ -333,7 +287,7 @@ class _FilesView extends StatelessWidget {
       // Another query starts a list of its own, at its top.
       final FileSearchPhase$Results results when shown => _Appear(
         key: ValueKey(results.query),
-        duration: _policy.header.searchFade,
+        duration: _style.header.searchFade,
         child: _scroll(
           slivers: _results(context, results),
           onNearEnd: _browser.loadMoreResults,
@@ -347,8 +301,11 @@ class _FilesView extends StatelessWidget {
   Widget _level(BuildContext context, FileSearchPhase search) {
     final hidden =
         shown &&
-        search is FileSearchPhase$Typing &&
-        _policy.noQuery == FileNoQueryForm.hiddenList;
+        switch (search) {
+          FileSearchPhase$Typing() =>
+            _policy.noQuery == FileNoQueryForm.hiddenList,
+          FileSearchPhase$Closed() || FileSearchPhase$Results() => false,
+        };
     final rows = switch (level) {
       FileBrowserLevel$Folder(:final phase) => ValueListenableBuilder(
         valueListenable: phase,
@@ -379,7 +336,7 @@ class _FilesView extends StatelessWidget {
             excluding: hidden,
             child: AnimatedOpacity(
               opacity: hidden ? 0 : 1,
-              duration: _policy.header.searchFade,
+              duration: _style.header.searchFade,
               curve: Curves.easeInOut,
               child: rows,
             ),
@@ -406,7 +363,7 @@ class _FilesView extends StatelessWidget {
     physics: list.physics,
     initialOffset: ofLevel ? level.scrollOffset : 0,
     onOffset: ofLevel ? (offset) => level.scrollOffset = offset : null,
-    nearEnd: _policy.row.height * _rowsAhead,
+    nearEnd: _style.row.height * _rowsAhead,
     onNearEnd: onNearEnd,
     dismissesKeyboard: true,
     slivers: [
@@ -414,7 +371,7 @@ class _FilesView extends StatelessWidget {
       ...slivers,
       SliverPadding(
         padding: EdgeInsets.only(
-          bottom: list.padding.bottom + _policy.section.gap,
+          bottom: list.padding.bottom + _style.section.gap,
         ),
       ),
     ],
@@ -430,8 +387,8 @@ class _FilesView extends StatelessWidget {
       if (roots != null && roots.length + list.actions.length > 0)
         _section(
           count: roots.length + list.actions.length,
-          dividerStart: (_) => _policy.section.folderDividerStart,
-          extentOf: (_) => _policy.folderRow.height,
+          dividerStart: (_) => _style.section.folderDividerStart,
+          extentOf: (_) => _style.folderRow.height,
           row: (context, index) => index < roots.length
               ? _rootRow(context, roots[index])
               : _actionRow(list.actions[index - roots.length]),
@@ -439,10 +396,10 @@ class _FilesView extends StatelessWidget {
       ...switch (_browser.recents.value) {
         FileRecentsPhase$Loading() => [
           _placeholders(
-            _policy.placeholder.rows,
+            _style.placeholder.rows,
             title: FileSectionTitle(
               labels.recentsHeader(_browser.recentsKind, sort),
-              _policy.section.header,
+              _style.section.header,
             ),
           ),
         ],
@@ -452,7 +409,7 @@ class _FilesView extends StatelessWidget {
             subtitle: _policy.subtitle,
             title: FileSectionTitle(
               labels.recentsHeader(kind, sort),
-              _policy.section.header,
+              _style.section.header,
             ),
           ),
         ],
@@ -466,17 +423,17 @@ class _FilesView extends StatelessWidget {
 
   List<Widget> _folder(BuildContext context, FileLevelPhase phase) =>
       switch (phase) {
-        FileLevelPhase$Loading() => [_placeholders(_policy.placeholder.rows)],
+        FileLevelPhase$Loading() => [_placeholders(_style.placeholder.rows)],
         FileLevelPhase$Ready(:final entries) => [
           _section(
             count: entries.length,
             dividerStart: (index) => switch (entries[index]) {
-              FileEntry$Folder() => _policy.section.folderDividerStart,
-              FileEntry$File() => _policy.section.fileDividerStart,
+              FileEntry$Folder() => _style.section.folderDividerStart,
+              FileEntry$File() => _style.section.fileDividerStart,
             },
             extentOf: (index) => switch (entries[index]) {
-              FileEntry$Folder() => _policy.folderRow.height,
-              FileEntry$File() => _policy.row.height,
+              FileEntry$Folder() => _style.folderRow.height,
+              FileEntry$File() => _style.row.height,
             },
             row: (context, index) => switch (entries[index]) {
               final FileEntry$Folder folder => _folderRow(context, folder),
@@ -506,7 +463,7 @@ class _FilesView extends StatelessWidget {
       if (local.isNotEmpty) _fileSection(local, subtitle: subtitle),
       ...switch (remote) {
         FileRemotePhase$Loading() => [
-          _placeholders(_policy.placeholder.searchRows),
+          _placeholders(_style.placeholder.searchRows),
         ],
         FileRemotePhase$Ready(:final sections) => [
           for (final FileSearchSection(:header, :files) in sections)
@@ -515,13 +472,13 @@ class _FilesView extends StatelessWidget {
               subtitle: subtitle,
               title: FileSectionTitle(
                 header,
-                _policy.section.resultsHeader,
+                _style.section.resultsHeader,
                 isResults: true,
               ),
             ),
         ],
         _ when local.isEmpty && !localComplete => [
-          _placeholders(_policy.placeholder.searchRows),
+          _placeholders(_style.placeholder.searchRows),
         ],
         _ => const [],
       },
@@ -542,7 +499,7 @@ class _FilesView extends StatelessWidget {
     extentOf: extentOf,
     dividerStart: dividerStart,
     title: title,
-    style: _policy.section,
+    style: _style.section,
     tokens: _skin.tokens,
   );
 
@@ -553,21 +510,21 @@ class _FilesView extends StatelessWidget {
   }) => _section(
     count: files.length,
     title: title,
-    dividerStart: (_) => _policy.section.fileDividerStart,
-    extentOf: (_) => _policy.row.height,
+    dividerStart: (_) => _style.section.fileDividerStart,
+    extentOf: (_) => _style.row.height,
     row: (context, index) => _fileRow(files[index], subtitle),
   );
 
   Widget _placeholders(int count, {FileSectionTitle? title}) =>
       FilePlaceholderLight(
-        sweep: _policy.placeholder.sweep,
+        sweep: _style.placeholder.sweep,
         builder: (context, light) => _section(
           count: count,
           title: title,
-          extentOf: (_) => _policy.placeholder.rowHeight,
+          extentOf: (_) => _style.placeholder.rowHeight,
           row: (context, index) {
             final row = FilePlaceholderRow(
-              style: _policy.placeholder,
+              style: _style.placeholder,
               tokens: _skin.tokens,
               light: light,
             );
@@ -589,38 +546,16 @@ class _FilesView extends StatelessWidget {
         child: list.notice?.call(context, notice) ?? _stockNotice(notice),
       );
 
-  Widget _stockNotice(FileBrowserNotice notice) {
-    final labels = _skin.labels;
-    final (glyph, text, action) = switch (notice) {
-      FileBrowserNotice$NoFiles() => (
-        FileBrowserGlyph.noFiles,
-        labels.noFiles,
-        null,
-      ),
-      FileBrowserNotice$EmptyFolder() => (
-        FileBrowserGlyph.noFiles,
-        labels.emptyFolder,
-        null,
-      ),
-      FileBrowserNotice$NoResults(:final query) => (
-        FileBrowserGlyph.search,
-        labels.noResults(query),
-        null,
-      ),
-      FileBrowserNotice$NoAccess(:final access) => (
-        FileBrowserGlyph.noAccess,
-        labels.noAccess(access),
-        _accessAction(access),
-      ),
-    };
-    return FileNotice(
-      glyph: glyph,
-      text: text,
-      action: action,
-      style: _policy.notice,
-      skin: _skin,
-    );
-  }
+  Widget _stockNotice(FileBrowserNotice notice) => FileNotice(
+    notice: notice,
+    skin: _skin,
+    action: switch (notice) {
+      FileBrowserNotice$NoAccess(:final access) => _accessAction(access),
+      FileBrowserNotice$NoFiles() ||
+      FileBrowserNotice$EmptyFolder() ||
+      FileBrowserNotice$NoResults() => null,
+    },
+  );
 
   // Asking helps only a user who was not asked; after a refusal only the
   // system's settings do.
@@ -650,7 +585,7 @@ class _FilesView extends StatelessWidget {
       FileRootKind.host => FileBrowserGlyph.systemFiles,
     }),
     disc: _skin.tokens.discOf(root.kind),
-    style: _policy.folderRow,
+    style: _style.folderRow,
     skin: _skin,
     onTap: () => _browser.open(root),
   );
@@ -659,7 +594,7 @@ class _FilesView extends StatelessWidget {
     text: FileBrowserText(action.label, action.subtitle),
     glyph: action.glyph,
     disc: action.disc ?? _skin.tokens.folderDisc,
-    style: _policy.folderRow,
+    style: _style.folderRow,
     skin: _skin,
     onTap: () => hostActions.run(action.onTap),
   );
@@ -669,7 +604,7 @@ class _FilesView extends StatelessWidget {
         text: FileBrowserText(folder.name, _skin.labels.folder),
         glyph: _glyph(FileBrowserGlyph.folder),
         disc: _skin.tokens.folderDisc,
-        style: _policy.folderRow,
+        style: _style.folderRow,
         skin: _skin,
         onTap: () => _browser.enter(folder),
       );
@@ -690,7 +625,7 @@ class _FilesView extends StatelessWidget {
         thumbnail: list.thumbnailOf?.call(file),
         selected: _browser.isSelected(pick),
         enabled: _browser.filter.takes(pick),
-        style: _policy.row,
+        style: _style.row,
         tokens: _skin.tokens.row,
         press: _skin.press,
         onTap: () => _browser.tap(file),
@@ -701,11 +636,13 @@ class _FilesView extends StatelessWidget {
 
   void _hold(BuildContext context, IntakeFile file) {
     if (_browser.longPress(file) != FileBrowserOutcome.offerSelect) return;
-    switch ((list.onOfferSelect, context.findRenderObject())) {
-      case (final offer?, final RenderBox row):
-        offer(file, row.localToGlobal(Offset.zero) & row.size);
-      default:
-        _browser.select(file);
+    if ((list.onOfferSelect, context.findRenderObject()) case (
+      final offer?,
+      final RenderBox row,
+    )) {
+      offer(file, row.localToGlobal(Offset.zero) & row.size);
+    } else {
+      _browser.select(file);
     }
   }
 }

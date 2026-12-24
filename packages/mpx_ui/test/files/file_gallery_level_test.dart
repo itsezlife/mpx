@@ -43,7 +43,7 @@ final class _Host {
 
   final FakeMediaLibrary library;
   final FakeFileSource source = FakeFileSource()..addRoot(gallery);
-  final LibraryAlbumChoice albums = LibraryAlbumChoice();
+  late final LibraryAlbumChoice albums = LibraryAlbumChoice(library);
   final List<FileBrowserEvent> events = [];
   FileBrowserSelection selection = OrderedFileSelection();
   late final FileBrowserController browser;
@@ -86,9 +86,10 @@ final class _Host {
       clock.dispose();
       await library.dispose();
     });
-    final body = ValueListenableBuilder(
-      valueListenable: browser.levels,
-      builder: (context, levels, _) => Column(
+    final body = ListenableBuilder(
+      listenable: Listenable.merge([browser.levels, browser.change]),
+      // As the browser's list does, a level is drawn until it has given way.
+      builder: (context, _) => Column(
         children: [
           SizedBox(
             height: 56,
@@ -100,7 +101,7 @@ final class _Host {
                   onTap: browser.back,
                   child: const SizedBox.square(dimension: 48),
                 ),
-                if (ownHeader && levels.last is FileBrowserLevel$Gallery)
+                if (ownHeader && browser.level is FileBrowserLevel$Gallery)
                   Expanded(
                     child: FileGalleryTitle(
                       albums: albums,
@@ -115,8 +116,9 @@ final class _Host {
             ),
           ),
           Expanded(
-            child: switch (levels.last) {
-              FileBrowserLevel$Gallery() => FileGalleryLevel(
+            child: switch ((browser.level, browser.change.value?.from)) {
+              (FileBrowserLevel$Gallery(), _) ||
+              (_, FileBrowserLevel$Gallery()) => FileGalleryLevel(
                 controller: browser,
                 library: library,
                 albums: ownHeader ? albums : null,

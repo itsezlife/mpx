@@ -494,7 +494,6 @@ final class FileBrowserController {
 
   void _go(List<FileBrowserLevel> levels, {required bool forward}) {
     closeSearch();
-    final transition = policy.levelTransition;
     _change.value = FileLevelChange(
       from: level,
       to: levels.last,
@@ -504,7 +503,7 @@ final class FileBrowserController {
     _refreshCanGoBack();
     _refreshSearchOffered();
     _changeEnd = Timer(
-      forward ? transition.duration : transition.reverseDuration,
+      forward ? policy.enterDuration : policy.leaveDuration,
       settleLevelChange,
     );
   }

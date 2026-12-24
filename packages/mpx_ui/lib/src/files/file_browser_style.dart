@@ -1,5 +1,278 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/files/file_browser_glyph.dart';
+import 'package:mpx_ui/src/files/file_level_transition.dart';
+import 'package:mpx_ui/src/files/file_row_style.dart';
+
+/// How a file browser looks on one platform: its measures, its type and the
+/// form of its motion. The widgets take it with the skin; how the browser
+/// behaves there is a `FileBrowserPolicy`.
+///
+/// | | [$Android] | [$IOS] |
+/// | --- | --- | --- |
+/// | Roots and folders | on discs, two lines | in the accent, one line |
+/// | Section header | in the card | over the card, in capitals |
+/// | Title | at the start | in the middle |
+/// | Level change | slide and fade | push |
+///
+/// A host starts from a preset and changes parts with [copyWith].
+@immutable
+final class FileBrowserStyle {
+  /// Creates a style.
+  const FileBrowserStyle({
+    required this.levelTransition,
+    required this.row,
+    required this.section,
+    required this.folderRow,
+    required this.header,
+    required this.searchField,
+    required this.placeholder,
+    required this.notice,
+  });
+
+  /// Android's look.
+  static const FileBrowserStyle $Android = FileBrowserStyle(
+    levelTransition: FileLevelTransition.slideFade(
+      curve: Curves.ease,
+      shift: 150,
+      coveredScale: 0.95,
+    ),
+    row: FileRowStyle.$Android,
+    section: FileSectionStyle(
+      inset: 12,
+      radius: 16,
+      gap: 12,
+      header: FileSectionHeaderStyle(
+        height: 40,
+        start: 20,
+        top: 7,
+        textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+      ),
+      resultsHeader: FileSectionHeaderStyle(
+        height: 32,
+        start: 16,
+        top: 0,
+        textStyle: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+        inCard: false,
+      ),
+      folderDividerStart: 72,
+    ),
+    folderRow: FileFolderRowStyle(
+      height: 64,
+      glyphStart: 15,
+      discExtent: 42,
+      glyphExtent: 28,
+      textStart: 72,
+      textGap: 4,
+      endInset: 8,
+      titleStyle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.bold,
+        height: 21 / 16,
+      ),
+      subtitleStyle: TextStyle(fontSize: 13, height: 17 / 13),
+      onDisc: true,
+      textLift: 4,
+      showsSubtitle: true,
+    ),
+    header: FileHeaderStyle(
+      height: 56,
+      buttonExtent: 46,
+      buttonPitch: 38,
+      glyphExtent: 24,
+      edge: 6,
+      titleStart: 76,
+      titleStartAlone: 24,
+      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+      centresTitle: false,
+      searchFade: Duration(milliseconds: 150),
+    ),
+    searchField: FileSearchFieldStyle(
+      height: 46,
+      margin: EdgeInsets.zero,
+      textStyle: TextStyle(fontSize: 18),
+      textStart: 6,
+      clearExtent: 48,
+      glyphExtent: 24,
+      cursorWidth: 1.5,
+      clearGlyph: FileBrowserGlyph.close,
+    ),
+    placeholder: FilePlaceholderStyle(
+      rows: 16,
+      searchRows: 16,
+      rowHeight: 56,
+      tileExtent: 40,
+      tileStart: 12,
+      tileTop: 8,
+      tileRadius: 4,
+      lineStart: 68,
+      lineHeight: 8,
+      nameWidth: 72,
+      nameTop: 12,
+      subtitleWidth: 192,
+      subtitleTop: 34,
+    ),
+    notice: FileNoticeStyle(
+      glyphExtent: 117,
+      titleStyle: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      textStyle: TextStyle(fontSize: 14),
+      titleGap: 12,
+      textGap: 8,
+      inset: 46,
+    ),
+  );
+
+  /// iOS's look.
+  static const FileBrowserStyle $IOS = FileBrowserStyle(
+    levelTransition: FileLevelTransition.push(
+      curve: Curves.linearToEaseOut,
+      coveredShift: 0.3,
+      coveredDim: 0.15,
+    ),
+    row: FileRowStyle.$IOS,
+    section: FileSectionStyle(
+      inset: 16,
+      radius: 26,
+      gap: 24,
+      maxWidth: 674,
+      header: FileSectionHeaderStyle(
+        height: 28,
+        start: 15,
+        top: 0,
+        textStyle: TextStyle(fontSize: 13),
+        inCard: false,
+        upperCase: true,
+        alignsWithCard: true,
+        gap: 28,
+      ),
+      resultsHeader: FileSectionHeaderStyle(
+        height: 28,
+        start: 15,
+        top: 0,
+        textStyle: TextStyle(fontSize: 13),
+        inCard: false,
+        upperCase: true,
+        alignsWithCard: true,
+        gap: 28,
+      ),
+      folderDividerStart: 59,
+      fileDividerStart: 65,
+      dividerEnd: 16,
+    ),
+    folderRow: FileFolderRowStyle(
+      height: 50,
+      glyphStart: 1,
+      discExtent: 58,
+      glyphExtent: 30,
+      textStart: 59,
+      textGap: 0,
+      endInset: 16,
+      titleStyle: TextStyle(fontSize: 17, height: 20 / 17),
+      subtitleStyle: TextStyle(fontSize: 14, height: 16 / 14),
+      onDisc: false,
+      showsSubtitle: false,
+    ),
+    header: FileHeaderStyle(
+      height: 60,
+      buttonExtent: 44,
+      buttonPitch: 44,
+      glyphExtent: 30,
+      edge: 16,
+      titleStart: 68,
+      titleStartAlone: 68,
+      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      centresTitle: true,
+      closesAtRoot: true,
+      searchFade: Duration(milliseconds: 300),
+    ),
+    searchField: FileSearchFieldStyle(
+      height: 48,
+      margin: EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      textStyle: TextStyle(fontSize: 17),
+      textStart: 41,
+      clearExtent: 44,
+      glyphExtent: 24,
+      cursorWidth: 2,
+      clearGlyph: FileBrowserGlyph.clear,
+      loupeStart: 11,
+      closeGap: 10,
+    ),
+    placeholder: FilePlaceholderStyle(
+      rows: 11,
+      searchRows: 16,
+      rowHeight: 59,
+      tileExtent: 40,
+      tileStart: 12,
+      tileTop: 10,
+      tileRadius: 12,
+      lineStart: 65,
+      lineHeight: 8,
+      nameWidth: 120,
+      nameTop: 17,
+      subtitleWidth: 60,
+      subtitleTop: 35,
+    ),
+    notice: FileNoticeStyle(
+      glyphExtent: 144,
+      titleStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      textStyle: TextStyle(fontSize: 15),
+      titleGap: 12,
+      textGap: 8,
+      inset: 20,
+    ),
+  );
+
+  /// [$IOS] on iOS and macOS, [$Android] elsewhere.
+  static FileBrowserStyle forPlatform(TargetPlatform platform) =>
+      switch (platform) {
+        TargetPlatform.iOS || TargetPlatform.macOS => $IOS,
+        _ => $Android,
+      };
+
+  /// How one level gives way to another.
+  final FileLevelTransition levelTransition;
+
+  /// The measures of a file row.
+  final FileRowStyle row;
+
+  /// The shape of a section.
+  final FileSectionStyle section;
+
+  /// The measures of a root, a folder or an action as a row.
+  final FileFolderRowStyle folderRow;
+
+  /// The measures of the header.
+  final FileHeaderStyle header;
+
+  /// The measures of the search field.
+  final FileSearchFieldStyle searchField;
+
+  /// The rows that stand for files still loading.
+  final FilePlaceholderStyle placeholder;
+
+  /// The measures of a state in place of files.
+  final FileNoticeStyle notice;
+
+  /// This style with the given parts changed.
+  FileBrowserStyle copyWith({
+    FileLevelTransition? levelTransition,
+    FileRowStyle? row,
+    FileSectionStyle? section,
+    FileFolderRowStyle? folderRow,
+    FileHeaderStyle? header,
+    FileSearchFieldStyle? searchField,
+    FilePlaceholderStyle? placeholder,
+    FileNoticeStyle? notice,
+  }) => FileBrowserStyle(
+    levelTransition: levelTransition ?? this.levelTransition,
+    row: row ?? this.row,
+    section: section ?? this.section,
+    folderRow: folderRow ?? this.folderRow,
+    header: header ?? this.header,
+    searchField: searchField ?? this.searchField,
+    placeholder: placeholder ?? this.placeholder,
+    notice: notice ?? this.notice,
+  );
+}
 
 /// The shape of a file browser's sections: cards on the browser's
 /// background, with their headers and the lines between their rows.

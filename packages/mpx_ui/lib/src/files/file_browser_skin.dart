@@ -2,23 +2,30 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/files/file_browser_glyph.dart';
 import 'package:mpx_ui/src/files/file_browser_level.dart';
+import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_policy.dart';
+import 'package:mpx_ui/src/files/file_browser_style.dart';
 import 'package:mpx_ui/src/files/file_press.dart';
 import 'package:mpx_ui/src/files/file_row_style.dart';
 import 'package:mpx_ui/src/files/file_size_labels.dart';
 
 /// What a host gives a file browser's widgets to look and speak like its
-/// own: the list, the header and the search field take the same one. The
-/// measures are the policy's.
+/// own: the list, the header and the search field take the same one.
 @immutable
 final class FileBrowserSkin {
   /// Creates a skin.
   const FileBrowserSkin({
+    required this.style,
     required this.labels,
     this.tokens = const FileBrowserTokens(),
     this.glyph = FileBrowserGlyph.stock,
     this.press,
+    this.noticePicture,
   });
+
+  /// The measures, the type and the form of the motion: the preset of the
+  /// platform whose policy the controller has.
+  final FileBrowserStyle style;
 
   /// The words.
   final FileBrowserLabels labels;
@@ -32,6 +39,13 @@ final class FileBrowserSkin {
   /// The press feedback of the rows and buttons; null for the stock
   /// highlight.
   final FilePressBuilder? press;
+
+  /// The host's picture for a stock notice, in place of its glyph and above
+  /// the same words: it fills the square of [FileNoticeStyle.glyphExtent],
+  /// which gets smaller where the space is short. Null, or an answer of
+  /// null, for the glyph. A screen reader passes over it.
+  final Widget? Function(BuildContext context, FileBrowserNotice notice)?
+  noticePicture;
 }
 
 /// The colours of a file browser, from the host.
@@ -275,6 +289,14 @@ final class FileBrowserLabels {
       _ => size,
     };
   }
+
+  /// The words of [notice].
+  FileBrowserText noticeOf(FileBrowserNotice notice) => switch (notice) {
+    FileBrowserNotice$NoFiles() => noFiles,
+    FileBrowserNotice$EmptyFolder() => emptyFolder,
+    FileBrowserNotice$NoResults(:final query) => noResults(query),
+    FileBrowserNotice$NoAccess(:final access) => noAccess(access),
+  };
 
   /// The title of [level].
   String titleOf(FileBrowserLevel level) => switch (level) {

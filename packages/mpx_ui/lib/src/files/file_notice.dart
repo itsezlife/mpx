@@ -1,33 +1,25 @@
 import 'package:flutter/widgets.dart';
-import 'package:mpx_ui/src/files/file_browser_glyph.dart';
+import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
 import 'package:mpx_ui/src/files/file_press.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
-/// A state in place of files: a glyph, a title, a text, and a button where
-/// there is something to do.
+/// The stock form of a [FileBrowserNotice]: a picture, a title, a text, and a
+/// button where there is something to do.
 class FileNotice extends StatelessWidget {
   /// Creates the notice.
   const FileNotice({
-    required this.glyph,
-    required this.text,
-    required this.style,
+    required this.notice,
     required this.skin,
     this.action,
     super.key,
   });
 
-  /// The picture.
-  final FileBrowserGlyph glyph;
+  /// The state.
+  final FileBrowserNotice notice;
 
-  /// The words.
-  final FileBrowserText text;
-
-  /// The measures.
-  final FileNoticeStyle style;
-
-  /// Colours, glyphs and press feedback.
+  /// Words, measures, colours, pictures and press feedback.
   final FileBrowserSkin skin;
 
   /// The button's label and what it does.
@@ -37,7 +29,9 @@ class FileNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final FileBrowserSkin(:tokens) = skin;
+    final FileBrowserSkin(:tokens, :labels) = skin;
+    final style = skin.style.notice;
+    final text = labels.noticeOf(notice);
     return MpxTextRoot.wrap(
       context,
       Padding(
@@ -60,18 +54,11 @@ class FileNotice extends StatelessWidget {
                   aspectRatio: 1,
                   child: FittedBox(
                     child: ExcludeSemantics(
-                      child: IconTheme(
-                        data: IconThemeData(
-                          // The picture's room, not the strokes' own.
-                          size: style.glyphExtent / 2,
-                          color: tokens.noticeGlyph,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.all(style.glyphExtent / 4),
-                          child: Builder(
-                            builder: (context) => skin.glyph(context, glyph),
-                          ),
-                        ),
+                      child: SizedBox.square(
+                        dimension: style.glyphExtent,
+                        child:
+                            skin.noticePicture?.call(context, notice) ??
+                            _glyph(style),
                       ),
                     ),
                   ),
@@ -94,7 +81,7 @@ class FileNotice extends StatelessWidget {
             ],
             if (action case (final label, final onTap)) ...[
               SizedBox(height: style.titleGap),
-              _button(label, onTap),
+              _button(style, label, onTap),
             ],
           ],
         ),
@@ -102,31 +89,46 @@ class FileNotice extends StatelessWidget {
     );
   }
 
-  Widget _button(String label, VoidCallback onTap) => Semantics(
-    container: true,
-    button: true,
-    label: label,
-    onTap: onTap,
-    child: ExcludeSemantics(
-      child: Builder(
-        builder: (context) => (skin.press ?? FilePress.highlight)(
-          context,
-          FilePress(
-            onTap: onTap,
-            color: skin.tokens.row.pressed,
-            radius: BorderRadius.circular(_buttonHeight / 2),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: _buttonHeight),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    label,
-                    style: style.textStyle.copyWith(
-                      color: skin.tokens.accent,
-                      fontWeight: FontWeight.w600,
+  Widget _glyph(FileNoticeStyle style) => IconTheme(
+    data: IconThemeData(
+      // The picture's room, not the strokes' own.
+      size: style.glyphExtent / 2,
+      color: skin.tokens.noticeGlyph,
+    ),
+    child: Padding(
+      padding: EdgeInsets.all(style.glyphExtent / 4),
+      child: Builder(builder: (context) => skin.glyph(context, notice.glyph)),
+    ),
+  );
+
+  Widget _button(FileNoticeStyle style, String label, VoidCallback onTap) =>
+      Semantics(
+        container: true,
+        button: true,
+        label: label,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Builder(
+            builder: (context) => (skin.press ?? FilePress.highlight)(
+              context,
+              FilePress(
+                onTap: onTap,
+                color: skin.tokens.row.pressed,
+                radius: BorderRadius.circular(_buttonHeight / 2),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: _buttonHeight),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Text(
+                        label,
+                        style: style.textStyle.copyWith(
+                          color: skin.tokens.accent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -134,7 +136,5 @@ class FileNotice extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 }

@@ -39,7 +39,7 @@ class _FileBrowserSearchFieldState extends State<FileBrowserSearchField>
     with SingleTickerProviderStateMixin {
   late final AnimationController _shown = AnimationController(
     vsync: this,
-    duration: widget.controller.policy.searchField.enterDuration,
+    duration: widget.skin.style.searchField.enterDuration,
     value: _isOpen ? 1 : 0,
   );
 
@@ -102,7 +102,7 @@ class _FileBrowserSearchFieldState extends State<FileBrowserSearchField>
       :closeGap,
       :glyphExtent,
       :loupeStart,
-    ) = controller.policy.searchField;
+    ) = skin.style.searchField;
     return Padding(
       padding: margin,
       child: SizedBox(
@@ -252,7 +252,7 @@ class _FileSearchInputState extends State<FileSearchInput> {
   @override
   Widget build(BuildContext context) {
     final FileBrowserSkin(:tokens, :labels) = widget.skin;
-    final style = widget.controller.policy.searchField;
+    final style = widget.skin.style.searchField;
     final text = MpxTextRoot.styleOf(context).merge(style.textStyle);
     return Row(
       children: [

@@ -228,6 +228,31 @@ void main() {
       expect(find.text('Settings'), findsOneWidget);
     });
 
+    testWidgets('a notice takes the host\'s picture over the stock words, '
+        'where it has one', (tester) async {
+      final browser = BrowserPump(tester)
+        ..noticePicture = (context, notice) => switch (notice) {
+          FileBrowserNotice$EmptyFolder() => const ColoredBox(
+            key: ValueKey('picture'),
+            color: Color(0xFF00FF00),
+          ),
+          _ => null,
+        };
+      browser.harness.source.setLevel(card.id, FolderPath.top, const []);
+      await browser.show();
+      final picture = find.byKey(const ValueKey('picture'));
+      expect(find.text('No recent files'), findsOneWidget);
+      expect(picture, findsNothing);
+      await browser.tap('Card');
+      expect(tester.getSize(picture), const Size.square(117));
+      expect(
+        tester.getRect(picture).bottom,
+        lessThan(browser.topOf('Empty folder')),
+      );
+      expect(find.text('Nothing in it'), findsOneWidget);
+      expectThemedText(tester);
+    });
+
     testWidgets('a burst on the settings button of a refused root opens them '
         'once', (tester) async {
       final browser = BrowserPump(tester);

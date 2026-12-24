@@ -1,4 +1,3 @@
-import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_ui/mpx_ui.dart';
@@ -336,18 +335,8 @@ void main() {
     expect(android.offersSort, isTrue);
     expect(android.subtitle, FileSubtitleForm.size);
     expect(android.noQuery, FileNoQueryForm.level);
-    expect(
-      android.levelTransition,
-      const FileLevelTransition.slideFade(
-        duration: Duration(milliseconds: 220),
-        reverseDuration: Duration(milliseconds: 200),
-        curve: Curves.ease,
-        shift: 150,
-        coveredScale: 0.95,
-      ),
-    );
-    expect(android.section.inset, 12);
-    expect(android.section.radius, 16);
+    expect(android.enterDuration, const Duration(milliseconds: 220));
+    expect(android.leaveDuration, const Duration(milliseconds: 200));
 
     const ios = FileBrowserPolicy.$IOS;
     expect(ios.searchPlacement, FileSearchPlacement.bottom);
@@ -356,6 +345,47 @@ void main() {
     expect(ios.subtitle, FileSubtitleForm.sizeAndDate);
     expect(ios.searchSubtitle, FileSubtitleForm.size);
     expect(ios.noQuery, FileNoQueryForm.hiddenList);
+    expect(ios.enterDuration, const Duration(milliseconds: 500));
+    expect(ios.leaveDuration, const Duration(milliseconds: 500));
+  });
+
+  group('the style', () {
+    test("has its presets' values", () {
+      const android = FileBrowserStyle.$Android;
+      final motion = android.levelTransition as FileLevelTransition$SlideFade;
+      expect(motion.shift, 150);
+      expect(motion.coveredScale, 0.95);
+      expect(android.section.inset, 12);
+      expect(android.section.radius, 16);
+      const ios = FileBrowserStyle.$IOS;
+      expect(ios.levelTransition, isA<FileLevelTransition$Push>());
+      expect(ios.section.radius, 26);
+      expect(ios.header.centresTitle, isTrue);
+    });
+
+    test('follows the platform as the policy does', () {
+      for (final platform in TargetPlatform.values) {
+        expect(
+          identical(
+            FileBrowserStyle.forPlatform(platform),
+            FileBrowserStyle.$IOS,
+          ),
+          identical(
+            FileBrowserPolicy.forPlatform(platform),
+            FileBrowserPolicy.$IOS,
+          ),
+          reason: platform.name,
+        );
+      }
+    });
+
+    test('changes the parts given alone', () {
+      const android = FileBrowserStyle.$Android;
+      final style = android.copyWith(header: FileBrowserStyle.$IOS.header);
+      expect(style.header, same(FileBrowserStyle.$IOS.header));
+      expect(style.row, same(android.row));
+      expect(style.notice, same(android.notice));
+    });
   });
 
   test('the preset of each platform', () {

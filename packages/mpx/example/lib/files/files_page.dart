@@ -50,7 +50,10 @@ class _FilesPageState extends State<FilesPage> {
   FileBrowserController? _browser;
   List<FilePick> _delivered = const [];
 
-  static final FileBrowserSkin _skin = FileBrowserSkin(
+  late final TargetPlatform _platform = Theme.of(context).platform;
+
+  late final FileBrowserSkin _skin = FileBrowserSkin(
+    style: FileBrowserStyle.forPlatform(_platform),
     tokens: const FileBrowserTokens(
       field: Color(0xFF1C1C1D),
       buttonFill: Color(0xFF1C1C1D),
@@ -151,7 +154,7 @@ class _FilesPageState extends State<FilesPage> {
         intake: demo.intake,
         selection: _selection,
         recents: demo.recents,
-        policy: FileBrowserPolicy.forPlatform(Theme.of(context).platform),
+        policy: FileBrowserPolicy.forPlatform(_platform),
         onEvent: _onEvent,
       );
     });

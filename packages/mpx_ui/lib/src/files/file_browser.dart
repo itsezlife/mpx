@@ -5,43 +5,13 @@ import 'package:mpx_ui/src/files/file_browser_controller.dart';
 import 'package:mpx_ui/src/files/file_browser_header.dart';
 import 'package:mpx_ui/src/files/file_browser_level.dart';
 import 'package:mpx_ui/src/files/file_browser_list.dart';
+import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_policy.dart';
 import 'package:mpx_ui/src/files/file_browser_search_field.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
+import 'package:mpx_ui/src/files/file_browser_title.dart';
 import 'package:mpx_ui/src/files/file_gallery_level.dart';
-import 'package:mpx_ui/src/library/library_album_menu.dart';
-import 'package:mpx_ui/src/library/library_grid_tokens.dart';
-import 'package:mpx_ui/src/library/library_picker.dart';
-
-/// What a [FileBrowser] shows its gallery root with. The grid's platform
-/// form is the browser's ([FileBrowserPolicy.grid]).
-@immutable
-final class FileBrowserGallery {
-  /// Creates the parts of the level.
-  const FileBrowserGallery({
-    required this.library,
-    required this.labels,
-    required this.stateLabels,
-    this.tokens = const LibraryGridTokens(),
-    this.albumMenu,
-  });
-
-  /// The media library shown.
-  final MediaLibrary library;
-
-  /// The grid's words.
-  final LibraryGridLabels labels;
-
-  /// The words of the access states, the banners and the album switcher.
-  final LibraryPickerLabels stateLabels;
-
-  /// The colours and text styles of the grid and the switcher.
-  final LibraryGridTokens tokens;
-
-  /// Presents the album list in the host's own look; the package's own list
-  /// when null.
-  final LibraryAlbumMenuPresenter? albumMenu;
-}
+import 'package:mpx_ui/src/library/library_album_choice.dart';
 
 /// A whole file browser over [controller], for a host with no header of its
 /// own: a route, a panel, a pane.
@@ -122,11 +92,24 @@ class FileBrowser extends StatefulWidget {
 
 class _FileBrowserState extends State<FileBrowser> {
   // The grid follows it and the header's title shows it.
-  final LibraryAlbumChoice _albums = LibraryAlbumChoice();
+  late LibraryAlbumChoice? _albums = _choice();
+
+  LibraryAlbumChoice? _choice() => switch (widget.gallery) {
+    FileBrowserGallery(:final library) => LibraryAlbumChoice(library),
+    null => null,
+  };
+
+  @override
+  void didUpdateWidget(FileBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.gallery?.library, widget.gallery?.library)) return;
+    _albums?.dispose();
+    _albums = _choice();
+  }
 
   @override
   void dispose() {
-    _albums.dispose();
+    _albums?.dispose();
     super.dispose();
   }
 
@@ -188,7 +171,7 @@ class _FileBrowserState extends State<FileBrowser> {
           valueListenable: controller.search,
           builder: (context, search, _) => _list(
             context,
-            search.isOpen ? controller.policy.searchField.outerHeight : 0,
+            search.isOpen ? skin.style.searchField.outerHeight : 0,
           ),
         ),
         Align(
@@ -212,7 +195,10 @@ class _FileBrowserState extends State<FileBrowser> {
       bottom: MediaQuery.paddingOf(context).bottom + covered,
     ),
     actions: widget.actions,
-    gallery: widget.gallery == null ? null : _gallery,
+    gallery: switch (widget.gallery) {
+      _? => _gallery,
+      null => null,
+    },
     thumbnailOf: widget.thumbnailOf,
     notice: widget.notice,
     onOfferSelect: widget.onOfferSelect,
@@ -239,26 +225,12 @@ class _FileBrowserState extends State<FileBrowser> {
           ),
       };
 
-  Widget? _title(BuildContext context, FileBrowserLevel level) => switch ((
-    level,
-    widget.gallery,
-  )) {
-    (
-      FileBrowserLevel$Gallery(),
-      FileBrowserGallery(:final stateLabels, :final tokens, :final albumMenu),
-    ) =>
-      FileGalleryTitle(
+  Widget _title(BuildContext context, FileBrowserLevel level) =>
+      FileBrowserTitle(
+        controller: widget.controller,
+        skin: widget.skin,
+        level: level,
+        gallery: widget.gallery,
         albums: _albums,
-        labels: stateLabels,
-        policy: widget.controller.policy.grid,
-        tokens: tokens,
-        albumMenu: albumMenu,
-        child: FileBrowserTitle(
-          controller: widget.controller,
-          skin: widget.skin,
-          level: level,
-        ),
-      ),
-    _ => null,
-  };
+      );
 }

@@ -1,13 +1,45 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/files/file_browser_controller.dart';
+import 'package:mpx_ui/src/files/file_browser_level.dart';
 import 'package:mpx_ui/src/files/file_gallery_selection.dart';
+import 'package:mpx_ui/src/library/library_album_choice.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_album_switcher.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_picker.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
+
+/// What a file browser shows its gallery root with. The grid's platform form
+/// is the browser's (`FileBrowserPolicy.grid`).
+@immutable
+final class FileBrowserGallery {
+  /// Creates the parts of the level.
+  const FileBrowserGallery({
+    required this.library,
+    required this.labels,
+    required this.stateLabels,
+    this.tokens = const LibraryGridTokens(),
+    this.albumMenu,
+  });
+
+  /// The media library shown.
+  final MediaLibrary library;
+
+  /// The grid's words.
+  final LibraryGridLabels labels;
+
+  /// The words of the access states, the banners and the album switcher.
+  final LibraryPickerLabels stateLabels;
+
+  /// The colours and text styles of the grid and the switcher.
+  final LibraryGridTokens tokens;
+
+  /// Presents the album list in the host's own look; the package's own list
+  /// when null.
+  final LibraryAlbumMenuPresenter? albumMenu;
+}
 
 /// The gallery level of a file browser (`FileBrowserLevel$Gallery`): the
 /// media library's grid, whose items are picked as files.
@@ -53,8 +85,10 @@ class FileGalleryLevel extends StatefulWidget {
   /// The words of the access states, the banners and the switcher.
   final LibraryPickerLabels stateLabels;
 
-  /// The album choice shared with the header's [FileGalleryTitle]; the host
-  /// owns it. Null for a switcher over the grid.
+  /// The album choice shared with the header's [FileGalleryTitle], over the
+  /// same [library]; the host owns it. Each visit starts at the first album:
+  /// the choice is reset once the level has given way. Null for a switcher
+  /// over the grid.
   final LibraryAlbumChoice? albums;
 
   /// The grid's platform values; null for those of the browser's policy
@@ -83,6 +117,29 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
   final GlobalKey<LibraryPickerState> _picker = GlobalKey();
   late FileGallerySelection _selection = _join();
 
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.change.addListener(_onChange);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.change.removeListener(_onChange);
+    super.dispose();
+  }
+
+  // Once the level has given way, not while it is still seen leaving.
+  void _onChange() {
+    if (widget.controller.change.value != null) return;
+    switch (widget.controller.level) {
+      case FileBrowserLevel$Gallery():
+        break;
+      case FileBrowserLevel$Root() || FileBrowserLevel$Folder():
+        widget.albums?.reset();
+    }
+  }
+
   FileGallerySelection _join() => FileGallerySelection(
     widget.controller,
     assetOf: (id) => _picker.currentState?.pages?.assetOf(id),
@@ -92,6 +149,8 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
   void didUpdateWidget(FileGalleryLevel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.change.removeListener(_onChange);
+      widget.controller.change.addListener(_onChange);
       _selection = _join();
     }
   }

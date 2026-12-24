@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_ui/src/library/library_album_choice.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_album_switcher.dart';
 import 'package:mpx_ui/src/library/library_grid.dart';
@@ -200,9 +201,11 @@ class LibraryPicker extends StatefulWidget {
   /// the top when null.
   final Widget Function(BuildContext context, Widget switcher)? headerBuilder;
 
-  /// The album choice handed to a header outside the picker: with it the
-  /// picker draws no switcher and no header of its own, and
-  /// [headerBuilder] is not asked. The host owns it.
+  /// The album choice shared with a header outside the picker, over the
+  /// same [library]: with it the picker draws no switcher and no header of
+  /// its own, and [headerBuilder] is not asked. The host owns it, and the
+  /// album chosen in it outlives the picker. Without [mediaAllowed] the host
+  /// hides its switcher itself.
   final LibraryAlbumChoice? albumChoice;
 
   /// Presents the album switcher's list in the host's own look; the
@@ -251,57 +254,13 @@ class LibraryPicker extends StatefulWidget {
   State<LibraryPicker> createState() => LibraryPickerState();
 }
 
-/// The albums a [LibraryPicker] offers and the one it shows, for an album
-/// switcher that stands outside the picker (in the title of a host's own
-/// header).
-///
-/// The host makes one, hands it to the picker ([LibraryPicker.albumChoice])
-/// and disposes it. It speaks for the picker it is attached to: with none,
-/// or while the library cannot be read, there are no albums. Its listeners
-/// are told when an answer may have changed.
-final class LibraryAlbumChoice extends ChangeNotifier {
-  LibraryPickerState? _picker;
-  bool _disposed = false;
-
-  /// The albums, in the library's order; null while there are none to
-  /// choose from.
-  List<LibraryAlbum>? get albums => _picker?._offered;
-
-  /// The album shown; null exactly when [albums] is, or is empty.
-  LibraryAlbum? get selected => albums == null ? null : _picker?._album;
-
-  /// Shows [album], one of [albums]; nothing with no picker attached.
-  void choose(LibraryAlbum album) => _picker?._choose(album);
-
-  @override
-  void dispose() {
-    _disposed = true;
-    super.dispose();
-  }
-
-  void _attach(LibraryPickerState picker) {
-    _picker = picker;
-    _tellLater();
-  }
-
-  void _detach(LibraryPickerState picker) {
-    if (!identical(_picker, picker)) return;
-    _picker = null;
-    _tellLater();
-  }
-
-  void _tell() => notifyListeners();
-
-  // For a change made while the tree is built or torn down, when a listener
-  // may not rebuild.
-  void _tellLater() => scheduleMicrotask(() {
-    if (!_disposed) notifyListeners();
-  });
-}
-
 /// The state of a [LibraryPicker]; public for tests.
 class LibraryPickerState extends State<LibraryPicker> {
-  List<LibraryAlbum>? _albums;
+  // The picker's own choice, while the host gives none.
+  LibraryAlbumChoice? _own;
+  // The one listened to.
+  late LibraryAlbumChoice _choice = _choiceOf(widget);
+  // The album [_pages] are of; it stays while the library cannot be read.
   LibraryAlbum? _album;
   LibraryPages? _pages;
   LibraryGallerySource? _gallery;
@@ -388,7 +347,8 @@ class LibraryPickerState extends State<LibraryPicker> {
   @override
   void initState() {
     super.initState();
-    widget.albumChoice?._attach(this);
+    _choice.addListener(_onChoice);
+    _bind(_choice.selected);
     widget.library.access.addListener(_onAccess);
     widget.captures?.addListener(_onCaptures);
     _captureCount = widget.captures?.value.length ?? 0;
@@ -441,10 +401,6 @@ class LibraryPickerState extends State<LibraryPicker> {
   @override
   void didUpdateWidget(LibraryPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.albumChoice, widget.albumChoice)) {
-      oldWidget.albumChoice?._detach(this);
-      widget.albumChoice?._attach(this);
-    }
     if (!identical(oldWidget.captures, widget.captures)) {
       oldWidget.captures?.removeListener(_onCaptures);
       widget.captures?.addListener(_onCaptures);
@@ -456,17 +412,45 @@ class LibraryPickerState extends State<LibraryPicker> {
       widget.library.access.addListener(_onAccess);
       unawaited(_changes?.cancel());
       _changes = widget.library.changes.listen(_onChange);
-      _bind(null);
-      _albums = null;
-      widget.albumChoice?._tellLater();
+    }
+    final otherLibrary = !identical(oldWidget.library, widget.library);
+    if (otherLibrary || !identical(oldWidget.albumChoice, widget.albumChoice)) {
+      _choice.removeListener(_onChoice);
+      _own?.dispose();
+      _own = null;
+      _choice = _choiceOf(widget)..addListener(_onChoice);
+      _bind(_choice.selected);
       _onAccess();
     }
+  }
+
+  LibraryAlbumChoice _choiceOf(LibraryPicker picker) {
+    final choice =
+        picker.albumChoice ?? (_own = LibraryAlbumChoice(picker.library));
+    assert(
+      identical(choice.library, picker.library),
+      'A LibraryPicker and its albumChoice are over one library.',
+    );
+    return choice;
+  }
+
+  void _onChoice() {
+    if (!widget.library.access.value.canRead) return setState(() {});
+    setState(() {
+      final album = _choice.selected;
+      if (album != null && album.id == _album?.id) {
+        _album = album;
+      } else {
+        _bind(album);
+      }
+    });
   }
 
   @override
   void dispose() {
     _flight.dispose();
-    widget.albumChoice?._detach(this);
+    _choice.removeListener(_onChoice);
+    _own?.dispose();
     widget.library.access.removeListener(_onAccess);
     widget.captures?.removeListener(_onCaptures);
     unawaited(_changes?.cancel());
@@ -486,30 +470,18 @@ class LibraryPickerState extends State<LibraryPicker> {
       unawaited(reload());
     } else if (mounted) {
       setState(() {});
-      widget.albumChoice?._tellLater();
     }
   }
 
   /// Reads the albums again and rebinds the grid's pages (the app resumed,
   /// access changed, or the library changed).
   Future<void> reload() async {
-    final albums = await widget.library.albums();
+    final before = _pages;
+    await _choice.reload();
     if (!mounted) return;
-    final keep = _album == null
-        ? null
-        : albums.where((a) => a.id == _album!.id).firstOrNull;
-    setState(() {
-      _albums = albums;
-      if (keep != null && _pages != null) {
-        // The album shown is still there: its pages read again in place,
-        // so a resume that changed nothing changes nothing on screen.
-        _album = keep;
-        _pages!.reload();
-      } else {
-        _bind(albums.firstOrNull);
-      }
-    });
-    widget.albumChoice?._tell();
+    // The album shown is still there: its pages read again in place, so a
+    // resume that changed nothing changes nothing on screen.
+    if (identical(before, _pages)) before?.reload();
   }
 
   void _bind(LibraryAlbum? album) {
@@ -523,17 +495,6 @@ class LibraryPickerState extends State<LibraryPicker> {
         ? null
         : LibraryGallerySource(_pages!, captures: widget.captures);
   }
-
-  void _choose(LibraryAlbum album) {
-    setState(() => _bind(album));
-    widget.albumChoice?._tell();
-  }
-
-  // The albums a switcher may offer now: none while the grid is not shown.
-  List<LibraryAlbum>? get _offered =>
-      widget.mediaAllowed && widget.library.access.value.canRead
-      ? _albums
-      : null;
 
   Future<void> _open(
     LibraryAsset asset,
@@ -585,7 +546,7 @@ class LibraryPickerState extends State<LibraryPicker> {
     final switcher = LibraryAlbumSwitcher(
       albums: albums,
       selected: album,
-      onSelected: _choose,
+      onSelected: _choice.choose,
       labels: widget.stateLabels,
       policy: widget.policy,
       tokens: widget.tokens,
@@ -632,7 +593,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       case LibraryAccess.limited || LibraryAccess.partial || LibraryAccess.full:
         break;
     }
-    final albums = _albums;
+    final albums = _choice.albums;
     final album = _album;
     final pages = _pages;
     final banners = <Widget>[

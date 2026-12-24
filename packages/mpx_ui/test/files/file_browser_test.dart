@@ -81,7 +81,7 @@ final class _Page {
         PageRouteBuilder<void>(
           pageBuilder: (context, _, _) => FileBrowser(
             controller: browser,
-            skin: FileBrowserSkin(labels: testLabels),
+            skin: FileBrowserSkin(style: harness.style, labels: testLabels),
             onBack: () => closed++,
             gallery: FileBrowserGallery(
               library: library,
@@ -149,11 +149,11 @@ void main() {
         await page.show();
         expect(
           tester.getRect(find.byType(FileBrowserHeader)),
-          Rect.fromLTWH(0, _notch, 400, policy.header.height),
+          Rect.fromLTWH(0, _notch, 400, page.harness.style.header.height),
         );
         expect(
           tester.getRect(find.byType(FileBrowserList)),
-          Rect.fromLTRB(0, _notch + policy.header.height, 400, 800),
+          Rect.fromLTRB(0, _notch + page.harness.style.header.height, 400, 800),
         );
         await tester.fling(
           find.byType(FileBrowserList),
@@ -293,7 +293,7 @@ void main() {
     expect(find.byType(FileBrowserSearchField), findsNothing);
     expect(
       tester.getRect(find.byType(TextField)).bottom,
-      lessThan(_notch + page.policy.header.height),
+      lessThan(_notch + page.harness.style.header.height),
     );
     expect(tester.getRect(find.byType(FileBrowserList)).bottom, 500);
     semantics.dispose();
@@ -308,7 +308,7 @@ void main() {
     await page.raiseKeyboard(300);
     final field = tester.getRect(find.byType(FileBrowserSearchField));
     expect(field.bottom, 500);
-    expect(field.height, page.policy.searchField.outerHeight);
+    expect(field.height, page.harness.style.searchField.outerHeight);
     await tester.enterText(find.byType(TextField), 'new');
     await page.settle();
     await tester.dragFrom(const Offset(200, 300), const Offset(0, -2000));
