@@ -24,7 +24,7 @@ final class VideoEditPolicy {
     this.handleSlop = 16,
     this.playSlop = 8,
     this.coverFrom = const Duration(seconds: 20),
-    this.uploadShare = 0.9,
+    this.uploadMargin = 1.1,
     this.ladder = VideoLadder.$Android,
   });
 
@@ -76,9 +76,11 @@ final class VideoEditPolicy {
   /// The length from which a cover can be chosen, where the host has covers.
   final Duration coverFrom;
 
-  /// The part of the estimated size held against the upload limit: an
-  /// estimate errs upwards, and a video that would fit is not refused.
-  final double uploadShare;
+  /// What an encoded video's estimated size is multiplied by before it is held
+  /// against the upload limit. An encoder overshoots its bitrate by a few
+  /// percent, more in a short video, and a file over the limit would be refused
+  /// only after the wait. A copied video is held as estimated.
+  final double uploadMargin;
 
   /// The quality steps.
   final VideoLadder ladder;
@@ -94,7 +96,7 @@ final class VideoEditPolicy {
     double? handleSlop,
     double? playSlop,
     Duration? coverFrom,
-    double? uploadShare,
+    double? uploadMargin,
     VideoLadder? ladder,
   }) => VideoEditPolicy(
     minTrim: minTrim ?? this.minTrim,
@@ -104,7 +106,7 @@ final class VideoEditPolicy {
     handleSlop: handleSlop ?? this.handleSlop,
     playSlop: playSlop ?? this.playSlop,
     coverFrom: coverFrom ?? this.coverFrom,
-    uploadShare: uploadShare ?? this.uploadShare,
+    uploadMargin: uploadMargin ?? this.uploadMargin,
     ladder: ladder ?? this.ladder,
   );
 
@@ -118,7 +120,7 @@ final class VideoEditPolicy {
       other.handleSlop == handleSlop &&
       other.playSlop == playSlop &&
       other.coverFrom == coverFrom &&
-      other.uploadShare == uploadShare &&
+      other.uploadMargin == uploadMargin &&
       other.ladder == ladder;
 
   @override
@@ -130,7 +132,7 @@ final class VideoEditPolicy {
     handleSlop,
     playSlop,
     coverFrom,
-    uploadShare,
+    uploadMargin,
     ladder,
   );
 }

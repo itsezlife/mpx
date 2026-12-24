@@ -806,9 +806,9 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     }
     final limit = limits.uploadLimit;
     final bytes = output.estimatedBytes;
-    if (limit == null || bytes == null || bytes * policy.uploadShare <= limit) {
-      return null;
-    }
+    if (limit == null || bytes == null) return null;
+    final margin = output.compression.passthrough ? 1.0 : policy.uploadMargin;
+    if (bytes * margin <= limit) return null;
     return VideoEditRefusal$TooLarge(estimatedBytes: bytes, limit: limit);
   }
 }
