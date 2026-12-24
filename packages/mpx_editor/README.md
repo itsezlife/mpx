@@ -224,6 +224,18 @@ final refusal = video.value.refusal; // null when it can be finished
 A timeline calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
 
+`EditCanvas` shows the video under the paint, cropped and with its colours. A
+session does this by itself; on a screen of your own:
+
+```dart
+// A surface with an effect chain, or colours do not show.
+final surface = PlayerVideoSurface(pool: pool, key: key, effects: true);
+final preview = EditPreview.video(surface, recipe: recipe, maxSide: 2560);
+
+EditCanvas(controller: canvas, preview: preview);
+surface.play(); // or pause, or seek: the preview follows
+```
+
 An object is cut out with a tap, or by hand where the device has no model:
 
 ```dart

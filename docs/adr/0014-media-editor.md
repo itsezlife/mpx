@@ -50,9 +50,9 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 | --- | --- | --- |
 | `PreparationInput.edits` (`PreparationEdits`) | `mpx_capture` | The recipe, the overlay image, the export settings and their directory. Edits are applied whole or the item fails with `unsupportedEdits`. An edited input is stored as version 2, so an older build refuses it instead of sending the original; its digest joins the reuse key. |
 | `PixelEncoder` | `mpx_capture` | Premultiplied RGBA in, JPEG / PNG always, WebP where there is an encoder; the caller falls back to PNG. |
-| `VideoSurface` | `mpx_ui` over the player | Always loops inside a range; whoever made it releases it, never the editor. |
+| `VideoSurface` | `mpx_ui` over the player | Always loops inside a range; whoever made it releases it, never the editor. `standingAt` is the frame its picture stands on, until it has another. |
 | `VideoFrameReader` | `mpx_player` | An exact or a nearby frame, upright, without effects, answered in order. |
-| `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow. |
+| `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow, but no later frame has an older value. |
 | `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
 
 The transcode plan is not here: `mpx_capture` builds it from the edits
@@ -66,8 +66,8 @@ read off it.
 These rest on a device check at the head of the stage that needs them, each
 with a fallback: a free wheel angle on video (quarter turns only), HDR
 sources (no effects, or refused with feedback), the sample copy path (always
-re-encode when trimmed), the paused frame's match with the player (native
-redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG; held in
+re-encode when trimmed), the paused frame's match with the player on Android
+(a one-frame nudge; on Apple it holds, below), WebP with alpha (PNG; held in
 Chrome, Apple writes none), and the frame asset of an animated entity.
 
 ## Settled in implementation
@@ -168,6 +168,20 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
   the package's tests. Smooth sampling in a shader needs Flutter 3.41.
   Flutter bundles no shaders of a dev dependency: an app that only tests with
   the editor still declares it as a regular one.
+- **A paused video is covered by its frame, by one rule** (`EditPreview$Video`):
+  the frame read is on top exactly while the surface stands on that same frame.
+  Play, pause and seek are not told apart, so no order of quick taps is a case
+  of its own, and no timer guesses when a player is ready.
+  - Paint and entities are one picture over whichever is below; a stroke is not
+    made again at a pause.
+  - A video whose colours never changed is the surface alone. The frame is read
+    all the same, for the first move of a slider.
+  - The frame is sampled as a texture is (bilinear). With the mipmaps a photo
+    has, a 1080p frame on a small canvas was 1 of 255 off and visibly softer.
+  - Measured on a Mac in every Flutter frame, with frames that name themselves
+    (`paused_frame_test.dart`): plain, turned and HLG, through pause, play,
+    seeks and quick taps, no picture was of an earlier frame and none more than
+    0.06 of 255 from its colours. The fallback was not needed on Apple.
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it

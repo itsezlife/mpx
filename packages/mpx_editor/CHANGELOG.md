@@ -13,6 +13,9 @@
   and `CropView`, which shows it and takes the gestures.
 - `EditCanvas` shows the result, zooms it, and gives the gestures to the active
   tool, which meets `CanvasTool`.
+- `EditPreview.video` shows a recipe over a `VideoSurface`, and `EditCanvas` puts
+  the moving picture under it. Paused, the frame is drawn like a photo, so the
+  colour tools answer at once; `EditSession` opens a video with it.
 - An example app with the crop on its own.
 - The video tools without their view: `VideoEditController` trims, mutes,
   picks a quality step, a cover and the still of an avatar on a

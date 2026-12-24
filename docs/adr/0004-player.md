@@ -228,6 +228,24 @@ Tickets 23-26, 28, 29 (2026-11-13).
     has without a chain. A frame the player shows and the same frame read are
     equal, HDR included, so Flutter can draw the paused picture.
   - A player without a chain has no compositor.
+- **A player with a chain tells the frame it stands on** (2026-12-24):
+  `PlayerState.standingAt`, `VideoSurface.standingAt` in the core. It is
+  the time of that frame, not of the playhead, sent only when the texture has
+  the frame, and null again only when it has another one. A play or a seek
+  alone changes nothing: until the next frame the old one is on the screen.
+  Microseconds are rounded up, or they would name the frame before.
+- **No frame drawn ahead with an older value is shown.** Both platforms hold
+  frames that are drawn already (Apple about a third of a second of them), so
+  after a value changed in a paused video, playing on shows the old one.
+  Measured on a Mac: ten frames, up to 66 of 255 off. A composition set anew
+  does not drop them; a seek does. So after such a change a play starts with a
+  seek to the standing frame and moves when that is done, which took up to
+  20 ms longer for a small clip. Android does the same by its source, not run.
+  A value changed while the video plays still arrives with those frames.
+- **Android names a frame by the chain's time**, counted from where playback
+  began. The renderer sees both times as a frame goes in and keeps the pair
+  (`FrameTimes`). A frame is told of two display frames after its release:
+  late is not seen, early would be.
 - **Picture in picture**: `PictureInPicture` on `PlayerBackend`; the pool
   counts the window as a view. Apple: a hidden one-point `AVPlayerLayer` on
   the same player in the key window. Android: activity picture in picture
