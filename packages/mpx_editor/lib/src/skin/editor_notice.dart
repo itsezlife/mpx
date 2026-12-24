@@ -29,6 +29,7 @@ class EditorNotice extends StatelessWidget {
             child: Text(
               switch (notice) {
                 EditNotice$Text(:final text) => text,
+                EditNotice$NotOpened() => labels.notOpened,
                 EditNotice$NotRestored() => labels.notRestored,
                 EditNotice$NotFinished() => labels.notFinished,
                 EditNotice$PaintFull() => labels.paintFull,

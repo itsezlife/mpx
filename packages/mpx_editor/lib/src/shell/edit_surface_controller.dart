@@ -10,6 +10,7 @@ import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
+import 'package:mpx_editor/src/shell/edit_entry_row.dart';
 import 'package:mpx_editor/src/shell/edit_notice.dart';
 import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
@@ -180,16 +181,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   ];
 
   /// Whether the edit has something [mode] made, for a mark on its button.
-  bool hasEditsOf(EditMode mode) => switch (session.recipe.value) {
-    null => false,
-    final recipe => switch (mode) {
-      EditMode.crop => recipe.geometry != null,
-      EditMode.colour => recipe.adjust != null,
-      EditMode.draw => recipe.paint != null || recipe.entities != null,
-      EditMode.cutout => recipe.cutout != null,
-      EditMode.video => recipe.video != null,
-    },
-  };
+  bool hasEditsOf(EditMode mode) =>
+      EditEntryRow.modesIn(session.recipe.value).contains(mode);
 
   /// Whether undo and redo are offered where the user is.
   bool get offersUndo => switch (policy.undo) {

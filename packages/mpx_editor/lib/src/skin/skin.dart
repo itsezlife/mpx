@@ -9,6 +9,7 @@ export 'draw_panel.dart';
 export 'editor_bars.dart';
 export 'editor_button.dart';
 export 'editor_cover.dart';
+export 'editor_entry_row.dart';
 export 'editor_labels.dart';
 export 'editor_look.dart';
 export 'editor_motion.dart';

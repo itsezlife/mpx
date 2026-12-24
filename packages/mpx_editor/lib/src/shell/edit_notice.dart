@@ -28,6 +28,23 @@ final class EditNotice$Text extends EditNotice {
   int get hashCode => Object.hash(EditNotice$Text, text);
 }
 
+/// The item could not be opened, so there is no surface: for a host's page
+/// that tells it itself.
+final class EditNotice$NotOpened extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotOpened(this.error);
+
+  /// Why.
+  final Object error;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$NotOpened && other.error == error;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$NotOpened, error);
+}
+
 /// The saved edit could not be opened: the original is there without it.
 final class EditNotice$NotRestored extends EditNotice {
   /// Creates the notice.

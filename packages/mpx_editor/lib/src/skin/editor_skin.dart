@@ -9,6 +9,7 @@ import 'package:mpx_editor/src/skin/cutout_panel.dart';
 import 'package:mpx_editor/src/skin/draw_panel.dart';
 import 'package:mpx_editor/src/skin/editor_bars.dart';
 import 'package:mpx_editor/src/skin/editor_cover.dart';
+import 'package:mpx_editor/src/skin/editor_entry_row.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_notice.dart';
 import 'package:mpx_editor/src/skin/editor_prompt.dart';
@@ -61,6 +62,10 @@ class EditorSkin extends EditSkin {
             ? null
             : EditorCropActions(surface: surface, look: look),
       );
+
+  @override
+  Widget buildEntryRow(BuildContext context, EditEntryRow row) =>
+      EditorEntryRow(row: row, look: look);
 
   @override
   Widget buildModeBar(
