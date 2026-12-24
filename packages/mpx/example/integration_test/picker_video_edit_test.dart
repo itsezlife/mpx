@@ -368,7 +368,22 @@ void main() {
       await goInto('Crop');
       session.crop.turn();
       await wait(600);
+      session.crop.setAngle(EditAngle.degrees(5));
+      await wait(900);
+      // A corner pulled in, by the finger.
+      final corner = await tester.startGesture(
+        tester.getTopLeft(find.byType(EditCanvas).last) +
+            session.crop.scene.value!.frame.bottomRight,
+      );
+      await corner.moveBy(const Offset(-20, -20));
+      await corner.moveBy(const Offset(-30, -70));
+      await corner.up();
+      await wait(1500);
+      await look('cut');
       await done();
+      final cut = session.recipe.value!.geometry!;
+      expect(cut.angle, EditAngle.degrees(5));
+      expect(cut.size.height, lessThan(source.dimensions.height * 0.95));
 
       await goInto('Draw');
       final canvas = tester.getRect(find.byType(EditCanvas).last);
