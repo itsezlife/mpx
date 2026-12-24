@@ -191,6 +191,7 @@ void main() {
       'follow', (tester) async {
     final source = FakeDropSource();
     final log = <String>[];
+    final hovers = <Offset?>[];
     await tester.pumpWidget(
       IntakeDropRegion(
         source: source,
@@ -199,6 +200,7 @@ void main() {
           < 200 => DropAnswer.take,
           _ => DropAnswer.refuse,
         },
+        onHover: (hover) => hovers.add(hover?.position),
         onRelease: (hover) =>
             log.add('release ${hover.offer.count} ${hover.position}'),
         onDrop: (drop) => log.add('drop ${drop.files.length}'),
@@ -218,6 +220,7 @@ void main() {
     source.add(const DropRelease(position: Offset(5, 160)));
     await tester.pump();
     source.add(DropDone([_file('a.png', 1)], position: const Offset(5, 160)));
+    expect(hovers, const [Offset(5, 150), null]);
     expect(log, ['hover', 'release 1 Offset(5.0, 160.0)', 'none', 'drop 1']);
 
     log.clear();

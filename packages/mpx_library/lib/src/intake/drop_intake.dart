@@ -428,6 +428,7 @@ class IntakeDropRegion extends StatefulWidget {
     required this.onDrop,
     required this.builder,
     this.answers,
+    this.onHover,
     this.onRelease,
     this.maxFileBytes,
     this.onRefused,
@@ -448,6 +449,11 @@ class IntakeDropRegion extends StatefulWidget {
   /// it everywhere. The drag stays over the region whatever the answer.
   final DropAnswer Function(DropHover hover)? answers;
 
+  /// Called as a drag comes over the region, moves or tells more of itself,
+  /// and with null once it is gone: for what is timed by the pointer, where
+  /// [builder] is for what is shown.
+  final ValueChanged<DropHover?>? onHover;
+
   /// Called as the drag is let go, before its files are read and before
   /// [builder] is told that no drag is over the region; [onDrop] follows with
   /// what passed.
@@ -465,7 +471,7 @@ class IntakeDropRegion extends StatefulWidget {
 }
 
 class _IntakeDropRegionState extends State<IntakeDropRegion> {
-  late DropTracker _tracker = DropTracker(watchdog: widget.source.watchdog);
+  late DropTracker _tracker = _newTracker();
   StreamSubscription<DropEvent>? _subscription;
 
   @override
@@ -480,9 +486,19 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
     if (identical(old.source, widget.source)) return;
     unawaited(_subscription?.cancel());
     _tracker.dispose();
-    _tracker = DropTracker(watchdog: widget.source.watchdog);
+    _tracker = _newTracker();
     _subscribe();
   }
+
+  DropTracker _newTracker() {
+    final tracker = DropTracker(watchdog: widget.source.watchdog);
+    return tracker..addListener(() => widget.onHover?.call(_hoverOf(tracker)));
+  }
+
+  DropHover? _hoverOf(DropTracker tracker) => switch (tracker.offer) {
+    final offer? => DropHover(offer, _local(tracker.position)),
+    null => null,
+  };
 
   void _subscribe() {
     _subscription = widget.source.events.listen((event) {
@@ -547,10 +563,7 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
   Widget build(BuildContext context) => widget.source.wrap(
     ListenableBuilder(
       listenable: _tracker,
-      builder: (context, _) => widget.builder(context, switch (_tracker.offer) {
-        final offer? => DropHover(offer, _local(_tracker.position)),
-        null => null,
-      }),
+      builder: (context, _) => widget.builder(context, _hoverOf(_tracker)),
     ),
     answers: _answer,
   );

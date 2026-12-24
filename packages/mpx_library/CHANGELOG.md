@@ -8,7 +8,8 @@
   drag goes on.
 - `IntakeDropRegion.answers` says what becomes of a drag where it is
   (`DropAnswer`): taken, refused in words once let go, or nothing there at
-  all. `onRelease` is called as the drag is let go, before its files are read.
+  all. `onHover` follows the pointer; `onRelease` is called
+  as the drag is let go, before its files are read.
 - A dropped picture without a file, and a file its source writes only once it
   is let go (a browser's picture, a mail attachment), come as files in the
   `directory` given to `PlatformIntake.dropSource`; they were refused.
