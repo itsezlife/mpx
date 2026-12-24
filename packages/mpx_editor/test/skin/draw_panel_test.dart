@@ -348,7 +348,11 @@ void main() {
       expect(tester.testTextInput.isVisible, isTrue);
 
       final entities = driver.session.session.entities;
-      await tester.tapNamed('${_labels.typeface}, Default');
+      // Below the pill, which is lower than a finger's reach.
+      final typeface = find.bySemanticsLabel('${_labels.typeface}, Default');
+      expect(tester.getSize(typeface).height, 44);
+      await tester.tapAt(tester.getCenter(typeface) + const Offset(0, 20));
+      await tester.pumpAndSettle();
       expect(tester.testTextInput.isVisible, isTrue);
       final menu = tester.getRect(find.byType(SingleChildScrollView).last);
       expect(menu.bottom, lessThan(568 - 260));

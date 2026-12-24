@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
 
 import 'cutout_driver.dart';
 

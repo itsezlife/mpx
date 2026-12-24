@@ -28,6 +28,7 @@ import 'package:mpx_library/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
 import 'package:mpx_ui/mpx_ui.dart';
+import 'package:mpx_ui/testing.dart';
 
 const String _clip = String.fromEnvironment('CLIP');
 
@@ -65,21 +66,6 @@ final class _Counted implements VideoExcerpts {
     count++;
     return last = _excerpts.make(path, edits: edits, range: range);
   }
-}
-
-/// A page that is always free for a tool.
-final class _FreePage implements PickerEditPage {
-  @override
-  bool hold(VoidCallback onBack) => true;
-
-  @override
-  void release() {}
-
-  @override
-  Future<void> whenAtRest() async {}
-
-  @override
-  Future<void> prepare(MediaKey key, EditedPicture? picture) async {}
 }
 
 /// What the page shows at one moment.
@@ -415,7 +401,7 @@ void main() {
       page.editor.enter(
         page.desk.asset,
         EditTool.frame,
-        page: _FreePage(),
+        page: FakePickerEditPage(),
         policy: EditPolicy.$Android,
       ),
       isTrue,

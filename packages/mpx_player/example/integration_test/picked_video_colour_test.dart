@@ -15,6 +15,7 @@ import 'package:mpx_library/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
 import 'package:mpx_ui/mpx_ui.dart';
+import 'package:mpx_ui/testing.dart';
 
 /// Colour and curves on a video from the picker to the exported file: the
 /// tools as the package offers them, the paused preview over the platform's
@@ -139,7 +140,12 @@ void main() {
       await tester.pumpWidget(Builder(builder: opened!.buildPicture));
       await until(() => editor.desk.value?.isOpen ?? false);
       expect(
-        editor.enter(asset, EditTool.adjust, page: _Page(), policy: policy),
+        editor.enter(
+          asset,
+          EditTool.adjust,
+          page: FakePickerEditPage(),
+          policy: policy,
+        ),
         isTrue,
       );
       await until(() {
@@ -230,19 +236,4 @@ void main() {
       expect(changed, greaterThan(10));
     });
   }
-}
-
-/// The picker's page, which shows nothing here.
-final class _Page implements PickerEditPage {
-  @override
-  bool hold(VoidCallback onBack) => true;
-
-  @override
-  void release() {}
-
-  @override
-  Future<void> whenAtRest() async {}
-
-  @override
-  Future<void> prepare(MediaKey key, EditedPicture? picture) async {}
 }

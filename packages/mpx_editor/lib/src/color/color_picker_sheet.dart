@@ -245,29 +245,39 @@ class _Tabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 32,
-    margin: const EdgeInsets.symmetric(horizontal: 8),
-    padding: const EdgeInsets.all(2),
-    decoration: ShapeDecoration(
-      color: tokens.tabs,
-      shape: const StadiumBorder(),
-    ),
+    // A finger's reach, about a bar of 32.
+    height: 44,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
     child: Stack(
+      clipBehavior: Clip.none,
       children: [
-        AnimatedAlign(
-          alignment: AlignmentDirectional(
-            tab.index / (ColorPickerTab.values.length - 1) * 2 - 1,
-            0,
-          ),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          child: FractionallySizedBox(
-            widthFactor: 1 / ColorPickerTab.values.length,
-            heightFactor: 1,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: tokens.tab,
-                shape: const StadiumBorder(),
+        Positioned.fill(
+          left: -2,
+          right: -2,
+          top: 6,
+          bottom: 6,
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: ShapeDecoration(
+              color: tokens.tabs,
+              shape: const StadiumBorder(),
+            ),
+            child: AnimatedAlign(
+              alignment: AlignmentDirectional(
+                tab.index / (ColorPickerTab.values.length - 1) * 2 - 1,
+                0,
+              ),
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              child: FractionallySizedBox(
+                widthFactor: 1 / ColorPickerTab.values.length,
+                heightFactor: 1,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: tokens.tab,
+                    shape: const StadiumBorder(),
+                  ),
+                ),
               ),
             ),
           ),
@@ -750,36 +760,43 @@ class _EntryState extends State<_Entry> {
   }
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: widget.width,
-    height: 36,
-    child: Semantics(
-      label: widget.label,
-      child: TextField(
-        controller: _text,
-        focusNode: _focus,
-        onChanged: widget.onChanged,
-        keyboardType: widget.keyboard,
-        inputFormatters: widget.formatters,
-        textCapitalization: TextCapitalization.characters,
-        textInputAction: TextInputAction.done,
-        autocorrect: false,
-        enableSuggestions: false,
-        maxLines: 1,
-        textAlign: TextAlign.center,
-        textAlignVertical: TextAlignVertical.center,
-        cursorColor: widget.tokens.foreground,
-        style: DefaultTextStyle.of(context).style
-            .merge(widget.tokens.number)
-            .copyWith(color: widget.tokens.foreground),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: true,
-          fillColor: widget.tokens.field,
-          contentPadding: const EdgeInsets.symmetric(vertical: 9),
-          border: const OutlineInputBorder(
-            borderSide: BorderSide.none,
-            borderRadius: BorderRadius.all(Radius.circular(8)),
+  Widget build(BuildContext context) => GestureDetector(
+    // Above and below the field, for a finger.
+    behavior: HitTestBehavior.opaque,
+    excludeFromSemantics: true,
+    onTap: _focus.requestFocus,
+    child: Container(
+      width: widget.width,
+      height: 44,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Semantics(
+        label: widget.label,
+        child: TextField(
+          controller: _text,
+          focusNode: _focus,
+          onChanged: widget.onChanged,
+          keyboardType: widget.keyboard,
+          inputFormatters: widget.formatters,
+          textCapitalization: TextCapitalization.characters,
+          textInputAction: TextInputAction.done,
+          autocorrect: false,
+          enableSuggestions: false,
+          maxLines: 1,
+          textAlign: TextAlign.center,
+          textAlignVertical: TextAlignVertical.center,
+          cursorColor: widget.tokens.foreground,
+          style: DefaultTextStyle.of(context).style
+              .merge(widget.tokens.number)
+              .copyWith(color: widget.tokens.foreground),
+          decoration: InputDecoration(
+            isDense: true,
+            filled: true,
+            fillColor: widget.tokens.field,
+            contentPadding: const EdgeInsets.symmetric(vertical: 9),
+            border: const OutlineInputBorder(
+              borderSide: BorderSide.none,
+              borderRadius: BorderRadius.all(Radius.circular(8)),
+            ),
           ),
         ),
       ),

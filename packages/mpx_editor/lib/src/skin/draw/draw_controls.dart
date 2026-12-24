@@ -565,40 +565,43 @@ class _TypefaceButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(tokens.pillRadius),
-    child: EditorPress(
-      label: '$label, $name',
-      fills: true,
-      onPressed: onPressed,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsetsDirectional.only(start: 12, end: 7),
-        decoration: BoxDecoration(
-          border: Border.all(color: tokens.foreground.withValues(alpha: 0.4)),
-          borderRadius: BorderRadius.circular(tokens.pillRadius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // As large as the pill has room for.
-                textScaler: MediaQuery.textScalerOf(
-                  context,
-                ).clamp(maxScaleFactor: 1.3),
-                style: DefaultTextStyle.of(context).style
-                    .merge(tokens.word)
-                    .merge(style)
-                    .copyWith(color: tokens.foreground),
+  Widget build(BuildContext context) => EditorPress(
+    label: '$label, $name',
+    onPressed: onPressed,
+    // A finger's reach, about a pill of 32.
+    child: SizedBox(
+      height: 44,
+      child: Center(
+        widthFactor: 1,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 7),
+          decoration: BoxDecoration(
+            border: Border.all(color: tokens.foreground.withValues(alpha: 0.4)),
+            borderRadius: BorderRadius.circular(tokens.pillRadius),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  // As large as the pill has room for.
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.3),
+                  style: DefaultTextStyle.of(context).style
+                      .merge(tokens.word)
+                      .merge(style)
+                      .copyWith(color: tokens.foreground),
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            EditorGlyphView(glyph, color: tokens.foreground, size: 16),
-          ],
+              const SizedBox(width: 4),
+              EditorGlyphView(glyph, color: tokens.foreground, size: 16),
+            ],
+          ),
         ),
       ),
     ),

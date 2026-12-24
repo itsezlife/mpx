@@ -8,6 +8,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/mpx_ui.dart';
+import 'package:mpx_ui/testing.dart';
 
 import 'picker_editor_driver.dart';
 
@@ -302,7 +303,7 @@ void main() {
       await d.goInto(tester);
       d
         ..draw()
-        ..editor.leave(FakeEditPage());
+        ..editor.leave(FakePickerEditPage());
       expect(d.state, isA<PickerEditState$Open>(), reason: 'another page');
       d.editor.leave(d.page);
       expect(d.state, const PickerEditState$Idle());
