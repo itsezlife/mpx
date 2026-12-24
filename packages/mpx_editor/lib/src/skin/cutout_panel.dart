@@ -8,4 +8,7 @@ class EditorCutoutPanel extends EditModePanel {
 
   /// The look.
   final EditorLook look;
+
+  @override
+  bool isOffered(EditSurfaceController surface) => false;
 }

@@ -204,6 +204,7 @@ class _ColourRow extends StatelessWidget {
       context,
       color: _colour,
       hasEyedropper: surface.session.preview != null,
+      labels: look.colours,
       onChanged: (colour) => _set(colour, isDone: false),
     );
     switch (pick) {
@@ -229,6 +230,7 @@ class _ColourRow extends StatelessWidget {
             color: _colour,
             onPicked: _set,
             columns: 14,
+            labels: look.colours,
           ),
         ),
         EditorPress(

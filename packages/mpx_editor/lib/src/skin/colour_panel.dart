@@ -4,6 +4,7 @@ import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The colour tools' controls, plain for now: the tabs in the bar, a list of
 /// sliders, the shapes of the blur and the channels of the curves.
@@ -44,7 +45,8 @@ class EditorColourPanel extends EditModePanel {
             for (final section in sections)
               EditorButton(
                 label: switch (section.first) {
-                  AdjustSection.tools || AdjustSection.tints => labels.adjust,
+                  AdjustSection.tools => labels.adjust,
+                  AdjustSection.tints => labels.tints,
                   AdjustSection.blur => labels.blur,
                   AdjustSection.curves => labels.curves,
                 },
@@ -56,6 +58,9 @@ class EditorColourPanel extends EditModePanel {
       ),
     );
   }
+
+  Set<AdjustSection> _tab(AdjustController adjust) =>
+      adjust.sections.firstWhere((tab) => tab.contains(adjust.value.section));
 
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) {
@@ -69,8 +74,12 @@ class EditorColourPanel extends EditModePanel {
           AdjustSection.tools || AdjustSection.tints => ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              for (final tool in adjust.tools)
-                _Slider(adjust: adjust, tool: tool, look: look),
+              if (_tab(adjust).contains(AdjustSection.tools))
+                for (final tool in adjust.tools)
+                  _Slider(adjust: adjust, tool: tool, look: look),
+              if (_tab(adjust).contains(AdjustSection.tints))
+                for (final range in AdjustTintRange.values)
+                  _Tint(adjust: adjust, range: range, look: look),
             ],
           ),
           AdjustSection.blur => EditorStrip(
@@ -111,7 +120,7 @@ class _Slider extends StatelessWidget {
   const _Slider({required this.adjust, required this.tool, required this.look});
 
   static const double _extent = 40;
-  static const double _name = 112;
+  static const double _name = 128;
 
   final AdjustController adjust;
   final AdjustTool tool;
@@ -189,6 +198,49 @@ class _Slider extends StatelessWidget {
       );
     },
   );
+}
+
+/// The colours for the dark or the light areas, and none.
+class _Tint extends StatelessWidget {
+  const _Tint({required this.adjust, required this.range, required this.look});
+
+  final AdjustController adjust;
+  final AdjustTintRange range;
+  final EditorLook look;
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = adjust.value.tints[range]?.color;
+    return EditorStrip(
+      children: [
+        EditorButton(
+          label: range.name,
+          tokens: look.tokens,
+          isOn: chosen == null,
+          onPressed: () => adjust.pickTint(range, null),
+        ),
+        for (final colour in adjust.policy.swatches[range] ?? <EditColor>[])
+          EditorPress(
+            label: look.colours.nameOf(colour),
+            isSelected: colour == chosen,
+            onPressed: () => adjust.pickTint(range, colour),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(colour.argb),
+                  border: colour == chosen
+                      ? Border.all(color: look.tokens.accent, width: 3)
+                      : null,
+                ),
+                child: const SizedBox.square(dimension: 24),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _SliderPainter extends CustomPainter {

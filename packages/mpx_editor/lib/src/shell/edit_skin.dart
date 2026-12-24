@@ -77,6 +77,10 @@ abstract class EditModePanel {
   /// For the panels.
   const EditModePanel();
 
+  /// Whether there is something to work with: the row of tools leaves the mode
+  /// out when not.
+  bool isOffered(EditSurfaceController surface) => true;
+
   /// The room it takes. It is asked for again when the surface or its session
   /// changes; the picture jumps to another answer while the tool is open, so
   /// keep it the same.

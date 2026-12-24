@@ -12,6 +12,7 @@ class EditorToolRow extends StatelessWidget {
   const EditorToolRow({
     required this.surface,
     required this.look,
+    this.modes = EditMode.values,
     this.homeActions,
     super.key,
   });
@@ -21,6 +22,9 @@ class EditorToolRow extends StatelessWidget {
 
   /// The look.
   final EditorLook look;
+
+  /// The modes to show, of those the item has tools for.
+  final List<EditMode> modes;
 
   /// What the tool the surface rests in offers here.
   final Widget? homeActions;
@@ -47,7 +51,7 @@ class EditorToolRow extends StatelessWidget {
               child: EditorStrip(
                 children: [
                   ?homeActions,
-                  for (final mode in EditMode.values)
+                  for (final mode in modes)
                     if (surface.toolsOf(mode) case [
                       final first,
                       ...,

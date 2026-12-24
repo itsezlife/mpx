@@ -182,6 +182,15 @@ void main() {
     expect(still.size.width, still.size.height);
   });
 
+  testWidgets('a tool without an engine is not in the row', (tester) async {
+    final host = await tester.host()
+      ..scenario = EditScenario.sticker;
+    await tester.openEditor(host);
+    final surface = tester.widget<EditSurface>(editor).controller;
+    expect(surface.toolsOf(EditMode.cutout), [EditTool.cutout]);
+    expect(find.text('Cut out'), findsNothing);
+  });
+
   testWidgets("the host's page is asked for content from inside", (
     tester,
   ) async {

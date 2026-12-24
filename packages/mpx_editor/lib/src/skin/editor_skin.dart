@@ -1,4 +1,6 @@
 import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/colour_panel.dart';
@@ -51,6 +53,10 @@ class EditorSkin extends EditSkin {
       EditorToolRow(
         surface: surface,
         look: look,
+        modes: [
+          for (final mode in EditMode.values)
+            if (panelOf(mode).isOffered(surface)) mode,
+        ],
         homeActions: surface.home == null || surface.canvas == null
             ? null
             : EditorCropActions(surface: surface, look: look),
@@ -66,6 +72,19 @@ class EditorSkin extends EditSkin {
   @override
   Widget buildCover(BuildContext context, EditSurfaceController surface) =>
       EditorCover(surface: surface, look: look);
+
+  @override
+  Widget buildEyedropper(
+    BuildContext context,
+    ColorSamples samples,
+    EyedropperManner manner,
+    ValueChanged<EditColor?> onDone,
+  ) => Eyedropper(
+    samples: samples,
+    manner: manner,
+    labels: look.colours,
+    onDone: onDone,
+  );
 
   @override
   Widget buildNotice(BuildContext context, EditNotice notice) =>

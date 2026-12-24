@@ -22,7 +22,11 @@ class EditorCropPanel extends EditModePanel {
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
-  ) => EditPanelLayout(extent: surface.session.crop.hasWheel ? 56 : 0);
+  ) => EditPanelLayout(
+    extent: surface.session.crop.hasWheel ? 56 : 0,
+    // The corner marks reach out of the frame.
+    margin: const EdgeInsets.symmetric(vertical: 12),
+  );
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>

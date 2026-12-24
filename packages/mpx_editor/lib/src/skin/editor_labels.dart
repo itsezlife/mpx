@@ -30,6 +30,7 @@ final class EditorLabels {
     this.ratioOriginal = 'Original',
     this.ratioSquare = 'Square',
     this.adjust = 'Adjust',
+    this.tints = 'Tints',
     this.blur = 'Blur',
     this.curves = 'Curves',
     this.brush = 'Draw',
@@ -124,6 +125,9 @@ final class EditorLabels {
 
   /// [EditTool.adjust].
   final String adjust;
+
+  /// The colours for the dark and the light areas, where they have a tab.
+  final String tints;
 
   /// [EditTool.blur].
   final String blur;

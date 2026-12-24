@@ -471,6 +471,31 @@ void main() {
       expect(driver.surface.accept(), isTrue);
     });
 
+    testWidgets('from the picker goes to the brush and the palette', (
+      tester,
+    ) async {
+      final SurfaceDriver(:surface) = await tester.open();
+      surface.enter(EditTool.brush);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('All colours'));
+      await tester.pumpAndSettle();
+      EditorTextCheck.expectRooted(tester);
+      await tester.tap(find.bySemanticsLabel(const ColorLabels().eyedropper));
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      final area = surface.canvas!.view.value!.result;
+      await tester.tapAt(area.topRight + const Offset(-40, 40));
+      await tester.runAsync(pumpEventQueue);
+      await tester.pumpAndSettle();
+      const green = EditColor(0xFF00FF00);
+      expect(surface.session.paint.value.tool.color, green);
+      expect(surface.palette.value.recents.first, green);
+    });
+
     testWidgets('back puts it away and stays in the tool', (tester) async {
       final (driver, taken) = await taking(tester);
       expect(driver.surface.back(), isTrue);
