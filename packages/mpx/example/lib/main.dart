@@ -8,6 +8,7 @@ import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx/mpx.dart';
 import 'package:mpx/native.dart';
+import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_core/frame_pool.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_example/feed_page.dart';
@@ -237,6 +238,16 @@ Future<PlayerPool?> _players(
     // A library video (the picker's viewer) plays its file in place.
     sourcesOf: (key) => LibraryFetcher.handles(key)
         ? LibraryPlayerSources.of(deviceLibrary, key)
+        : key is MediaKey$Local
+        // A shot of the camera: the store has all of it.
+        ? [
+            PlayerSource(
+              RangedRequest(
+                url: Uri.parse('shot:${key.encoded}'),
+                cacheKey: CaptureCache.cacheKeyOf(key),
+              ),
+            ),
+          ]
         : switch (_fileOf(key)) {
             final file? => [
               PlayerSource(

@@ -2090,12 +2090,11 @@ class _BarTitleState extends State<_BarTitle> with TickerProviderStateMixin {
             opacity: opacity.clamp(0, 1),
             child: Transform.translate(
               offset: Offset(0, dy),
-              child: Text(
-                text,
-                style: lineStyle,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.fade,
+              // Its end is what a user looks for: smaller, not cut off.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(text, style: lineStyle, maxLines: 1),
               ),
             ),
           ),

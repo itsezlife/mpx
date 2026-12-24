@@ -20,6 +20,10 @@ abstract interface class ViewerVideoHost {
   /// Whether the host shows [item]'s timeline: the viewer's seek bar is away.
   bool hasTimeline(GalleryItem item);
 
+  /// Whether [item]'s picture is free of the play button now, while the user
+  /// looks for a frame of it.
+  bool hidesPlay(GalleryItem item);
+
   /// What is shown in the box of [item]'s picture in place of what its player
   /// shows; null for the player's own.
   Widget? buildPicture(BuildContext context, GalleryItem item);

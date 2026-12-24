@@ -14,8 +14,9 @@ import 'package:mpx_ui/mpx_ui.dart';
 /// live camera in its camera slot (`mpx_capture`'s `CameraSlotPreview`,
 /// expanding into the capture surface on a tap), the system camera on a
 /// long press or when the session is unavailable, and captured items first
-/// in the selection. Photos are edited on the viewer's page (`PickerEditor`);
-/// what comes of it lives as long as the page.
+/// in the selection. Photos and videos are edited on the viewer's page
+/// (`PickerEditor`); what comes of it lives as long as the page. Edited videos
+/// are made when they are picked.
 class PickerPage extends StatefulWidget {
   /// Creates the page over [library]; captures land in [store] under local
   /// keys; videos play on [players].
@@ -50,15 +51,16 @@ class _PickerPageState extends State<PickerPage> {
   // library and the first one opens the viewer.
   final ValueNotifier<List<PickerCapture>> _captures = ValueNotifier([]);
   late final CaptureCache _cache = CaptureCache(store: widget.store);
-  late final EditFiles _editFiles = EditFiles.directory(
-    '${Directory.systemTemp.path}/mpx_example_edits',
-  );
+  static final String _edits = '${Directory.systemTemp.path}/mpx_example_edits';
+  late final EditFiles _editFiles = EditFiles.directory(_edits);
+  static const Transcoder _transcoder = PlatformTranscoder();
   late final PickerEditor _editor = PickerEditor(
     sourceOf: _originalOf,
+    videoOf: widget.players == null ? null : _videoOf,
     files: _editFiles,
     encoder: const PlatformPixelEncoder(),
     onChanged: (key, result) {
-      // An edited photo is one the user means to send.
+      // An edited item is one the user means to send.
       if (result != null && _selection.orderOf(key) == null) {
         _selection.toggle(key);
       }
@@ -126,6 +128,102 @@ class _PickerPageState extends State<PickerPage> {
       return PickerEditSource(EditSource.bytes(bytes));
     }
     return PickerEditSource.ofLibrary(_library, asset, cancellation);
+  }
+
+  Future<PickerEditVideo> _videoOf(
+    LibraryAsset asset,
+    CancellationToken cancellation, {
+    required bool effects,
+  }) async {
+    final players = widget.players!;
+    final key = PickerCaptureKeys.keyOf(asset);
+    if (key is! MediaKey$Local) {
+      return PickerEditVideo.ofLibrary(
+        _library,
+        asset,
+        cancellation,
+        players: players,
+        probe: _transcoder.probe,
+        effects: effects,
+      );
+    }
+    final (path, release) = await _fileOf(asset);
+    final SourceVideo source;
+    try {
+      source = await _transcoder.probe(path);
+    } finally {
+      release();
+    }
+    final surface = PlayerVideoSurface(
+      pool: players,
+      key: key,
+      effects: effects,
+    );
+    return PickerEditVideo(
+      surface: surface,
+      source: source,
+      sourceBytes: asset.byteSize,
+      onRelease: surface.release,
+    );
+  }
+
+  // The file of [asset], and what lets it go. The store has no paths, so a
+  // shot is written to one.
+  Future<(String, VoidCallback)> _fileOf(LibraryAsset asset) async {
+    if (PickerCaptureKeys.keyOf(asset) case final MediaKey$Local shot) {
+      final bytes = await widget.store.read(CaptureCache.cacheKeyOf(shot));
+      if (bytes == null) throw StateError('$shot is gone');
+      final directory = await Directory.systemTemp.createTemp('mpx_shot');
+      final file = File('${directory.path}/shot.mp4');
+      await file.writeAsBytes(bytes);
+      return (file.path, () => directory.deleteSync(recursive: true));
+    }
+    final lease = await _library.original(asset.id);
+    return (lease.path, () => unawaited(lease.release()));
+  }
+
+  bool _isPicking = false;
+
+  // What a send does: the edits that are under way are waited for, and an
+  // edited video is made of its original.
+  Future<void> _pick(PickerViewerItem item) async {
+    if (_isPicking) return;
+    _isPicking = true;
+    try {
+      await _editor.settled;
+      if (!mounted || !_editor.maySend(item.keys)) return;
+      final result = _editor.results.value[item.key];
+      final messenger = ScaffoldMessenger.of(context);
+      await item.close();
+      final asset = item.asset;
+      if (asset?.kind != LibraryAssetKind.video || result == null) return;
+      final (path, release) = await _fileOf(asset!);
+      try {
+        final job = _transcoder.compress(
+          TranscodeRequest(
+            sourcePath: path,
+            outputPath: '${Directory.systemTemp.path}/mpx_example_picked.mp4',
+            preset: null,
+            edits: PreparationEdits(
+              recipe: result.recipe,
+              settings: result.settings,
+              overlay: result.overlay,
+              directory: _edits,
+            ),
+          ),
+        );
+        final output = await job.output;
+        messenger.showSnackBar(
+          SnackBar(content: Text('Made ${output.dimensions}, ${output.path}')),
+        );
+      } on Object catch (error) {
+        messenger.showSnackBar(SnackBar(content: Text('Not made: $error')));
+      } finally {
+        release();
+      }
+    } finally {
+      _isPicking = false;
+    }
   }
 
   Future<void> _start() async {
@@ -259,7 +357,7 @@ class _PickerPageState extends State<PickerPage> {
             child: Align(
               alignment: Alignment.centerRight,
               child: FilledButton(
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: () => unawaited(_pick(item)),
                 child: Text('Pick ${item.keys.length}'),
               ),
             ),

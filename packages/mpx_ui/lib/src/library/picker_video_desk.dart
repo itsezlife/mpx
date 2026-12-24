@@ -81,8 +81,8 @@ final class PickerEditVideo {
 /// page goes, and stays until they are made, so nothing is lost by leaving.
 ///
 /// It tells when it is open or has failed, when a tool is entered or left,
-/// when the size of the picture is another, and when what [leads], [refusal]
-/// or [isChanged] say is.
+/// when the size of the picture is another, and when what [leads], [refusal],
+/// [isLooking] or [isChanged] say is.
 ///
 /// A `PickerEditor` makes it (`PickerEditor.desk`).
 final class PickerVideoDesk extends ChangeNotifier {
@@ -180,7 +180,16 @@ final class PickerVideoDesk extends ChangeNotifier {
   /// Why the video cannot be sent as it is, or null.
   VideoEditRefusal$TooLarge? get refusal => _shown.$3;
 
-  (bool, bool, VideoEditRefusal$TooLarge?) _shown = (false, false, null);
+  /// Whether the user looks for a frame, with a handle held or for a cover:
+  /// nothing lies over the picture then.
+  bool get isLooking => _shown.$4;
+
+  (bool, bool, VideoEditRefusal$TooLarge?, bool) _shown = (
+    false,
+    false,
+    null,
+    false,
+  );
 
   /// What will be sent; null until [isOpen].
   VideoOutput? get output => _session?.video?.value.output;
@@ -260,6 +269,10 @@ final class PickerVideoDesk extends ChangeNotifier {
       switch (value.refusal) {
         final VideoEditRefusal$TooLarge refusal => refusal,
         _ => null,
+      },
+      switch (value.phase) {
+        VideoEditPhase$Dragging() || VideoEditPhase$PickingCover() => true,
+        VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => false,
       },
     );
     final wasRefused = refusal != null;
@@ -470,6 +483,9 @@ final class PickerVideoHost implements ViewerVideoHost {
           editor.toolsFor(asset, policy).contains(EditTool.trim),
     null => false,
   };
+
+  @override
+  bool hidesPlay(GalleryItem item) => _deskOf(item)?.isLooking ?? false;
 
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>

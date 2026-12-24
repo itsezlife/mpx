@@ -643,6 +643,32 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
+    testWidgets('nothing lies over the picture while a handle is held or a '
+        'cover is chosen', (tester) async {
+      final h = await open(tester);
+      double play() => tester
+          .widget<Opacity>(find.byKey(const ValueKey('mpx-viewer-play-fade')))
+          .opacity;
+      expect(play(), 1);
+      final tools = h.edit.tools;
+      final track = tester.getRect(find.byType(EditorVideoControls));
+      final finger = await tester.startGesture(
+        track.topLeft + Offset(tools.xOf(tools.value.range.end)! + 4, 65),
+      );
+      await finger.moveBy(const Offset(-30, 0));
+      await h.frames(6);
+      expect(play(), 0);
+      await finger.up();
+      await h.frames(6);
+      expect(play(), 1);
+      expect(tools.openCover(), isNotNull);
+      await h.frames(6);
+      expect(play(), 0);
+      tools.closeOpen();
+      await h.frames(12);
+      expect(play(), 1);
+    });
+
     testWidgets('its controls are away while the user types', (tester) async {
       final focus = FocusNode();
       final text = TextEditingController();
