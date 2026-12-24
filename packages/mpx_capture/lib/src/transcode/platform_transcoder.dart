@@ -5,6 +5,7 @@ import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/platform/capture_channel.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
+import 'package:mpx_capture/src/transcode/transcode_turns.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -23,6 +24,9 @@ final class PlatformTranscoder implements Transcoder {
   /// Creates the transcoder; it holds no native resource until [compress].
   const PlatformTranscoder();
 
+  // The process has one encoder, whoever holds a transcoder.
+  static final TranscodeTurns _turns = TranscodeTurns();
+
   static CaptureChannel get _channel => CaptureChannel.instance;
 
   // The platforms whose native side reads the edit keys of the plan. The
@@ -35,10 +39,6 @@ final class PlatformTranscoder implements Transcoder {
         TargetPlatform.macOS => true,
         _ => false,
       };
-
-  // Whether the native side reads the keys of what moves. Not yet: it would
-  // leave it out.
-  static const bool _appliesMotion = false;
 
   @override
   Future<SourceVideo> probe(String path) async {
@@ -73,7 +73,9 @@ final class PlatformTranscoder implements Transcoder {
         await _channel.invoke<void>('cancel', {'job': id});
       },
     );
-    unawaited(_start(id, request, job, () => cancelled));
+    if (_turns.enter(job, isExcerpt: request.excerpt != null)) {
+      unawaited(_start(id, request, job, () => cancelled));
+    }
     return job;
   }
 
@@ -84,12 +86,7 @@ final class PlatformTranscoder implements Transcoder {
     bool Function() cancelled,
   ) async {
     try {
-      if (request.edits?.motion != null && !_appliesMotion) {
-        throw const CaptureFailed(
-          'nothing that moves is laid over a video here',
-          code: PreparationFailed.unsupportedEdits,
-        );
-      }
+      // A photo that becomes a video has no source to probe.
       final source =
           request.edits?.motion?.picture?.video ??
           await probe(request.sourcePath);
@@ -98,6 +95,7 @@ final class PlatformTranscoder implements Transcoder {
         source,
         preset: request.preset,
         edits: request.edits,
+        excerpt: request.excerpt,
       );
       if (plan.isEdited && !_appliesEdits) {
         throw const CaptureFailed(

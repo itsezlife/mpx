@@ -284,10 +284,9 @@ final class Gles {
           .lookupFunction<
             Int32 Function(Uint32, Pointer<Utf8>),
             int Function(int, Pointer<Utf8>)
-          >('glGetAttribLocation')(
-        program,
-        'aCorner'.toNativeUtf8(allocator: arena),
-      );
+          >(
+            'glGetAttribLocation',
+          )(program, 'aCorner'.toNativeUtf8(allocator: arena));
       _gl.lookupFunction<
         Void Function(Uint32, Int32, Uint32, Uint8, Int32, Pointer<Float>),
         void Function(int, int, int, int, int, Pointer<Float>)
@@ -471,11 +470,10 @@ final class Gles {
         argument,
       );
 
-  void _call2(String function, int first, int second) =>
-      _gl.lookupFunction<
-        Void Function(Uint32, Uint32),
-        void Function(int, int)
-      >(function)(first, second);
+  void _call2(String function, int first, int second) => _gl
+      .lookupFunction<Void Function(Uint32, Uint32), void Function(int, int)>(
+        function,
+      )(first, second);
 
   static const String _editor =
       '/Applications/Visual Studio Code.app/Contents/Frameworks';

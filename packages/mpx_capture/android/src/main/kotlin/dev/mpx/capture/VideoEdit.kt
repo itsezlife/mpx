@@ -16,6 +16,8 @@ data class VideoEdit(
     val frameRate: Double? = null,
     /** What moves over the frame and [overlay], the last in front. */
     val moving: List<Moving> = emptyList(),
+    /** How long the loops of [moving] have played in the first frame of the output. */
+    val movingOffsetUs: Long = 0,
     /** Path of the image laid over [moving], as [overlay] is. */
     val overlayAbove: String? = null,
     /** Path of a photo that is every frame, in place of a source video. */
@@ -85,6 +87,7 @@ data class VideoEdit(
                 },
                 frameRate = number("frameRate")?.toDouble(),
                 moving = movingOf(args),
+                movingOffsetUs = number("movingOffsetUs")?.toLong() ?: 0L,
                 overlayAbove = args["overlayAbove"] as? String,
                 picture = args["picture"] as? String,
             )

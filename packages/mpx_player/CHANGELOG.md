@@ -7,6 +7,9 @@
   on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says
   which tools it draws. Players without the wish are made as before.
   Such a player's `standingAt` is the time of the frame it stands still on.
+- `PlayerPool.lease(key, isCompanion: true)`: a silent player that plays beside
+  the active one and is let go with its last lease, for a second picture of the
+  same moment.
 - iOS and macOS: a frame read from an HDR video has the player's colours; it
   used to be a little darker.
 - The playhead no longer trails the player by up to a tenth of a second in

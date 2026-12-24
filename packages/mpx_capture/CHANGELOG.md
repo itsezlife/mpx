@@ -8,7 +8,8 @@
 - Edited videos on Android, iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
   quarter turns, mirror, colour changes and the overlay image are applied, HDR
-  is reduced to SDR, and the thumbnail is of the result. When no pixel changes
+  is reduced to SDR, and the thumbnail is of the chosen cover
+  (`PreparationEdits.still`) or of the result's first frame. When no pixel changes
   and the start is kept the samples are copied. Elsewhere, and for a colour
   tool for stills, a cutout or something that moves, the item fails with
   `unsupportedEdits`; with `missingFile` when a file of the edits is gone.
@@ -16,6 +17,8 @@
   not. On a phone that encodes HDR it used to come out as HDR H.265.
 - iOS and macOS: the first frame of an edited HDR video no longer flashes
   brighter than the rest (seen on a Mac).
+- macOS: a compression in a sandboxed app no longer leaves a second file
+  (`….sb-…`) beside its output.
 - Android: a source's duration is its longest track's, so sound that goes on
   after the last frame is kept; `SourceVideo.frameRate` is read too.
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
@@ -25,6 +28,9 @@
   one: `moving`, `overlayAbovePath` and `picturePath`.
 - **Breaking:** `SourceVideo`, `SourceCodec` and `CompressionPlan` moved to
   `mpx_core`; import them from there. `CompressionPreset.planFor` stays here.
+- `CaptureVideoExcerpts` makes a short range of a video as its export would
+  look (`TranscodeRequest.excerpt`). An export stops one that runs, and none
+  starts while an export runs.
 - `CaptureFailed` carries a `code`, `unreadable` unless given.
 - Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
   `TranscodePlan`s, and `TranscoderContract` checks edits

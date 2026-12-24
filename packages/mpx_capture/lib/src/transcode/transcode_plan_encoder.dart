@@ -27,6 +27,7 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 /// | `toneCurves` | Uint8List | the table of the curves, `VideoTone.curves`; only beside `tone` |
 /// | `overlay` | String | path of the image to lay over the frame |
 /// | `moving` | List of maps | the loops to lay over that, the lowest first; the keys of each are below |
+/// | `movingOffsetUs` | int | how long those have played in the first frame; only in an excerpt that begins later than the whole |
 /// | `overlayAbove` | String | path of the image to lay over those |
 /// | `picture` | String | path of the image every frame begins as; `source` is then not read |
 /// | `cropCenterX`, `cropCenterY` | double | centre of the kept rectangle |
@@ -68,7 +69,7 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 ///    alpha;
 /// 5. each of `moving` over that, premultiplied, at the frame that
 ///    `FrameLoop.frameAt` gives for the time of the output frame, 0 for the
-///    first; then `overlayAbove`, as in 4;
+///    first, plus `movingOffsetUs`; then `overlayAbove`, as in 4;
 /// 6. turned by `cropAngle` about the kept rectangle's centre;
 /// 7. cut to that rectangle;
 /// 8. `mirrored`;
@@ -126,6 +127,8 @@ final class TranscodePlanEncoder
               _Key.mirrored: overlay.mirrored,
             },
         ],
+      if (input.movingOffset > Duration.zero)
+        _Key.movingOffsetUs: input.movingOffset.inMicroseconds,
       _Key.overlayAbove: ?input.overlayAbovePath,
       _Key.picture: ?input.picturePath,
       if (input.geometry case final geometry?) ...{
@@ -158,6 +161,7 @@ abstract final class _Key {
   static const String toneCurves = 'toneCurves';
   static const String overlay = 'overlay';
   static const String moving = 'moving';
+  static const String movingOffsetUs = 'movingOffsetUs';
   static const String overlayAbove = 'overlayAbove';
   static const String picture = 'picture';
   static const String cropCenterX = 'cropCenterX';

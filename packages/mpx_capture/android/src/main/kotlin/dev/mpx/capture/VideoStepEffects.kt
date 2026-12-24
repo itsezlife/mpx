@@ -133,7 +133,7 @@ internal object VideoStepEffects {
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) = drawing {
             // Read before the first of them is drawn: putting a frame into a
             // texture binds it.
-            val textures = loops.map { (loop) -> loop.at(presentationTimeUs) }
+            val textures = loops.map { (loop) -> loop.at(presentationTimeUs + step.offsetUs) }
             program.begin(inputTexId, width, height)
             loops.forEachIndexed { i, (_, place) -> program.draw(textures[i], place) }
             above?.let { (texture, place) -> program.draw(texture, place) }

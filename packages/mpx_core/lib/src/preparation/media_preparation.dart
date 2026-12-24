@@ -74,6 +74,10 @@ final class PreparationFailed extends PreparationException {
   /// The [code] of an item whose edits name a file that is not there.
   static const String missingFile = 'missingFile';
 
+  /// The [code] of an item whose edits name a file that is there and is not
+  /// what it should be, as a loop cut short.
+  static const String damagedFile = 'damagedFile';
+
   /// A short, stable reason: `unreadable`, `unsupported`, `noSpace`,
   /// [unsupportedEdits], [missingFile], or the implementation's own.
   final String code;

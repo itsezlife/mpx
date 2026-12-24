@@ -122,8 +122,13 @@ final class MediaPreparer {
 
   /// Starts preparing [input] as [intent] says, by [policy].
   ///
+  /// A photo whose edits have an `EditMotion` with a picture becomes a short
+  /// video without sound, prepared as one: it waits for a video's slot, and
+  /// its result says [PreparedKind.video].
+  ///
   /// The edits of a video are applied by [transcoder], in the same pass that
-  /// compresses it; the thumbnail is of the result. Edits it cannot apply,
+  /// compresses it; the thumbnail is made from `PreparationEdits.still`, or
+  /// of the result without one. Edits it cannot apply,
   /// and those of anything but a video (an edited still is a file of its own
   /// by then), fail with the code [PreparationFailed.unsupportedEdits], and
   /// edits with a file that is gone with [PreparationFailed.missingFile].
@@ -234,6 +239,11 @@ final class MediaPreparer {
       if (item.input.edits case final edits?) _checkEdits(item, edits);
       await files.$ensureDirectory(outputDirectory);
       final media = switch (item.intent) {
+        PreparationIntent$Photo() when item.isVideo => await _video(
+          item,
+          null,
+          written,
+        ),
         PreparationIntent$Photo(:final highQuality) => await _photo(
           item,
           highQuality,
@@ -270,7 +280,12 @@ final class MediaPreparer {
         code: PreparationFailed.unsupportedEdits,
       );
     }
-    if (!edits.files.every(files.$exists)) {
+    // Its still is missed by the thumbnail alone, which does without.
+    final still = switch (edits.still) {
+      final still? => edits.pathOf(still),
+      null => null,
+    };
+    if (!edits.files.every((path) => path == still || files.$exists(path))) {
       throw const CaptureFailed(
         'a file of the edits is gone',
         code: PreparationFailed.missingFile,
@@ -389,7 +404,14 @@ final class MediaPreparer {
     }
   }
 
+  // What stands for the video at [path]: the still of its edits, else its
+  // first frame.
   Future<EncodedStill?> _poster(_Pending item, String path) async {
+    final edits = item.input.edits;
+    if (edits?.still case final still?) {
+      final made = await _stillThumbnail(item, edits!.pathOf(still));
+      if (made != null) return made;
+    }
     try {
       return await codec.videoThumbnail(path, item.policy.thumbnail);
     } on CaptureException {
@@ -406,7 +428,8 @@ final class MediaPreparer {
   ) async {
     final path = item.input.path;
     final edits = item.input.edits;
-    final source = await transcoder.probe(path);
+    final source =
+        edits?.motion?.picture?.video ?? await transcoder.probe(path);
     final plan = TranscodePlan.of(source, preset: preset, edits: edits);
     // The poster of an edited video shows the edits, so it waits for them.
     var poster = plan.isEdited ? null : await _poster(item, path);
@@ -535,7 +558,14 @@ final class _Pending {
   final Stopwatch _age = Stopwatch()..start();
 
   Duration get age => _age.elapsed;
-  bool get isVideo => intent is PreparationIntent$Video;
+
+  // Whether it goes through the transcoder: a photo that something moves over
+  // becomes a video.
+  bool get isVideo => switch (intent) {
+    PreparationIntent$Video() => true,
+    PreparationIntent$Photo() => input.edits?.motion?.picture != null,
+    PreparationIntent$File() => false,
+  };
   String get kind => switch (intent) {
     PreparationIntent$Photo() => 'photo',
     PreparationIntent$Video() => 'video',

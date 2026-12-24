@@ -137,8 +137,7 @@ public final class MpxVideoDrawing {
   fileprivate let moving: [MpxVideoMovingOverlay]
   /// As `overlay`, in front of what moves.
   fileprivate let above: MTLTexture?
-  /// Where in the source the output starts, which the moving overlays count
-  /// from.
+  /// Where in the source what moves begins.
   private let start: CMTime
 
   private let lock = NSLock()
@@ -177,8 +176,8 @@ public final class MpxVideoDrawing {
 
   /// `overlay` is the path of an image that covers the upright frame, laid
   /// over the changed colours. `moving` lie over it, the last in front, and
-  /// `above`, an image as `overlay` is, over them. The first frame of the
-  /// output is the source's at `start`.
+  /// `above`, an image as `overlay` is, over them. What moves
+  /// begins at `start` in the source.
   public init(
     map: MpxVideoFrameMap, tone: MpxVideoTone? = nil, overlay: String? = nil,
     moving: [MpxVideoMovingOverlay] = [], above: String? = nil, start: CMTime = .zero

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
+import 'package:mpx_capture/src/transcode/transcode_turns.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart' show SourceVideo;
 
@@ -41,6 +42,8 @@ final class FakeTranscoder implements Transcoder {
   /// The plan of every request [compress] took, in order.
   final List<TranscodePlan> plans = [];
 
+  final TranscodeTurns _turns = TranscodeTurns();
+
   @override
   Future<SourceVideo> probe(String path) async =>
       sources[path] ?? (throw CaptureFailed('not a video: $path'));
@@ -54,7 +57,9 @@ final class FakeTranscoder implements Transcoder {
         cancelled = true;
       },
     );
-    unawaited(_run(request, job, () => cancelled));
+    if (_turns.enter(job, isExcerpt: request.excerpt != null)) {
+      unawaited(_run(request, job, () => cancelled));
+    }
     return job;
   }
 
@@ -76,6 +81,7 @@ final class FakeTranscoder implements Transcoder {
         source,
         preset: request.preset,
         edits: request.edits,
+        excerpt: request.excerpt,
       );
       plans.add(plan);
       final compression = plan.compression;

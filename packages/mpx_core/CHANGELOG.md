@@ -12,6 +12,11 @@
   newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
   what the user chose about the file, `OutputSpec` what the host wants of an
   exported still.
+- `VideoExcerpts`: the seam through which an editor sees a range of a video as
+  its export would look. `FakeVideoExcerpts` and `VideoExcerptsContract` in
+  `testing.dart`.
+- `PreparationEdits.still`: the picture that stands for an edited video, which
+  its prepared thumbnail is made from.
 - An editor's seams to the platform, each with a fake and a contract suite in
   `testing.dart`. `PixelEncoder` writes rendered pixels (`PixelImage`) as
   JPEG, PNG or, where there is an encoder, WebP. `VideoSurface` is a video as

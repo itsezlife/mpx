@@ -229,8 +229,14 @@ LibraryPicker(editor: editor, /* ... */);
   item without an entry goes as it is. `editor.maySend(keys)` is false, and has
   told the user, when a video would be too large.
 - An edited video is made when it is sent, by a transcoder, from its original
-  and the result's `recipe`, `settings` and `overlay` (`PreparationEdits`). Its
-  picture until then is `result.stillFile`.
+  and the result's `recipe`, `settings`, `overlay` and `stillFile`, the `still`
+  its thumbnail is made from (`PreparationEdits`). The `stillFile` is its
+  picture until then, too.
+- `excerpts` shows a video in the quality the user chooses, over the video, for
+  a few seconds of it. Give a `CaptureVideoExcerpts` on the transcoder your
+  sends use, and answer the players' `sourcesOf` for the keys
+  `ExcerptPlayerSources.handles` from there. A `PickerEditVideo` of your own
+  names its `path` and `players`. A send never waits for one.
 - `editor.drop(key)` forgets an item's edit and deletes its files.
 - `editor.open(context, asset)` shows the whole editor over a place that has no
   viewer.

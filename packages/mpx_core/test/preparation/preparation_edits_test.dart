@@ -27,6 +27,7 @@ void main() {
       recipe: RecipeFixture.full(),
       settings: const ExportSettings(videoStep: CompressionPreset.high),
       overlay: RecipeAssetId('overlay.png'),
+      still: RecipeAssetId('still.jpg'),
       directory: '/edits/7',
     ),
   );
@@ -38,6 +39,7 @@ void main() {
       expect(edits.pathOf(edits.overlay!), '/edits/7/overlay.png');
       expect(edits.files, {
         '/edits/7/overlay.png',
+        '/edits/7/still.jpg',
         '/edits/7/photo.jpg',
         '/edits/7/mask.png',
         '/edits/7/cover.jpg',
@@ -177,6 +179,7 @@ void main() {
           },
           'settings': {'v': 1, 'photoHd': false},
           'overlay': null,
+          'still': null,
           'directory': '/edits',
         },
       });
@@ -209,6 +212,14 @@ void main() {
       }
     });
 
+    test('one written before there was a still reads without it', () {
+      final stored = _stored(edited);
+      (stored['edits']! as Map).remove('still');
+      final read = const PreparationInputCodec().decode(stored).edits!;
+      expect(read.still, isNull);
+      expect(read.overlay, edited.edits!.overlay);
+    });
+
     test('an input without edits keeps the first version', () {
       expect(_stored(const PreparationInput('/clip.mp4'))['v'], 1);
     });
@@ -219,6 +230,7 @@ void main() {
         'settings': (edits) => edits['settings'] = 3,
         'directory': (edits) => edits.remove('directory'),
         'overlay': (edits) => edits['overlay'] = '../secret.png',
+        'still': (edits) => edits['still'] = '../secret.png',
         'v': (edits) => (edits['recipe']! as Map)['v'] = 99,
       };
       broken.forEach((key, damage) {

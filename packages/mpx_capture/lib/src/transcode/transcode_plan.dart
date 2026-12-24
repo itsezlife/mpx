@@ -21,6 +21,7 @@ final class TranscodePlan {
     this.geometry,
     this.overlayPath,
     this.moving = const [],
+    this.movingOffset = Duration.zero,
     this.overlayAbovePath,
     this.picturePath,
     this.frameRate,
@@ -40,6 +41,11 @@ final class TranscodePlan {
   /// The recipe's cover and avatar still are not read: they are stills of
   /// their own, not part of the video.
   ///
+  /// With an [excerpt] it is the plan of that range alone: everything but the
+  /// length is what the whole would get, also what depends on the length. A
+  /// source whose samples would be copied has no excerpt, being what would be
+  /// seen; that fails with the code [noExcerpt].
+  ///
   /// Throws a [CaptureFailed] with the code
   /// [PreparationFailed.unsupportedEdits] when the recipe holds something no
   /// video export draws: a colour tool for stills only (one outside
@@ -48,7 +54,17 @@ final class TranscodePlan {
     SourceVideo source, {
     CompressionPreset? preset,
     PreparationEdits? edits,
+    VideoTrim? excerpt,
   }) {
+    final whole = TranscodePlan._whole(source, preset, edits);
+    return excerpt == null ? whole : whole._excerpt(excerpt, source);
+  }
+
+  factory TranscodePlan._whole(
+    SourceVideo source,
+    CompressionPreset? preset,
+    PreparationEdits? edits,
+  ) {
     final motion = edits?.motion;
     final picture = motion?.picture;
     final step =
@@ -128,6 +144,37 @@ final class TranscodePlan {
     ]);
   }
 
+  TranscodePlan _excerpt(VideoTrim part, SourceVideo source) {
+    final kept = VideoPart(trim: part).clampedTo(source.duration).trim;
+    if (compression.passthrough || part.start >= source.duration) {
+      throw const CaptureFailed('nothing to see apart', code: noExcerpt);
+    }
+    final range = kept ?? VideoTrim(Duration.zero, source.duration);
+    // A photo has no range: its frames differ by what moves alone.
+    final trim = picturePath == null ? range : null;
+    final begun = this.trim?.start ?? Duration.zero;
+    return TranscodePlan._(
+      compression: compression,
+      duration: range.end - range.start,
+      trim: trim,
+      muted: muted,
+      tone: tone,
+      geometry: geometry,
+      overlayPath: overlayPath,
+      moving: moving,
+      movingOffset: moving.isEmpty || range.start < begun
+          ? Duration.zero
+          : range.start - begun,
+      overlayAbovePath: overlayAbovePath,
+      picturePath: picturePath,
+      // A cut is an edit, which needs a rate; the whole may go without.
+      frameRate: frameRate ?? source.frameRate ?? _unknownFrameRate,
+    );
+  }
+
+  /// The code of a [CaptureFailed] for an excerpt there is nothing to see in.
+  static const String noExcerpt = 'noExcerpt';
+
   /// The most frames a second an edited video keeps.
   static const double maxFrameRate = 59;
 
@@ -163,6 +210,10 @@ final class TranscodePlan {
 
   /// The loops laid over that, the lowest first; empty for none.
   final List<TranscodeOverlay> moving;
+
+  /// How long those have played in the first frame of the output: zero, but in
+  /// an excerpt, which shows them as the whole does at that place.
+  final Duration movingOffset;
 
   /// The image laid over those, as [overlayPath] is; null for none.
   final String? overlayAbovePath;
@@ -207,6 +258,7 @@ final class TranscodePlan {
       other.geometry == geometry &&
       other.overlayPath == overlayPath &&
       listEquals(other.moving, moving) &&
+      other.movingOffset == movingOffset &&
       other.overlayAbovePath == overlayAbovePath &&
       other.picturePath == picturePath &&
       other.frameRate == frameRate;
@@ -221,6 +273,7 @@ final class TranscodePlan {
     geometry,
     overlayPath,
     Object.hashAll(moving),
+    movingOffset,
     overlayAbovePath,
     picturePath,
     frameRate,

@@ -7,6 +7,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/library/edited_keys.dart';
+import 'package:mpx_ui/src/library/excerpt_player_sources.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_edit_state.dart';
 import 'package:mpx_ui/src/library/picker_video_desk.dart';
@@ -171,6 +172,7 @@ final class PickerEditor {
     required this.files,
     required this.encoder,
     this.videoOf,
+    this.excerpts,
     this.scenario = EditScenario.attach,
     this.skin = const EditorSkin(),
     this.policy,
@@ -207,6 +209,12 @@ final class PickerEditor {
     required bool effects,
   })?
   videoOf;
+
+  /// Shows a video in the quality the user chooses, a short range of it from
+  /// where it stands (`VideoEditPolicy.previewLength`); null where nothing can
+  /// make one. Its files play on `PickerEditVideo.players`, whose `sourcesOf`
+  /// asks [ExcerptPlayerSources].
+  final VideoExcerpts? excerpts;
 
   /// Where the results go.
   final EditFiles files;
@@ -541,8 +549,9 @@ final class PickerEditor {
     if (asset != null) show(asset, policy: policy!);
   }
 
-  /// The [page] goes: a tool open on it ends without a result, and what the
-  /// user finished is made without the page. A video on it is let go with
+  /// The [page] goes: a tool open on it ends without a result, which the user
+  /// is told when it had changes ([EditLeftOpen]), and what the user finished
+  /// is made without the page. A video on it is let go with
   /// [closeDesk].
   void leave(PickerEditPage page) {
     if (_visit case final visit? when identical(visit.page, page)) {
@@ -562,6 +571,12 @@ final class PickerEditor {
             ..isHolding = false;
           _state.value = PickerEditState$Busy(visit.key);
         case _:
+          // Not at once: a page tells of this while it is torn down.
+          if (visit.isLosing) {
+            scheduleMicrotask(
+              () => tell(const EditNotice$NotFinished(EditLeftOpen())),
+            );
+          }
           _end(visit);
       }
     }
@@ -609,6 +624,8 @@ final class PickerEditor {
       slots: slots,
       onNotice: tell,
       onSaved: (result) => _store(key, result),
+      excerpts: excerpts,
+      editsOf: () => _editsOf(key),
       open: (cancellation) async {
         await before;
         return videoOf!(
@@ -642,6 +659,20 @@ final class PickerEditor {
       }),
     );
     return desk;
+  }
+
+  // Null in a browser, which has no paths.
+  PreparationEdits? _editsOf(MediaKey key) {
+    final result = _results.value[key];
+    final name = RecipeAssetId('excerpt');
+    final path = files.pathOf(name);
+    if (result == null || path == null) return null;
+    return PreparationEdits(
+      recipe: result.recipe,
+      settings: result.settings,
+      overlay: result.overlay,
+      directory: path.substring(0, path.length - name.value.length - 1),
+    );
   }
 
   Future<void> _deskEnds(MediaKey key) => Future.wait([
@@ -991,6 +1022,15 @@ final class _Visit {
   bool isFinishing = false;
   bool endsItself = true;
   bool isOver = false;
+
+  /// Whether ending it now loses something the user did. A video on the page
+  /// keeps what was accepted, and a photo's visit is one edit.
+  bool get isLosing => switch (surface?.session.value) {
+    EditSessionState$Editing(:final hasChanges, :final hasToolChanges) =>
+      desk == null ? hasChanges : hasToolChanges,
+    EditSessionState$Finishing() => desk == null,
+    _ => false,
+  };
 
   VoidCallback? _listener;
 

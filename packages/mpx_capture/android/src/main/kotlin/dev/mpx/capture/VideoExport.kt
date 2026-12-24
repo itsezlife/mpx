@@ -35,6 +35,8 @@ internal sealed interface VideoStep {
      */
     class Layers(
         val moving: List<VideoEdit.Moving>,
+        /** How long those have played at the output's time 0. */
+        val offsetUs: Long,
         val above: String?,
         val map: VideoFrameMap,
     ) : VideoStep
@@ -133,7 +135,7 @@ internal class VideoExport private constructor(
                     // On the frame already cut and scaled: each picture is
                     // sampled once, and no more pixels are drawn than kept.
                     if (edit.moving.isNotEmpty() || edit.overlayAbove != null) {
-                        add(VideoStep.Layers(edit.moving, edit.overlayAbove, map))
+                        add(VideoStep.Layers(edit.moving, edit.movingOffsetUs, edit.overlayAbove, map))
                     }
                 },
             )

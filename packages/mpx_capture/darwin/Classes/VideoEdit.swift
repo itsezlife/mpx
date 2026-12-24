@@ -33,6 +33,8 @@ struct VideoEdit {
   let overlay: String?
   /// What moves over that, the lowest first.
   let moving: [Moving]
+  /// How long those have played in the first frame of the output.
+  let movingOffset: CMTime
   /// Path of the image over those.
   let overlayAbove: String?
   /// Path of a photo that is every frame, in place of a source video.
@@ -61,6 +63,8 @@ struct VideoEdit {
     }
     overlay = args["overlay"] as? String
     moving = try (args["moving"] as? [[String: Any]] ?? []).map(Self.moving)
+    movingOffset = CMTime(
+      value: (args["movingOffsetUs"] as? NSNumber)?.int64Value ?? 0, timescale: 1_000_000)
     overlayAbove = args["overlayAbove"] as? String
     picture = args["picture"] as? String
     maxFrameRate = number("frameRate").map { Float($0) }
@@ -120,7 +124,7 @@ struct VideoEdit {
       moving: moving.map {
         try MpxVideoMovingOverlay(path: $0.path, placement: $0.placement)
       },
-      above: overlayAbove, start: timeRange?.start ?? .zero)
+      above: overlayAbove, start: (timeRange?.start ?? .zero) - movingOffset)
   }
 
   /// The composition that draws `drawing` on every frame of `track`, in SDR.

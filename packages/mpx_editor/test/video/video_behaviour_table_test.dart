@@ -117,6 +117,15 @@ void main() {
     },
   );
 
+  // --- Quality ---
+
+  _row(
+    'how much is shown in a chosen quality',
+    android: const Duration(seconds: 5),
+    iOS: const Duration(seconds: 15),
+    read: (policy) => policy.previewLength,
+  );
+
   // --- Seeks ---
 
   _row(

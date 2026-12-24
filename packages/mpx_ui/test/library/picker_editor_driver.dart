@@ -47,6 +47,7 @@ final class PickerEditorDriver {
     EditScenario scenario = EditScenario.attach,
     Map<MediaKey, EditResult> results = const {},
     bool hasVideos = false,
+    bool hasExcerpts = false,
   }) {
     editor = PickerEditor(
       sourceOf: (asset, cancellation) async {
@@ -71,12 +72,14 @@ final class PickerEditorDriver {
         );
       },
       videoOf: hasVideos ? _videoOf : null,
+      excerpts: hasExcerpts ? excerpts : null,
       files: files,
       encoder: pixels,
       scenario: scenario,
       results: results,
       onChanged: (key, result) => changes.add((key, result)),
     );
+    if (hasExcerpts) files.directory = '/edits';
     addTearDown(players.dispose);
     addTearDown(editor.dispose);
   }
@@ -106,6 +109,8 @@ final class PickerEditorDriver {
         hasAudio: true,
       ),
       sourceBytes: asset.byteSize,
+      path: '/clip.mp4',
+      players: players,
       onRelease: () {
         lent--;
         surface.release();
@@ -117,6 +122,16 @@ final class PickerEditorDriver {
     videoSize: const ui.Size(1920, 1080),
     duration: const Duration(seconds: 20),
   );
+
+  /// The test makes and fails them.
+  final FakeVideoExcerpts excerpts = FakeVideoExcerpts();
+
+  /// The players of excerpts that are open.
+  List<FakePlayerEngine> get excerptPlayers => [
+    for (final engine in backend.live)
+      if (ExcerptPlayerSources.handles(engine.key)) engine,
+  ];
+
   late final PlayerPool players = PlayerPool(backend: backend);
 
   /// The [index]th video of the library.

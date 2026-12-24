@@ -19,6 +19,9 @@
 - A video's controls: timeline, sound, quality steps and cover
   (`EditorVideoControls`), in the editor and on a host's own page. The tools of
   a video are offered now; colours follow.
+- `VideoQualityPreview` shows a range of the video in the quality the user
+  chose, over the video itself, before it is sent. How much of it is
+  `VideoEditPolicy.previewLength`: 5 seconds on Android, 15 on iOS and macOS.
 - `EditSession.save` makes the files of what is finished while the user goes
   on. The result of an edited video has a picture that stands for it: its cover
   or first frame, with the edit.

@@ -207,6 +207,7 @@ final class CompressionJob {
       self.export?.cancelExport()
       self.end()
       try? FileManager.default.removeItemIfExists(self.request.output)
+      FileManager.default.removeSafeSaves(of: self.request.output)
     }
   }
 
@@ -565,6 +566,7 @@ final class CompressionJob {
   }
 
   private func complete(reencoded: Bool) {
+    FileManager.default.removeSafeSaves(of: request.output)
     let size = fileSize(request.output)
     end()
     emit([
@@ -581,6 +583,7 @@ final class CompressionJob {
     export?.cancelExport()
     end()
     try? FileManager.default.removeItemIfExists(request.output)
+    FileManager.default.removeSafeSaves(of: request.output)
     emit(CaptureError.wrap(error).event(job: request.job))
   }
 
@@ -604,5 +607,17 @@ func channelLayout(_ channels: Int) -> Data {
 extension FileManager {
   func removeItemIfExists(_ url: URL) throws {
     if fileExists(atPath: url.path) { try removeItem(at: url) }
+  }
+
+  /// Deletes what a writer leaves beside [url] in a sandboxed Mac app: moving
+  /// the index to the front replaces the file, and the one before it stays as
+  /// `<name>.sb-…`.
+  func removeSafeSaves(of url: URL) {
+    let folder = url.deletingLastPathComponent()
+    let prefix = url.lastPathComponent + ".sb-"
+    let names = (try? contentsOfDirectory(atPath: folder.path)) ?? []
+    for name in names where name.hasPrefix(prefix) {
+      try? removeItem(at: folder.appendingPathComponent(name))
+    }
   }
 }
