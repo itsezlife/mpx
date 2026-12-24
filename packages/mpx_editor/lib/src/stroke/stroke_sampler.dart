@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:mpx_core/mpx_core.dart';
@@ -45,12 +46,50 @@ final class StrokeSampler {
   // Where the pointer is; the last point or less than a step from it.
   Offset _tip;
   double _width;
+  bool _isLine = false;
 
   /// Whether the pointer went further than a tap does.
-  bool get hasMoved => _points.length > 1;
+  bool get hasMoved =>
+      _points.length > 1 ||
+      _isLine && (_tip - _last).distance * scale >= math.max(step, 1);
+
+  /// How many points there are, the pointer's own place left out.
+  int get length => _points.length;
+
+  /// Where a straight line goes on from: the start of the one that is drawn,
+  /// or where the pointer is.
+  Offset get lineStart => _isLine ? _last : _tip;
+
+  /// Draws a straight line from here to where the pointer is, until it is
+  /// told of the hand again with [add]. The line starts where the pointer
+  /// was when it began.
+  void lineTo(Offset position, {Duration time = Duration.zero}) {
+    if (!_isLine) {
+      _pin();
+      _isLine = true;
+    }
+    _tip = position;
+    _lastTime = time;
+  }
+
+  // Makes a corner of where the pointer is: the curve through the points
+  // passes a doubled one straight.
+  void _pin() {
+    if (_tip != _last) _addPoint(_tip);
+    if (hasMoved) _addPoint(_tip);
+  }
+
+  void _addPoint(Offset position) {
+    _points.add(StrokePoint(position.dx, position.dy, width: _width));
+    _last = position;
+  }
 
   /// The pointer is at [position], in source space.
   void add(Offset position, {Duration time = Duration.zero, double? pressure}) {
+    if (_isLine) {
+      _pin();
+      _isLine = false;
+    }
     _tip = position;
     final way = (position - _last).distance * scale;
     if (way < step || way == 0) return;
@@ -59,8 +98,7 @@ final class StrokeSampler {
       // The first width was a guess, and would show as a blob.
       _points[0] = StrokePoint(_last.dx, _last.dy, width: _width);
     }
-    _points.add(StrokePoint(position.dx, position.dy, width: _width));
-    _last = position;
+    _addPoint(position);
     _lastTime = time;
   }
 

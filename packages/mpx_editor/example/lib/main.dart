@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor_example/crop_page.dart';
 import 'package:mpx_editor_example/entities_page.dart';
+import 'package:mpx_editor_example/paint_page.dart';
 
 void main() => runApp(const EditorExample());
 
@@ -11,6 +12,7 @@ class EditorExample extends StatelessWidget {
 
   static const Map<String, Widget> _pages = {
     'Crop alone': CropPage(),
+    'Paint alone': PaintPage(),
     'Texts and stickers': EntitiesPage(),
   };
 

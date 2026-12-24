@@ -66,7 +66,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
   ///
   /// [entityPicture] gives the pictures of the host's own content. [memory]
   /// is where the tools keep their last choices, [textLook] how the next text
-  /// looks. [suggestedAngle] levels the picture, when something knows it.
+  /// looks instead of as those say. [suggestedAngle] levels the picture, when something knows it.
   EditSession({
     required this.item,
     required this.brief,
@@ -77,7 +77,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     EditSessionPolicy? policy,
     this.entityPicture,
     EditorMemory? memory,
-    EntityTextLook textLook = const EntityTextLook(),
+    EntityTextLook? textLook,
     EditAngle? suggestedAngle,
   }) : policy = policy ?? EditSessionPolicy.forPlatform(),
        _openedSettings = settings,
@@ -218,7 +218,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
   Future<void> _load(
     Uint8List? saved, {
     required EditorMemory? memory,
-    required EntityTextLook textLook,
+    required EntityTextLook? textLook,
     required EditAngle? suggestedAngle,
   }) async {
     try {
@@ -285,7 +285,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
   void _start(
     EditRecipe recipe, {
     required EditorMemory? memory,
-    required EntityTextLook textLook,
+    required EntityTextLook? textLook,
     required EditAngle? suggestedAngle,
   }) {
     final engines = _engines = _Engines.of(
@@ -703,7 +703,7 @@ final class _Engines {
     required EditSessionPolicy policy,
     required ExportSettings settings,
     required EditorMemory? memory,
-    required EntityTextLook textLook,
+    required EntityTextLook? textLook,
     required EditAngle? suggestedAngle,
   }) {
     final environment = policy.environment;
@@ -728,6 +728,8 @@ final class _Engines {
         source: source,
         paint: recipe.paint,
         policy: policy.paint,
+        kind: item.kind,
+        memory: memory,
         environment: environment,
       ),
       entities: EntitiesController(
@@ -736,6 +738,7 @@ final class _Engines {
         policy: policy.entities,
         environment: environment,
         look: textLook,
+        memory: memory,
       ),
       video: switch (item) {
         EditItem$Photo() => null,

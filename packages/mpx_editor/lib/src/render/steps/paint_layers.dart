@@ -53,8 +53,21 @@ final class PaintLayers {
   Map<PaintItem, PaintItemDrawing> _drawings = Map.identity();
   Timer? _rest;
 
+  // The blurred copy of what the paint lies over, and what it was made of.
+  ui.Image? _blurred;
+  Object? _blurredKey;
+
   /// Draws [items], in source space, over what [canvas] shows.
-  void paint(ui.Canvas canvas, List<PaintItem> items) {
+  ///
+  /// [blurred] is a blurred copy of the picture under them, and [below] the
+  /// key of that picture; needed when one of [items] shows it.
+  void paint(
+    ui.Canvas canvas,
+    List<PaintItem> items, {
+    ui.Image? blurred,
+    Object? below,
+  }) {
+    _takeBlurred(blurred, below);
     final known = _take(items);
     if (known - _folded > _raster.looseItems) _fold(known);
 
@@ -69,7 +82,9 @@ final class PaintLayers {
     if (_folds.lastOrNull case final top?) scope.paintImage(canvas, top.image);
     final drawings = Map<PaintItem, PaintItemDrawing>.identity();
     for (final item in loose) {
-      (drawings[item] = _drawingOf(item)).paint(canvas);
+      (drawings[item] = _drawingOf(
+        item,
+      )).paint(canvas, paintBlurred: _paintBlurred);
     }
     if (above != null) scope.paintImage(canvas, above.image);
     if (isLayered) canvas.restore();
@@ -94,6 +109,26 @@ final class PaintLayers {
   }
 
   int get _folded => _folds.lastOrNull?.count ?? 0;
+
+  // Images of strokes that show the picture below are of the one that was.
+  void _takeBlurred(ui.Image? blurred, Object? below) {
+    _blurred = blurred;
+    if (below == _blurredKey) return;
+    _blurredKey = below;
+    final first = _items.indexWhere(PaintItemDrawing.showsBelow);
+    if (first < 0) return;
+    _dropFolds(from: _folds.indexWhere((fold) => fold.count > first));
+    if (_above case _Fold(:final count)
+        when _items
+            .skip(_items.length - count)
+            .any(PaintItemDrawing.showsBelow)) {
+      _dropAbove();
+    }
+  }
+
+  void _paintBlurred(ui.Canvas canvas) {
+    if (_blurred case final blurred?) scope.paintImage(canvas, blurred);
+  }
 
   // Takes the new items, drops the images they made wrong, and returns how
   // many of those that may be folded were drawn before.
@@ -179,7 +214,7 @@ final class PaintLayers {
         );
       }
       for (final item in items) {
-        _drawingOf(item).paint(canvas);
+        _drawingOf(item).paint(canvas, paintBlurred: _paintBlurred);
       }
     });
   }

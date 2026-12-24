@@ -153,8 +153,11 @@ final class SessionDriver {
       ..pointerMove(_finger(40, 30));
   }
 
-  /// The finger that draws goes up.
-  void releaseStroke() => session.paint.pointerUp(_finger(40, 30));
+  /// The finger that draws goes up, and what comes by itself after that, an
+  /// arrow's head, is there.
+  void releaseStroke() => session.paint
+    ..pointerUp(_finger(40, 30))
+    ..advance(const Duration(seconds: 1));
 
   /// A turn that is still on its way.
   void startTurn() => session.crop

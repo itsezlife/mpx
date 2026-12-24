@@ -5,14 +5,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/canvas/canvas_snap_track.dart';
+import 'package:mpx_editor/src/color/color_memory.dart';
 import 'package:mpx_editor/src/entities/entities_policy.dart';
 import 'package:mpx_editor/src/entities/entities_scene.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
 import 'package:mpx_editor/src/entities/entity_pick.dart';
-import 'package:mpx_editor/src/entities/entity_snap_track.dart';
 import 'package:mpx_editor/src/entities/entity_text_look.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
+import 'package:mpx_editor/src/policy/editor_memory.dart';
 
 /// Gives the size of a text at scale 1, in source pixels.
 typedef EntityTextMeasure = SourceSize Function(EditEntity$Text text);
@@ -50,16 +52,19 @@ final class EntitiesController
   ///
   /// [policy] is the preset of [environment] when null, and that is this
   /// platform's when null; a policy that was not given goes on following what
-  /// the user points with. [look] is how a new text looks. [measureText] is
-  /// the size the render draws a text at when null.
+  /// the user points with. [look] is how a new text looks; when null, the
+  /// preset look in the colour the last text had, by what [memory] holds.
+  /// [measureText] is the size the render draws a text at when null.
   EntitiesController({
     required this.source,
     EntitiesPart? part,
     EntitiesPolicy? policy,
     EditEnvironment? environment,
-    EntityTextLook look = const EntityTextLook(),
+    EntityTextLook? look,
+    EditorMemory? memory,
     EntityTextMeasure? measureText,
-  }) : _look = look,
+  }) : _look = look ?? const EntityTextLook(),
+       _colors = ColorMemory(memory),
        _measureText = measureText {
     final place = environment ?? _thisPlatform;
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
@@ -68,6 +73,14 @@ final class EntitiesController
     _entities = [...?part?.entities];
     _reported = _part;
     _state = ValueNotifier(_buildState());
+    if (look == null) unawaited(_recallColor());
+  }
+
+  Future<void> _recallColor() async {
+    final color = await _colors.colorOf(ColorMemory.text);
+    // What the user chose meanwhile counts.
+    if (color == null || _isDisposed || _hasChosenColor) return;
+    _look = _look.copyWith(color: color);
   }
 
   static EditEnvironment get _thisPlatform => EditEnvironment(
@@ -91,6 +104,8 @@ final class EntitiesController
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
   EntityTextLook _look;
+  final ColorMemory _colors;
+  bool _hasChosenColor = false;
 
   late final ValueNotifier<EntitiesState> _state;
   final ValueNotifier<EntitiesScene?> _scene = ValueNotifier(null);
@@ -449,6 +464,10 @@ final class EntitiesController
       align: align,
       size: fontSize,
     );
+    if (color != null) {
+      _hasChosenColor = true;
+      if (isDone) unawaited(_colors.keep(ColorMemory.text, color));
+    }
     if (selected case final EditEntity$Text text) {
       _replace(
         text.copyWith(
@@ -798,10 +817,10 @@ final class EntitiesController
     final snapping = _policy.snapping;
     final width = _shown.result.width;
     final reach = math.max(snapping.reach, snapping.reachShare * width);
-    EntitySnapTrack<EntityGuide> side(
+    CanvasSnapTrack<EntityGuide> side(
       double value,
       Map<EntityGuide, double> places,
-    ) => EntitySnapTrack(
+    ) => CanvasSnapTrack(
       value,
       places,
       reach: reach,
@@ -823,7 +842,7 @@ final class EntitiesController
       selectedBefore: selectedBefore,
       x: side(box.center.dx, _placesAcross(box)),
       y: side(box.center.dy, _placesDown(box)),
-      angle: EntitySnapTrack(
+      angle: CanvasSnapTrack(
         box.degrees,
         _anglesNear(box.degrees),
         reach: snapping.angleReach,
@@ -1528,9 +1547,9 @@ final class _Gesture {
   final List<EditEntity> before;
   final EntityId? selectedBefore;
 
-  final EntitySnapTrack<EntityGuide> x;
-  final EntitySnapTrack<EntityGuide> y;
-  final EntitySnapTrack<int> angle;
+  final CanvasSnapTrack<EntityGuide> x;
+  final CanvasSnapTrack<EntityGuide> y;
+  final CanvasSnapTrack<int> angle;
 
   Offset baseFocus = Offset.zero;
   double baseSpan = 1;

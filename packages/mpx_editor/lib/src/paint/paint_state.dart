@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/paint/paint_tool.dart';
@@ -13,6 +15,7 @@ final class PaintState {
     required this.tools,
     required this.fillsShapes,
     this.shape,
+    this.armed,
   });
 
   /// What is painted, as the recipe keeps it, or null when nothing is. A
@@ -34,6 +37,10 @@ final class PaintState {
   /// The shape that is selected, whose handles show; null when a touch draws.
   final PaintShape? shape;
 
+  /// The shape the next touch draws, where shapes are drawn; null when it
+  /// does not.
+  final PaintShapeKind? armed;
+
   /// What the [brush] is set to.
   PaintTool get tool => tools[brush]!;
 
@@ -48,7 +55,8 @@ final class PaintState {
       other.brush == brush &&
       mapEquals(other.tools, tools) &&
       other.fillsShapes == fillsShapes &&
-      other.shape == shape;
+      other.shape == shape &&
+      other.armed == armed;
 
   @override
   int get hashCode => Object.hash(
@@ -58,6 +66,7 @@ final class PaintState {
     Object.hashAllUnordered(tools.values),
     fillsShapes,
     shape,
+    armed,
   );
 
   @override
@@ -85,7 +94,7 @@ final class PaintPhase$Idle extends PaintPhase {
   String toString() => 'idle';
 }
 
-/// A pointer is down and draws.
+/// A pointer is down and draws a stroke or a shape.
 final class PaintPhase$Drawing extends PaintPhase {
   /// Creates the phase.
   const PaintPhase$Drawing();
@@ -98,6 +107,22 @@ final class PaintPhase$Drawing extends PaintPhase {
 
   @override
   String toString() => 'drawing';
+}
+
+/// What was drawn comes to its end by itself, an arrow's head or a fill, and
+/// is there when it has. Pointers do nothing until then.
+final class PaintPhase$Finishing extends PaintPhase {
+  /// Creates the phase.
+  const PaintPhase$Finishing();
+
+  @override
+  bool operator ==(Object other) => other is PaintPhase$Finishing;
+
+  @override
+  int get hashCode => (PaintPhase$Finishing).hashCode;
+
+  @override
+  String toString() => 'finishing';
 }
 
 /// The selected shape is moved or changed.
@@ -158,4 +183,65 @@ final class PaintEvent$Full extends PaintEvent {
 
   @override
   String toString() => 'PaintEvent.full';
+}
+
+/// A moment to be felt, for a host that has a way to.
+final class PaintEvent$Haptic extends PaintEvent {
+  /// Creates the event.
+  const PaintEvent$Haptic(this.haptic);
+
+  /// What happened.
+  final PaintHaptic haptic;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PaintEvent$Haptic && other.haptic == haptic;
+
+  @override
+  int get hashCode => Object.hash(PaintEvent$Haptic, haptic);
+
+  @override
+  String toString() => 'PaintEvent.haptic(${haptic.name})';
+}
+
+/// The moments of the paint that are felt.
+enum PaintHaptic {
+  /// A resting finger began to paint over everything: a heavy one.
+  fill,
+
+  /// A stroke is offered as a shape: a light one, as of a selection.
+  shapeOffered,
+
+  /// The shape took the stroke's place: a rigid one.
+  shapeTaken,
+
+  /// The arrow's head came out: a light one.
+  arrowHead,
+
+  /// A shape snapped to a place: a light one.
+  snap,
+}
+
+/// A line over the picture that shows what holds a snapped shape, in the
+/// canvas's coordinates.
+@immutable
+final class PaintGuideLine {
+  /// Creates the line.
+  const PaintGuideLine(this.from, this.to);
+
+  /// Where it starts.
+  final Offset from;
+
+  /// Where it ends.
+  final Offset to;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PaintGuideLine && other.from == from && other.to == to;
+
+  @override
+  int get hashCode => Object.hash(from, to);
+
+  @override
+  String toString() => 'PaintGuideLine($from to $to)';
 }

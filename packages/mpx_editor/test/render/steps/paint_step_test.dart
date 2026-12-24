@@ -40,7 +40,7 @@ Future<PixelImage> _still(
 
 /// One of every way to paint, by name.
 final Map<String, List<PaintItem>> _cases = {
-  for (final brush in PaintController.brushes)
+  for (final brush in PaintBrush.values)
     if (brush != PaintBrush.eraser)
       brush.name: [
         _stroke(brush: brush, [(12, 12), (40, 48), (66, 20), (20, 30)]),
@@ -169,14 +169,92 @@ void main() {
       expect(pixels.letterAt(20, 25), 'W');
     });
 
-    test('the blur brush is refused, not lost, until it is drawn', () async {
-      await UnbuiltEdit.expectRefused(
-        RenderFixtures.recipe(
-          paint: PaintPart([
-            _stroke([(4, 4), (40, 40)], brush: PaintBrush.blur),
-          ]),
-        ),
+    test('a blur stroke shows the picture below it blurred, and nothing '
+        'beside it', () async {
+      final sharp = await _still([]);
+      final pixels = await _still([
+        _stroke([(4, 15), (76, 15)], brush: PaintBrush.blur, size: 10),
+      ]);
+
+      // Where red meets green.
+      final [red, green, _, alpha] = pixels.at(40, 15);
+      expect(red, inInclusiveRange(40, 215));
+      expect(green, inInclusiveRange(40, 215));
+      expect(alpha, 255);
+      expect(sharp.letterAt(40, 15), 'G');
+      expect(pixels.at(40, 25), sharp.at(40, 25));
+      // Far from any edge blur changes nothing.
+      expect(pixels.letterAt(20, 15), 'R');
+    });
+
+    test('a blur stroke covers paint under it, and an eraser and paint over it '
+        'work as on any other', () async {
+      final blur = _stroke(
+        [(4, 15), (76, 15)],
+        brush: PaintBrush.blur,
+        size: 10,
       );
+      final covered = await _still([
+        _stroke([(20, 2), (20, 28)], color: _white),
+        blur,
+        _stroke([(60, 15)], color: _white, size: 4),
+      ]);
+      expect(covered.letterAt(20, 15), 'R');
+      expect(covered.letterAt(20, 5), 'W');
+      expect(covered.letterAt(60, 15), 'W');
+
+      final erased = await _still([
+        blur,
+        _stroke([(40, 2), (40, 28)], brush: PaintBrush.eraser),
+      ]);
+      expect(erased.letterAt(40, 15), 'G');
+      expect(erased.letterAt(39, 15), 'R');
+    });
+
+    test('a blur stroke follows what is below: an adjustment changes it too, '
+        'in a preview that had it kept', () async {
+      final paint = PaintPart([
+        _stroke([(4, 15), (76, 15)], brush: PaintBrush.blur, size: 10),
+        for (var i = 0; i < 12; i++) _stroke([(10.0 + i, 50)], size: 2),
+      ]);
+      EditRecipe recipe(double exposure) => RenderFixtures.recipe(
+        paint: paint,
+        adjust: AdjustPart(values: {AdjustTool.exposure: exposure}),
+      );
+      final image = RenderFixtures.quarters();
+      addTearDown(image.dispose);
+      final preview = await EditPreview.load(
+        EditSource.image(image),
+        recipe: recipe(0.5),
+        maxSide: 80,
+      );
+      addTearDown(preview.dispose);
+      await RenderFixtures.shown(preview);
+      // One more: the strokes under it are folded into an image.
+      preview.recipe = RenderFixtures.recipe(
+        paint: PaintPart([
+          ...paint.items,
+          _stroke([(70, 50)]),
+        ]),
+        adjust: AdjustPart(values: const {AdjustTool.exposure: 0.5}),
+      );
+      await RenderFixtures.shown(preview);
+      preview.recipe = recipe(-0.8);
+      while (!preview.isSettled) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+
+      final shown = await RenderFixtures.shown(preview);
+      final still = await RenderFixtures.still(recipe(-0.8));
+      for (final x in const [20, 38, 40, 42, 60]) {
+        for (var channel = 0; channel < 4; channel++) {
+          expect(
+            shown.at(x, 15)[channel],
+            closeTo(still.at(x, 15)[channel], 2),
+            reason: '$x',
+          );
+        }
+      }
     });
   });
 

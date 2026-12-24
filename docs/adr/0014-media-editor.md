@@ -72,8 +72,9 @@ the frame asset of an animated entity.
 
 ## Settled in implementation
 
-- **Folders of `mpx_editor`**, bottom up: `policy`, `text` and `canvas`; the
-  engines `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
+- **Folders of `mpx_editor`**, bottom up: `policy`, `text`, `canvas` and
+  `stroke`; `surface` (the sheet, the button); `color` (palette, picker,
+  eyedropper, for every tool); the engines `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
   `session`; `shell`; `skin`. A folder imports only the layers under its own;
   an engine imports no widgets, so its view on the canvas lives in `render`.
   The package's structure test holds this.
@@ -167,6 +168,19 @@ the frame asset of an animated entity.
   first draw is always strokes, so a still has each at its own size. The
   images hold all but the last item, are made while nothing changes, and
   leave checkpoints for undo; their size and number are policy (`PaintRaster`).
+- **The blur brush uncovers one blurred copy of what lies under the paint**:
+  the source with its adjustments, blurred by 1/80 of its longer side with the
+  adjustments' own `PictureBlur`. The recipe keeps the mask alone, so the blur
+  is made again from the picture at every size. It covers the paint under it
+  and is not offered for a video, whose paint is one still overlay.
+- **What a hand can do besides drawing is policy, as each reference has it.**
+  Resting fills (Android, iOS) or turns a figure into a shape (Android); Shift
+  draws straight (web); shapes snap (iOS), are copied (iOS, desktop, web) and
+  are drawn from corner to corner (desktop, web with a pointer). The web's
+  reference has no shapes, so ours there behave as the desktop's. The marker and
+  the neon fill as one large dot of the pen, which needs no new recipe format.
+- **The eyedropper reads a copy of the canvas over black**, taken when it opens
+  (`EditCanvas.samplesOf`), not the source: paint and adjustments are in it.
 - **An image is drawn over the picture with `RenderScope.paintImage` only.**
   Two image shaders in a row on one canvas crash Skia, on macOS for one, when
   an image came from `toImageSync`; the method keeps them apart.
