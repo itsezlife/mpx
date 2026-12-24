@@ -134,15 +134,21 @@ final class NativeDropSource implements DropSource {
   static Future<DropOfferItem?> _factsOf(clipboard.DataReader reader) async {
     final path = await _pathOf(reader);
     if (path == null) return null;
+    final isFolderPath = path.endsWith(Platform.pathSeparator);
+    final name = _named(path).split(Platform.pathSeparator).last;
     final stat = await FileStat.stat(path);
-    final isFolder = stat.type == FileSystemEntityType.directory;
-    return DropOfferItem(
-      name: path.split(Platform.pathSeparator).last,
-      size: isFolder || stat.type == FileSystemEntityType.notFound
-          ? null
-          : stat.size,
-      isFolder: isFolder,
-    );
+    return switch (stat.type) {
+      FileSystemEntityType.directory => DropOfferItem(
+        name: name,
+        isFolder: true,
+      ),
+      // The system may not let it be read before it is let go.
+      FileSystemEntityType.notFound => DropOfferItem(
+        name: name,
+        isFolder: isFolderPath ? true : null,
+      ),
+      _ => DropOfferItem(name: name, size: stat.size, isFolder: false),
+    };
   }
 
   Future<void> _drop(dnd.DropSession session, Offset at) async {
@@ -165,8 +171,9 @@ final class NativeDropSource implements DropSource {
   static Future<List<IntakeFile>?> _filesOf(
     clipboard.DataReader? reader,
   ) async {
-    final path = reader == null ? null : await _pathOf(reader);
-    if (path == null) return null;
+    final told = reader == null ? null : await _pathOf(reader);
+    if (told == null) return null;
+    final path = _named(told);
     if (FileSystemEntity.isDirectorySync(path)) {
       return IntakeFiles.inFolder(path);
     }
@@ -185,12 +192,14 @@ final class NativeDropSource implements DropSource {
     if (progress == null) return null;
     final uri = await done.future;
     if (uri == null || !uri.isScheme('file')) return null;
-    final path = uri.toFilePath();
-    // A folder's URI ends with a separator, which leaves it without a name.
-    return path.length > 1 && path.endsWith(Platform.pathSeparator)
-        ? path.substring(0, path.length - 1)
-        : path;
+    return uri.toFilePath();
   }
+
+  // A folder's path ends with a separator, which leaves it without a name.
+  static String _named(String path) =>
+      path.length > 1 && path.endsWith(Platform.pathSeparator)
+      ? path.substring(0, path.length - 1)
+      : path;
 }
 
 /// The native [ClipboardReader]: `super_clipboard`'s system clipboard.

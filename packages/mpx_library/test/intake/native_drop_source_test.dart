@@ -163,6 +163,21 @@ void main() {
     expect(plugin.events, hasLength(3), reason: 'read once');
   });
 
+  test('what the system does not let be read before the drop stays unknown; '
+      'a folder is one by its address', () async {
+    final plugin = _Plugin();
+    final session = _Session([
+      _Item(Uri.parse('file:///not/there/a.jpg')),
+      _Item(Uri.parse('file:///not/there/box/')),
+    ]);
+    await plugin.over(session, Offset.zero);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect((plugin.events.last as DropOver).offer!.items, const [
+      DropOfferItem(name: 'a.jpg'),
+      DropOfferItem(name: 'box', isFolder: true),
+    ]);
+  });
+
   test('where the host takes nothing the pointer says so and the drag goes '
       'on; the leave after it is told', () async {
     final plugin = _Plugin(accepts: (_, at) => at!.dy > 10);
