@@ -85,35 +85,21 @@ void main() {
     });
   }
 
-  for (final (platform, applied) in [
-    (TargetPlatform.android, false),
-    (TargetPlatform.iOS, true),
-    (TargetPlatform.macOS, true),
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
   ]) {
-    test('colour changes are ${applied ? 'sent' : 'refused'} on '
-        '$platform', () async {
+    test('sends colour changes on $platform', () async {
       debugDefaultTargetPlatformOverride = platform;
       final adjust = AdjustPart(values: const {AdjustTool.warmth: 0.5});
       final job = start(edited: false, adjust: adjust);
-      if (applied) {
-        await pumpEventQueue();
-        expect(
-          compressions.single.arguments,
-          containsPair('tone', VideoTone.of(adjust)!.values),
-        );
-        return job.cancel();
-      }
-      await expectLater(
-        job.output,
-        throwsA(
-          isA<CaptureFailed>().having(
-            (error) => error.code,
-            'code',
-            PreparationFailed.unsupportedEdits,
-          ),
-        ),
+      await pumpEventQueue();
+      expect(
+        compressions.single.arguments,
+        containsPair('tone', VideoTone.of(adjust)!.values),
       );
-      expect(compressions, isEmpty);
+      await job.cancel();
     });
   }
 

@@ -32,49 +32,12 @@ List<String> _uniforms(String source) => [
     match[1]!,
 ];
 
-/// Every tool a video has at both ends, tints and curves, one by one, and all
-/// of them at once.
+/// The cases every chain is held to, and each tool at its ends.
 final Map<String, AdjustPart> _cases = {
-  'nothing': AdjustPart(),
-  for (final tool in AdjustSupport.perPixel.tools)
-    for (final value in [if (tool.signed) -1.0, 0.5, 1.0])
-      '${tool.name} $value': AdjustPart(values: {tool: value}),
-  for (final range in AdjustTintRange.values)
-    for (final intensity in [0.5, 1.0])
-      'tint ${range.name} $intensity': AdjustPart(
-        tints: {
-          range: AdjustTint(const EditColor(0xFF2E8BC8), intensity: intensity),
-        },
-      ),
-  'curve of all': AdjustPart(
-    curves: ToneCurves(all: ToneCurve(const [0, 0.25, 0.7, 0.75, 1])),
-  ),
-  'curves of the channels': AdjustPart(
-    curves: ToneCurves(
-      red: ToneCurve(const [0.2, 0.25, 0.5, 0.75, 1]),
-      green: ToneCurve(const [0, 0.25, 0.3, 0.75, 1]),
-      blue: ToneCurve(const [0, 0.25, 0.5, 0.75, 0.6]),
-    ),
-  ),
-  'all at once': AdjustPart(
-    values: const {
-      AdjustTool.shadows: 0.4,
-      AdjustTool.highlights: -0.3,
-      AdjustTool.contrast: 0.2,
-      AdjustTool.fade: 0.3,
-      AdjustTool.saturation: 0.5,
-      AdjustTool.exposure: 0.2,
-      AdjustTool.warmth: -0.6,
-      AdjustTool.vignette: 0.7,
-    },
-    tints: {
-      AdjustTintRange.shadows: AdjustTint(
-        const EditColor(0xFFFF4D4D),
-        intensity: 0.3,
-      ),
-    },
-    curves: ToneCurves(all: ToneCurve(const [0.1, 0.3, 0.5, 0.7, 0.9])),
-  ),
+  ...VideoToneParity.cases,
+  for (final tool in VideoTone.support.tools)
+    for (final value in [if (tool.signed) tool.min, tool.max])
+      '${tool.name} at its end, $value': AdjustPart(values: {tool: value}),
 };
 
 /// A picture that walks through the whole colour cube, black and white in it.
@@ -133,53 +96,68 @@ void main() {
   });
 
   for (final version in [2, 3]) {
+    final found = Gles.open(version: version);
+    final skip = found == null ? 'no OpenGL ES on this machine' : null;
+    found?.close();
     group('drawn with OpenGL ES $version', () {
-      final gles = Gles.open(version: version);
-      final skip = gles == null ? 'no OpenGL ES on this machine' : null;
-      gles?.close();
+      late Gles gles;
+      setUp(() => gles = Gles.open(version: version)!);
+      tearDown(() => gles.close());
+
+      PixelImage draw(
+        PixelImage picture,
+        List<double> floats, {
+        Uint8List? curves,
+      }) => gles.draw(
+        vertex: vertex,
+        fragment: fragment,
+        picture: picture,
+        table: PixelImage(
+          size: const MediaDimensions(
+            ToneCurveTable.width,
+            ToneCurveTable.height,
+          ),
+          rgba:
+              curves ??
+              Uint8List(ToneCurveTable.width * ToneCurveTable.height * 4),
+        ),
+        uniforms: {
+          'uShadows': [floats[0]],
+          'uHighlights': [floats[1]],
+          'uContrast': [floats[2]],
+          'uFade': [floats[3]],
+          'uSaturation': [floats[4]],
+          'uShadowsTint': floats.sublist(5, 9),
+          'uHighlightsTint': floats.sublist(9, 13),
+          'uExposure': [floats[13]],
+          'uWarmth': [floats[14]],
+          'uVignette': [floats[16]],
+          'uCurves': [if (curves == null) 0 else 1],
+        },
+      );
+
+      // A player draws through the program also when nothing is changed.
+      test('no change leaves every byte', () {
+        final picture = _chart();
+        final untouched = ToneValues.of(AdjustPart()).toFloats();
+        expect(draw(picture, untouched).rgba, picture.rgba);
+      });
 
       for (final MapEntry(key: name, value: part) in _cases.entries) {
         test('$name is within 1 of the reference', () {
-          final gles = Gles.open(version: version)!;
-          addTearDown(gles.close);
           final picture = _chart();
-          final values = ToneValues.of(part);
-          final floats = values.toFloats();
-          final curves = part.curves;
+          final tone = VideoTone.of(part)!;
+          final drawn = draw(picture, tone.values, curves: tone.curves);
 
-          final drawn = gles.draw(
-            vertex: vertex,
-            fragment: fragment,
-            picture: picture,
-            table: ToneCurveTable.of(curves).pixels,
-            uniforms: {
-              'uShadows': [floats[0]],
-              'uHighlights': [floats[1]],
-              'uContrast': [floats[2]],
-              'uFade': [floats[3]],
-              'uSaturation': [floats[4]],
-              'uShadowsTint': floats.sublist(5, 9),
-              'uHighlightsTint': floats.sublist(9, 13),
-              'uExposure': [floats[13]],
-              'uWarmth': [floats[14]],
-              'uVignette': [floats[16]],
-              'uCurves': [if (curves.isIdentity) 0 else 1],
-            },
-          );
-
-          final expected = ToneReference(
-            values,
-            source: picture.size,
-            curves: curves,
-          ).apply(picture);
+          final expected = VideoToneParity.expected(picture, part);
           var most = 0;
           for (var index = 0; index < drawn.rgba.length; index++) {
             final off = (drawn.rgba[index] - expected.rgba[index]).abs();
             if (off > most) most = off;
           }
           expect(most, lessThanOrEqualTo(1));
-        }, skip: skip);
+        });
       }
-    });
+    }, skip: skip);
   }
 }

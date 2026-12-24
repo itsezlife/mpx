@@ -115,20 +115,18 @@ void main() {
         curves: ToneCurves(red: ToneCurve(const [0.2, 0.3, 0.5, 0.7, 1])),
       );
 
-      test('is there on Apple, not elsewhere yet', () async {
+      test('is there where the platform has a player', () async {
         for (final platform in TargetPlatform.values) {
           debugDefaultTargetPlatformOverride = platform;
-          final isApple =
+          final has =
+              platform == TargetPlatform.android ||
               platform == TargetPlatform.iOS ||
               platform == TargetPlatform.macOS;
-          expect(
-            backend.effects,
-            isApple ? VideoTone.support : AdjustSupport.none,
-          );
+          expect(backend.effects, has ? VideoTone.support : AdjustSupport.none);
           final engine = await ready(
             backend.create(clip, withEffects: true)..prepare(),
           );
-          expect(host.live.single.settings.effects, isApple);
+          expect(host.live.single.settings.effects, has);
           engine.dispose();
           await settle();
         }

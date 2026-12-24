@@ -68,8 +68,8 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// retriever, Apple's asset image generator), from the first source that is no
 /// HLS stream.
 ///
-/// Colour changes ([effects]) are drawn into the frames on iOS and macOS, by a
-/// player created with a chain; elsewhere there is none.
+/// Colour changes ([effects]) are drawn into the frames by a player created
+/// with a chain.
 ///
 /// Also brings the platform's audio session ([audioFocus]: Android audio
 /// focus and the noisy-output broadcast, Apple's audio session; macOS has
@@ -260,7 +260,9 @@ final class NativePlayerBackend implements PlayerBackend {
 
   @override
   AdjustSupport get effects => switch (defaultTargetPlatform) {
-    TargetPlatform.iOS || TargetPlatform.macOS => VideoTone.support,
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.macOS => VideoTone.support,
     _ => AdjustSupport.none,
   };
 

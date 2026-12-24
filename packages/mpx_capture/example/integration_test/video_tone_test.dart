@@ -24,7 +24,7 @@ void main() {
 
   const transcoder = PlatformTranscoder();
   const size = MediaDimensions(320, 180);
-  final applies = Platform.isIOS || Platform.isMacOS;
+  final applies = Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
 
   late Directory temp;
   late PixelImage source;

@@ -62,8 +62,7 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 ///
 /// A native side that does not read the edit keys must never see a plan with
 /// `edited` set: it would send the video as if it had not been edited.
-/// `PlatformTranscoder` refuses such a plan on those platforms, and one with
-/// `tone` where that alone is not read yet.
+/// `PlatformTranscoder` refuses such a plan on those platforms.
 final class TranscodePlanEncoder
     extends Converter<TranscodePlan, Map<String, Object?>> {
   /// Creates the encoder.
