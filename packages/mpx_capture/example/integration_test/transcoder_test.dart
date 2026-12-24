@@ -35,6 +35,7 @@ void main() {
       outputDirectory: temp.path,
       reprobeOutputs: true,
       appliesEdits: Platform.isAndroid || Platform.isIOS || Platform.isMacOS,
+      appliesTone: Platform.isIOS || Platform.isMacOS,
     ),
   );
 
