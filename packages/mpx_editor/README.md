@@ -153,6 +153,20 @@ final content = RenderContent(
 );
 ```
 
+A text is typed where it stands: lay `EntityTextField` over the canvas and
+show `entities.value.partUnderEdit` in the preview.
+
+```dart
+EditCanvas(
+  controller: canvas,
+  preview: preview,
+  overlay: EntityTextField(controller: entities, content: content, hint: 'Text'),
+)
+```
+
+Typefaces of your own go to `EntitiesPolicy.typefaces` and to
+`RenderContent.typefaces`; an `EditSession` passes them on by itself.
+
 The video tools work on a `VideoSurface` and what a transcoder read from the
 file:
 
@@ -239,6 +253,11 @@ store.
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform
+- Texts in four styles with a frame around their lines, six typefaces of the
+  system's fonts or your own (`EntityTypefaces`), and your pictures among the
+  letters
+- `EntityTextField`: the text under edit on the canvas, with its lines broken
+  as in the result
 - `VideoEditController`: trim with three handles, a strip that zooms in,
   playback inside the trim, mute, quality steps, cover and avatar still, and
   the size of the result against an upload limit

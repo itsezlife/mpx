@@ -327,6 +327,10 @@ final class EditSession implements ValueListenable<EditSessionState> {
       null => files.sourceOf(id),
     },
     entityPicture: entityPicture,
+    // The ones the texts are edited with, or their lines break elsewhere.
+    typefaces:
+        (policy.entities ?? EntitiesPolicy.forEnvironment(policy.environment))
+            .typefaces,
   );
 
   // --- The engines and the recipe ---------------------------------------------

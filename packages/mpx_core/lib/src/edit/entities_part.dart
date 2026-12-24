@@ -294,7 +294,8 @@ final class EditEntity$Text extends EditEntity {
   /// placement's scale.
   final double size;
 
-  /// Where its lines break, in source pixels, before the placement's scale.
+  /// How wide it may get with its frame, in source pixels, before the
+  /// placement's scale; longer lines break.
   final double maxWidth;
 
   @override

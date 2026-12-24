@@ -34,8 +34,10 @@
   the blur brush is refused for now.
 - Texts, host content and photos over the picture: `EntitiesController`, its
   `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
-  draws them; host content comes through `RenderContent.entityPicture`. Every
-  text is plain letters for now, and a picture inside a text is refused.
+  draws them; host content comes through `RenderContent.entityPicture`.
+- Texts in four styles, with typefaces by key (`EntityTypefaces`) and the
+  host's pictures among the letters, and `EntityTextField` to edit one on the
+  canvas. A large paste gets smaller letters (`EntityPasteFit`).
 - `EditSession` joins the tools without a widget: saved edits open again, one
   undo over all tools, cancel per tool, and Done to an `EditResult` with its
   files. `EditFiles` is where they go, with a fake and a contract suite in

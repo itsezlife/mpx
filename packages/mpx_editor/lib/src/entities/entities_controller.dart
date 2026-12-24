@@ -60,11 +60,11 @@ final class EntitiesController
     EntityTextLook look = const EntityTextLook(),
     EntityTextMeasure? measureText,
   }) : _look = look,
-       _measureText = measureText,
-       _painters = EntityTextPainters(source) {
+       _measureText = measureText {
     final place = environment ?? _thisPlatform;
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
     _environment = policy == null ? place : null;
+    _painters = EntityTextPainters(source, typefaces: _policy.typefaces);
     _entities = [...?part?.entities];
     _reported = _part;
     _state = ValueNotifier(_buildState());
@@ -86,7 +86,7 @@ final class EntitiesController
   final MediaDimensions source;
 
   final EntityTextMeasure? _measureText;
-  final EntityTextPainters _painters;
+  late EntityTextPainters _painters;
   late EntitiesPolicy _policy;
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
@@ -132,6 +132,10 @@ final class EntitiesController
   void _follow(EntitiesPolicy policy) {
     if (policy == _policy) return;
     _finish();
+    if (policy.typefaces != _policy.typefaces) {
+      _painters.dispose();
+      _painters = EntityTextPainters(source, typefaces: policy.typefaces);
+    }
     _policy = policy;
     _publish();
   }
@@ -391,11 +395,15 @@ final class EntitiesController
     _publish();
   }
 
-  /// The text being edited says [text] now, with [pictures] inside it.
+  /// The text being edited says [text] now, with [pictures] inside it. A
+  /// large paste makes its letters smaller ([EntitiesPolicy.pasteFit]).
   void editText(String text, {Iterable<InlinePicture> pictures = const []}) {
     final edited = selected;
     if (_edit == null || edited is! EditEntity$Text) return;
-    _replace(edited.copyWith(text: text, pictures: pictures));
+    final next = edited.copyWith(text: text, pictures: pictures);
+    final isPaste =
+        text.length - edited.text.length >= _policy.pasteFit.leastLetters;
+    _replace(isPaste ? _fitted(next) : next);
     _publish();
   }
 
@@ -1180,6 +1188,26 @@ final class EntitiesController
     if (_isBlank(_find(edit.id))) _remove(edit.id);
   }
 
+  // In the letters' size that lets it be as high as a paste may.
+  EditEntity$Text _fitted(EditEntity$Text text) {
+    final EntityPasteFit(:heightShare, :step) = _policy.pasteFit;
+    final most =
+        _visible.height * heightShare / (_shown.scale * text.placement.scale);
+    final least = math.min(text.size, _policy.minTextSize);
+    var size = text.size;
+    var fitted = text;
+    for (
+      var height = _sizeOf(text).height;
+      height > most && size > least;
+      height = _sizeOf(fitted).height
+    ) {
+      size = math.max(least, size * (step ?? most / height));
+      fitted = text.copyWith(size: size);
+      if (step == null) break;
+    }
+    return fitted;
+  }
+
   static bool _isBlank(EditEntity? entity) =>
       entity is EditEntity$Text && entity.text.trim().isEmpty;
 
@@ -1325,8 +1353,7 @@ final class EntitiesController
     final EntityPlacement(:center, :scale, :angle, :mirrored) =
         entity.placement;
     final size = switch (entity) {
-      EditEntity$Text() =>
-        _measureText?.call(entity) ?? _painters.of(entity).size,
+      EditEntity$Text() => _sizeOf(entity),
       EditEntity$Host(:final baseSize) => baseSize,
       EditEntity$Photo(:final baseSize) => baseSize,
     };
@@ -1340,6 +1367,9 @@ final class EntitiesController
       inset: _policy.frameInset,
     );
   }
+
+  SourceSize _sizeOf(EditEntity$Text text) =>
+      _measureText?.call(text) ?? _painters.of(text).size;
 
   // Nearer to a handle than to the middle: a small entity can still be moved.
   bool _isOnHandle(Offset position) {

@@ -9,3 +9,4 @@ export 'entities_state.dart';
 export 'entity_pick.dart';
 export 'entity_snapping.dart';
 export 'entity_text_look.dart';
+export 'entity_typeface.dart';
