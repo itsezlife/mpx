@@ -10,6 +10,17 @@ import 'video_driver.dart';
 
 void main() {
   group('mute', () {
+    test('takes the choice of a cover away, and gives it back with the '
+        'sound', () {
+      final driver = VideoDriver(limits: const VideoEditLimits(hasCover: true));
+      expect(driver.value.canCover, isTrue);
+      driver.tools.toggleMute();
+      expect(driver.value.canCover, isFalse);
+      expect(driver.tools.openCover(), isNull);
+      driver.tools.toggleMute();
+      expect(driver.value.canCover, isTrue);
+    });
+
     test('silences the video, one step a tap', () {
       final driver = VideoDriver();
       for (var tap = 0; tap < 3; tap++) {

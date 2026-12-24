@@ -70,4 +70,9 @@ final class EditSessionPolicy {
 
   /// How the host's animated content comes out.
   final MotionPolicy? motion;
+
+  /// [video], or the preset for the [environment]; null where no video is
+  /// edited.
+  VideoEditPolicy? get videoHere =>
+      video ?? VideoEditPolicy.forEnvironment(environment);
 }

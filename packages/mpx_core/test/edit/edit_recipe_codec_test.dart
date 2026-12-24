@@ -279,6 +279,8 @@ void main() {
       for (final settings in [
         const ExportSettings(),
         const ExportSettings(photoHd: true),
+        const ExportSettings(cornerRadius: 0),
+        const ExportSettings(cornerRadius: 0.12),
         for (final step in CompressionPreset.values)
           ExportSettings(videoStep: step),
       ]) {
@@ -291,6 +293,14 @@ void main() {
       expect(
         () => codec.decode(const {'v': 1, 'photoHd': 1}),
         _formatErrorNaming('photoHd'),
+      );
+      expect(
+        () => codec.decode(const {
+          'v': 1,
+          'photoHd': false,
+          'cornerRadius': 600000,
+        }),
+        _formatErrorNaming('cornerRadius'),
       );
       expect(
         () => codec.decode(const {

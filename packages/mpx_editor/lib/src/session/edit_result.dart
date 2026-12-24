@@ -22,6 +22,7 @@ final class EditResult {
     this.motionLoss,
     this.animationFile,
     this.animation,
+    this.uploadMargin = 1,
   });
 
   /// The edit. Empty when the user took back all there was: the item is as it
@@ -63,6 +64,12 @@ final class EditResult {
 
   /// What is in the [animationFile].
   final EncodedAnimation? animation;
+
+  /// What the estimated size of an encoded video is multiplied by before it is
+  /// held against an upload limit, as the editor held it
+  /// (`VideoEditPolicy.uploadMargin`). Not of the edit itself: a result read
+  /// from a store has 1.
+  final double uploadMargin;
 
   /// What it is to be sent as.
   EditResultKind get kind {

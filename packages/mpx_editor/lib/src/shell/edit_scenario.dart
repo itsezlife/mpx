@@ -132,7 +132,7 @@ final class EditScenario {
 
   /// The still to make under the user's [settings].
   OutputSpec outputFor(ExportSettings settings) =>
-      settings.photoHd ? hdOutput ?? output : output;
+      settings.outputOf(output, hd: hdOutput);
 
   /// This scenario with the given fields replaced.
   EditScenario copyWith({

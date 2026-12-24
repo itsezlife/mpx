@@ -82,14 +82,15 @@ final class CropController
   CropController._({
     required this.source,
     required GeometryPart? geometry,
-    required this.frame,
+    required CropFrame frame,
     required this.kind,
     required CropPolicy? policy,
     required CropMotion? motion,
     required bool? hasWheel,
     required this.suggestedAngle,
     required EditEnvironment environment,
-  }) : _policy = policy ?? CropPolicy.forEnvironment(environment),
+  }) : _asked = frame,
+       _policy = policy ?? CropPolicy.forEnvironment(environment),
        _environment = policy == null ? environment : null,
        motion = motion ?? CropMotion.forEnvironment(environment),
        _wheelChoice = hasWheel {
@@ -109,7 +110,27 @@ final class CropController
   final MediaDimensions source;
 
   /// The frame the scenario asks for.
-  final CropFrame frame;
+  CropFrame get frame => _asked;
+  CropFrame _asked;
+
+  /// The corners a user may choose for a frame with round ones, as
+  /// [CropShape$RoundedRect.radius]; empty where there is no choice.
+  List<double> get cornerRadii => switch (frame.shape) {
+    CropShape$RoundedRect() => _policy.cornerRadii,
+    CropShape$Rect() || CropShape$Ellipse() => const [],
+  };
+
+  /// Draws a frame with round corners with those of [radius]; another frame
+  /// has none to change.
+  void setCornerRadius(double radius) {
+    if (frame case CropFrame(:final ratio?, shape: CropShape$RoundedRect())) {
+      _asked = CropFrame.locked(
+        ratio: ratio,
+        shape: CropShape.roundedRect(radius),
+      );
+      _publish();
+    }
+  }
 
   /// What is cropped.
   final EditSourceKind kind;

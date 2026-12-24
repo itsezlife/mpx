@@ -123,7 +123,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
     const EditSessionState$Loading(),
   );
   final ValueNotifier<EditRecipe?> _recipe = ValueNotifier(null);
-  final ExportSettings _openedSettings;
+  // With what a tool chose for the user, which is no change of theirs.
+  ExportSettings _openedSettings;
   final ValueNotifier<ExportSettings> _settings;
   final Completer<EditSessionState> _loaded = Completer();
   final Completer<EditResult?> _result = Completer();
@@ -344,6 +345,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
         EditPreview$Video() || null => null,
       },
     );
+    _openCorners(engines.crop);
     // What the brief fixes (the frame, a video's length) is on the item from
     // the start, and so no change of the user's.
     _opened = recipe
@@ -546,6 +548,26 @@ final class EditSession implements ValueListenable<EditSessionState> {
     }
   }
 
+  // Those of an earlier edit, or the first the user could choose.
+  void _openCorners(CropController crop) {
+    final radii = crop.cornerRadii;
+    if (radii.isEmpty) return;
+    final radius = _settings.value.cornerRadius ?? radii.first;
+    _openedSettings = _settings.value = _settings.value.withCornerRadius(
+      radius,
+    );
+    crop.setCornerRadius(radius);
+  }
+
+  /// Rounds the corners the picture is cut to by [radius], one of
+  /// `CropController.cornerRadii`. A setting as [setPhotoHd] is; nothing where
+  /// there is no choice.
+  void setCornerRadius(double radius) {
+    if (!_isEditing || !crop.cornerRadii.contains(radius)) return;
+    _settings.value = _settings.value.withCornerRadius(radius);
+    crop.setCornerRadius(radius);
+  }
+
   /// Takes the [bytes] of an encoded picture the recipe will name, such as a
   /// photo to lay over the picture, and gives their name.
   ///
@@ -668,6 +690,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
 
   bool get _hasOtherSettings =>
       _settings.value.photoHd != _openedSettings.photoHd ||
+      _settings.value.cornerRadius != _openedSettings.cornerRadius ||
       (video != null && video!.chosenStep != _openedSettings.videoStep);
 
   Future<void> _finish(CancellationToken token) async {
@@ -824,6 +847,8 @@ final class _ResultMaking {
         motion: motion,
         animationFile: animated?.$1,
         animation: animated?.$2,
+        uploadMargin: (_session.policy.videoHere ?? VideoEditPolicy.$Android)
+            .uploadMargin,
         motionLoss: switch (scene) {
           null => null,
           _ when animated != null => null,
@@ -1249,8 +1274,7 @@ final class _Engines {
             source: source,
             sourceBytes: sourceBytes,
             policy:
-                policy.video ??
-                VideoEditPolicy.forEnvironment(environment) ??
+                policy.videoHere ??
                 (throw UnsupportedError('No video is edited here.')),
             limits: brief.videoLimits,
             memory: memory,

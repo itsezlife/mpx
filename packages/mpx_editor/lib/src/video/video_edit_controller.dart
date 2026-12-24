@@ -798,6 +798,8 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
       isMuted: _isMuted,
       canCover:
           limits.hasCover &&
+          // It goes as an animation, which has none.
+          !_isMuted &&
           (_source.duration >= policy.coverFrom || _cover != null),
       quality: quality,
       output: output,

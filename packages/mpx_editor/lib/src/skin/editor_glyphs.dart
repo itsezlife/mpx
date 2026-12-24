@@ -21,6 +21,7 @@ final class EditorGlyphs {
     this.turn = const EditorGlyph.icon(Icons.rotate_90_degrees_ccw_rounded),
     this.mirror = const EditorGlyph.icon(Icons.flip_rounded),
     this.ratios = const EditorGlyph.icon(Icons.aspect_ratio_rounded),
+    this.corners = const EditorGlyph.icon(Icons.rounded_corner_rounded),
     this.adjust = const EditorGlyph.icon(Icons.tune_rounded),
     this.tints = const EditorGlyph.icon(Icons.palette_outlined),
     this.blur = const EditorGlyph.icon(Icons.water_drop_outlined),
@@ -77,6 +78,9 @@ final class EditorGlyphs {
 
   /// [EditTool.ratios].
   final EditorGlyph ratios;
+
+  /// The choice of the corners.
+  final EditorGlyph corners;
 
   // --- Colour ---
 

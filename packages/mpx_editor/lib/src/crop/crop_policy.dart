@@ -181,6 +181,7 @@ final class CropWheelHold {
 /// | wheel | ±45°, notches | ±45°, photo only | none | ±90°, hold near 0 |
 /// | [turn] | back, from the whole | back, as it is | on, as it is | back, straightened |
 /// | [reset] | yes | yes, and auto | no | no |
+/// | [cornerRadii] | none | none | four | none |
 ///
 /// A frame the scenario fixed ([CropFrame.isLocked]) takes [fixedManner] and
 /// [fixedMaxZoom], and has no grid, no wheel, and handles only when the frame
@@ -223,6 +224,7 @@ final class CropPolicy {
     this.gridWhileTurning = CropGrid.fine,
     this.reset = true,
     this.auto = false,
+    this.cornerRadii = const [],
   });
 
   /// Android's behaviour.
@@ -275,6 +277,7 @@ final class CropPolicy {
     gridWhileMoving: CropGrid.none,
     gridWhileTurning: CropGrid.none,
     reset: false,
+    cornerRadii: [0.3, 0.2, 0.12, 0],
   );
 
   /// A browser's behaviour, on a phone or a computer; [forEnvironment] gives
@@ -418,6 +421,11 @@ final class CropPolicy {
   /// Whether the suggested angle is offered on an untouched picture.
   final bool auto;
 
+  /// The corners the user may choose for a frame the scenario gave round ones,
+  /// as fractions of its shorter side; the first is what it opens with. Empty
+  /// for the scenario's own and no choice.
+  final List<double> cornerRadii;
+
   /// This policy with the given fields replaced.
   CropPolicy copyWith({
     CropManner? manner,
@@ -445,6 +453,7 @@ final class CropPolicy {
     CropGrid? gridWhileTurning,
     bool? reset,
     bool? auto,
+    List<double>? cornerRadii,
   }) => CropPolicy(
     manner: manner ?? this.manner,
     fixedManner: fixedManner ?? this.fixedManner,
@@ -471,6 +480,7 @@ final class CropPolicy {
     gridWhileTurning: gridWhileTurning ?? this.gridWhileTurning,
     reset: reset ?? this.reset,
     auto: auto ?? this.auto,
+    cornerRadii: cornerRadii ?? this.cornerRadii,
   );
 
   @override
@@ -500,7 +510,8 @@ final class CropPolicy {
       other.gridWhileResizing == gridWhileResizing &&
       other.gridWhileTurning == gridWhileTurning &&
       other.reset == reset &&
-      other.auto == auto;
+      other.auto == auto &&
+      listEquals(other.cornerRadii, cornerRadii);
 
   @override
   int get hashCode => Object.hashAll([
@@ -529,5 +540,6 @@ final class CropPolicy {
     gridWhileTurning,
     reset,
     auto,
+    Object.hashAll(cornerRadii),
   ]);
 }

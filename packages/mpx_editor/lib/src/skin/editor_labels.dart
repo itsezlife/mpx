@@ -38,6 +38,11 @@ final class EditorLabels {
     this.ratioFree = 'Free',
     this.ratioOriginal = 'Original',
     this.ratioSquare = 'Square',
+    this.corners = 'Corners',
+    this.cornersLarge = 'Large',
+    this.cornersMedium = 'Medium',
+    this.cornersSmall = 'Small',
+    this.cornersNone = 'None',
     this.adjust = 'Adjust',
     this.tints = 'Tints',
     this.blur = 'Blur',
@@ -195,6 +200,21 @@ final class EditorLabels {
 
   /// The ratio 1:1.
   final String ratioSquare;
+
+  /// The choice of the corners a picture is cut to.
+  final String corners;
+
+  /// The roundest of the [corners], from a quarter of the shorter side.
+  final String cornersLarge;
+
+  /// Those from a sixth.
+  final String cornersMedium;
+
+  /// Any smaller.
+  final String cornersSmall;
+
+  /// Square ones.
+  final String cornersNone;
 
   // --- Colour ---
 
@@ -465,5 +485,13 @@ final class EditorLabels {
     CropRatio$Original() => ratioOriginal,
     CropRatio$Of(width: 1, height: 1) => ratioSquare,
     CropRatio$Of(:final width, :final height) => '$width:$height',
+  };
+
+  /// The name of corners of [radius], a fraction of the shorter side.
+  String nameOfCorners(double radius) => switch (radius) {
+    0 => cornersNone,
+    < 1 / 6 => cornersSmall,
+    < 1 / 4 => cornersMedium,
+    _ => cornersLarge,
   };
 }

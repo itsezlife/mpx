@@ -125,7 +125,8 @@ final class EditRecipeBytesCodec extends Codec<EditRecipe, List<int>> {
 }
 
 /// An [ExportSettings] to and from its stored map: `v`, `videoStep` (a
-/// [CompressionPreset] by name, left out when none was chosen), `photoHd`.
+/// [CompressionPreset] by name, left out when none was chosen), `photoHd`,
+/// `cornerRadius` (a fraction, left out when none was chosen).
 /// It fails as [EditRecipeCodec] does.
 final class ExportSettingsCodec
     extends Codec<ExportSettings, Map<String, Object?>> {
@@ -281,6 +282,7 @@ abstract final class _Key {
 
   // Export settings.
   static const String videoStep = 'videoStep';
+  static const String cornerRadius = 'cornerRadius';
   static const String photoHd = 'photoHd';
 
   // Motion.
@@ -548,6 +550,10 @@ final class _SettingsEncoder
     _Key.version: _version,
     _Key.videoStep: ?input.videoStep?.name,
     _Key.photoHd: input.photoHd,
+    _Key.cornerRadius: ?switch (input.cornerRadius) {
+      final radius? => EditGrid.fractionUnits(radius),
+      null => null,
+    },
   };
 }
 
@@ -899,6 +905,7 @@ final class _SettingsDecoder
           ? read.byName(CompressionPreset.values, _Key.videoStep)
           : null,
       photoHd: read.flag(_Key.photoHd),
+      cornerRadius: read.optionalFraction(_Key.cornerRadius, min: 0, max: 0.5),
     );
     read.close();
     return settings;
