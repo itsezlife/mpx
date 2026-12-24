@@ -18,8 +18,15 @@ final class FakeEditFiles implements EditFiles {
   /// Fails every write with this, while it is set.
   Exception? failure;
 
+  /// Where [pathOf] says the files are, for what is only told of them; none
+  /// is there.
+  String? directory;
+
   @override
-  String? pathOf(RecipeAssetId name) => null;
+  String? pathOf(RecipeAssetId name) => switch (directory) {
+    final directory? => '$directory/${name.value}',
+    null => null,
+  };
 
   @override
   EditSource sourceOf(RecipeAssetId name) =>

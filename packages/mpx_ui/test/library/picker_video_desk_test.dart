@@ -125,6 +125,40 @@ void main() {
     expect(d.resultOf(_video)!.recipe.video!.muted, isTrue);
   });
 
+  group('what changes while the files are made is made too', () {
+    // Whoever waits, for these files or for the next, gets the last edit.
+    final ways = <String, Future<void> Function(PickerEditorDriver d)>{
+      'for the one who asked before it': (d) => d.desk.save(),
+      'for a send that waited before it': (d) => d.editor.settled,
+      'for the one who asks after it': (d) async {
+        d.desk.save().ignore();
+        await null;
+        await d.desk.save();
+      },
+      'when the page goes': (d) {
+        final desk = d.desk;
+        desk.save().ignore();
+        return Future.microtask(d.editor.closeDesk).then((_) => desk.closed);
+      },
+    };
+    ways.forEach((name, way) {
+      testWidgets(name, (tester) async {
+        final d = PickerEditorDriver(hasVideos: true);
+        await d.showVideo(tester);
+        final tools = d.tools..toggleMute();
+        var isDone = false;
+        way(d).then((_) => isDone = true).ignore();
+        expect(d.changes, isEmpty, reason: 'under way');
+        tools.moveHandle(VideoHandle.end, _s * 8);
+        await d.until(tester, () => isDone);
+        final VideoPart(:muted, :trim) = d.resultOf(_video)!.recipe.video!;
+        expect((muted, trim?.end), (true, _s * 8));
+        await tester.pump(_s);
+        expect(d.changes, hasLength(2), reason: 'one more run, for all');
+      });
+    });
+  });
+
   testWidgets('files that cannot be made are told, and the next change makes '
       'them', (tester) async {
     final d = PickerEditorDriver(hasVideos: true);
@@ -208,6 +242,11 @@ void main() {
             ..leave(d.page)
             ..closeDesk();
           await d.until(tester, () => d.lent == 0);
+          expect(
+            d.editor.notice.value,
+            const EditNotice$NotFinished(EditLeftOpen()),
+          );
+          await tester.pump(EditSurfaceController.noticeTime);
         } else {
           d.surface.cancel();
           await d.until(tester, () => d.state is PickerEditState$Open);
@@ -224,6 +263,65 @@ void main() {
         expect(recipe.video!.muted, isTrue);
         expect(d.page.isHeld, isFalse);
       }
+    });
+
+    testWidgets('says so when its change is lost, and only then', (
+      tester,
+    ) async {
+      for (final (name, act, isLost)
+          in <(String, void Function(PickerEditorDriver), bool)>[
+            ('a change in the tool', (d) => d.draw(), true),
+            ('nothing changed', (d) {}, false),
+            (
+              'accepted, on its way out',
+              (d) => d
+                ..draw()
+                ..surface.accept(),
+              false,
+            ),
+            (
+              'taken back',
+              (d) => d
+                ..draw()
+                ..surface.session.undo(),
+              false,
+            ),
+          ]) {
+        // Whichever the host tells of first.
+        for (final isDeskFirst in [false, true]) {
+          final d = PickerEditorDriver(hasVideos: true);
+          await d.showVideo(tester);
+          await d.goInto(tester, asset: _video);
+          act(d);
+          if (isDeskFirst) {
+            d.editor
+              ..closeDesk()
+              ..leave(d.page);
+          } else {
+            d.editor
+              ..leave(d.page)
+              ..closeDesk();
+          }
+          await d.until(tester, () => d.lent == 0);
+          expect(
+            d.editor.notice.value,
+            isLost ? isA<EditNotice$NotFinished>() : isNull,
+            reason: '$name, desk first: $isDeskFirst',
+          );
+          await tester.pump(EditSurfaceController.noticeTime);
+        }
+      }
+    });
+
+    testWidgets('dropped with its item, it is no loss', (tester) async {
+      final d = PickerEditorDriver(hasVideos: true);
+      await d.showVideo(tester);
+      await d.goInto(tester, asset: _video);
+      d
+        ..draw()
+        ..editor.drop(_key);
+      await d.until(tester, () => d.editor.desk.value?.isOpen ?? false);
+      expect(d.editor.notice.value, isNull);
     });
 
     testWidgets('closes the quality steps or the choice of a cover first', (

@@ -248,6 +248,7 @@ void main() {
       VideoPart? video,
       ExportSettings settings = const ExportSettings(),
       RecipeAssetId? overlay,
+      RecipeAssetId? still,
     }) => PreparationInput(
       path(name),
       edits: PreparationEdits(
@@ -259,6 +260,7 @@ void main() {
         ),
         settings: settings,
         overlay: overlay,
+        still: still,
         directory: directory.path,
       ),
     );
@@ -279,6 +281,43 @@ void main() {
       expect(prepared.dimensions, const MediaDimensions(360, 640));
       expect(prepared.isOriginal, isFalse);
       expect(codec.posters.single.$1, prepared.path);
+    });
+
+    test('its still is the thumbnail, whether samples are drawn or go as '
+        'they are, and the first frame stands in when it is gone', () async {
+      final still = RecipeAssetId('still.jpg');
+      for (final (geometry, exists) in [
+        (turned, true),
+        (null, true),
+        (turned, false),
+        (null, false),
+      ]) {
+        codec
+          ..stills.clear()
+          ..encodes.clear()
+          ..posters.clear();
+        if (exists) {
+          codec.stills[path('still.jpg')] = const StillSource(
+            dimensions: MediaDimensions(720, 1280),
+            byteSize: 5000,
+          );
+        }
+        final prepared = await preparer
+            .prepare(
+              edited('clip.mp4', geometry: geometry, still: still),
+              const PreparationIntent.video(),
+              PreparationPolicy.$IOS,
+            )
+            .result;
+        expect(prepared.isOriginal, geometry == null);
+        expect(codec.encodes.map((call) => call.path), [path('still.jpg')]);
+        expect(codec.posters, hasLength(exists ? 0 : 1));
+        if (exists) {
+          expect(prepared.thumbnail, isNotNull);
+          final size = prepared.thumbnailDimensions!;
+          expect(size.height, greaterThan(size.width));
+        }
+      }
     });
 
     test('muted has no sound and plays as an animation', () async {

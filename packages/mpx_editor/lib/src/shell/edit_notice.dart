@@ -62,12 +62,13 @@ final class EditNotice$NotRestored extends EditNotice {
   int get hashCode => Object.hash(EditNotice$NotRestored, cause);
 }
 
-/// Finishing failed; the edit is still there.
+/// An edit has no files: making them failed, and it is still there, or it was
+/// lost with its page ([EditLeftOpen]).
 final class EditNotice$NotFinished extends EditNotice {
   /// Creates the notice.
   const EditNotice$NotFinished(this.error);
 
-  /// Why: `EditSessionState$Editing.failure`.
+  /// Why: `EditSessionState$Editing.failure`, or an [EditLeftOpen].
   final Object error;
 
   @override
@@ -76,6 +77,18 @@ final class EditNotice$NotFinished extends EditNotice {
 
   @override
   int get hashCode => Object.hash(EditNotice$NotFinished, error);
+}
+
+/// Why an edit was not finished: its page went while the user was in a tool.
+///
+/// What was done in a tool counts once the tool is accepted. A page that goes
+/// first takes it along, as leaving the tool without accepting it does.
+final class EditLeftOpen implements Exception {
+  /// Creates the reason.
+  const EditLeftOpen();
+
+  @override
+  String toString() => 'EditLeftOpen: the page went while a tool was open';
 }
 
 /// Nothing more can be drawn, or erased from a cutout: the policy's most

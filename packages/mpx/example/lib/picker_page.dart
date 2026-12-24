@@ -54,9 +54,18 @@ class _PickerPageState extends State<PickerPage> {
   static final String _edits = '${Directory.systemTemp.path}/mpx_example_edits';
   late final EditFiles _editFiles = EditFiles.directory(_edits);
   static const Transcoder _transcoder = PlatformTranscoder();
+  static final bool _makesVideos =
+      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
   late final PickerEditor _editor = PickerEditor(
     sourceOf: _originalOf,
     videoOf: widget.players == null ? null : _videoOf,
+    excerpts: _makesVideos
+        ? CaptureVideoExcerpts(
+            transcoder: _transcoder,
+            outputDirectory:
+                '${Directory.systemTemp.path}/mpx_example_excerpts',
+          )
+        : null,
     files: _editFiles,
     encoder: const PlatformPixelEncoder(),
     onChanged: (key, result) {
@@ -151,8 +160,9 @@ class _PickerPageState extends State<PickerPage> {
     final SourceVideo source;
     try {
       source = await _transcoder.probe(path);
-    } finally {
+    } on Object {
       release();
+      rethrow;
     }
     final surface = PlayerVideoSurface(
       pool: players,
@@ -163,7 +173,12 @@ class _PickerPageState extends State<PickerPage> {
       surface: surface,
       source: source,
       sourceBytes: asset.byteSize,
-      onRelease: surface.release,
+      path: path,
+      players: players,
+      onRelease: () {
+        surface.release();
+        release();
+      },
     );
   }
 
@@ -208,6 +223,8 @@ class _PickerPageState extends State<PickerPage> {
               recipe: result.recipe,
               settings: result.settings,
               overlay: result.overlay,
+              motion: result.motion,
+              still: result.stillFile,
               directory: _edits,
             ),
           ),

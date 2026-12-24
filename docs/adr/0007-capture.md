@@ -220,6 +220,11 @@ native AAC, which stays LGPL.
   the shutter and the quarter the photo was saved in, one Dart rule
   (`CameraTilt`) makes the angle for both platforms. Nothing is written into
   the file, so a library photo has none.
+- An excerpt (`TranscodeRequest.excerpt`) is the plan of the whole video with
+  another range and an explicit frame rate; `CaptureVideoExcerpts` serves it to
+  an editor. All transcoders of the process share one order: an export cancels
+  a running excerpt, and an excerpt asked for during an export fails as `busy`.
+  The rule is in Dart, before the native queue, so it holds on every platform.
 
 ## Open in implementation
 

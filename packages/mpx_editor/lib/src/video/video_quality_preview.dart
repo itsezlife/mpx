@@ -1,0 +1,553 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/video/video_edit_controller.dart';
+import 'package:mpx_editor/src/video/video_edit_policy.dart';
+import 'package:mpx_editor/src/video/video_edit_state.dart';
+import 'package:mpx_editor/src/video/video_seeker.dart';
+
+/// The video in the quality the user chose, seen before it is sent: a short
+/// range from where it stands, exported as the whole would be, whose picture
+/// takes the place of the video's own.
+///
+/// The original stays the video: it keeps its sound, its playhead and its
+/// controls, and plays on beneath. The excerpt is a silent picture that is
+/// brought to the original's frame, or beside it as it plays, and only then
+/// shown; so neither the time nor the picture jumps, and to stop is to show
+/// the original again.
+///
+/// ```dart
+/// final preview = VideoQualityPreview(
+///   video: video,
+///   path: '/picked/clip.mp4',
+///   excerpts: excerpts,
+///   open: (path) => ...,
+/// );
+/// // Once the choice stands and its edit has its files:
+/// if (preview.value is QualityPreviewPhase$Chosen) preview.begin(edits);
+/// ```
+///
+/// ## Phases
+///
+/// | | another step | [begin] | made | aligned | failed | past the range | steps closed |
+/// | --- | --- | --- | --- | --- | --- | --- | --- |
+/// | idle | chosen | | | | | | |
+/// | chosen | chosen | making | | | | | idle |
+/// | making | chosen | | aiming | | idle | idle when made | idle |
+/// | aiming | chosen | | | showing | idle | idle | idle |
+/// | showing | chosen | | | | idle | idle | idle |
+///
+/// A step that sends the video as it is has nothing to show and leads to
+/// idle. A failure is not told: the original is still there. A moved
+/// playhead, a start and a pause are followed, over the original.
+///
+/// [VideoEditPolicy.previewLength] is the length of the range; without one the
+/// preview stays idle.
+final class VideoQualityPreview
+    implements ValueListenable<QualityPreviewPhase> {
+  /// Creates the preview of the untouched video at [path], edited by [video].
+  ///
+  /// [open] opens a finished excerpt for it. Dispose of it before [video] and
+  /// its surface.
+  VideoQualityPreview({
+    required VideoEditController video,
+    required this.path,
+    required VideoExcerpts excerpts,
+    required QualityPreviewOpener open,
+    @visibleForTesting VideoTimerStart startTimer = Timer.new,
+  }) : _video = video,
+       _excerpts = excerpts,
+       _open = open,
+       _startTimer = startTimer,
+       _seen = video.chosenStep {
+    _video.addListener(_onVideo);
+  }
+
+  /// How often the two pictures are compared.
+  static const Duration _tickTime = Duration(milliseconds: 50);
+
+  /// How long a playing excerpt settles before it is compared.
+  static const Duration _settleTime = Duration(milliseconds: 150);
+
+  /// How far ahead of a playing original the excerpt waits for it, at first
+  /// and at most: a seek has to land meanwhile.
+  static const Duration _leadFrom = Duration(milliseconds: 300);
+  static const Duration _leadTo = Duration(milliseconds: 1200);
+
+  /// How long before its range ends a playing excerpt goes: before it runs
+  /// out of frames.
+  static const Duration _endMargin = Duration(milliseconds: 120);
+
+  /// The ticks and the attempts after which it is given up.
+  static const int _patience = 120;
+  static const int _attempts = 5;
+
+  /// The original's file.
+  final String path;
+
+  final VideoEditController _video;
+  final VideoExcerpts _excerpts;
+  final QualityPreviewOpener _open;
+  final VideoTimerStart _startTimer;
+
+  final ValueNotifier<QualityPreviewPhase> _phase = ValueNotifier(
+    const QualityPreviewPhase$Idle(),
+  );
+  final Set<Future<void>> _releases = {};
+  CompressionPreset? _seen;
+  bool _isDisposed = false;
+
+  VideoExcerpt? _excerpt;
+  QualityPreviewPlayer? _player;
+
+  @override
+  QualityPreviewPhase get value => _phase.value;
+
+  @override
+  void addListener(VoidCallback listener) => _phase.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _phase.removeListener(listener);
+
+  /// Completes once every excerpt that ended has given its file, its player
+  /// and the encoder back.
+  Future<void> get released async {
+    while (_releases.isNotEmpty) {
+      await Future.wait(_releases.toList());
+    }
+  }
+
+  /// Makes the excerpt of the chosen step: [edits] are what sending the video
+  /// now would apply. Taken only while a choice waits for it, and only when
+  /// [edits] have the step chosen last.
+  void begin(PreparationEdits edits) {
+    if (value is! QualityPreviewPhase$Chosen ||
+        edits.settings.videoStep != _video.value.quality.step) {
+      return;
+    }
+    final range = _rangeAt(_at);
+    final excerpt = _excerpts.make(path, edits: edits, range: range);
+    _excerpt = excerpt;
+    _phase.value = QualityPreviewPhase$Making(range);
+    unawaited(_watch(excerpt, range));
+  }
+
+  /// Shows the original again, and lets go of what was made. The next choice
+  /// starts anew.
+  void stop() => _enter(const QualityPreviewPhase$Idle());
+
+  /// Stops for good. Wait for [released] before the original's file goes.
+  void dispose() {
+    if (_isDisposed) return;
+    _video.removeListener(_onVideo);
+    stop();
+    _isDisposed = true;
+    _phase.dispose();
+  }
+
+  // --- What the user does -----------------------------------------------------
+
+  void _onVideo() {
+    final step = _video.chosenStep;
+    final isChoosing = _video.value.phase is VideoEditPhase$ChoosingQuality;
+    final isNew = step != _seen;
+    _seen = step;
+    if (!isChoosing || _video.policy.previewLength == null) return stop();
+    if (!isNew) return;
+    _enter(
+      _video.value.output.compression.passthrough
+          ? const QualityPreviewPhase$Idle()
+          : const QualityPreviewPhase$Chosen(),
+    );
+  }
+
+  // To a phase without an excerpt: what there was goes.
+  void _enter(QualityPreviewPhase phase) {
+    if (_isDisposed) return;
+    final (player, excerpt) = (_player, _excerpt);
+    _player = null;
+    _excerpt = null;
+    _ticker?.cancel();
+    _next?.cancel();
+    // The original shows before its stand-in goes.
+    _phase.value = phase;
+    if (excerpt == null) return;
+    final release = _giveBack(player, excerpt);
+    _releases.add(release);
+    release.whenComplete(() => _releases.remove(release)).ignore();
+  }
+
+  static Future<void> _giveBack(
+    QualityPreviewPlayer? player,
+    VideoExcerpt excerpt,
+  ) async {
+    await player?.release();
+    await excerpt.release();
+  }
+
+  Future<void> _watch(VideoExcerpt excerpt, VideoTrim range) async {
+    final String file;
+    try {
+      file = await excerpt.file;
+    } on PreparationException {
+      if (identical(_excerpt, excerpt)) stop();
+      return;
+    }
+    if (!identical(_excerpt, excerpt)) return;
+    if (_at < range.start || _at > range.end) return stop();
+    final player = _player = _open(file);
+    _phase.value = QualityPreviewPhase$Aiming(range, player.surface);
+    _startup = Duration.zero;
+    _lead = _leadFrom;
+    _tries = 0;
+    _await();
+    _tick();
+  }
+
+  // --- The range --------------------------------------------------------------
+
+  // How long one frame shows, in microseconds.
+  double get _frameUs =>
+      Duration.microsecondsPerSecond /
+      (_video.source.frameRate ?? 25).clamp(1, 1000);
+
+  Duration get _frame => Duration(microseconds: _frameUs.round());
+
+  /// Where the original plays, or the time of the frame it stands on.
+  Duration get _at {
+    final surface = _video.surface;
+    if (surface.state.value.playing) return surface.position;
+    // It knows; an even rate is a guess, worse the longer the video is.
+    return surface.standingAt.value ?? _frameAt(surface.position);
+  }
+
+  // The time of the frame that shows at [time], which may be a rounding short
+  // of it.
+  Duration _frameAt(Duration time) => Duration(
+    microseconds: ((time.inMicroseconds / _frameUs + 0.05).floor() * _frameUs)
+        .round(),
+  );
+
+  // From half a frame before the one that shows: frames are sampled at their
+  // middle then, where no rounding takes the one beside it.
+  VideoTrim _rangeAt(Duration time) {
+    final VideoTrim(:start, :end) = _video.value.range;
+    final length = _video.policy.previewLength!;
+    if (end - start <= length) return VideoTrim(start, end);
+    var from = time - _frame ~/ 2;
+    if (from + length > end) from = end - length;
+    if (from < start) from = start;
+    return VideoTrim(from, from + length);
+  }
+
+  // Where in the excerpt the frame of [time] is. An encoder keeps each frame's
+  // own time or samples them at an even rate from the start; this is the
+  // middle of what both agree on.
+  Duration _inExcerpt(Duration time, VideoTrim range) {
+    final own = (time - range.start).inMicroseconds;
+    final sampled = math.max(0, (own / _frameUs - 0.05).ceil()) * _frameUs;
+    final middle = Duration(
+      microseconds: math.max(0, (sampled + own + _frameUs) / 2).round(),
+    );
+    final last = range.duration - _frame ~/ 4;
+    return middle > last ? last : middle;
+  }
+
+  bool _isSameFrame(Duration one, Duration other) =>
+      (one - other).abs() < _frame ~/ 2;
+
+  // --- Bringing it to the original ----------------------------------------------
+
+  Timer? _ticker;
+  Timer? _next;
+  int _waited = 0;
+  int _tries = 0;
+
+  // Where the excerpt waits, in the source's time; null to aim anew.
+  Duration? _target;
+  bool _isForPlaying = false;
+  int _landed = 0;
+  bool _isRunning = false;
+  Duration _lead = _leadFrom;
+  // How long the player takes from the command to the first frame that moves.
+  Duration _startup = Duration.zero;
+  Duration _last = Duration.zero;
+
+  void _tick() {
+    _ticker = _startTimer(_tickTime, _tick);
+    switch (value) {
+      case QualityPreviewPhase$Aiming(:final range, :final surface):
+        _lookAiming(range, surface);
+      case QualityPreviewPhase$Showing(:final range, :final surface):
+        _lookShowing(range, surface);
+      case QualityPreviewPhase$Idle() ||
+          QualityPreviewPhase$Chosen() ||
+          QualityPreviewPhase$Making():
+    }
+  }
+
+  // Whether there is nothing more to see: the original left the range, or
+  // one of the two cannot play.
+  bool _isOver(VideoTrim range, VideoSurface excerpt) {
+    final original = _video.surface.state.value;
+    final end = original.playing ? range.end - _endMargin : range.end;
+    return original is VideoSurfaceState$Failed ||
+        excerpt.state.value is VideoSurfaceState$Failed ||
+        _at + _frame < range.start ||
+        _at > end;
+  }
+
+  void _lookAiming(VideoTrim range, VideoSurface excerpt) {
+    if (_isOver(range, excerpt) || ++_waited > _patience) return stop();
+    if (excerpt.state.value is! VideoSurfaceState$Ready) return;
+    final playing = _video.surface.state.value.playing;
+    final target = _target;
+    if (target == null || playing != _isForPlaying) {
+      return _aim(range, excerpt);
+    }
+    if (_isRunning || (_next?.isActive ?? false)) return;
+    if (!playing) {
+      if (!_isSameFrame(_at, target)) return _aim(range, excerpt);
+      if (!_standsAt(target, range, excerpt)) {
+        _landed = 0;
+        // Twice: the frame is in the picture a moment after it is told.
+      } else if (++_landed > 1) {
+        _show(range, excerpt);
+      }
+      return;
+    }
+    final left = target - _at - _startup;
+    if (left < Duration.zero) {
+      if (_lead < _leadTo) _lead *= 2;
+      return _aim(range, excerpt);
+    }
+    if (_isNear(target, range, excerpt)) {
+      _next = _startTimer(left, () => _run(range, excerpt));
+    }
+  }
+
+  void _await() {
+    _target = null;
+    _waited = 0;
+    _isRunning = false;
+    _next?.cancel();
+  }
+
+  void _aim(VideoTrim range, VideoSurface excerpt) {
+    if (_tries > _attempts) return stop();
+    _next?.cancel();
+    _isRunning = false;
+    _landed = 0;
+    _isForPlaying = _video.surface.state.value.playing;
+    final target = _target = _isForPlaying ? _at + _lead : _at;
+    if (_isForPlaying) {
+      _tries++;
+      if (target > range.end - _endMargin) return stop();
+    }
+    excerpt
+      ..pause()
+      ..seekTo(
+        _isForPlaying ? target - range.start : _inExcerpt(target, range),
+      );
+  }
+
+  // Whether the excerpt's picture is the frame of [target].
+  bool _standsAt(Duration target, VideoTrim range, VideoSurface excerpt) {
+    final stands = excerpt.standingAt.value;
+    if (stands == null) return false;
+    final aimed = _inExcerpt(target, range);
+    // A frame that shows for long is told by its own time.
+    final own = target - range.start;
+    final least = (own < aimed ? own : aimed - _frame) - _frame ~/ 4;
+    return stands >= least && stands <= aimed + _frame ~/ 4;
+  }
+
+  bool _isNear(Duration target, VideoTrim range, VideoSurface excerpt) {
+    final stands = excerpt.standingAt.value;
+    if (stands == null) return false;
+    return (stands - (target - range.start)).abs() <
+        _frame * 2 + const Duration(milliseconds: 100);
+  }
+
+  // The original reaches the frame the excerpt waits on.
+  void _run(VideoTrim range, VideoSurface excerpt) {
+    if (!_video.surface.state.value.playing) return _await();
+    _isRunning = true;
+    excerpt.play();
+    _next = _startTimer(_settleTime, () {
+      if (!_video.surface.state.value.playing || _isOver(range, excerpt)) {
+        return _await();
+      }
+      final ahead = _aheadOf(range, excerpt);
+      // Finer at first: how long a start takes is learnt from each.
+      final most = _tries < _attempts - 1 ? _tolerance ~/ 2 : _tolerance;
+      if (ahead.abs() <= most) return _show(range, excerpt);
+      _startup -= ahead;
+      if (_startup < Duration.zero) _startup = Duration.zero;
+      if (_startup > _leadFrom) _startup = _leadFrom;
+      _aim(range, excerpt);
+    });
+  }
+
+  // How far the playing excerpt is before the original.
+  Duration _aheadOf(VideoTrim range, VideoSurface excerpt) =>
+      range.start + excerpt.position - _video.surface.position;
+
+  // About a frame, which the eye takes for the same picture.
+  Duration get _tolerance =>
+      Duration(microseconds: _frameUs.clamp(20000, 40000).round());
+
+  // --- Shown --------------------------------------------------------------------
+
+  void _show(VideoTrim range, VideoSurface excerpt) {
+    _last = _at;
+    _landed = 0;
+    _tries = 0;
+    _phase.value = QualityPreviewPhase$Showing(range, excerpt);
+  }
+
+  void _lookShowing(VideoTrim range, VideoSurface excerpt) {
+    if (_isOver(range, excerpt)) return stop();
+    final playing = _video.surface.state.value.playing;
+    final at = _at;
+    final (last, wasPlaying) = (_last, _isForPlaying);
+    _last = at;
+    _isForPlaying = playing;
+    if (playing != wasPlaying) {
+      _landed = 0;
+      if (playing) return excerpt.play();
+      _target = at;
+      excerpt
+        ..pause()
+        ..seekTo(_inExcerpt(at, range));
+      return;
+    }
+    if (!playing) {
+      if (!_isSameFrame(at, _target ?? last)) _aimAgain(range, excerpt);
+      return;
+    }
+    // Round the loop's end: past the range, though inside of it again.
+    if (at + _frame < last) return stop();
+    // Both start at their own pace; a moment decides nothing.
+    if (++_landed * _tickTime.inMilliseconds < _settleTime.inMilliseconds) {
+      return;
+    }
+    if (_aheadOf(range, excerpt).abs() > _tolerance * 2) {
+      _aimAgain(range, excerpt);
+    }
+  }
+
+  void _aimAgain(VideoTrim range, VideoSurface excerpt) {
+    _phase.value = QualityPreviewPhase$Aiming(range, excerpt);
+    _await();
+    _aim(range, excerpt);
+  }
+}
+
+/// Opens the file of an excerpt to be shown over the original.
+typedef QualityPreviewOpener = QualityPreviewPlayer Function(String path);
+
+/// An excerpt that is open.
+final class QualityPreviewPlayer {
+  /// Creates it around [surface]; [release] gives it back.
+  const QualityPreviewPlayer({required this.surface, required this.release});
+
+  /// The excerpt as it plays: without a sound, and able to tell the frame it
+  /// stands still on.
+  final VideoSurface surface;
+
+  /// Gives the [surface] back; the file goes once it completes. It may wait
+  /// until nothing draws the surface any more.
+  final Future<void> Function() release;
+}
+
+/// Where a [VideoQualityPreview] stands.
+@immutable
+sealed class QualityPreviewPhase {
+  const QualityPreviewPhase();
+}
+
+/// The original shows, and nothing is under way.
+final class QualityPreviewPhase$Idle extends QualityPreviewPhase {
+  /// Creates the phase.
+  const QualityPreviewPhase$Idle();
+
+  @override
+  bool operator ==(Object other) => other is QualityPreviewPhase$Idle;
+
+  @override
+  int get hashCode => (QualityPreviewPhase$Idle).hashCode;
+}
+
+/// A step was chosen, and waits for `VideoQualityPreview.begin`.
+final class QualityPreviewPhase$Chosen extends QualityPreviewPhase {
+  /// Creates the phase.
+  const QualityPreviewPhase$Chosen();
+
+  @override
+  bool operator ==(Object other) => other is QualityPreviewPhase$Chosen;
+
+  @override
+  int get hashCode => (QualityPreviewPhase$Chosen).hashCode;
+}
+
+/// The excerpt is being made.
+final class QualityPreviewPhase$Making extends QualityPreviewPhase {
+  /// Creates the phase.
+  const QualityPreviewPhase$Making(this.range);
+
+  /// The range of the source it is of.
+  final VideoTrim range;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QualityPreviewPhase$Making && other.range == range;
+
+  @override
+  int get hashCode => Object.hash(QualityPreviewPhase$Making, range);
+}
+
+/// The excerpt is open and brought to the original, which still shows. Draw
+/// [surface] beneath it, so that its picture is there when it is wanted.
+final class QualityPreviewPhase$Aiming extends QualityPreviewPhase {
+  /// Creates the phase.
+  const QualityPreviewPhase$Aiming(this.range, this.surface);
+
+  /// The range of the source it is of.
+  final VideoTrim range;
+
+  /// The excerpt.
+  final VideoSurface surface;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QualityPreviewPhase$Aiming &&
+      other.range == range &&
+      other.surface == surface;
+
+  @override
+  int get hashCode => Object.hash(QualityPreviewPhase$Aiming, range, surface);
+}
+
+/// The excerpt has the original's picture: draw [surface] instead of it.
+final class QualityPreviewPhase$Showing extends QualityPreviewPhase {
+  /// Creates the phase.
+  const QualityPreviewPhase$Showing(this.range, this.surface);
+
+  /// The range of the source it is of.
+  final VideoTrim range;
+
+  /// The excerpt.
+  final VideoSurface surface;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QualityPreviewPhase$Showing &&
+      other.range == range &&
+      other.surface == surface;
+
+  @override
+  int get hashCode => Object.hash(QualityPreviewPhase$Showing, range, surface);
+}

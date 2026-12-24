@@ -303,6 +303,22 @@ void main() {
       await tester.pump();
       expect(d.lent, 0);
       expect(d.editor.results.value, isEmpty);
+      expect(
+        d.editor.notice.value,
+        const EditNotice$NotFinished(EditLeftOpen()),
+        reason: 'what was drawn is lost',
+      );
+      await tester.pump(EditSurfaceController.noticeTime);
+    });
+
+    testWidgets('the page that goes without a change says nothing', (
+      tester,
+    ) async {
+      final d = PickerEditorDriver();
+      await d.goInto(tester);
+      d.editor.leave(d.page);
+      await tester.pump();
+      expect(d.editor.notice.value, isNull);
     });
   });
 

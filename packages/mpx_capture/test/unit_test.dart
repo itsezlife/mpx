@@ -33,6 +33,8 @@ import 'preset/compression_preset_test.dart' as compression_preset_test;
 import 'round/fake_round_video_recorder_contract_test.dart'
     as fake_round_video_recorder_contract_test;
 import 'round/round_video_preview_test.dart' as round_video_preview_test;
+import 'transcode/capture_video_excerpts_test.dart'
+    as capture_video_excerpts_test;
 import 'transcode/fake_transcoder_contract_test.dart'
     as fake_transcoder_contract_test;
 import 'transcode/frame_map_cases_test.dart' as frame_map_cases_test;
@@ -79,6 +81,7 @@ void main() {
     fake_round_video_recorder_contract_test.main,
   );
   group('round_video_preview_test', round_video_preview_test.main);
+  group('capture_video_excerpts_test', capture_video_excerpts_test.main);
   group('fake_transcoder_contract_test', fake_transcoder_contract_test.main);
   group('frame_map_cases_test', frame_map_cases_test.main);
   group('platform_transcoder_test', platform_transcoder_test.main);

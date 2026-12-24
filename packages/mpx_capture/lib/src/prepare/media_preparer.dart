@@ -123,7 +123,8 @@ final class MediaPreparer {
   /// Starts preparing [input] as [intent] says, by [policy].
   ///
   /// The edits of a video are applied by [transcoder], in the same pass that
-  /// compresses it; the thumbnail is of the result. Edits it cannot apply,
+  /// compresses it; the thumbnail is made from `PreparationEdits.still`, or
+  /// of the result without one. Edits it cannot apply,
   /// and those of anything but a video (an edited still is a file of its own
   /// by then), fail with the code [PreparationFailed.unsupportedEdits], and
   /// edits with a file that is gone with [PreparationFailed.missingFile].
@@ -270,7 +271,12 @@ final class MediaPreparer {
         code: PreparationFailed.unsupportedEdits,
       );
     }
-    if (!edits.files.every(files.$exists)) {
+    // Its still is missed by the thumbnail alone, which does without.
+    final still = switch (edits.still) {
+      final still? => edits.pathOf(still),
+      null => null,
+    };
+    if (!edits.files.every((path) => path == still || files.$exists(path))) {
       throw const CaptureFailed(
         'a file of the edits is gone',
         code: PreparationFailed.missingFile,
@@ -389,7 +395,14 @@ final class MediaPreparer {
     }
   }
 
+  // What stands for the video at [path]: the still of its edits, else its
+  // first frame.
   Future<EncodedStill?> _poster(_Pending item, String path) async {
+    final edits = item.input.edits;
+    if (edits?.still case final still?) {
+      final made = await _stillThumbnail(item, edits!.pathOf(still));
+      if (made != null) return made;
+    }
     try {
       return await codec.videoThumbnail(path, item.policy.thumbnail);
     } on CaptureException {

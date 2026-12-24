@@ -14,7 +14,7 @@
 /// | Value | Keys |
 /// |---|---|
 /// | [PreparationInput] | `path`, `mimeType`, `byteSize`; `edits` from version 2 on |
-/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` (a file name), `directory`; `motion` ([EditMotionCodec]'s map) in version 3; no `v` of its own |
+/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` and `still` (file names), `directory`; `motion` ([EditMotionCodec]'s map) in version 3; no `v` of its own |
 /// | [PreparationIntent] | `as` (`photo`, `video`, `file`); `highQuality` for a photo, `preset` for a video |
 /// | [PreparedMedia] | `kind`, `path`, `isOriginal`, `byteSize`, `mimeType`, `width`, `height`, `durationUs`, `thumbnailPath`, `thumbnailWidth`, `thumbnailHeight`, `hasAudio`, `animated` |
 ///
@@ -139,6 +139,7 @@ abstract final class _Key {
   static const String recipe = 'recipe';
   static const String settings = 'settings';
   static const String overlay = 'overlay';
+  static const String still = 'still';
   static const String directory = 'directory';
   static const String motion = 'motion';
 
@@ -188,6 +189,7 @@ final class _InputEncoder
         _Key.recipe: const EditRecipeCodec().encode(edits.recipe),
         _Key.settings: const ExportSettingsCodec().encode(edits.settings),
         _Key.overlay: edits.overlay?.value,
+        _Key.still: edits.still?.value,
         _Key.directory: edits.directory,
         if (edits.motion case final motion?)
           _Key.motion: const EditMotionCodec().encode(motion),
@@ -219,25 +221,18 @@ final class _InputDecoder
       read.object(_Key.settings).map,
     );
     final directory = read.required<String>(_Key.directory);
-    final overlay = read.optional<String>(_Key.overlay);
-    if (overlay != null && !RecipeAssetId.isValid(overlay)) {
-      throw FormatException(
-        'Not a file name under "${_Key.overlay}".',
-        read.map,
-      );
-    }
-    final image = overlay == null ? null : RecipeAssetId(overlay);
+    final overlay = _file(read, _Key.overlay);
     final motion = moving
         ? const EditMotionCodec().decode(read.object(_Key.motion).map)
         : null;
-    if (PreparationEdits.missing(recipe, overlay: image, motion: motion)
+    if (PreparationEdits.missing(recipe, overlay: overlay, motion: motion)
         case final key?) {
       throw FormatException(
         'The recipe needs something under "$key".',
         read.map,
       );
     }
-    if (image != null && motion?.picture != null) {
+    if (overlay != null && motion?.picture != null) {
       throw FormatException(
         'A picture that has what is under "${_Key.overlay}".',
         read.map,
@@ -246,10 +241,20 @@ final class _InputDecoder
     return PreparationEdits(
       recipe: recipe,
       settings: settings,
-      overlay: image,
+      overlay: overlay,
+      still: _file(read, _Key.still),
       motion: motion,
       directory: directory,
     );
+  }
+
+  static RecipeAssetId? _file(_Read read, String key) {
+    final name = read.optional<String>(key);
+    if (name == null) return null;
+    if (!RecipeAssetId.isValid(name)) {
+      throw FormatException('Not a file name under "$key".', read.map);
+    }
+    return RecipeAssetId(name);
   }
 }
 

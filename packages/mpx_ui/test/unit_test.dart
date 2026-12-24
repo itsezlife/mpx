@@ -24,6 +24,8 @@ import 'library/library_player_sources_test.dart'
     as library_player_sources_test;
 import 'library/picker_captures_test.dart' as picker_captures_test;
 import 'library/picker_editor_test.dart' as picker_editor_test;
+import 'library/picker_quality_preview_test.dart'
+    as picker_quality_preview_test;
 import 'library/picker_selection_preview_test.dart'
     as picker_selection_preview_test;
 import 'library/picker_selection_test.dart' as picker_selection_test;
@@ -75,6 +77,7 @@ void main() {
   group('library_picker_golden_test', library_picker_golden_test.main);
   group('library_player_sources_test', library_player_sources_test.main);
   group('library_picker_test', library_picker_test.main);
+  group('picker_quality_preview_test', picker_quality_preview_test.main);
   group('picker_selection_preview_test', picker_selection_preview_test.main);
   group('picker_selection_test', picker_selection_test.main);
   group('picker_captures_test', picker_captures_test.main);

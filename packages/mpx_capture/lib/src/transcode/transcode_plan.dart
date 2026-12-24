@@ -40,6 +40,11 @@ final class TranscodePlan {
   /// The recipe's cover and avatar still are not read: they are stills of
   /// their own, not part of the video.
   ///
+  /// With an [excerpt] it is the plan of that range alone: everything but the
+  /// length is what the whole would get, also what depends on the length. A
+  /// source whose samples would be copied has no excerpt, being what would be
+  /// seen; that fails with the code [noExcerpt].
+  ///
   /// Throws a [CaptureFailed] with the code
   /// [PreparationFailed.unsupportedEdits] when the recipe holds something no
   /// video export draws: a colour tool for stills only (one outside
@@ -48,7 +53,17 @@ final class TranscodePlan {
     SourceVideo source, {
     CompressionPreset? preset,
     PreparationEdits? edits,
+    VideoTrim? excerpt,
   }) {
+    final whole = TranscodePlan._whole(source, preset, edits);
+    return excerpt == null ? whole : whole._excerpt(excerpt, source);
+  }
+
+  factory TranscodePlan._whole(
+    SourceVideo source,
+    CompressionPreset? preset,
+    PreparationEdits? edits,
+  ) {
     final motion = edits?.motion;
     final picture = motion?.picture;
     final step =
@@ -127,6 +142,31 @@ final class TranscodePlan {
         ),
     ]);
   }
+
+  TranscodePlan _excerpt(VideoTrim range, SourceVideo source) {
+    final kept = VideoPart(trim: range).clampedTo(source.duration).trim;
+    if (compression.passthrough || range.start >= source.duration) {
+      throw const CaptureFailed('nothing to see apart', code: noExcerpt);
+    }
+    final trim = kept ?? VideoTrim(Duration.zero, source.duration);
+    return TranscodePlan._(
+      compression: compression,
+      duration: trim.end - trim.start,
+      trim: trim,
+      muted: muted,
+      tone: tone,
+      geometry: geometry,
+      overlayPath: overlayPath,
+      moving: moving,
+      overlayAbovePath: overlayAbovePath,
+      picturePath: picturePath,
+      // A cut is an edit, which needs a rate; the whole may go without.
+      frameRate: frameRate ?? source.frameRate ?? _unknownFrameRate,
+    );
+  }
+
+  /// The code of a [CaptureFailed] for an excerpt there is nothing to see in.
+  static const String noExcerpt = 'noExcerpt';
 
   /// The most frames a second an edited video keeps.
   static const double maxFrameRate = 59;

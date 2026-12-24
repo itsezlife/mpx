@@ -5,6 +5,7 @@ import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/platform/capture_channel.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
+import 'package:mpx_capture/src/transcode/transcode_turns.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -22,6 +23,9 @@ import 'package:mpx_core/mpx_core.dart';
 final class PlatformTranscoder implements Transcoder {
   /// Creates the transcoder; it holds no native resource until [compress].
   const PlatformTranscoder();
+
+  // The process has one encoder, whoever holds a transcoder.
+  static final TranscodeTurns _turns = TranscodeTurns();
 
   static CaptureChannel get _channel => CaptureChannel.instance;
 
@@ -73,7 +77,9 @@ final class PlatformTranscoder implements Transcoder {
         await _channel.invoke<void>('cancel', {'job': id});
       },
     );
-    unawaited(_start(id, request, job, () => cancelled));
+    if (_turns.enter(job, isExcerpt: request.excerpt != null)) {
+      unawaited(_start(id, request, job, () => cancelled));
+    }
     return job;
   }
 
@@ -98,6 +104,7 @@ final class PlatformTranscoder implements Transcoder {
         source,
         preset: request.preset,
         edits: request.edits,
+        excerpt: request.excerpt,
       );
       if (plan.isEdited && !_appliesEdits) {
         throw const CaptureFailed(

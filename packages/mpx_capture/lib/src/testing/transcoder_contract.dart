@@ -263,6 +263,79 @@ abstract final class TranscoderContract {
         expect(File(path).existsSync(), isTrue);
       });
 
+      Future<CaptureJob> excerpt(String path) async {
+        final source = await harness.transcoder.probe(harness.source);
+        return harness.transcoder.compress(
+          TranscodeRequest(
+            sourcePath: harness.source,
+            outputPath: path,
+            preset: CompressionPreset.veryLow,
+            edits: PreparationEdits(
+              recipe: EditRecipe(
+                source: RecipeSource(
+                  source.dimensions,
+                  duration: source.duration,
+                ),
+              ),
+              directory: harness.outputDirectory,
+            ),
+            excerpt: VideoTrim(
+              const Duration(milliseconds: 200),
+              const Duration(milliseconds: 800),
+            ),
+          ),
+        );
+      }
+
+      CaptureJob export(String path) => harness.transcoder.compress(
+        TranscodeRequest(
+          sourcePath: harness.source,
+          outputPath: path,
+          preset: CompressionPreset.veryLow,
+        ),
+      );
+
+      test('an excerpt is a range of the whole, at its size', () async {
+        final path = nextOutput();
+        final job = await excerpt(path);
+        if (!harness.appliesEdits) {
+          await expectLater(job.output, refusal());
+          return;
+        }
+        final output = await job.output;
+        final whole = await export(nextOutput()).output;
+        expect(output.duration, const Duration(milliseconds: 600));
+        expect(output.dimensions, whole.dimensions);
+        expect(output.reencoded, isTrue);
+      });
+
+      test('an export stops an excerpt', () async {
+        final path = nextOutput();
+        final made = await excerpt(path);
+        final whole = export(nextOutput());
+        await expectLater(made.output, throwsA(isA<CaptureCancelled>()));
+        expect((await whole.output).size, greaterThan(0));
+        expect(File(path).existsSync(), isFalse);
+      });
+
+      test('an excerpt does not start during an export', () async {
+        final path = nextOutput();
+        final whole = export(nextOutput());
+        final made = await excerpt(path);
+        // Over already where the export took no longer than the probe.
+        if (whole.isDone) return;
+        await expectLater(
+          made.output,
+          throwsA(isA<CaptureFailed>().having((e) => e.code, 'code', 'busy')),
+        );
+        expect((await whole.output).size, greaterThan(0));
+        expect(File(path).existsSync(), isFalse);
+        // And does once it is over.
+        if (harness.appliesEdits) {
+          expect(await (await excerpt(path)).output, isNotNull);
+        }
+      });
+
       test('refuses an edit no export draws', () async {
         final path = nextOutput();
         final job = await edit(

@@ -119,6 +119,7 @@ export 'src/preparation/preparation_edits.dart';
 export 'src/preparation/preparation_input.dart';
 export 'src/preparation/prepared_media.dart';
 export 'src/preparation/source_video.dart';
+export 'src/preparation/video_excerpts.dart';
 export 'src/preparation/video_output.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';

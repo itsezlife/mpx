@@ -33,6 +33,12 @@ import 'package:mpx_core/src/edit/recipe_keys.dart';
 /// `EditRecipe.paint` is therefore not read once the overlay exists. A caller
 /// that journals the input may leave the paint out of [recipe], which keeps a
 /// long drawing out of the journal.
+///
+/// ## What stands for it
+///
+/// A prepared item has a thumbnail. With a [still] it is made from that: the
+/// cover the user chose, with the edit in it, and not whatever frame the
+/// result happens to begin with.
 @immutable
 final class PreparationEdits {
   /// Creates the edits. Throws an [ArgumentError] when [recipe] has something
@@ -45,6 +51,7 @@ final class PreparationEdits {
     this.settings = const ExportSettings(),
     this.overlay,
     this.motion,
+    this.still,
   }) {
     if (missing(recipe, overlay: overlay, motion: motion) case final name?) {
       throw ArgumentError.notNull(name);
@@ -67,7 +74,14 @@ final class PreparationEdits {
   /// What moves over the picture, or null when nothing does.
   final EditMotion? motion;
 
-  /// The directory that holds [overlay], the files of [motion] and the files [recipe] names.
+  /// The picture that stands for the video, the edits drawn into it
+  /// (`EditResult.stillFile` of an editor); null for the result's first frame.
+  /// Should its file be gone the first frame stands in: a send is not refused
+  /// for a thumbnail.
+  final RecipeAssetId? still;
+
+  /// The directory that holds [overlay], [still], the files of [motion] and
+  /// the files [recipe] names.
   final String directory;
 
   /// Where the file of [asset] is.
@@ -79,6 +93,7 @@ final class PreparationEdits {
     if (overlay case final overlay?) pathOf(overlay),
     if (motion case final motion?)
       for (final asset in motion.assets) pathOf(asset),
+    if (still case final still?) pathOf(still),
     for (final asset in recipe.assets) pathOf(asset),
   };
 
@@ -120,10 +135,12 @@ final class PreparationEdits {
       other.settings == settings &&
       other.overlay == overlay &&
       other.motion == motion &&
+      other.still == still &&
       other.directory == directory;
 
   @override
-  int get hashCode => Object.hash(recipe, settings, overlay, motion, directory);
+  int get hashCode =>
+      Object.hash(recipe, settings, overlay, motion, still, directory);
 
   @override
   String toString() =>

@@ -44,11 +44,75 @@ PreparationEdits _edits({
 );
 
 GeometryPart get _full => GeometryPart.full(_size);
+GeometryPart get _turned => _full.copyWith(quarterTurns: 1);
 VideoTrim get _trim =>
     VideoTrim(const Duration(seconds: 2), const Duration(seconds: 5));
 final _endTrim = VideoTrim(Duration.zero, const Duration(seconds: 4));
 
 void main() {
+  group('an excerpt', () {
+    final range = VideoTrim(
+      const Duration(seconds: 2),
+      const Duration(seconds: 4),
+    );
+
+    test('is the whole\'s plan but for its length', () {
+      for (final (source, edits) in [
+        (_source(), _edits(step: CompressionPreset.low)),
+        (_source(), _edits(step: CompressionPreset.high, geometry: _turned)),
+        (
+          _source(),
+          _edits(video: VideoPart(trim: _trim, muted: true), overlay: true),
+        ),
+        (_source(frameRate: 120), _edits(geometry: _turned)),
+      ]) {
+        final whole = TranscodePlan.of(source, edits: edits);
+        final part = TranscodePlan.of(source, edits: edits, excerpt: range);
+        expect(part.compression, whole.compression);
+        expect(part.muted, whole.muted);
+        expect(part.geometry, whole.geometry);
+        expect(part.overlayPath, whole.overlayPath);
+        expect(part.trim, range);
+        expect(part.duration, const Duration(seconds: 2));
+        expect(part.frameRate, whole.frameRate ?? source.frameRate);
+      }
+    });
+
+    test('always has a rate, the source\'s where the whole keeps it', () {
+      double? rateOf(double? rate) => TranscodePlan.of(
+        _source(frameRate: rate),
+        edits: _edits(step: CompressionPreset.low),
+        excerpt: range,
+      ).frameRate;
+      expect(rateOf(120), 120);
+      expect(rateOf(null), 25);
+    });
+
+    test('ends with the source, and may be all of it', () {
+      TranscodePlan of(int start, int end) => TranscodePlan.of(
+        _source(),
+        edits: _edits(step: CompressionPreset.low),
+        excerpt: VideoTrim(Duration(seconds: start), Duration(seconds: end)),
+      );
+      expect(of(8, 20).trim!.end, _length);
+      expect(of(0, 20).trim, VideoTrim(Duration.zero, _length));
+      expect(() => of(10, 20), throwsA(isA<CaptureFailed>()));
+    });
+
+    test('is not made of what is copied', () {
+      expect(
+        () => TranscodePlan.of(_source(), edits: _edits(), excerpt: range),
+        throwsA(
+          isA<CaptureFailed>().having(
+            (error) => error.code,
+            'code',
+            TranscodePlan.noExcerpt,
+          ),
+        ),
+      );
+    });
+  });
+
   test('without edits the plan is the preset applied to the source', () {
     final source = _source();
     for (final preset in CompressionPreset.values) {
@@ -370,6 +434,19 @@ void main() {
       expect(plan.isEdited, isTrue);
       expect(plan.compression.passthrough, isFalse);
       expect(plan.frameRate, 30);
+      final excerpt = TranscodePlan.of(
+        _source(),
+        edits: edits(
+          overlay: RecipeAssetId('below.png'),
+          motion: EditMotion(
+            overlays: overlays,
+            above: RecipeAssetId('above.png'),
+          ),
+        ),
+        excerpt: VideoTrim(Duration.zero, const Duration(seconds: 1)),
+      );
+      expect(excerpt.moving, plan.moving);
+      expect(excerpt.overlayAbovePath, plan.overlayAbovePath);
       expect(plan.overlayPath, '/edits/below.png');
       expect(plan.overlayAbovePath, '/edits/above.png');
       expect(plan.picturePath, isNull);
