@@ -8,7 +8,8 @@
 - Edited videos on Android, iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
   quarter turns, mirror, colour changes and the overlay image are applied, HDR
-  is reduced to SDR, and the thumbnail is of the result. When no pixel changes
+  is reduced to SDR, and the thumbnail is of the chosen cover
+  (`PreparationEdits.still`) or of the result's first frame. When no pixel changes
   and the start is kept the samples are copied. Elsewhere, and for a colour
   tool for stills, a cutout or moving content, the item fails with
   `unsupportedEdits`; with `missingFile` when a file of the edits is gone.

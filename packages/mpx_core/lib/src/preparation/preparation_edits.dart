@@ -22,6 +22,12 @@ import 'package:mpx_core/src/edit/recipe_keys.dart';
 /// `EditRecipe.paint` is therefore not read once the overlay exists. A caller
 /// that journals the input may leave the paint out of [recipe], which keeps a
 /// long drawing out of the journal.
+///
+/// ## What stands for it
+///
+/// A prepared item has a thumbnail. With a [still] it is made from that: the
+/// cover the user chose, with the edit in it, and not whatever frame the
+/// result happens to begin with.
 @immutable
 final class PreparationEdits {
   /// Creates the edits. Throws an [ArgumentError] when [recipe] has something
@@ -31,6 +37,7 @@ final class PreparationEdits {
     required this.directory,
     this.settings = const ExportSettings(),
     this.overlay,
+    this.still,
   }) {
     if (overlay == null && needsOverlay(recipe)) {
       throw ArgumentError.notNull('overlay');
@@ -47,7 +54,13 @@ final class PreparationEdits {
   /// is.
   final RecipeAssetId? overlay;
 
-  /// The directory that holds [overlay] and the files [recipe] names.
+  /// The picture that stands for the video, the edits drawn into it
+  /// (`EditResult.stillFile` of an editor); null for the result's first frame.
+  /// Should its file be gone the first frame stands in: a send is not refused
+  /// for a thumbnail.
+  final RecipeAssetId? still;
+
+  /// The directory that holds [overlay], [still] and the files [recipe] names.
   final String directory;
 
   /// Where the file of [asset] is.
@@ -57,6 +70,7 @@ final class PreparationEdits {
   /// prepared.
   Set<String> get files => {
     if (overlay case final overlay?) pathOf(overlay),
+    if (still case final still?) pathOf(still),
     for (final asset in recipe.assets) pathOf(asset),
   };
 
@@ -78,10 +92,11 @@ final class PreparationEdits {
       other.recipe == recipe &&
       other.settings == settings &&
       other.overlay == overlay &&
+      other.still == still &&
       other.directory == directory;
 
   @override
-  int get hashCode => Object.hash(recipe, settings, overlay, directory);
+  int get hashCode => Object.hash(recipe, settings, overlay, still, directory);
 
   @override
   String toString() =>

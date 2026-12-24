@@ -208,6 +208,7 @@ class _PickerPageState extends State<PickerPage> {
               recipe: result.recipe,
               settings: result.settings,
               overlay: result.overlay,
+              still: result.stillFile,
               directory: _edits,
             ),
           ),

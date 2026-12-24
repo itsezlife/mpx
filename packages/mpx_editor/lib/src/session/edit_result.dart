@@ -33,7 +33,7 @@ final class EditResult {
   /// The name of the rendered photo. Of a video, which is made when it is
   /// sent, it is the picture that stands for it: its cover, or its first
   /// frame, with the edit. Null where that could not be read, and for a video
-  /// that is as it was.
+  /// that is as it was. It goes with the video as `PreparationEdits.still`.
   final RecipeAssetId? stillFile;
 
   /// What is in the [stillFile].

@@ -14,7 +14,7 @@
 /// | Value | Keys |
 /// |---|---|
 /// | [PreparationInput] | `path`, `mimeType`, `byteSize`; `edits` in version 2 |
-/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` (a file name), `directory`; no `v` of its own |
+/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` and `still` (file names), `directory`; no `v` of its own |
 /// | [PreparationIntent] | `as` (`photo`, `video`, `file`); `highQuality` for a photo, `preset` for a video |
 /// | [PreparedMedia] | `kind`, `path`, `isOriginal`, `byteSize`, `mimeType`, `width`, `height`, `durationUs`, `thumbnailPath`, `thumbnailWidth`, `thumbnailHeight`, `hasAudio`, `animated` |
 ///
@@ -135,6 +135,7 @@ abstract final class _Key {
   static const String recipe = 'recipe';
   static const String settings = 'settings';
   static const String overlay = 'overlay';
+  static const String still = 'still';
   static const String directory = 'directory';
 
   // An intent.
@@ -181,6 +182,7 @@ final class _InputEncoder
         _Key.recipe: const EditRecipeCodec().encode(edits.recipe),
         _Key.settings: const ExportSettingsCodec().encode(edits.settings),
         _Key.overlay: edits.overlay?.value,
+        _Key.still: edits.still?.value,
         _Key.directory: edits.directory,
       },
   };
@@ -208,13 +210,7 @@ final class _InputDecoder
       read.object(_Key.settings).map,
     );
     final directory = read.required<String>(_Key.directory);
-    final overlay = read.optional<String>(_Key.overlay);
-    if (overlay != null && !RecipeAssetId.isValid(overlay)) {
-      throw FormatException(
-        'Not a file name under "${_Key.overlay}".',
-        read.map,
-      );
-    }
+    final overlay = _file(read, _Key.overlay);
     if (overlay == null && PreparationEdits.needsOverlay(recipe)) {
       throw FormatException(
         'The recipe needs a file under "${_Key.overlay}".',
@@ -224,9 +220,19 @@ final class _InputDecoder
     return PreparationEdits(
       recipe: recipe,
       settings: settings,
-      overlay: overlay == null ? null : RecipeAssetId(overlay),
+      overlay: overlay,
+      still: _file(read, _Key.still),
       directory: directory,
     );
+  }
+
+  static RecipeAssetId? _file(_Read read, String key) {
+    final name = read.optional<String>(key);
+    if (name == null) return null;
+    if (!RecipeAssetId.isValid(name)) {
+      throw FormatException('Not a file name under "$key".', read.map);
+    }
+    return RecipeAssetId(name);
   }
 }
 
