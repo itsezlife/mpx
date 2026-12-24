@@ -67,8 +67,8 @@ These rest on a device check at the head of the stage that needs them, each
 with a fallback: a free wheel angle on video (quarter turns only), HDR
 sources (no effects, or refused with feedback), the sample copy path (always
 re-encode when trimmed), the paused frame's match with the player (native
-redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG), and
-the frame asset of an animated entity.
+redraw on Apple, a one-frame nudge on Android), WebP with alpha (PNG; held in
+Chrome, Apple writes none), and the frame asset of an animated entity.
 
 ## Settled in implementation
 
@@ -239,6 +239,26 @@ the frame asset of an animated entity.
 - **Popups are layers of the surface**, not routes, so nothing shows behind it.
   `EditorSheet` is a route over the editor and starts from `EditorTextRoot`
   too.
+- **A new cut starts the mask over.** The recipe draws strokes over the base
+  mask, so a cut made after strokes drops them, in one step that undo takes
+  back. So whatever lies over a cut was made after it, and undo reaches the
+  strokes before the cut without an order of its own.
+- **The mask is a file of the recipe, softened once.** A model's edge is blurred
+  (and on iOS and desktop drawn together again) when the object is picked, not
+  at each draw. It is as large as the preview, in memory until Done.
+- **The segmenter runs once per session**, on the untouched preview, and is
+  asked again every two seconds while its model comes. Nothing found, a run that
+  fails and no segmenter are one case to the user: the mask is worked by hand. A
+  picture that has transparency counts as cut out and is not looked at.
+- **The outline is a dilation**, 40/1080 of the result's shorter side at the
+  widest, in passes with rings that halve, on the GPU. It follows the paint, the
+  entities and every stroke, needs no traced path, and ends at the picture's
+  edge. The contours that glow while an object is picked are traced; they are for
+  the eye only.
+- **A still over its bytes loses quality, then size.** A PNG has no quality, so
+  its colours get fewer values a channel, down to 6, with the alpha whole. The
+  side goes last, because who takes a sticker may insist on it. Tries are in
+  memory, so no file over the limit is ever written.
 
 ## Rejected
 
