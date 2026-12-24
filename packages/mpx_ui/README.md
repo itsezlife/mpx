@@ -195,6 +195,31 @@ with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with
 nothing checked its `keys` are the item shown).
 
+## File row
+
+One file as a row, for a list of files or a host's own confirmation:
+
+```dart
+const sizes = FileSizeLabels(
+  bytes: 'B', kilobytes: 'KB', megabytes: 'MB', gigabytes: 'GB',
+);
+FileRow(
+  name: file.name,                  // an IntakeFile
+  subtitle: sizes.format(file.size),
+  thumbnail: thumbnailKey,          // a MediaKey, or null for the tile
+  selected: selected,
+  style: FileRowStyle.$Android,
+  onTap: () => toggle(file),
+);
+```
+
+- The badge is the thumbnail, or a tile with the extension in the colour of
+  its family (`FileBadgeFamily`); `FileBadge` stands alone too.
+- The name is cut in the middle (`MiddleElidedText`), so its start and its
+  extension stay; a screen reader hears the whole of it.
+- A disabled row is dimmed and still reports its taps, so its owner can say
+  why the file is refused. `trailing` takes its own taps (a remove button).
+
 ## Docs
 
 - [Spec](../../docs/spec.md)

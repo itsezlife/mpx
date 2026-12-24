@@ -27,11 +27,28 @@
 /// by default) with numbered checks and swipe select, as a
 /// `LibraryGridPolicy` (`$Android`, `$IOS`) says, and a camera slot the host
 /// fills.
+///
+/// `FileRow` draws one file: its `FileBadge` (a thumbnail, or a tile with
+/// the extension in its family's colour), its name cut in the middle
+/// (`MiddleElidedText`), a subtitle, a trailing slot and a check, with a
+/// `FileRowStyle` (`$Android`, `$IOS`). `FileSizeLabels` words a size in the
+/// host's units.
+///
+/// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
+/// on a platform; its `outcomeOf` answers what a tap, a long press, a
+/// returned system pick or back does in a `FileBrowserState`.
 library;
 
 export 'src/feed/feed_clip.dart';
 export 'src/feed/feed_list_view.dart';
 export 'src/feed/feed_pager_view.dart';
+export 'src/files/file_badge.dart';
+export 'src/files/file_browser_policy.dart';
+export 'src/files/file_browser_taps.dart';
+export 'src/files/file_level_transition.dart';
+export 'src/files/file_row.dart';
+export 'src/files/file_row_style.dart';
+export 'src/files/file_size_labels.dart';
 export 'src/gallery/gallery_gesture_recognizer.dart' show GalleryDragPhase;
 export 'src/gallery/gallery_keep_alive.dart';
 export 'src/gallery/gallery_page_gestures.dart';
@@ -57,6 +74,7 @@ export 'src/library/picker_selection_preview.dart';
 export 'src/library/picker_strip_controller.dart';
 export 'src/library/picker_viewer.dart';
 export 'src/menu/presented_menu.dart';
+export 'src/text/middle_elided_text.dart';
 export 'src/viewer/gallery_source.dart';
 export 'src/viewer/media_viewer.dart';
 export 'src/viewer/origin_bridge.dart';
