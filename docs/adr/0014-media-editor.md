@@ -390,9 +390,8 @@ asset of an animated entity (held, below).
   seconds, 30 frames a second, 255 KB. The quality gives way to the limit, in at
   most four passes over all frames, the last at the worst quality. A pass over
   the limit is given up and its size estimated.
-- **The encoder is software, in a library of its own** (ADR 0003). No phone
-  encodes VP9 with alpha itself: the platforms' encoders take no alpha, and
-  Apple has none for VP9.
+- **The encoder is software, in a library of its own** (ADR 0003). The
+  platforms' own do not write VP9 with alpha.
 - **Measured on a Mac**, six pictures of 3 seconds: 4 to 8 seconds each, 75 to 97
   percent of the limit used. The alpha at the edges was off by up to 6 of 255 in
   four of them and by 12 in the two busiest. No phone was measured; expect
@@ -431,8 +430,8 @@ asset of an animated entity (held, below).
 | Native sticker decoders inside the video chain | The host key stops being opaque |
 | The loops as assets of the recipe | They depend on the output's size and length, and a re-edit asks the host anew |
 | A video or a WebP per loop | Lossy, or no decoder with alpha on every platform; a decoder more in the chain |
-| A sticker from the platform's encoders | No VP9 on Apple, no alpha anywhere |
-| An animated WebP as the sticker | Several times larger at the same quality; not the form a video sticker is taken in |
+| A sticker from the platform's encoders | Apple has none for VP9; Android's differs by device and takes no alpha |
+| An animated WebP, or HEVC with alpha, as the sticker | Not the form who takes a video sticker expects |
 | Flutter redraws every output frame of the moving layer | Frames of the whole output size, for its whole length |
 | One more overlay image per change in the order | As many images of the output's size as the user has stickers |
 
