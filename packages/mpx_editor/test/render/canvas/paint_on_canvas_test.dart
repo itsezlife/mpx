@@ -142,6 +142,44 @@ void main() {
     expect(last.x, 40);
   });
 
+  testWidgets(
+    'the eyedropper reads what the canvas shows: the picture with its '
+    'paint, black around it',
+    (tester) async {
+      final preview = await tester.preview(
+        recipe: RenderFixtures.recipe(
+          paint: PaintPart([
+            PaintItem.stroke(
+              brush: PaintBrush.pen,
+              color: const EditColor(0xFF123456),
+              size: 10,
+              path: StrokePath([StrokePoint(20, 15)]),
+            ),
+          ]),
+        ),
+      );
+      final canvas = EditCanvasController(frame: preview.frame);
+      addTearDown(canvas.dispose);
+      Future<ColorSamples?> samples(double ratio) async =>
+          (await tester.runAsync(
+            () => EditCanvas.samplesOf(
+              controller: canvas,
+              preview: preview,
+              pixelRatio: ratio,
+            ).then((samples) => [samples]),
+          ))!.single;
+
+      expect(await samples(1), isNull);
+      await tester.show(EditCanvas(controller: canvas, preview: preview));
+      final read = (await samples(2))!;
+      expect((read.width, read.height), (800, 800));
+      // The picture is 400 x 300, 50 from the top.
+      expect(read.at(200, 250), const EditColor(0xFF123456));
+      expect(read.at(600, 250), const EditColor(0xFF00FF00));
+      expect(read.at(200, 40), const EditColor(0xFF000000));
+    },
+  );
+
   test('an arrow\'s head grows into the one that stays: no jump at the '
       'end', () async {
     final paint = PaintController(
