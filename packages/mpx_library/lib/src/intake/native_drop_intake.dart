@@ -228,17 +228,18 @@ final class NativeDropSource implements DropSource {
   Future<void> _drop(dnd.DropSession session, Offset at) async {
     final items = [...session.items];
     _forget();
-    _events.add(DropRelease(position: at));
+    final release = DropRelease(position: at);
+    _events.add(release);
     if (bringsWindowToFront && defaultTargetPlatform == TargetPlatform.macOS) {
       unawaited(_channel.invokeMethod<void>('bringToFront'));
     }
     final taken = await Future.wait([
       for (final item in items) _takenOf(item.dataReader),
     ]);
-    unawaited(_tell(taken, at));
+    unawaited(_tell(taken, release));
   }
 
-  Future<void> _tell(List<_Taken> taken, Offset at) async {
+  Future<void> _tell(List<_Taken> taken, DropRelease release) async {
     final files = <IntakeFile>[];
     final refusals = <DropRefusal>[];
     for (final item in taken) {
@@ -246,7 +247,14 @@ final class NativeDropSource implements DropSource {
       files.addAll(read);
       if (refusal != null) refusals.add(refusal);
     }
-    _events.add(DropDone(files, refusals: refusals, position: at));
+    _events.add(
+      DropDone(
+        files,
+        refusals: refusals,
+        release: release,
+        position: release.position,
+      ),
+    );
   }
 
   Future<_Taken> _takenOf(clipboard.DataReader? reader) async {

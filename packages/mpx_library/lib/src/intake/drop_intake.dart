@@ -192,13 +192,22 @@ final class DropRelease extends DropEvent {
 /// gave none did not ([refusals]).
 final class DropDone extends DropEvent {
   /// Creates the event.
-  const DropDone(this.files, {this.refusals = const [], super.position});
+  const DropDone(
+    this.files, {
+    this.refusals = const [],
+    this.release,
+    super.position,
+  });
 
   /// The files dropped, those written for pictures without one among them.
   final List<IntakeFile> files;
 
   /// Why each item that gave no file was refused.
   final List<DropRefusal> refusals;
+
+  /// The release these files belong to: a drop let go later may be read
+  /// first. Null from a source that does not tell; then it is the last one.
+  final DropRelease? release;
 }
 
 /// What a region answers a drag with, at one place in it.
@@ -376,7 +385,7 @@ final class DropHover {
 @immutable
 final class IntakeDrop {
   /// Describes a drop.
-  const IntakeDrop(this.files, this.position);
+  const IntakeDrop(this.files, this.position, {this.release});
 
   /// The local files taken.
   final List<IntakeFile> files;
@@ -384,6 +393,10 @@ final class IntakeDrop {
   /// Where the drop landed, local to the region; null when the platform
   /// did not tell.
   final Offset? position;
+
+  /// The very drag [IntakeDropRegion.onRelease] was called with for these
+  /// files, for a host that remembered something of it.
+  final DropHover? release;
 
   @override
   String toString() => 'IntakeDrop(${files.length} files at $position)';
@@ -473,6 +486,8 @@ class IntakeDropRegion extends StatefulWidget {
 class _IntakeDropRegionState extends State<IntakeDropRegion> {
   late DropTracker _tracker = _newTracker();
   StreamSubscription<DropEvent>? _subscription;
+  final Expando<DropHover> _releases = Expando();
+  DropHover? _lastRelease;
 
   @override
   void initState() {
@@ -516,9 +531,12 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
 
   void _release(DropEvent event) {
     if (_tracker.offer case final offer?) {
-      widget.onRelease?.call(
-        DropHover(offer, _local(event.position ?? _tracker.position)),
+      final hover = DropHover(
+        offer,
+        _local(event.position ?? _tracker.position),
       );
+      _releases[event] = _lastRelease = hover;
+      widget.onRelease?.call(hover);
     }
   }
 
@@ -540,7 +558,16 @@ class _IntakeDropRegionState extends State<IntakeDropRegion> {
       }
     }
     if (taken.isNotEmpty) {
-      widget.onDrop(IntakeDrop(taken, _local(drop.position)));
+      widget.onDrop(
+        IntakeDrop(
+          taken,
+          _local(drop.position),
+          release: switch (drop.release) {
+            final release? => _releases[release],
+            null => _lastRelease,
+          },
+        ),
+      );
     }
   }
 

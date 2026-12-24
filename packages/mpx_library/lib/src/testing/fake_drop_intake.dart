@@ -52,8 +52,11 @@ final class FakeDropSource implements DropSource {
       case DropAnswer.refuse:
         add(DropRelease(isRefused: true, position: at));
       case DropAnswer.take:
-        add(DropRelease(position: at));
-        add(DropDone(files, refusals: refusals, position: at));
+        final release = DropRelease(position: at);
+        add(release);
+        add(
+          DropDone(files, refusals: refusals, release: release, position: at),
+        );
     }
   }
 

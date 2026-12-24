@@ -231,6 +231,34 @@ void main() {
     expect(log, ['refused notHere'], reason: 'let go where it is refused');
   });
 
+  testWidgets('files come with the release they belong to, whichever is read '
+      'first', (tester) async {
+    final source = FakeDropSource();
+    final released = <DropHover>[];
+    final drops = <IntakeDrop>[];
+    await tester.pumpWidget(
+      IntakeDropRegion(
+        source: source,
+        onRelease: released.add,
+        onDrop: drops.add,
+        builder: (_, _) => const SizedBox.expand(),
+      ),
+    );
+    const slow = DropRelease(position: Offset(1, 1));
+    const quick = DropRelease(position: Offset(2, 2));
+    for (final release in [slow, quick]) {
+      source
+        ..add(const DropEnter(DropOffer()))
+        ..add(release);
+    }
+    source
+      ..add(DropDone([_file('quick', 1)], release: quick))
+      ..add(DropDone([_file('slow', 1)], release: slow));
+    await tester.pump();
+    expect(drops.first.release, same(released.last));
+    expect(drops.last.release, same(released.first));
+  });
+
   test('a picture without a file, a promised one and a link', () {
     const bitmap = DropOfferItem(mimeType: 'image/png', isLocalFile: false);
     const promised = DropOfferItem(
