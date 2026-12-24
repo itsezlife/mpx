@@ -13,6 +13,7 @@ import 'package:mpx_editor/src/skin/editor_entry_row.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_notice.dart';
 import 'package:mpx_editor/src/skin/editor_prompt.dart';
+import 'package:mpx_editor/src/skin/video/video_controls.dart';
 import 'package:mpx_editor/src/skin/video_panel.dart';
 
 /// The preset look of the edit surface, in the host's [look].
@@ -74,6 +75,13 @@ class EditorSkin extends EditSkin {
   @override
   Widget buildEntryRow(BuildContext context, EditEntryRow row) =>
       EditorEntryRow(row: row, look: look);
+
+  @override
+  double get videoExtent => EditorVideoControls.extentOf(look);
+
+  @override
+  Widget buildVideoControls(BuildContext context, EditVideoControls controls) =>
+      EditorVideoControls(controls: controls, look: look);
 
   @override
   Widget buildModeBar(

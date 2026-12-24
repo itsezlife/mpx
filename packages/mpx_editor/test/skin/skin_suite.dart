@@ -14,6 +14,7 @@ import 'media_editor_test.dart' as media_editor_test;
 import 'skin_bars_test.dart' as skin_bars_test;
 import 'skin_colour_test.dart' as skin_colour_test;
 import 'skin_crop_test.dart' as skin_crop_test;
+import 'video_controls_test.dart' as video_controls_test;
 
 void main() {
   group('cutout_panel_test', cutout_panel_test.main);
@@ -26,4 +27,5 @@ void main() {
   group('skin_bars_test', skin_bars_test.main);
   group('skin_colour_test', skin_colour_test.main);
   group('skin_crop_test', skin_crop_test.main);
+  group('video_controls_test', video_controls_test.main);
 }

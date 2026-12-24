@@ -28,6 +28,7 @@ final class EditorTokens {
     this.pillEdgeBottom = const Color(0x14FFFFFF),
     this.slider = const EditorSliderTokens(),
     this.wheel = const EditorWheelTokens(),
+    this.video = const EditorVideoTokens(),
     this.cropFrame = const CropFrameTokens(),
     this.adjustScene = const AdjustSceneTokens(),
     this.cutoutScene = const CutoutSceneTokens(),
@@ -85,6 +86,9 @@ final class EditorTokens {
 
   /// The wheel that turns the crop.
   final EditorWheelTokens wheel;
+
+  /// The timeline of a video and the buttons above it.
+  final EditorVideoTokens video;
 
   /// The frame of the crop.
   final CropFrameTokens cropFrame;
@@ -187,4 +191,102 @@ final class EditorWheelTokens {
 
   /// From the top to the line the number stands on.
   final double labelBaseline;
+}
+
+/// The look of a video's quick controls: a row of buttons over a timeline.
+@immutable
+final class EditorVideoTokens {
+  /// Creates tokens; the defaults are the preset look.
+  const EditorVideoTokens({
+    this.row = 40,
+    this.button = 32,
+    this.pill = 28,
+    this.side = 12,
+    this.strip = 38,
+    this.top = 6,
+    this.bottom = 10,
+    this.radius = 6,
+    this.handle = 10,
+    this.edge = 2,
+    this.grip = const Size(2, 10),
+    this.playhead = const Size(3, 46),
+    this.empty = const Color(0x4D000000),
+    this.cut = const Color(0x4D000000),
+    this.frame = const Color(0xFFFFFFFF),
+    this.gripColor = const Color(0xFF000000),
+    this.playheadShade = const Color(0x26000000),
+    this.fill = const Color(0x7F000000),
+    this.word = const TextStyle(fontSize: 14, color: Color(0xFFCDCDCD)),
+    this.stepRest = const Color(0x66FFFFFF),
+    this.stepActive = const Color(0xFF53AEEF),
+  });
+
+  /// The height of the row of buttons.
+  final double row;
+
+  /// The round plate of a sign in the row.
+  final double button;
+
+  /// The height of a word's plate in the row.
+  final double pill;
+
+  /// Beside the row and the strip.
+  final double side;
+
+  /// The height of the strip of frames.
+  final double strip;
+
+  /// Above the strip.
+  final double top;
+
+  /// Under it.
+  final double bottom;
+
+  /// The corners of the strip and of the frame around what is kept.
+  final double radius;
+
+  /// The width of a trim handle, which stands beside the time it cuts at.
+  final double handle;
+
+  /// How thick the frame is above and below what is kept.
+  final double edge;
+
+  /// The mark on a trim handle.
+  final Size grip;
+
+  /// The play handle.
+  final Size playhead;
+
+  /// The strip where no frame is read yet.
+  final Color empty;
+
+  /// Over the frames that are cut away.
+  final Color cut;
+
+  /// The frame around what is kept, its handles and the play handle.
+  final Color frame;
+
+  /// The marks on the trim handles.
+  final Color gripColor;
+
+  /// Around the play handle.
+  final Color playheadShade;
+
+  /// The plates of the buttons.
+  final Color fill;
+
+  /// The words over the quality steps.
+  final TextStyle word;
+
+  /// The quality steps that are not reached.
+  final Color stepRest;
+
+  /// The quality steps up to the chosen one.
+  final Color stepActive;
+
+  /// The height of the timeline.
+  double get timeline => top + strip + bottom;
+
+  /// The height of all of it.
+  double get extent => row + timeline;
 }

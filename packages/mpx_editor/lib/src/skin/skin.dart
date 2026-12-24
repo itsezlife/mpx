@@ -29,4 +29,5 @@ export 'menu/editor_menu.dart';
 export 'menu/editor_menu_entry.dart';
 export 'menu/editor_menu_policy.dart';
 export 'menu/editor_popover.dart';
+export 'video/video_controls.dart';
 export 'video_panel.dart';

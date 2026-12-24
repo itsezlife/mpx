@@ -15,3 +15,4 @@ export 'edit_surface.dart';
 export 'edit_surface_controller.dart';
 export 'edit_surface_layout.dart';
 export 'edit_surface_state.dart';
+export 'edit_video_controls.dart';

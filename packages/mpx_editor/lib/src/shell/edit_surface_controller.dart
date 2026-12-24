@@ -17,6 +17,7 @@ import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_slots.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/shell/edit_video_controls.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// The edit surface without its widget: which tool is open, the way from one
@@ -180,6 +181,12 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     for (final tool in EditTool.values)
       if (EditMode.of(tool) == mode && session.brief.tools.contains(tool)) tool,
   ];
+
+  /// The quick controls of the video, which tell their words here; null for a
+  /// photo, and until the session is loaded.
+  EditVideoControls? get videoControls => _canvas == null
+      ? null
+      : EditVideoControls.of(session, slots: slots, onNotice: tell);
 
   /// Whether the edit has something [mode] made, for a mark on its button.
   bool hasEditsOf(EditMode mode) =>
@@ -434,8 +441,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// One level back, for the system's back and Escape: closes a popup, puts
   /// the eyedropper away, takes finishing back, takes back the choice of a
   /// shape to draw, ends what is selected or typed, ends the picking of an
-  /// object, puts the cutout's brush away, leaves the tool, closes the edit;
-  /// the first of them there is.
+  /// object, puts the cutout's brush away, closes a video's quality steps or
+  /// the choice of its cover, leaves the tool, closes the edit; the first of
+  /// them there is.
   bool back() {
     if (_isDisposed || isOver) return false;
     if (popups.value case final popup?) {
@@ -452,6 +460,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         session.paint.releaseShape();
         return true;
       }
+    }
+    if (value.mode == EditMode.video && (session.video?.closeOpen() ?? false)) {
+      return true;
     }
     if (value.mode == EditMode.cutout) {
       final cutout = session.cutout;

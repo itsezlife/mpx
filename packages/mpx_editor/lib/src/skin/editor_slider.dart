@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
+import 'package:mpx_editor/src/skin/editor_hold.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
 
@@ -131,14 +132,15 @@ class _EditorSliderState extends State<EditorSlider> {
   }
 
   Map<Type, GestureRecognizerFactory> get _gestures => {
-    _HoldRecognizer: GestureRecognizerFactoryWithHandlers<_HoldRecognizer>(
-      _HoldRecognizer.new,
-      (recognizer) => recognizer
-        ..onDown = _down
-        ..onMove = ((pointer, position) => widget.onMove(pointer, position))
-        ..onUp = ((pointer) => widget.onUp(pointer))
-        ..onCancel = ((pointer) => widget.onCancel(pointer)),
-    ),
+    EditorHoldRecognizer:
+        GestureRecognizerFactoryWithHandlers<EditorHoldRecognizer>(
+          EditorHoldRecognizer.new,
+          (recognizer) => recognizer
+            ..onDown = _down
+            ..onMove = ((pointer, position) => widget.onMove(pointer, position))
+            ..onUp = ((pointer) => widget.onUp(pointer))
+            ..onCancel = ((pointer) => widget.onCancel(pointer)),
+        ),
     if (widget.grip != AdjustGrip.thumb)
       HorizontalDragGestureRecognizer:
           GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
@@ -382,44 +384,4 @@ class EditorSliderPainter extends CustomPainter {
       oldDelegate.line != line ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.activeColor != activeColor;
-}
-
-/// Holds a pointer from the moment it comes down, when it is taken.
-class _HoldRecognizer extends OneSequenceGestureRecognizer {
-  bool Function(PointerDownEvent event)? onDown;
-  void Function(int pointer, double position)? onMove;
-  ValueChanged<int>? onUp;
-  ValueChanged<int>? onCancel;
-
-  int? _held;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (_held != null || !(onDown?.call(event) ?? false)) return;
-    super.addAllowedPointer(event);
-    _held = event.pointer;
-    resolve(GestureDisposition.accepted);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event.pointer != _held) return;
-    switch (event) {
-      case PointerMoveEvent():
-        onMove?.call(event.pointer, event.localPosition.dx);
-      case PointerUpEvent():
-        _held = null;
-        onUp?.call(event.pointer);
-      case PointerCancelEvent():
-        _held = null;
-        onCancel?.call(event.pointer);
-    }
-    stopTrackingIfPointerNoLongerDown(event);
-  }
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {}
-
-  @override
-  String get debugDescription => 'hold';
 }
