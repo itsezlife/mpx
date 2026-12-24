@@ -57,6 +57,12 @@ final class _Probe extends RenderStep<double> {
   }
 }
 
+final class _Unbuilt extends RenderStep<AdjustPart>
+    with UnbuiltStep<AdjustPart> {
+  @override
+  AdjustPart? partOf(EditRecipe recipe) => recipe.adjust;
+}
+
 void main() {
   late List<String> log;
   late _Probe low;
@@ -234,9 +240,9 @@ void main() {
   });
 
   test('taking the edit away clears its failure', () {
-    middle.gates = [];
     final failing = EditPicture(
       LoadedSource(image: RenderFixtures.quarters(), size: RenderFixtures.size),
+      steps: [_Unbuilt()],
     );
     addTearDown(failing.dispose);
 

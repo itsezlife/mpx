@@ -105,6 +105,23 @@ the frame asset of an animated entity.
   different sizes. A step that needs a file, a host's picture or a read-back
   gets ready first and shows its last state meanwhile; the last value asked
   for is never dropped. An edit that cannot be drawn fails the still.
+- **One source for the colour formulas, in `mpx_core`.** `ToneValues` turns the
+  stored values into the numbers every shader takes, and `ToneReference`
+  (`testing.dart`) is the formulas in Dart. The Flutter shader is held to it
+  within 1 of 255 per pixel; the native ones are tested against the same.
+- **Where the formulas leave the Android reference**: a tool is skipped at its
+  default, not under 0.005 of its uniform, which silently drops grain below
+  12 of 100; black stays black under shadows and highlights (a division by
+  zero there); warmth and grain clamp before the vignette's power; and grain
+  hashes with whole numbers instead of a sine, which gives other noise on
+  every GPU.
+- **Grain is a size of the original** (2.3 pixels at no more than 2560 on the
+  longer side), not of what is drawn, so the preview shows the result's.
+- **The editor's shaders are declared by the package's own name** in its
+  pubspec (`packages/mpx_editor/shaders/…`), so one key works in an app and in
+  the package's tests. Smooth sampling in a shader needs Flutter 3.41.
+  Flutter bundles no shaders of a dev dependency: an app that only tests with
+  the editor still declares it as a regular one.
 - **The geometry is not a step**: it moves the finished picture (`EditFrame`),
   and the crop view, hit tests and the still share that one map.
 - **A still without alpha lies over white**, as an unedited still does when it

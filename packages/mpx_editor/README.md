@@ -4,8 +4,9 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop with its view, the canvas, the entities without their view and the
-> render of both; the other tools and the editor itself follow.
+> crop with its view, the canvas, the colour tools and the entities without
+> their views, and the render of all three; the other tools and the editor
+> itself follow.
 
 ## Install
 
@@ -109,6 +110,17 @@ final still = await EditRender.still(
 
 [`example/`](example/lib/crop_page.dart) runs this page.
 
+The colour tools work the same way. Draw what `shown` says and the picture
+follows every move of a slider:
+
+```dart
+final adjust = AdjustController(part: preview.recipe.adjust);
+adjust.addListener(() {
+  preview.recipe = preview.recipe.withAdjust(adjust.value.shown);
+});
+adjust.setValue(AdjustTool.contrast, 0.3);
+```
+
 Texts, the host's stickers and photos are one more controller. The host
 names its content by a key and gives its picture when the render asks:
 
@@ -143,6 +155,9 @@ final content = RenderContent(
   shape is a hint; `OutputSpec.clip` cuts the file to one
 - `EditCanvas`: the result with pinch, trackpad and wheel zoom, and one tool at
   a time worked on it (`CanvasTool`)
+- `AdjustController`: exposure, contrast, saturation, warmth, fade,
+  highlights, shadows, vignette, grain and tints; sliders, hold to compare and
+  reset, with an `AdjustPolicy` preset per platform
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform

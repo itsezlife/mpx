@@ -19,6 +19,9 @@
   `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
   live colour changes, with `AdjustSupport` saying which it can draw.
   `SubjectSegmenter` finds the subjects of a still.
+- `ToneValues` turns an `AdjustPart` into the numbers a colour shader takes,
+  the same for pictures and videos; `ToneReference` in `testing.dart` is every
+  formula in Dart, to test a shader against.
 - `PreparationInput.edits` carries the edits of an item to its preparation:
   the recipe, the overlay image, the export settings and the directory of
   their files. An implementation that cannot apply them fails with

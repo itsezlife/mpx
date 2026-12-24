@@ -1,3 +1,9 @@
-/// The colour engine: sliders, tints, curves and the regional blur over the
-/// recipe's adjust part. No widgets.
+/// The colour engine: an `AdjustController` over the recipe's adjust part and
+/// how it behaves on a platform (`AdjustPolicy`). No widgets.
 library;
+
+export 'adjust_controller.dart';
+export 'adjust_policy.dart';
+export 'adjust_reach.dart';
+export 'adjust_slider.dart';
+export 'adjust_state.dart';
