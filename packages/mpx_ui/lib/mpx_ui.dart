@@ -41,7 +41,8 @@
 /// files and a host's search: the stack of levels, the search, the sort and
 /// what is picked, each a listenable of its own. The picks go into a
 /// `FileBrowserSelection` (`OrderedFileSelection` by default), and what
-/// concerns the host comes to it as a `FileBrowserEvent`.
+/// concerns the host comes to it as a `FileBrowserEvent`. `FileGalleryLevel`
+/// draws its gallery level: the library grid, picking items as files.
 library;
 
 export 'src/feed/feed_clip.dart';
@@ -58,6 +59,8 @@ export 'src/files/file_browser_search.dart'
     hide FileSearchReader, FileSearchScope;
 export 'src/files/file_browser_selection.dart';
 export 'src/files/file_browser_taps.dart';
+export 'src/files/file_gallery_level.dart';
+export 'src/files/file_gallery_selection.dart';
 export 'src/files/file_level_transition.dart';
 export 'src/files/file_pick.dart';
 export 'src/files/file_row.dart';

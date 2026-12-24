@@ -96,7 +96,7 @@ No new package and no new edge: `mpx_ui -> mpx_library` exists (ADR 0011).
 | Tap | The policy's **tap action**: *toggle* the file in the selection, or *deliver* it at once (the browser reports one pick and the host finishes). Under *deliver*, a long-press offers "Select" and the browser enters selecting, where a tap toggles. Single select always delivers |
 | System pick | The policy's **system pick result**: *join* the selection or *deliver*. Both stock presets join; see *Why* |
 | Action rows | The root level's first section, in the policy's order: the roots the source offers, then rows the host adds (a label, a glyph, a callback). A host's row is how a scanner or any other entry joins without a change here |
-| Gallery level | The gallery root opens the library grid as a level of the same stack, with the same header and back. Its picks reach the host marked as files |
+| Gallery level | The gallery root opens the library grid as a level of the same stack, with the same header and back. Its picks reach the host marked as files (a `FilePick.asset` in the browser's one selection). A tap on a picture toggles it, as one on its check does: no viewer, no camera slot. The album switcher goes to the header's title through a `LibraryAlbumChoice` the grid and the header share. The library's access is asked for and shown on this level only |
 | File filter | What may be picked: any file, images, audio, or a host predicate. Files outside it are drawn disabled |
 | Pieces | `FileBrowserList` (the level, a scrollable the host gives a controller and physics), `FileBrowserHeader` (back, title, search and sort buttons), `FileBrowserSearchField`, and `FileBrowser`, the three in a column for a host with no header of its own. The host places the pieces; mpx ships no sheet and no route |
 | File row and badge | `FileRow` and `FileBadge` are public on their own: a thumbnail when the file has one, otherwise a tile coloured by the extension's family with the extension text; a name elided in the middle; a subtitle the policy composes (size, or size and date). A host's confirm surface draws the same row |
@@ -183,5 +183,5 @@ platform presets with host slots for the empty states.
 
 ## Related
 
-ADR 0011 (library, intake, grid), 0006 (viewer pieces the gallery level
-uses), 0013 (diagnostics).
+ADR 0011 (library, intake, grid), 0006 (the viewer, which the gallery level
+does not open), 0013 (diagnostics).
