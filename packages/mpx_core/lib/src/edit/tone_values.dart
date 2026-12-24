@@ -12,8 +12,8 @@ import 'package:mpx_core/src/identity/media_descriptor.dart';
 /// `ToneReference` in `testing.dart` is those formulas in Dart, which each
 /// shader is tested against.
 ///
-/// Not here: the tone curves (a table, not a number) and the tools that need
-/// a pass of their own (enhance, sharpen, skin, regional blur).
+/// Not here: the tone curves (a table, `ToneCurveTable`) and the tools that
+/// need a pass of their own (enhance, sharpen, skin, regional blur).
 @immutable
 final class ToneValues {
   /// The numbers of [part].
