@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
+
+import '../session/session_driver.dart';
+import '../shell/surface_driver.dart';
+import 'skin_finders.dart';
+
+/// Shows the preset look around a photo, on a screen of a given width.
+extension SkinTester on WidgetTester {
+  static const EditBrief photo = EditBrief(
+    tools: {...SessionDriver.photoTools, EditTool.blur, EditTool.curves},
+    hdOutput: OutputSpec(),
+  );
+
+  static const EditBrief avatar = EditBrief(
+    tools: {...SessionDriver.photoTools, EditTool.blur, EditTool.curves},
+    frame: CropFrame.locked(ratio: 1),
+    hdOutput: OutputSpec(),
+  );
+
+  Future<SurfaceDriver> openSkin({
+    double width = 390,
+    double text = 1,
+    TextDirection direction = TextDirection.ltr,
+    EditPlatform platform = EditPlatform.android,
+    EditBrief brief = photo,
+    EditSlots slots = const EditSlots(),
+    EditorSkin skin = const EditorSkin(),
+  }) async {
+    view
+      ..physicalSize = Size(width, 780)
+      ..devicePixelRatio = 1;
+    addTearDown(view.reset);
+    final driver = (await runAsync(
+      () => SurfaceDriver.open(brief: brief, platform: platform, slots: slots),
+    ))!;
+    await pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(text)),
+          child: Directionality(textDirection: direction, child: child!),
+        ),
+        home: EditorTextCheck.unrooted(
+          EditSurface(controller: driver.surface, skin: skin),
+        ),
+      ),
+    );
+    await pumpAndSettle();
+    return driver;
+  }
+
+  Future<void> goInto(SurfaceDriver driver, EditTool tool) async {
+    expect(driver.surface.enter(tool), isTrue);
+    await pumpAndSettle();
+  }
+
+  /// Taps the button [label] three times before a frame comes.
+  Future<void> burst(String label) async {
+    final center = getCenter(findPress(label).hitTestable());
+    for (var i = 0; i < 3; i++) {
+      await tapAt(center);
+    }
+    await pumpAndSettle();
+  }
+
+  /// The haptics asked for from here on.
+  List<Object?> haptics() {
+    final asked = <Object?>[];
+    void listen(Future<Object?> Function(MethodCall)? handler) => binding
+        .defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, handler);
+    listen((call) async {
+      if (call.method == 'HapticFeedback.vibrate') asked.add(call.arguments);
+      return null;
+    });
+    addTearDown(() => listen(null));
+    return asked;
+  }
+}

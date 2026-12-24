@@ -330,13 +330,26 @@ void main() {
       expect(transcoder.requests, isEmpty);
     });
 
-    test('with colour changes is refused, not sent without them', () async {
+    test('with colour changes is drawn with them', () async {
+      final adjust = AdjustPart(values: const {AdjustTool.contrast: 0.5});
+      final prepared = await preparer
+          .prepare(
+            edited('clip.mp4', adjust: adjust),
+            const PreparationIntent.video(),
+            PreparationPolicy.$IOS,
+          )
+          .result;
+      expect(prepared.isOriginal, isFalse);
+      expect(transcoder.plans.single.tone, VideoTone.of(adjust));
+    });
+
+    test('with a tool for stills is refused, not sent without it', () async {
       await expectLater(
         preparer
             .prepare(
               edited(
                 'clip.mp4',
-                adjust: AdjustPart(values: const {AdjustTool.contrast: 0.5}),
+                adjust: AdjustPart(values: const {AdjustTool.sharpen: 0.5}),
               ),
               const PreparationIntent.video(preset: CompressionPreset.low),
               PreparationPolicy.$IOS,

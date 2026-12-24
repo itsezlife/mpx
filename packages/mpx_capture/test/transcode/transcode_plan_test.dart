@@ -132,6 +132,12 @@ void main() {
             false,
           ),
           'overlay': (fits, null, _edits(overlay: true), false),
+          'colour changes': (
+            fits,
+            null,
+            _edits(adjust: AdjustPart(values: const {AdjustTool.fade: 0.4})),
+            false,
+          ),
         };
     for (final MapEntry(key: name, value: (source, preset, edits, copied))
         in rows.entries) {
@@ -285,7 +291,28 @@ void main() {
     expect(plan.isEdited, isFalse);
   });
 
-  group('refuses what no video export draws yet:', () {
+  test('colour changes are the plan\'s tone, and an edit of their own', () {
+    final adjust = AdjustPart(
+      values: const {AdjustTool.exposure: 0.4},
+      curves: ToneCurves(blue: ToneCurve(const [0, 0.4, 0.5, 0.75, 1])),
+    );
+    final plan = TranscodePlan.of(_source(), edits: _edits(adjust: adjust));
+    expect(plan.isEdited, isTrue);
+    expect(plan.tone, VideoTone.of(adjust));
+    expect(plan.geometry, isNull);
+    expect(plan.frameRate, isNotNull);
+    expect(
+      plan,
+      isNot(
+        TranscodePlan.of(
+          _source(),
+          edits: _edits(adjust: adjust.withCurves(ToneCurves.linear)),
+        ),
+      ),
+    );
+  });
+
+  group('refuses what no video export draws:', () {
     final host = EditEntity$Host(
       id: const EntityId('1'),
       placement: EntityPlacement(center: SourcePoint(10, 10)),
@@ -295,8 +322,21 @@ void main() {
       animated: true,
     );
     final rows = <String, PreparationEdits>{
-      'colour changes': _edits(
-        adjust: AdjustPart(values: const {AdjustTool.exposure: 0.4}),
+      for (final tool in AdjustTool.values)
+        if (!VideoTone.support.tools.contains(tool))
+          'a colour tool for stills (${tool.name})': _edits(
+            adjust: AdjustPart(values: {AdjustTool.exposure: 0.4, tool: 0.4}),
+          ),
+      'a colour tool for stills (blur)': _edits(
+        adjust: AdjustPart(
+          blur: RegionalBlur(
+            shape: RegionalBlurShape.radial,
+            size: 0.35,
+            falloff: 0.15,
+            angle: EditAngle.zero,
+            intensity: 0.5,
+          ),
+        ),
       ),
       'moving content': _edits(entities: EntitiesPart([host]), overlay: true),
     };
@@ -311,7 +351,11 @@ void main() {
                   'code',
                   PreparationFailed.unsupportedEdits,
                 )
-                .having((error) => error.message, 'message', contains(name)),
+                .having(
+                  (error) => error.message,
+                  'message',
+                  contains(name.split(' (').first),
+                ),
           ),
         );
       });

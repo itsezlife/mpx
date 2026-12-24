@@ -2,6 +2,7 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 import Foundation
+import mpx_core
 
 #if os(iOS)
   import Flutter
@@ -93,7 +94,7 @@ final class MpxFrameReader {
   // as measured against it on a Mac and the iOS simulator. That output
   // converts to BT.709, except what it hands over as it is: on both, a video
   // that names no space; on a Mac, every one that is not wide-gamut. An HDR
-  // frame lands near the player's, not on it: the two tone-map apart.
+  // frame is in BT.709 already ([toneMap]).
   private static func space(of image: CGImage) -> CGColorSpace? {
     guard let own = image.colorSpace, own.model == .rgb else { return videoSpace }
     #if os(macOS)
@@ -174,6 +175,7 @@ final class MpxFrameReader {
       let reason = failure?.localizedDescription ?? "it has no picture"
       return finish(job, .failure(MpxFrameReader.unreadable(reason)))
     }
+    toneMap(track)
     let side = request.maxSide.map { CGFloat(max(1, $0)) }
     generator.maximumSize = side.map { CGSize(width: $0, height: $0) } ?? .zero
     let tolerance = request.exact ? CMTime.zero : MpxFrameReader.nearby
@@ -188,6 +190,19 @@ final class MpxFrameReader {
         DispatchQueue.main.async { self.finish(job, answer) }
       }
     }
+  }
+
+  // Has the frames of an HDR video brought to SDR as an effect chain does it,
+  // which is the player's way: the generator's own is darker by some 7 of 255,
+  // a jump between a paused picture and its frame.
+  private func toneMap(_ track: AVAssetTrack) {
+    guard generator.videoComposition == nil, track.hasMediaCharacteristic(.containsHDRVideo)
+    else { return }
+    let shape = MpxVideoTrack(track)
+    // Without a compositor the generator's frame is still the right one.
+    generator.videoComposition = try? MpxVideoCompositor.composition(
+      over: shape, drawing: MpxVideoDrawing(map: MpxVideoFrameMap(of: shape)),
+      size: shape.uprightSize)
   }
 
   private func finish(_ job: Job, _ result: Result<NativeFrame?, Error>) {

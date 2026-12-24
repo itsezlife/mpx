@@ -336,6 +336,51 @@ struct NativeStreamPart: Hashable, CustomStringConvertible {
   }
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct NativeTone: Hashable, CustomStringConvertible {
+  /// The 17 numbers of the tools.
+  var values: FlutterStandardTypedData
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  var curves: FlutterStandardTypedData? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> NativeTone? {
+    let values = pigeonVar_list[0] as! FlutterStandardTypedData
+    let curves: FlutterStandardTypedData? = nilOrValue(pigeonVar_list[1])
+
+    return NativeTone(
+      values: values,
+      curves: curves
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      values,
+      curves,
+    ]
+  }
+  static func == (lhs: NativeTone, rhs: NativeTone) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.values, rhs.values) && PlayerMessagesPigeonInternal.deepEquals(lhs.curves, rhs.curves)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("NativeTone")
+    PlayerMessagesPigeonInternal.deepHash(value: values, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: curves, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "NativeTone(values: \(String(describing: values)), curves: \(String(describing: curves)))"
+  }
+}
+
 /// The settings a native player starts with.
 ///
 /// Generated class from Pigeon that represents data sent in messages.
@@ -353,6 +398,13 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
   /// and a short start. Lifted at the first play. 0 lifts it from the start.
   var preparedBufferMs: Int64
   var preparedBufferBytes: Int64
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  var effects: Bool
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  var tone: NativeTone? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -365,6 +417,8 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     let volume = pigeonVar_list[5] as! Double
     let preparedBufferMs = pigeonVar_list[6] as! Int64
     let preparedBufferBytes = pigeonVar_list[7] as! Int64
+    let effects = pigeonVar_list[8] as! Bool
+    let tone: NativeTone? = nilOrValue(pigeonVar_list[9])
 
     return NativePlayerSettings(
       startAtUs: startAtUs,
@@ -374,7 +428,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       looping: looping,
       volume: volume,
       preparedBufferMs: preparedBufferMs,
-      preparedBufferBytes: preparedBufferBytes
+      preparedBufferBytes: preparedBufferBytes,
+      effects: effects,
+      tone: tone
     )
   }
   func toList() -> [Any?] {
@@ -387,13 +443,15 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       volume,
       preparedBufferMs,
       preparedBufferBytes,
+      effects,
+      tone,
     ]
   }
   static func == (lhs: NativePlayerSettings, rhs: NativePlayerSettings) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -406,10 +464,12 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: volume, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: preparedBufferMs, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: preparedBufferBytes, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: effects, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: tone, hasher: &hasher)
   }
 
   public var description: String {
-    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)))"
+    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), tone: \(String(describing: tone)))"
   }
 }
 
@@ -906,20 +966,22 @@ private class PlayerMessagesPigeonCodecReader: FlutterStandardReader {
     case 133:
       return NativeStreamPart.fromList(self.readValue() as! [Any?])
     case 134:
-      return NativePlayerSettings.fromList(self.readValue() as! [Any?])
+      return NativeTone.fromList(self.readValue() as! [Any?])
     case 135:
-      return NativePlayerSnapshot.fromList(self.readValue() as! [Any?])
+      return NativePlayerSettings.fromList(self.readValue() as! [Any?])
     case 136:
-      return NativeDecoderInfo.fromList(self.readValue() as! [Any?])
+      return NativePlayerSnapshot.fromList(self.readValue() as! [Any?])
     case 137:
-      return NativeDeviceProbe.fromList(self.readValue() as! [Any?])
+      return NativeDecoderInfo.fromList(self.readValue() as! [Any?])
     case 138:
-      return NativeStillRequest.fromList(self.readValue() as! [Any?])
+      return NativeDeviceProbe.fromList(self.readValue() as! [Any?])
     case 139:
-      return NativeStill.fromList(self.readValue() as! [Any?])
+      return NativeStillRequest.fromList(self.readValue() as! [Any?])
     case 140:
-      return NativeFrameRequest.fromList(self.readValue() as! [Any?])
+      return NativeStill.fromList(self.readValue() as! [Any?])
     case 141:
+      return NativeFrameRequest.fromList(self.readValue() as! [Any?])
+    case 142:
       return NativeFrame.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -944,29 +1006,32 @@ private class PlayerMessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? NativeStreamPart {
       super.writeByte(133)
       super.writeValue(value.toList())
-    } else if let value = value as? NativePlayerSettings {
+    } else if let value = value as? NativeTone {
       super.writeByte(134)
       super.writeValue(value.toList())
-    } else if let value = value as? NativePlayerSnapshot {
+    } else if let value = value as? NativePlayerSettings {
       super.writeByte(135)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeDecoderInfo {
+    } else if let value = value as? NativePlayerSnapshot {
       super.writeByte(136)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeDeviceProbe {
+    } else if let value = value as? NativeDecoderInfo {
       super.writeByte(137)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeStillRequest {
+    } else if let value = value as? NativeDeviceProbe {
       super.writeByte(138)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeStill {
+    } else if let value = value as? NativeStillRequest {
       super.writeByte(139)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeFrameRequest {
+    } else if let value = value as? NativeStill {
       super.writeByte(140)
       super.writeValue(value.toList())
-    } else if let value = value as? NativeFrame {
+    } else if let value = value as? NativeFrameRequest {
       super.writeByte(141)
+      super.writeValue(value.toList())
+    } else if let value = value as? NativeFrame {
+      super.writeByte(142)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1002,6 +1067,10 @@ protocol PlayerHostApi {
   func setSpeed(playerId: Int64, speed: Double) throws
   func setLooping(playerId: Int64, looping: Bool) throws
   func setVolume(playerId: Int64, volume: Double) throws
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  func setTone(playerId: Int64, tone: NativeTone?) throws
   func dispose(playerId: Int64) throws
   func requestAudioFocus(mode: NativeAudioFocusMode) throws
   func abandonAudioFocus() throws
@@ -1148,6 +1217,25 @@ class PlayerHostApiSetup {
       }
     } else {
       setVolumeChannel.setMessageHandler(nil)
+    }
+    /// Changes what [playerId]'s effect chain draws from its next frame on; null
+    /// for untouched frames. It may come for every move of a slider. A player
+    /// made without `effects` ignores it. While paused the frame shown may stay.
+    let setToneChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.setTone\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setToneChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let toneArg: NativeTone? = nilOrValue(args[1])
+        do {
+          try api.setTone(playerId: playerIdArg, tone: toneArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setToneChannel.setMessageHandler(nil)
     }
     let disposeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.dispose\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {

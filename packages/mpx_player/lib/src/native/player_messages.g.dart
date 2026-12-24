@@ -263,6 +263,56 @@ class NativeStreamPart {
   }
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+class NativeTone {
+  NativeTone({required this.values, this.curves});
+
+  /// The 17 numbers of the tools.
+  Float64List values;
+
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  Uint8List? curves;
+
+  List<Object?> _toList() {
+    return <Object?>[values, curves];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeTone decode(Object result) {
+    result as List<Object?>;
+    return NativeTone(
+      values: result[0]! as Float64List,
+      curves: result[1] as Uint8List?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeTone || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(values, other.values) &&
+        _deepEquals(curves, other.curves);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeTone(values: $values, curves: $curves)';
+  }
+}
+
 /// The settings a native player starts with.
 class NativePlayerSettings {
   NativePlayerSettings({
@@ -274,6 +324,8 @@ class NativePlayerSettings {
     required this.volume,
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
+    required this.effects,
+    this.tone,
   });
 
   int startAtUs;
@@ -297,6 +349,15 @@ class NativePlayerSettings {
 
   int preparedBufferBytes;
 
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  bool effects;
+
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  NativeTone? tone;
+
   List<Object?> _toList() {
     return <Object?>[
       startAtUs,
@@ -307,6 +368,8 @@ class NativePlayerSettings {
       volume,
       preparedBufferMs,
       preparedBufferBytes,
+      effects,
+      tone,
     ];
   }
 
@@ -325,6 +388,8 @@ class NativePlayerSettings {
       volume: result[5]! as double,
       preparedBufferMs: result[6]! as int,
       preparedBufferBytes: result[7]! as int,
+      effects: result[8]! as bool,
+      tone: result[9] as NativeTone?,
     );
   }
 
@@ -344,7 +409,9 @@ class NativePlayerSettings {
         _deepEquals(looping, other.looping) &&
         _deepEquals(volume, other.volume) &&
         _deepEquals(preparedBufferMs, other.preparedBufferMs) &&
-        _deepEquals(preparedBufferBytes, other.preparedBufferBytes);
+        _deepEquals(preparedBufferBytes, other.preparedBufferBytes) &&
+        _deepEquals(effects, other.effects) &&
+        _deepEquals(tone, other.tone);
   }
 
   @override
@@ -353,7 +420,7 @@ class NativePlayerSettings {
 
   @override
   String toString() {
-    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes)';
+    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, tone: $tone)';
   }
 }
 
@@ -923,29 +990,32 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is NativeStreamPart) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is NativePlayerSettings) {
+    } else if (value is NativeTone) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is NativePlayerSnapshot) {
+    } else if (value is NativePlayerSettings) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is NativeDecoderInfo) {
+    } else if (value is NativePlayerSnapshot) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is NativeDeviceProbe) {
+    } else if (value is NativeDecoderInfo) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is NativeStillRequest) {
+    } else if (value is NativeDeviceProbe) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is NativeStill) {
+    } else if (value is NativeStillRequest) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
-    } else if (value is NativeFrameRequest) {
+    } else if (value is NativeStill) {
       buffer.putUint8(140);
       writeValue(buffer, value.encode());
-    } else if (value is NativeFrame) {
+    } else if (value is NativeFrameRequest) {
       buffer.putUint8(141);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeFrame) {
+      buffer.putUint8(142);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -969,20 +1039,22 @@ class _PigeonCodec extends StandardMessageCodec {
       case 133:
         return NativeStreamPart.decode(readValue(buffer)!);
       case 134:
-        return NativePlayerSettings.decode(readValue(buffer)!);
+        return NativeTone.decode(readValue(buffer)!);
       case 135:
-        return NativePlayerSnapshot.decode(readValue(buffer)!);
+        return NativePlayerSettings.decode(readValue(buffer)!);
       case 136:
-        return NativeDecoderInfo.decode(readValue(buffer)!);
+        return NativePlayerSnapshot.decode(readValue(buffer)!);
       case 137:
-        return NativeDeviceProbe.decode(readValue(buffer)!);
+        return NativeDecoderInfo.decode(readValue(buffer)!);
       case 138:
-        return NativeStillRequest.decode(readValue(buffer)!);
+        return NativeDeviceProbe.decode(readValue(buffer)!);
       case 139:
-        return NativeStill.decode(readValue(buffer)!);
+        return NativeStillRequest.decode(readValue(buffer)!);
       case 140:
-        return NativeFrameRequest.decode(readValue(buffer)!);
+        return NativeStill.decode(readValue(buffer)!);
       case 141:
+        return NativeFrameRequest.decode(readValue(buffer)!);
+      case 142:
         return NativeFrame.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1162,6 +1234,29 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[playerId, volume],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  Future<void> setTone(int playerId, NativeTone? tone) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.setTone$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[playerId, tone],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

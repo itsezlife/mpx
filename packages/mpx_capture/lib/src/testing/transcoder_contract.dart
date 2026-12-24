@@ -248,11 +248,28 @@ abstract final class TranscoderContract {
         }
       });
 
-      test('refuses an edit no export draws', () async {
+      test('applies colour changes, or refuses them', () async {
         final path = nextOutput();
         final job = await edit(
           path,
           adjust: AdjustPart(values: const {AdjustTool.exposure: 0.5}),
+        );
+        if (!harness.appliesEdits) {
+          await expectLater(job.output, refusal());
+          expect(File(path).existsSync(), isFalse);
+          return;
+        }
+        expect((await job.output).reencoded, isTrue);
+        expect(File(path).existsSync(), isTrue);
+      });
+
+      test('refuses an edit no export draws', () async {
+        final path = nextOutput();
+        final job = await edit(
+          path,
+          adjust: AdjustPart(
+            values: const {AdjustTool.exposure: 0.5, AdjustTool.sharpen: 0.5},
+          ),
         );
         await expectLater(job.output, refusal());
         expect(File(path).existsSync(), isFalse);

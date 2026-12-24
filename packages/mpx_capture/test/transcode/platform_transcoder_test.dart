@@ -42,22 +42,24 @@ void main() {
       ..setMockMethodCallHandler(CaptureChannel.methods, null);
   });
 
-  CaptureJob start({bool edited = true}) => const PlatformTranscoder().compress(
-    TranscodeRequest(
-      sourcePath: '/in.mp4',
-      outputPath: '/out.mp4',
-      preset: CompressionPreset.low,
-      edits: PreparationEdits(
-        recipe: EditRecipe(
-          source: const RecipeSource(size),
-          geometry: edited
-              ? GeometryPart.full(size).copyWith(quarterTurns: 1)
-              : null,
+  CaptureJob start({bool edited = true, AdjustPart? adjust}) =>
+      const PlatformTranscoder().compress(
+        TranscodeRequest(
+          sourcePath: '/in.mp4',
+          outputPath: '/out.mp4',
+          preset: CompressionPreset.low,
+          edits: PreparationEdits(
+            recipe: EditRecipe(
+              source: const RecipeSource(size),
+              geometry: edited
+                  ? GeometryPart.full(size).copyWith(quarterTurns: 1)
+                  : null,
+              adjust: adjust,
+            ),
+            directory: '/edits',
+          ),
         ),
-        directory: '/edits',
-      ),
-    ),
-  );
+      );
 
   for (final platform in [
     TargetPlatform.android,
@@ -78,6 +80,24 @@ void main() {
           containsPair('quarterTurns', 1),
           containsPair('edited', true),
         ),
+      );
+      await job.cancel();
+    });
+  }
+
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+  ]) {
+    test('sends colour changes on $platform', () async {
+      debugDefaultTargetPlatformOverride = platform;
+      final adjust = AdjustPart(values: const {AdjustTool.warmth: 0.5});
+      final job = start(edited: false, adjust: adjust);
+      await pumpEventQueue();
+      expect(
+        compressions.single.arguments,
+        containsPair('tone', VideoTone.of(adjust)!.values),
       );
       await job.cancel();
     });

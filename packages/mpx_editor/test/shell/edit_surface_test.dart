@@ -9,6 +9,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
 import '../session/session_driver.dart';
+import '../skin/skin_finders.dart';
 import 'surface_driver.dart';
 
 const _screen = Size(400, 800);
@@ -64,9 +65,9 @@ extension on WidgetTester {
     await pump();
   }
 
-  /// Taps the word [label] of a bar, scrolled to: the test's font is wide.
+  /// Taps the button [label] of a bar, scrolled to: the test's font is wide.
   Future<void> tapWord(String label) async {
-    final button = find.text(label);
+    final button = findPress(label);
     await ensureVisible(button);
     await pump();
     await tap(button.hitTestable());
@@ -116,21 +117,21 @@ void main() {
     tester,
   ) async {
     final SurfaceDriver(:surface) = await tester.open();
-    final draw = find.text('Draw');
+    final draw = findPress('Draw');
     await tester.tapWord('Draw');
     await tester.tap(draw);
-    await tester.tap(find.text('Adjust'));
+    await tester.tap(findPress('Adjust'));
     await tester.pumpAndSettle();
     expect(surface.value.tool, EditTool.brush);
-    expect(find.text('Done').hitTestable(), findsOneWidget);
+    expect(findPress('Done').hitTestable(), findsOneWidget);
     expect(draw.hitTestable(), findsNothing);
 
-    await tester.tap(find.text('Done').hitTestable());
-    await tester.tap(find.text('Cancel').hitTestable());
+    await tester.tap(findPress('Done').hitTestable());
+    await tester.tap(findPress('Cancel').hitTestable());
     await tester.pumpAndSettle();
     expect(surface.value.tool, isNull);
     expect(surface.isOver, isFalse);
-    expect(find.text('Cancel').hitTestable(), findsOneWidget);
+    expect(findPress('Cancel').hitTestable(), findsOneWidget);
   });
 
   testWidgets('a stroke is drawn with a finger and stays after Done', (
@@ -141,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.dragFrom(const Offset(150, 330), const Offset(80, 40));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Done').hitTestable());
+    await tester.tap(findPress('Done').hitTestable());
     await tester.pumpAndSettle();
     expect(driver.session.items, 1);
   });
@@ -211,7 +212,7 @@ void main() {
         tester.getRect(find.byType(EditableText)).bottom,
         lessThan(area.bottom + 1),
       );
-      expect(find.text('Done').hitTestable(), findsOneWidget);
+      expect(findPress('Done').hitTestable(), findsOneWidget);
     });
   });
 
@@ -281,9 +282,9 @@ void main() {
 
     testWidgets('with buttons of their own the row has none', (tester) async {
       await tester.open(slots: const EditSlots(hasOwnEnd: true));
-      expect(find.text('Cancel'), findsNothing);
-      expect(find.text('Done'), findsNothing);
-      expect(find.text('Draw'), findsOneWidget);
+      expect(findPress('Cancel'), findsNothing);
+      expect(findPress('Done'), findsNothing);
+      expect(findPress('Draw'), findsOneWidget);
     });
 
     testWidgets('a frame that is always there keeps clear of them', (
@@ -309,7 +310,7 @@ void main() {
       await tester.pumpAndSettle();
       driver.session.addShape();
       await tester.pump();
-      await tester.tap(find.text('Cancel').hitTestable());
+      await tester.tap(findPress('Cancel').hitTestable());
       await tester.pump();
       return driver;
     }
@@ -324,7 +325,7 @@ void main() {
         findsOneWidget,
       );
       EditorTextCheck.expectRooted(tester);
-      expect(find.text('Done').hitTestable(), findsNothing);
+      expect(findPress('Done').hitTestable(), findsNothing);
 
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
@@ -342,7 +343,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(driver.surface.value.tool, EditTool.brush);
 
-      await tester.tap(find.text('Cancel').hitTestable());
+      await tester.tap(findPress('Cancel').hitTestable());
       await tester.pump();
       await tester.tap(buttons.last);
       await tester.pumpAndSettle();
@@ -413,19 +414,19 @@ void main() {
       driver.session.addShape();
       driver.session.pixels.hold = true;
       await tester.pump();
-      await tester.tap(find.text('Done'));
+      await tester.tap(findPress('Done'));
       await tester.pump();
-      expect(find.text('Draw').hitTestable(), findsNothing);
+      expect(findPress('Draw').hitTestable(), findsNothing);
       EditorTextCheck.expectRooted(tester);
       await tester.tap(
         find.descendant(
           of: find.byType(EditorCover),
-          matching: find.text('Cancel'),
+          matching: findPress('Cancel'),
         ),
       );
       await tester.pump();
       expect(driver.surface.session.value, isA<EditSessionState$Editing>());
-      expect(find.text('Done').hitTestable(), findsOneWidget);
+      expect(findPress('Done').hitTestable(), findsOneWidget);
     });
 
     testWidgets("a page's own row, and a cover only for a long finish", (
@@ -463,7 +464,7 @@ void main() {
       await tester.show(driver.surface);
       expect(find.text('This item cannot be opened'), findsOneWidget);
       EditorTextCheck.expectRooted(tester);
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(findPress('Cancel'));
       expect(driver.surface.isOver, isTrue);
     });
   });

@@ -308,7 +308,9 @@ store.
   and notices, and a guarded way between tools; `EditSkin` is what draws it
 - `EditEntryRow`: the row of tools for a page of the host's that shows a photo
   with no edit open
-- `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
+- `EditorTokens`, `EditorLabels`, `EditorGlyphs` and `EditorMotion` for the look;
+  the signs are of the Material icon font, so an app has
+  `uses-material-design: true`
 
 ## Docs
 

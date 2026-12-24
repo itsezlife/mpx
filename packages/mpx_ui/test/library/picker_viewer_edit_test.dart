@@ -12,6 +12,10 @@ import 'package:mpx_ui/testing.dart';
 import 'library_picker_test.dart';
 import 'picker_editor_driver.dart';
 
+Finder _press(String label) => find.byWidgetPredicate(
+  (widget) => widget is EditorPress && widget.label == label,
+);
+
 const _blue = Color(0xFF3366CC);
 
 /// A picker with an editor, its viewer open on the first photo; what the page
@@ -88,9 +92,9 @@ final class _Host {
   bool get isIdle => edit.state is PickerEditState$Idle;
 
   Future<void> tapWord(String word) async {
-    await tester.ensureVisible(find.text(word));
+    await tester.ensureVisible(_press(word));
     await tester.pump();
-    await tester.tap(find.text(word).hitTestable());
+    await tester.tap(_press(word).hitTestable());
   }
 
   Future<void> goInto(String word) async {
@@ -247,9 +251,9 @@ void main() {
 
   testWidgets('a burst on the row opens one tool', (tester) async {
     final h = await _Host.open(tester);
-    await tester.ensureVisible(find.text('Draw'));
+    await tester.ensureVisible(_press('Draw'));
     await tester.pump();
-    final at = tester.getCenter(find.text('Draw'));
+    final at = tester.getCenter(_press('Draw'));
     for (var i = 0; i < 6; i++) {
       await tester.tapAt(at);
       await tester.pump(const Duration(milliseconds: 10));
@@ -404,9 +408,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(MediaViewer), findsOneWidget);
-    await tester.ensureVisible(find.text('Draw'));
+    await tester.ensureVisible(_press('Draw'));
     await tester.pump();
-    await tester.tap(find.text('Draw'));
+    await tester.tap(_press('Draw'));
     await edit.untilInTool(tester, hasWidget: true);
     edit
       ..draw()

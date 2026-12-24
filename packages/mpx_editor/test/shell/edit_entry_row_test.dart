@@ -4,6 +4,8 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
+import '../skin/skin_finders.dart';
+
 void main() {
   const tools = {
     EditTool.quality,
@@ -23,11 +25,14 @@ void main() {
     final recipe = EditRecipe(source: const RecipeSource(size));
     expect(EditEntryRow.modesIn(null), isEmpty);
     expect(EditEntryRow.modesIn(recipe), isEmpty);
-    expect(EditEntryRow.modesIn(recipe.withGeometry(
+    expect(
+      EditEntryRow.modesIn(
+        recipe.withGeometry(
           GeometryPart(center: SourcePoint(20, 15), size: SourceSize(20, 10)),
-        )), {
-      EditMode.crop,
-    });
+        ),
+      ),
+      {EditMode.crop},
+    );
   });
 
   testWidgets('the preset row enters tools and turns the quality', (
@@ -56,12 +61,12 @@ void main() {
     );
     await show(isOpen: true);
     EditorTextCheck.expectRooted(tester);
-    await tester.tap(find.text('Crop'));
+    await tester.tap(findPress('Crop'));
     await tester.tap(find.text('HD'));
     expect(asked, [EditTool.frame, false]);
 
     await show(isOpen: false);
-    await tester.tap(find.text('Crop'));
+    await tester.tap(findPress('Crop'));
     await tester.tap(find.text('HD'));
     expect(asked, hasLength(2), reason: 'nothing can be entered');
   });

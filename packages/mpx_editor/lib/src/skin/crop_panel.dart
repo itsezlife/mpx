@@ -5,199 +5,224 @@ import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/crop_wheel.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_tokens.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
-/// The crop's controls, plain for now: the frame over the picture, a strip
-/// to drag for the angle, and buttons.
+/// The crop's controls: the frame over the picture, the wheel between the
+/// mirror and the turn, the ratios and the reset in the bar.
 class EditorCropPanel extends EditModePanel {
   /// Creates the panel.
   const EditorCropPanel(this.look);
 
+  // Around the frame, so that its corner marks and the touches on them have
+  // room.
+  static const double _margin = 16;
+
   /// The look.
   final EditorLook look;
+
+  // Where the surface rests in the crop and there is no wheel, the turn and
+  // the mirror are among the tools.
+  static bool _hasRow(EditSurfaceController surface) =>
+      surface.home == null || surface.session.crop.hasWheel;
 
   @override
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
   ) => EditPanelLayout(
-    extent: surface.session.crop.hasWheel ? 56 : 0,
-    // The corner marks reach out of the frame.
-    margin: const EdgeInsets.symmetric(vertical: 12),
+    extent: _hasRow(surface) ? look.tokens.wheel.extent : 0,
+    margin: const EdgeInsets.all(_margin),
   );
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>
       IgnorePointer(
         child: CustomPaint(
-          painter: CropFramePainter(surface.session.crop),
+          painter: CropFramePainter(
+            surface.session.crop,
+            tokens: look.tokens.cropFrame,
+          ),
           size: Size.infinite,
         ),
       );
 
   @override
-  Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
-      surface.session.crop.hasWheel
-      ? _Wheel(crop: surface.session.crop, look: look)
-      : null;
+  Widget? buildControls(BuildContext context, EditSurfaceController surface) {
+    if (!_hasRow(surface)) return null;
+    final crop = surface.session.crop;
+    final tools = surface.session.brief.tools;
+    final EditorLook(:tokens, :labels, :glyphs) = look;
+    final EditorWheelTokens(:extent, :side) = tokens.wheel;
+    return ListenableBuilder(
+      listenable: crop,
+      builder: (context, _) {
+        final geometry = crop.value.geometry;
+        return EditorCropWheel(
+          crop: crop,
+          look: look,
+          start: tools.contains(EditTool.mirror)
+              ? EditorGlyphButton(
+                  glyph: glyphs.mirror,
+                  label: labels.mirror,
+                  tokens: tokens,
+                  isAccented: geometry?.mirrored ?? false,
+                  width: side,
+                  height: extent,
+                  onPressed: crop.mirror,
+                )
+              : null,
+          end: tools.contains(EditTool.turn)
+              ? EditorGlyphButton(
+                  glyph: glyphs.turn,
+                  label: labels.turn,
+                  tokens: tokens,
+                  isAccented: (geometry?.quarterTurns ?? 0) != 0,
+                  width: side,
+                  height: extent,
+                  onPressed: crop.turn,
+                )
+              : null,
+        );
+      },
+    );
+  }
 
   @override
   Widget buildActions(BuildContext context, EditSurfaceController surface) =>
-      EditorCropActions(surface: surface, look: look);
+      _Actions(surface: surface, look: look);
+
+  /// The turn and the mirror where they are not beside a wheel, and the reset:
+  /// for the row of tools, where the crop is what the surface rests in. It follows `surface.session.crop`.
+  List<Widget> buildHomeActions(EditSurfaceController surface) {
+    final crop = surface.session.crop;
+    final tools = surface.session.brief.tools;
+    final geometry = crop.value.geometry;
+    final EditorLook(:tokens, :labels, :glyphs) = look;
+    return [
+      if (!_hasRow(surface) && tools.contains(EditTool.turn))
+        EditorGlyphButton(
+          glyph: glyphs.turn,
+          label: labels.turn,
+          tokens: tokens,
+          isAccented: (geometry?.quarterTurns ?? 0) != 0,
+          width: double.infinity,
+          onPressed: crop.turn,
+        ),
+      if (!_hasRow(surface) && tools.contains(EditTool.mirror))
+        EditorGlyphButton(
+          glyph: glyphs.mirror,
+          label: labels.mirror,
+          tokens: tokens,
+          isAccented: geometry?.mirrored ?? false,
+          width: double.infinity,
+          onPressed: crop.mirror,
+        ),
+      if (crop.value.reset case final reset when reset != CropReset.none)
+        EditorGlyphButton(
+          glyph: glyphs.reset,
+          label: reset == CropReset.auto ? labels.auto : labels.reset,
+          tokens: tokens,
+          width: double.infinity,
+          onPressed: crop.reset,
+        ),
+    ];
+  }
 }
 
-/// The crop's buttons, in its own bar and, where the frame is always there,
-/// among the tools.
-class EditorCropActions extends StatelessWidget {
-  /// The buttons of [surface].
-  const EditorCropActions({
-    required this.surface,
-    required this.look,
-    super.key,
-  });
+/// The ratios, and the reset while there is something to put back.
+class _Actions extends StatefulWidget {
+  const _Actions({required this.surface, required this.look});
 
-  /// The surface.
   final EditSurfaceController surface;
-
-  /// The look.
   final EditorLook look;
 
-  Future<void> _pickRatio(BuildContext context) async {
-    final crop = surface.session.crop;
-    final ratio = await EditorSheet.show<CropRatio>(
-      context,
-      barrierLabel: look.labels.cancel,
-      builder: (context) => _RatioList(crop: crop, look: look),
-    );
-    if (ratio != null) crop.setRatio(ratio);
+  @override
+  State<_Actions> createState() => _ActionsState();
+}
+
+class _ActionsState extends State<_Actions> {
+  // While the list comes a second tap still reaches the button.
+  bool _isPicking = false;
+
+  // What the button said last: it goes away with its word.
+  CropReset _reset = CropReset.reset;
+
+  Future<void> _pickRatio() async {
+    final crop = widget.surface.session.crop;
+    if (_isPicking || crop.unlockRatio()) return;
+    _isPicking = true;
+    try {
+      final ratio = await EditorSheet.show<CropRatio>(
+        context,
+        barrierLabel: widget.look.labels.cancel,
+        builder: (context) => _RatioList(crop: crop, look: widget.look),
+      );
+      // The sheet may outlive the tool.
+      if (ratio != null && mounted) crop.setRatio(ratio);
+    } finally {
+      _isPicking = false;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final EditorLook(:tokens, :labels) = look;
-    final crop = surface.session.crop;
-    final tools = surface.session.brief.tools;
+    final EditorLook(:tokens, :labels, :glyphs, :motion) = widget.look;
+    final crop = widget.surface.session.crop;
+    final tools = widget.surface.session.brief.tools;
     return ListenableBuilder(
       listenable: crop,
-      builder: (context, _) => EditorStrip(
-        children: [
-          if (tools.contains(EditTool.turn))
-            EditorButton(
-              label: labels.turn,
-              tokens: tokens,
-              onPressed: crop.turn,
-            ),
-          if (tools.contains(EditTool.mirror))
-            EditorButton(
-              label: labels.mirror,
-              tokens: tokens,
-              onPressed: crop.mirror,
-            ),
-          if (tools.contains(EditTool.ratios) && crop.ratios.length > 1)
-            EditorButton(
-              label: labels.ratios,
-              tokens: tokens,
-              isAccented: crop.value.ratio != null,
-              onPressed: () => unawaited(_pickRatio(context)),
-            ),
-          if (crop.value.reset != CropReset.none)
-            EditorButton(
-              label: labels.reset,
-              tokens: tokens,
-              onPressed: crop.reset,
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Wheel extends StatelessWidget {
-  const _Wheel({required this.crop, required this.look});
-
-  final CropController crop;
-  final EditorLook look;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
-    onHorizontalDragStart: (_) => crop.startWheel(),
-    onHorizontalDragUpdate: (details) => crop.moveWheel(details.delta.dx),
-    onHorizontalDragEnd: (_) => crop.endWheel(),
-    onHorizontalDragCancel: crop.endWheel,
-    child: ValueListenableBuilder(
-      valueListenable: crop,
-      builder: (context, state, _) => Semantics(
-        label: look.labels.wheel,
-        value: '${state.angle.degrees.toStringAsFixed(1)}°',
-        child: ExcludeSemantics(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '${state.angle.degrees.toStringAsFixed(1)}°',
-                style: DefaultTextStyle.of(
-                  context,
-                ).style.copyWith(color: look.tokens.foreground),
+      builder: (context, _) {
+        final reset = crop.value.reset;
+        final hasReset = reset != CropReset.none;
+        if (hasReset) _reset = reset;
+        final duration = MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : motion.reset;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (tools.contains(EditTool.ratios) && crop.ratios.length > 1)
+              EditorGlyphButton(
+                glyph: glyphs.ratios,
+                label: labels.ratios,
+                tokens: tokens,
+                isAccented: crop.value.ratio != null,
+                onPressed: () => unawaited(_pickRatio()),
               ),
-              const SizedBox(height: 4),
-              CustomPaint(
-                painter: _TicksPainter(
-                  degrees: state.angle.degrees,
-                  color: look.tokens.foreground,
-                  accent: look.tokens.accent,
+            Flexible(
+              child: TweenAnimationBuilder(
+                tween: Tween<double>(end: hasReset ? 1 : 0),
+                duration: duration,
+                curve: motion.resetCurve,
+                builder: (context, share, child) => share == 0
+                    ? const SizedBox.shrink()
+                    : IgnorePointer(
+                        ignoring: !hasReset,
+                        child: ExcludeSemantics(
+                          excluding: !hasReset,
+                          child: Opacity(
+                            opacity: share,
+                            child: Align(widthFactor: share, child: child),
+                          ),
+                        ),
+                      ),
+                child: EditorButton(
+                  label: _reset == CropReset.auto ? labels.auto : labels.reset,
+                  tokens: tokens,
+                  isCapital: tokens.barCapitals,
+                  onPressed: crop.reset,
                 ),
-                size: const Size(double.infinity, 20),
               ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _TicksPainter extends CustomPainter {
-  const _TicksPainter({
-    required this.degrees,
-    required this.color,
-    required this.accent,
-  });
-
-  static const double _step = 10;
-
-  final double degrees;
-  final Color color;
-  final Color accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.width / 2;
-    final paint = Paint()
-      ..color = color.withValues(alpha: 0.5)
-      ..strokeWidth = 1;
-    final first = -(center / _step).ceil();
-    final shift = -degrees * 4 % _step;
-    for (var index = first; index <= -first; index++) {
-      final x = center + index * _step + shift;
-      canvas.drawLine(Offset(x, 6), Offset(x, size.height), paint);
-    }
-    canvas.drawLine(
-      Offset(center, 0),
-      Offset(center, size.height),
-      Paint()
-        ..color = accent
-        ..strokeWidth = 2,
+            ),
+          ],
+        );
+      },
     );
   }
-
-  @override
-  bool shouldRepaint(_TicksPainter oldDelegate) =>
-      oldDelegate.degrees != degrees ||
-      oldDelegate.color != color ||
-      oldDelegate.accent != accent;
 }
 
 class _RatioList extends StatelessWidget {
@@ -207,27 +232,24 @@ class _RatioList extends StatelessWidget {
   final EditorLook look;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final ratio in crop.ratios)
-        EditorButton(
-          label: switch (ratio) {
-            CropRatio$Free() => look.labels.ratioFree,
-            CropRatio$Original() => look.labels.ratioOriginal,
-            CropRatio$Of(width: 1, height: 1) => look.labels.ratioSquare,
-            CropRatio$Of(:final width, :final height) => '$width:$height',
-          },
-          tokens: look.tokens,
-          isOn: crop.isLockedTo(ratio),
-          onPressed: () {
-            // Once: a second tap would close what is behind the sheet.
-            if (ModalRoute.of(context)?.isCurrent ?? false) {
-              Navigator.of(context).pop(ratio);
-            }
-          },
-        ),
-    ],
+  Widget build(BuildContext context) => SingleChildScrollView(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final ratio in crop.ratios)
+          EditorButton(
+            label: look.labels.nameOfRatio(ratio),
+            tokens: look.tokens,
+            isOn: crop.isLockedTo(ratio),
+            onPressed: () {
+              // Once: a second tap would close what is behind the sheet.
+              if (ModalRoute.of(context)?.isCurrent ?? false) {
+                Navigator.of(context).pop(ratio);
+              }
+            },
+          ),
+      ],
+    ),
   );
 }

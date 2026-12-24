@@ -74,6 +74,18 @@ class NativeStreamPart {
   Uint8List? bytes;
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+class NativeTone {
+  NativeTone({required this.values, this.curves});
+
+  /// The 17 numbers of the tools.
+  Float64List values;
+
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  Uint8List? curves;
+}
+
 /// The settings a native player starts with.
 class NativePlayerSettings {
   NativePlayerSettings({
@@ -85,6 +97,8 @@ class NativePlayerSettings {
     required this.volume,
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
+    required this.effects,
+    this.tone,
   });
 
   int startAtUs;
@@ -102,6 +116,15 @@ class NativePlayerSettings {
   /// and a short start. Lifted at the first play. 0 lifts it from the start.
   int preparedBufferMs;
   int preparedBufferBytes;
+
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  bool effects;
+
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  NativeTone? tone;
 }
 
 /// One native player's state at the moment it was sent.
@@ -229,6 +252,11 @@ abstract class PlayerHostApi {
   void setSpeed(int playerId, double speed);
   void setLooping(int playerId, bool looping);
   void setVolume(int playerId, double volume);
+
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  void setTone(int playerId, NativeTone? tone);
   void dispose(int playerId);
 
   void requestAudioFocus(NativeAudioFocusMode mode);

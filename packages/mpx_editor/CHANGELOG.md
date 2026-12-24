@@ -53,9 +53,16 @@
   `EditSurface` with its `EditSurfaceController` is the same as a widget.
   `EditSlots` holds the host's bars, content picker and face detector;
   `EditSkin` and `EditModePanel` are what a look fills in, and `EditorSkin` is
-  the shipped one, with plain controls for now.
+  the shipped one.
 - `EditEntryRow`, drawn by `EditSkin.buildEntryRow`: the tools on a host's page
   before an edit is open. `EditSurface` takes the page's `background`, its own
   `toolRow`, and a `coverDelay` for a finish too short to be told of.
 - The example opens the whole editor and shows a host's own screen over the
   session.
+- The look of the tools' row, the crop and the colour tools: signs instead of
+  words (`EditorGlyphs`, replaceable one by one), the wheel, sliders whose
+  number takes the place of their name, tints, and the blur's region and the
+  tone curves drawn on the picture (`AdjustScenePainter`). `EditorLabels` has
+  every word, `EditorTokens` every size and colour. An app needs
+  `uses-material-design: true` for the signs. `EditorSlider`, `EditorOption`,
+  `EditorGlyphButton` and `EditorPill` are there for panels of your own.

@@ -312,8 +312,11 @@ void main() {
       }) async {
         recorder.start();
         await wait(100);
-        await tester.ensureVisible(find.text(tool));
-        await tester.tap(find.text(tool));
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) => widget is EditorPress && widget.label == tool,
+          ),
+        );
         await until(isInTool);
         await wait(300);
         if (edits) {
