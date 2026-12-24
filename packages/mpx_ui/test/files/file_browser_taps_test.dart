@@ -112,6 +112,43 @@ void main() {
       });
     });
 
+    test('a finish the host could not make: resumed, the browser delivers '
+        'once more', () {
+      harness.run((time) {
+        final controller = harness.controller
+          ..tap(a)
+          ..resumePicking();
+        expect(controller.state.delivered, isFalse);
+        for (var i = 0; i < 5; i++) {
+          expect(
+            controller.tap(b),
+            i == 0 ? FileBrowserOutcome.deliver : FileBrowserOutcome.nothing,
+          );
+        }
+        expect(
+          [
+            for (final event in harness.eventsOf<FileBrowserEvent$Delivered>())
+              event.picks.single,
+          ],
+          [FilePick.file(a), FilePick.file(b)],
+        );
+      });
+    });
+
+    test('a host may resume from the event itself, and at any time', () {
+      harness.run((time) {
+        final controller = harness.controller..resumePicking();
+        harness.events.clear();
+        expect(controller.tap(a), FileBrowserOutcome.deliver);
+        controller
+          ..resumePicking()
+          ..resumePicking();
+        expect(harness.selection.isEmpty, isTrue);
+        expect(harness.events, hasLength(1));
+        expect(controller.longPress(a), FileBrowserOutcome.offerSelect);
+      });
+    });
+
     test('a long press offers to select; then taps toggle until none is '
         'left', () {
       harness.run((time) {

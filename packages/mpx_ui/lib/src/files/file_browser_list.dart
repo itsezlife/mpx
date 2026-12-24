@@ -21,7 +21,10 @@ import 'package:mpx_ui/src/files/file_scroll_view.dart';
 import 'package:mpx_ui/src/files/file_section_slivers.dart';
 import 'package:mpx_ui/src/files/file_tap_guard.dart';
 
-/// Builds the gallery level of a file browser.
+/// Builds the gallery level of a file browser (a `FileGalleryLevel`). It
+/// scrolls on a controller of its own, never on
+/// [FileBrowserList.scrollController]: both levels are drawn while one gives
+/// way to the other.
 typedef FileBrowserLevelBuilder =
     Widget Function(BuildContext context, FileBrowserLevel$Gallery level);
 

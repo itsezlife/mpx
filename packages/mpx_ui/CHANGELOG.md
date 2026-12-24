@@ -21,7 +21,8 @@
   `FileSearchSource`, opens the system file picker, and carries out what the
   policy says about each tap. The host hears `FileBrowserEvent`s: a pick
   delivered, a refusal with its reason, selecting begun and ended, a level
-  lost.
+  lost. `resumePicking` takes picks again after a deliver the host could not
+  finish.
 - `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
   browser drawn, in an Android and an iOS look by its policy. Roots, a host's
   own rows (`FileBrowserAction`), recent files, folders and search results on
@@ -37,6 +38,14 @@
   a library item taken as a file), with `OrderedFileSelection` as the default
   and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says
   which files may be picked.
+- `FileGalleryLevel`: the media library as a level of a file browser. Its
+  items join the browser's selection as files, its access states show on the
+  level, and `FileGalleryTitle` is the album switcher for the browser's
+  header. `FileGallerySelection` joins the browser to a host's own grid.
+- `LibraryAlbumChoice` (`LibraryPicker.albumChoice`): an album switcher
+  outside the picker. `LibraryGrid.tapSelects` and `swipeSelects`, also on
+  `LibraryPicker`: whether a tap on a picture toggles it, and whether a swipe
+  selects. `LibraryPages.assetOf`: an item read, by its id.
 
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons

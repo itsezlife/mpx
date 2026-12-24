@@ -8,8 +8,10 @@ import 'package:mpx_ui/src/files/file_pick.dart';
 sealed class FileBrowserEvent {
   const FileBrowserEvent();
 
-  /// The user is done: the host finishes with [picks]. Told once per
-  /// browser; the picks are not in the selection.
+  /// The user is done: the host finishes with [picks]. Told once; a host
+  /// that does not finish after all says so with
+  /// `FileBrowserController.resumePicking`. The picks are not in the
+  /// selection.
   const factory FileBrowserEvent.delivered(List<FilePick> picks) =
       FileBrowserEvent$Delivered;
 

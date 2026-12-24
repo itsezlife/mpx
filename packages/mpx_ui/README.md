@@ -178,6 +178,8 @@ LibraryGrid(
   horizontal (`$IOS`); the first cell's new state goes to every cell
   crossed, and the grid scrolls by itself at its edges.
 - A refused toggle (the cap, the host's gate) goes to `onRefused`.
+- `tapSelects` makes a tap on the picture toggle too, for a grid that only
+  picks; `swipeSelects: false` turns swipe select off.
 - The camera slot, one column by two rows at the leading top of the
   all-media album, is the host's: `mpx_ui` takes no edge to `mpx_capture`.
   `CameraSlotSignals.shouldPause` says when its preview should pause.
@@ -186,7 +188,8 @@ LibraryGrid(
 
 `LibraryPicker` puts it together: the album switcher (a drop-down of
 covers, names and counts on `$Android`, a menu from the title on `$IOS`,
-or the host's own list through `LibraryPicker.albumMenu`),
+or the host's own list through `LibraryPicker.albumMenu`; in a header
+outside the picker through a `LibraryAlbumChoice`),
 the grid in every library access state (a Manage banner for iOS's limited
 access, a banner that asks again for Android 14's partial access, the
 denied and restricted states, an empty album, media not allowed), and the
@@ -244,6 +247,8 @@ final browser = FileBrowserController(
   leaves a level, and answers false when back is the host's.
 - `tap`, `longPress`, `select` and `tapAsset` do what the policy's table says
   and answer the outcome. On `offerSelect` the host shows a menu.
+- After a deliver the browser ignores taps. A host that could not finish and
+  keeps it open calls `resumePicking`.
 - Each part (`levels`, `recents`, `search`, `sort`, `selecting`, ...) is a
   listenable of its own.
 - A host with a selection of its own implements `FileBrowserSelection`.
@@ -269,7 +274,7 @@ Column(children: [
       skin: skin,
       scrollController: sheetScroll,    // and physics, both optional
       actions: [FileBrowserAction(label: 'Scan', glyph: icon, onTap: scan)],
-      gallery: (context, level) => MyGallery(level),
+      gallery: (context, level) => galleryLevel, // see below
       onOfferSelect: (file, row) => showMenuAt(row, file),
     ),
   ),
@@ -281,6 +286,31 @@ Column(children: [
   is open.
 - A search field needs an `Overlay` and Material's localizations above it; a
   thumbnail needs an `AssetCacheProvider`.
+
+The gallery level (`FileBrowserLevel$Gallery`) is `FileGalleryLevel`: the
+library grid under the browser's own header, its items picked as files.
+
+```dart
+final albums = LibraryAlbumChoice();    // the host disposes it
+
+// In the header, as the level's title:
+FileGalleryTitle(albums: albums, labels: words, child: Text(galleryName));
+
+// In the level's place:
+FileGalleryLevel(
+  controller: browser,
+  library: library,                     // a MediaLibrary
+  albums: albums,
+  labels: gridWords,
+  stateLabels: words,
+  policy: LibraryGridPolicy.forPlatform(defaultTargetPlatform),
+);
+```
+
+- A tap on a picture or its check toggles the item in the browser's
+  selection; its number counts the files picked too.
+- Library access is asked for when the level is built, and its states show
+  there. Without `albums` the album switcher stands over the grid.
 
 ## Docs
 

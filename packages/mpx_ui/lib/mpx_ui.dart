@@ -46,7 +46,8 @@
 /// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
 /// that browser in the measures of its policy, with the host's
 /// `FileBrowserSkin`: its `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
-/// press feedback (`FilePressBuilder`). The gallery level is a builder's.
+/// press feedback (`FilePressBuilder`). A builder gives the gallery level:
+/// `FileGalleryLevel`, the library grid picking items as files.
 library;
 
 export 'src/feed/feed_clip.dart';
@@ -69,6 +70,8 @@ export 'src/files/file_browser_selection.dart';
 export 'src/files/file_browser_skin.dart';
 export 'src/files/file_browser_style.dart';
 export 'src/files/file_browser_taps.dart';
+export 'src/files/file_gallery_level.dart';
+export 'src/files/file_gallery_selection.dart';
 export 'src/files/file_level_transition.dart';
 export 'src/files/file_pick.dart';
 export 'src/files/file_press.dart';
