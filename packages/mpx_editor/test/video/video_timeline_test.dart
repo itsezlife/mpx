@@ -125,7 +125,11 @@ void main() {
     });
 
     test('shows the last frame at once when the finger leaves', () {
-      final driver = VideoDriver()..hold(60, 50);
+      final driver = VideoDriver(
+        policy: VideoEditPolicy.$Android.copyWith(
+          seekInterval: const Duration(milliseconds: 100),
+        ),
+      )..hold(60, 50);
       driver.tools.pointerMove(1, driver.xAt(40));
       expect(driver.surface.seeks, [VideoDriver.at(50)]);
       driver.tools.pointerUp(1);

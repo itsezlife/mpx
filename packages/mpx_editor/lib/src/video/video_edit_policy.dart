@@ -9,7 +9,7 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 /// | [minTrim] | none | 1 s | 1 s |
 /// | [trimFrom] | any length | 1.5 s | 1.5 s |
 /// | [leastKept] | none | none | 15 |
-/// | [seekInterval] | 100 ms | none | 120 ms |
+/// | [seekInterval] | none | none | 120 ms |
 /// | [zoomHold] | no zoom | 250 ms | no zoom |
 /// | [handleSlop], [handleInside], [handleShare] | 16, 16, all | 16, 16, all | 23, 12, a third |
 /// | [playSlop] | 8 | 8 | none |
@@ -28,7 +28,7 @@ final class VideoEditPolicy {
   const VideoEditPolicy({
     this.minTrim = Duration.zero,
     this.trimFrom = Duration.zero,
-    this.seekInterval = const Duration(milliseconds: 100),
+    this.seekInterval = Duration.zero,
     this.zoomHold,
     this.leastKept = 0,
     this.handleSlop = 16,
@@ -45,8 +45,7 @@ final class VideoEditPolicy {
     this.ladder = VideoLadder.$Android,
   });
 
-  /// Android's behaviour. A device fast enough to follow every seek takes a
-  /// [seekInterval] of zero.
+  /// Android's behaviour.
   static const VideoEditPolicy $Android = VideoEditPolicy();
 
   /// iOS's behaviour.

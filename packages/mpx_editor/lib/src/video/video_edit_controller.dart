@@ -179,6 +179,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _still.value?.dispose();
     _still.dispose();
     _strip.dispose();
+    _heldAt.dispose();
     _state.dispose();
   }
 
@@ -481,7 +482,13 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   double _grip = 0;
   double _x = 0;
   // The time shown while a handle is held.
-  late Duration _held;
+  final ValueNotifier<Duration> _heldAt = ValueNotifier(Duration.zero);
+  Duration get _held => _heldAt.value;
+  set _held(Duration time) => _heldAt.value = time;
+
+  /// Tells that a held handle moved [playhead]: [value] does not, since
+  /// moving the play handle changes nothing about the video.
+  Listenable get held => _heldAt;
   bool _wasPlaying = false;
   Duration _returnTo = Duration.zero;
   Timer? _hold;

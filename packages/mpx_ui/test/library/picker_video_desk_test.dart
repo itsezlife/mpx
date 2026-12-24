@@ -119,6 +119,8 @@ void main() {
           expect(d.files.files.keys.toSet(), result?.files ?? <Object>{});
           // One video is held at a time, the one on the page.
           expect(d.lent, leave == _Leave.page ? 0 : 1);
+          // Sought to its cut start, it reads that frame after a rest.
+          await tester.pump(_s);
         });
       }
     }

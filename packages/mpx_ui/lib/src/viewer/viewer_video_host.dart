@@ -24,6 +24,10 @@ abstract interface class ViewerVideoHost {
   /// looks for a frame of it.
   bool hidesPlay(GalleryItem item);
 
+  /// Whether [item] only stands still for the moment, held by the host, and
+  /// plays on after it: the play button is as over a video that plays.
+  bool isHeldPlaying(GalleryItem item);
+
   /// What is shown in the box of [item]'s picture in place of what its player
   /// shows; null for the player's own.
   Widget? buildPicture(BuildContext context, GalleryItem item);

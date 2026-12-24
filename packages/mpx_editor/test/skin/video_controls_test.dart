@@ -144,6 +144,33 @@ void main() {
     expect(driver.steps, 2);
   });
 
+  testWidgets(
+    'the play handle is drawn with every move of the finger, whatever '
+    'the player does',
+    (tester) async {
+      final driver = _video();
+      await tester.openControls(driver);
+      final track = find.descendant(
+        of: find.byType(EditorVideoTrackView),
+        matching: find.byType(CustomPaint),
+      );
+      final at = tester.controlsAt + const Offset(0, 40 + 6 + 19);
+      final gesture = await tester.startGesture(at + const Offset(100, 0));
+      await tester.pump();
+      for (var move = 1; move <= 5; move++) {
+        await gesture.moveBy(const Offset(10, 0));
+        expect(
+          tester.renderObject(track).debugNeedsPaint,
+          isTrue,
+          reason: 'move $move',
+        );
+        await tester.pump();
+      }
+      await gesture.up();
+      await tester.settle();
+    },
+  );
+
   testWidgets('a tap inside brings the play handle, and it goes on', (
     tester,
   ) async {

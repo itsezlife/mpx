@@ -202,7 +202,8 @@ final class EditPreview$Photo extends EditPreview {
 ///
 /// A video whose colours were never changed is the surface alone: nothing is
 /// drawn twice, and nothing can differ. The frame is read all the same, to be
-/// there for the first move of a slider.
+/// there for the first move of a slider: the first one at once, one that comes
+/// after a seek or a pause once the surface has stood on it for [_rest].
 final class EditPreview$Video extends EditPreview {
   EditPreview$Video._(
     this.surface, {
@@ -248,6 +249,12 @@ final class EditPreview$Video extends EditPreview {
   _FrameRequest? _request;
   Object? _readFailure;
 
+  // A frame nothing needs yet waits for this: read at every stop of a finger
+  // on the timeline, it would take the decoder from the seeks.
+  static const Duration _rest = Duration(milliseconds: 400);
+  Timer? _resting;
+  bool _hasStood = false;
+
   static ui.Image _nothing() {
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder);
@@ -264,7 +271,10 @@ final class EditPreview$Video extends EditPreview {
     final chain = surface.effects;
     if (chain != null) {
       chain.setAdjust(recipe.adjust);
-      if (chain.adjust.value != null) _hasColours = true;
+      if (chain.adjust.value != null && !_hasColours) {
+        _hasColours = true;
+        _readStanding();
+      }
       _frame?.picture.show(_coloured);
     }
     _over.show(recipe.withAdjust(null).withCutout(null));
@@ -298,10 +308,23 @@ final class EditPreview$Video extends EditPreview {
     }
     if (at != _frame?.at) _dropFrame();
     _readFailure = null;
+    _resting?.cancel();
     if (at != null && _frame == null && _request == null) {
-      unawaited(_read(_request = _FrameRequest(at)));
+      if (_hasColours || !_hasStood) {
+        _readStanding();
+      } else {
+        _resting = Timer(_rest, _readStanding);
+      }
+      _hasStood = true;
     }
     notifyListeners();
+  }
+
+  void _readStanding() {
+    _resting?.cancel();
+    final at = surface.standingAt.value;
+    if (at == null || _frame != null || _request != null) return;
+    unawaited(_read(_request = _FrameRequest(at)));
   }
 
   Future<void> _read(_FrameRequest request) async {
@@ -382,6 +405,7 @@ final class EditPreview$Video extends EditPreview {
   @override
   void dispose() {
     surface.standingAt.removeListener(_follow);
+    _resting?.cancel();
     _request?.token.cancel();
     _request = null;
     surface.effects?.setAdjust(_found);

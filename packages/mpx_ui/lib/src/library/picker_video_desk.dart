@@ -207,14 +207,18 @@ final class PickerVideoDesk extends ChangeNotifier {
   /// Why the video cannot be sent as it is, or null.
   VideoEditRefusal$TooLarge? get refusal => _shown.$3;
 
-  /// Whether the user looks for a frame, with a handle held or for a cover:
-  /// nothing lies over the picture then.
+  /// Whether the user looks for a cover: nothing lies over the picture then.
   bool get isLooking => _shown.$4;
 
-  (bool, bool, VideoEditRefusal$TooLarge?, bool) _shown = (
+  /// Whether the video plays on once a held handle, or the choice of a cover,
+  /// lets it go.
+  bool get isHeldPlaying => _shown.$5;
+
+  (bool, bool, VideoEditRefusal$TooLarge?, bool, bool) _shown = (
     false,
     false,
     null,
+    false,
     false,
   );
 
@@ -355,8 +359,10 @@ final class PickerVideoDesk extends ChangeNotifier {
         final VideoEditRefusal$TooLarge refusal => refusal,
         _ => null,
       },
+      value.phase is VideoEditPhase$PickingCover,
       switch (value.phase) {
-        VideoEditPhase$Dragging() || VideoEditPhase$PickingCover() => true,
+        VideoEditPhase$Dragging() ||
+        VideoEditPhase$PickingCover() => session.video!.isPlaying,
         VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => false,
       },
     );
@@ -629,6 +635,9 @@ final class PickerVideoHost implements ViewerVideoHost {
 
   @override
   bool hidesPlay(GalleryItem item) => _deskOf(item)?.isLooking ?? false;
+
+  @override
+  bool isHeldPlaying(GalleryItem item) => _deskOf(item)?.isHeldPlaying ?? false;
 
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>

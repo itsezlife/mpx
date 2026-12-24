@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- The play handle follows the finger on every frame. It moved only when the
+  player told something, about ten times a second.
+- `VideoEditPolicy.$Android` seeks with every move (`seekInterval` is zero): the
+  player takes the next place once a frame shows. The frame that stands is read
+  only after a rest while no colours are changed.
+- A press no longer has the effect of the app's Material theme, which drew a
+  square around the circle. Signs have one ripple in a circle of 20, words one
+  on all of the word with corners of 6 (`EditorPress.isWord`), iOS a plate
+  (`EditorPressTokens.$IOS`).
+- `EditorPressTokens.builder`: a host's own press effect in every button, menu
+  and sheet of the editor.
+- **Breaking:** `EditorPressTokens.ripple` is never null.
 - A video's timeline keeps its frames while a tool hides it, up to 8 MB of them,
   and shows them at once when it is back. They were read again.
 - In a window an empty text has its colour and its frame around the hint

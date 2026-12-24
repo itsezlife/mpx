@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A hand on a video's timeline leaves the play button as it was: there over a
+  paused video, away over one that plays (`ViewerVideoHost.isHeldPlaying`).
 - On desktops the picker's tools have the look of the editor's window. A video's
   quick controls behave there as before; `EditPolicy.video` changes that.
 - **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is

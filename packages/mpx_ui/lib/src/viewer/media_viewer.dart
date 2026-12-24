@@ -1039,6 +1039,11 @@ class MediaViewerState extends State<MediaViewer>
     null => false,
   };
 
+  bool get _isHeldPlaying => switch (_session?.item) {
+    final item? => widget.videoHost?.isHeldPlaying(item) ?? false,
+    null => false,
+  };
+
   // Plays the item on screen when it is a video (or prepares it, paused,
   // when the policy does not autoplay), and gives back the lease
   // of the one before. Only the item on screen holds a lease: the pool keeps
@@ -2042,6 +2047,7 @@ class MediaViewerState extends State<MediaViewer>
                     settingsIcon: widget.chrome?.settingsIcon,
                     hasBar: _hasSeekBar,
                     hasPlay: !_hidesPlay,
+                    isHeldPlaying: _isHeldPlaying,
                   ),
                 ),
               ),

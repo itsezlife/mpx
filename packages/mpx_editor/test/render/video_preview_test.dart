@@ -169,6 +169,29 @@ void main() {
     expect(await video.covers(), isTrue);
   });
 
+  testWidgets('looked through without colours, no other frame is read until '
+      'the finger rests', (tester) async {
+    final surface = _Video.surfaceOf()..open();
+    final preview = EditPreview.video(
+      surface,
+      recipe: RenderFixtures.recipe(),
+      maxSide: 80,
+    );
+    surface.land();
+    expect(surface.frames.requests, hasLength(1));
+    for (var i = 1; i <= 5; i++) {
+      surface
+        ..seekTo(second * i)
+        ..land();
+      await tester.pump(const Duration(milliseconds: 130));
+    }
+    expect(surface.frames.requests, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(surface.frames.requests, hasLength(2));
+    expect(surface.frames.requests.last.position, second * 5);
+    preview.dispose();
+  });
+
   test('a frame that cannot be read leaves the player, and says why', () async {
     final video = await _Video.open();
     video.surface.frames.failure = const VideoFrameFailed(
@@ -332,6 +355,10 @@ final class _Video {
   }
 
   Future<void> read() async {
+    // Without colours it is asked for once the picture has stood for a while.
+    if (chain.adjust.value == null) {
+      await Future<void>.delayed(const Duration(milliseconds: 420));
+    }
     surface.frames.answerHeld();
     await settle();
   }

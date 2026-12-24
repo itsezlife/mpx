@@ -388,6 +388,7 @@ class ViewerVideoControls extends StatefulWidget {
     this.settingsIcon,
     this.hasBar = true,
     this.hasPlay = true,
+    this.isHeldPlaying = false,
   });
 
   /// Whether the seek bar is there; not where the host shows a timeline of its
@@ -396,6 +397,10 @@ class ViewerVideoControls extends StatefulWidget {
 
   /// Whether the button in the centre is there; it fades as it comes and goes.
   final bool hasPlay;
+
+  /// Whether the video only stands still for the moment, under a hand on its
+  /// timeline, and plays on after it: the button is as while it plays.
+  final bool isHeldPlaying;
 
   /// The play button's icon in both states, built with the play state; it
   /// takes the place of [playIcon] and [pauseIcon], which it overrides. It
@@ -636,6 +641,8 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
     );
   }
 
+  bool _isPlaying(PlayerState state) => state.playing || widget.isHeldPlaying;
+
   // The play button, faded out by as much as another control takes the
   // centre: the one centre control is either the spinner or
   // play / pause, never both over each other. Before the player's first
@@ -650,7 +657,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
     final unplayed =
         !failed &&
             (!state.firstFrameRendered ||
-                (state.playing && !widget.rules.centreWhilePlaying))
+                (_isPlaying(state) && !widget.rules.centreWhilePlaying))
         ? 1.0
         : 0.0;
     Widget faded(double spinner, double overlap) {
@@ -736,20 +743,25 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
             child: _centre(
               _RoundButton(
                 key: const ValueKey('mpx-viewer-play'),
-                label: state.playing
+                label: _isPlaying(state)
                     ? widget.strings.pause
                     : widget.strings.play,
                 size: ViewerVideoControls.playButtonSize,
                 fill: tokens.barFill,
                 onTap: _togglePlay,
                 child: _icon(
-                  widget.playPauseIcon?.call(context, playing: state.playing) ??
-                      (state.playing ? widget.pauseIcon : widget.playIcon) ??
+                  widget.playPauseIcon?.call(
+                        context,
+                        playing: _isPlaying(state),
+                      ) ??
+                      (_isPlaying(state)
+                          ? widget.pauseIcon
+                          : widget.playIcon) ??
                       CustomPaint(
                         size: const Size.square(ViewerVideoControls.glyphSize),
                         painter: _PlayGlyph(
                           tokens.foreground,
-                          paused: !state.playing,
+                          paused: !_isPlaying(state),
                         ),
                       ),
                   ViewerVideoControls.glyphSize,

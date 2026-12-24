@@ -10,6 +10,7 @@ final class FakeViewerVideoHost extends ChangeNotifier
   bool _leads = false;
   bool _hasTimeline = false;
   bool _hidesPlay = false;
+  bool _isHeldPlaying = false;
   WidgetBuilder? _picture;
 
   /// Whether [back] takes it.
@@ -24,11 +25,13 @@ final class FakeViewerVideoHost extends ChangeNotifier
     bool? leads,
     bool? hasTimeline,
     bool? hidesPlay,
+    bool? isHeldPlaying,
   }) {
     _usesEffects = usesEffects ?? _usesEffects;
     _leads = leads ?? _leads;
     _hasTimeline = hasTimeline ?? _hasTimeline;
     _hidesPlay = hidesPlay ?? _hidesPlay;
+    _isHeldPlaying = isHeldPlaying ?? _isHeldPlaying;
     notifyListeners();
   }
 
@@ -52,6 +55,9 @@ final class FakeViewerVideoHost extends ChangeNotifier
 
   @override
   bool hidesPlay(GalleryItem item) => _hidesPlay;
+
+  @override
+  bool isHeldPlaying(GalleryItem item) => _isHeldPlaying;
 
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>

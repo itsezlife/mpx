@@ -716,8 +716,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
     });
 
-    testWidgets('nothing lies over the picture while a handle is held or a '
-        'cover is chosen', (tester) async {
+    testWidgets('the play button stays while a handle is held, and is away '
+        'while a cover is chosen', (tester) async {
       final h = await open(tester);
       double play() => tester
           .widget<Opacity>(find.byKey(const ValueKey('mpx-viewer-play-fade')))
@@ -728,9 +728,11 @@ void main() {
       final finger = await tester.startGesture(
         track.topLeft + Offset(tools.xOf(tools.value.range.end)! + 4, 65),
       );
-      await finger.moveBy(const Offset(-30, 0));
-      await h.frames(6);
-      expect(play(), 0);
+      for (var move = 0; move < 6; move++) {
+        await finger.moveBy(const Offset(-5, 0));
+        await h.frames(1);
+        expect(play(), 1);
+      }
       await finger.up();
       await h.frames(6);
       expect(play(), 1);
@@ -739,6 +741,34 @@ void main() {
       expect(play(), 0);
       tools.closeOpen();
       await h.frames(12);
+      expect(play(), 1);
+    });
+
+    testWidgets('a hand on the timeline of a video that plays never shows the '
+        'play button', (tester) async {
+      final h = await open(tester);
+      double play() => tester
+          .widget<Opacity>(find.byKey(const ValueKey('mpx-viewer-play-fade')))
+          .opacity;
+      final tools = h.edit.tools..togglePlay();
+      await h.frames(6);
+      final before = play();
+      final track = tester.getRect(find.byType(EditorVideoControls));
+      final finger = await tester.startGesture(
+        track.topLeft + Offset(tools.xOf(tools.value.range.end)! - 60, 65),
+      );
+      for (var frame = 0; frame < 12; frame++) {
+        await finger.moveBy(const Offset(-3, 0));
+        await h.frames(1);
+        expect(play(), before, reason: 'held, frame $frame');
+      }
+      await finger.up();
+      for (var frame = 0; frame < 12; frame++) {
+        await h.frames(1);
+        expect(play(), before, reason: 'let go, frame $frame');
+      }
+      tools.togglePlay();
+      await h.frames(6);
       expect(play(), 1);
     });
 
@@ -775,7 +805,7 @@ void main() {
       (TargetPlatform.macOS, EditorLook.$Desktop),
       (TargetPlatform.windows, EditorLook.$Desktop),
       (TargetPlatform.android, const EditorLook()),
-      (TargetPlatform.iOS, const EditorLook()),
+      (TargetPlatform.iOS, const EditorLook(press: EditorPressTokens.$IOS)),
     ]) {
       final h = await _Host.open(tester, platform: platform);
       final skin = h.edit.editor.skinOf(tester.element(_press('Draw')));

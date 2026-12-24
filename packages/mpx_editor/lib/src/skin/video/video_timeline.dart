@@ -20,8 +20,12 @@ final class EditorVideoTimeline implements EditorVideoTrackSource {
   final EditorLabels labels;
 
   @override
-  Listenable get changes =>
-      Listenable.merge([video, video.surface.state, video.surface.standingAt]);
+  Listenable get changes => Listenable.merge([
+    video,
+    video.held,
+    video.surface.state,
+    video.surface.standingAt,
+  ]);
 
   @override
   ValueListenable<VideoStrip?> get strip => video.strip;
