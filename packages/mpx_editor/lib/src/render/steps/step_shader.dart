@@ -62,15 +62,9 @@ final class StepShader {
     for (final (index, (image, quality)) in images.indexed) {
       shader.setImageSampler(index, image, filterQuality: quality);
     }
-    canvas
-      ..drawRect(rect, ui.Paint()..shader = shader)
-      // Draws nothing, and must stay: a canvas compares each shader with the
-      // one before it, and with Skia two that hold images of `toImageSync`
-      // must not be compared. See `RenderScope.paintImage`.
-      ..drawRect(
-        const ui.Rect.fromLTWH(0, 0, 1, 1),
-        ui.Paint()..color = const ui.Color(0x00000000),
-      );
+    // Alone, without the empty paint of `RenderScope.paintImage`: each draw
+    // has numbers of its own, so a canvas never compares the images of two.
+    canvas.drawRect(rect, ui.Paint()..shader = shader);
   }
 
   /// Lets this step's use of the shader go; the program stays.

@@ -28,7 +28,10 @@
   The steps before them and what is offered by default are unchanged.
 - `ToneValues` turns an `AdjustPart` into the numbers a colour shader takes,
   the same for pictures and videos; `ToneReference` in `testing.dart` is every
-  formula in Dart, to test a shader against.
+  formula in Dart, to test a shader against. `ToneCurveTable` is the tone
+  curves as the small picture a shader looks them up in, `EnhanceTable` what
+  the local contrast tool learns from a picture; `EnhanceReference` is that
+  tool's formula.
 - `PreparationInput.edits` carries the edits of an item to its preparation:
   the recipe, the overlay image, the export settings and the directory of
   their files. An implementation that cannot apply them fails with

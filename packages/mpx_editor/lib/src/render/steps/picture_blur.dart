@@ -61,7 +61,10 @@ abstract final class PictureBlur {
       if (half.width == image.width && half.height == image.height) break;
       // Halves only: smooth sampling between four pixels is their mean.
       take(
-        scope.rasterize((canvas) => _stretch(canvas, scope, image), size: half),
+        scope.rasterize(
+          (canvas) => scope.paintImage(canvas, image),
+          size: half,
+        ),
       );
     }
 
@@ -99,15 +102,4 @@ abstract final class PictureBlur {
     ],
     images: [(image, ui.FilterQuality.none)],
   );
-
-  static void _stretch(ui.Canvas canvas, RenderScope scope, ui.Image image) =>
-      canvas.drawImageRect(
-        image,
-        ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-        scope.bounds,
-        ui.Paint()
-          ..isAntiAlias = false
-          ..blendMode = ui.BlendMode.src
-          ..filterQuality = ui.FilterQuality.low,
-      );
 }

@@ -25,10 +25,10 @@
   again, first the last video quality. `testing.dart` has a fake and a
   contract suite.
 - The colour tools without their view: `AdjustController` and its
-  `AdjustPolicy` presets. `EditPreview` and `EditRender.still` draw exposure,
-  contrast, saturation, warmth, fade, highlights, shadows, vignette, grain and
-  tints in one shader; curves, blur, sharpen, enhance and skin are still
-  refused.
+  `AdjustPolicy` presets, and `AdjustCanvas`, which moves the regional blur and
+  the tone curves under fingers on the picture. `EditPreview` and
+  `EditRender.still` draw every tool of a photo. Skin is offered only for a
+  picture with a face: a host with a detector sets `AdjustController.hasFace`.
 - Painting without its toolbar: `PaintController` with strokes, an eraser and
   shapes, its `PaintPolicy` presets, and the paint in the render. A recipe with
   the blur brush is refused for now.
