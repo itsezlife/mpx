@@ -44,7 +44,7 @@ void main() {
     expect(place.center.dy, area.center.dy);
     final (x, radius) = knobOf(tester);
     expect(x, 0);
-    expect(radius, closeTo((1 + 24 * sizeOf(driver)) / 2, 0.01));
+    expect(radius, closeTo((3.4 + 21.6 * sizeOf(driver)) / 2, 0.01));
   });
 
   testWidgets('it opens under a pointer near the edge, for its time and its '
@@ -102,7 +102,7 @@ void main() {
     expect(sizeOf(driver), closeTo(sizeAt(line.top + 100), 0.001));
     // It is there at once: the pointer holds it.
     await tester.pump();
-    expect(knobOf(tester).$2, closeTo((1 + 24 * sizeOf(driver)) / 2, 0.01));
+    expect(knobOf(tester).$2, closeTo((3.4 + 21.6 * sizeOf(driver)) / 2, 0.01));
     await mouse.moveTo(Offset(300, line.top - 200));
     await tester.pump();
     expect(sizeOf(driver), 1);
@@ -154,7 +154,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(knobOf(tester).$2, 12.5);
     paint.setBrush(PaintBrush.marker);
-    final to = (1 + 24 * paint.value.tool.size) / 2;
+    final to = (3.4 + 21.6 * paint.value.tool.size) / 2;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 70));
     final part = Curves.easeOutCirc.transform(0.5);

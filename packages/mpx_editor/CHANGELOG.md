@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- In a window an empty text has its colour and its frame around the hint
+  (`EntityTextField.framesHint`), and no dashed frame while it is typed
+  (`CanvasMarkTokens.framesTyping`).
+- Desktops: the thinnest line is 3.4 wide and the least blur 10.2; a new sticker
+  or photo is half of the picture's width, or of its height when it is not wide
+  (`EntitiesPolicy.contentByHeight`); the menu of an entity is 156 wide at the
+  least (`EditorPopoverTokens.leastEntityWidth`); the colour box has corners
+  of 8. In the window the signs of stickers, text and shapes are 28, undo and
+  redo stay 24 (`EditorWindowTokens.undoGlyph`), and the play sign is 24.
 - A video in the editor's window: a timeline with its times and size, the cover
   chosen with the play handle, the quality steps with their names, and a click
   that plays and pauses. The look is `EditorWindowVideoTokens`, the movement

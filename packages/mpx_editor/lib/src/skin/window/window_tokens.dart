@@ -23,7 +23,8 @@ final class EditorWindowTokens {
     this.pressRadius = 20,
     this.glyph = 28,
     this.menuGlyph = 23,
-    this.drawGlyph = 24,
+    this.drawGlyph = 28,
+    this.undoGlyph = 24,
     this.word = const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
     this.wordSide = 22,
     this.leastWordSide = 10,
@@ -77,8 +78,11 @@ final class EditorWindowTokens {
   /// The signs that open a menu in the crop.
   final double menuGlyph;
 
-  /// The signs on the bars of the drawing.
+  /// The signs of what is laid over the picture.
   final double drawGlyph;
+
+  /// The signs of undo and redo.
+  final double undoGlyph;
 
   /// The words that leave a tool or the editor, as they are written.
   final TextStyle word;
@@ -124,6 +128,7 @@ final class EditorWindowTokens {
     double? glyph,
     double? menuGlyph,
     double? drawGlyph,
+    double? undoGlyph,
     TextStyle? word,
     double? wordSide,
     double? leastWordSide,
@@ -148,6 +153,7 @@ final class EditorWindowTokens {
     glyph: glyph ?? this.glyph,
     menuGlyph: menuGlyph ?? this.menuGlyph,
     drawGlyph: drawGlyph ?? this.drawGlyph,
+    undoGlyph: undoGlyph ?? this.undoGlyph,
     word: word ?? this.word,
     wordSide: wordSide ?? this.wordSide,
     leastWordSide: leastWordSide ?? this.leastWordSide,
@@ -176,6 +182,7 @@ final class EditorWindowTokens {
       other.glyph == glyph &&
       other.menuGlyph == menuGlyph &&
       other.drawGlyph == drawGlyph &&
+      other.undoGlyph == undoGlyph &&
       other.word == word &&
       other.wordSide == wordSide &&
       other.leastWordSide == leastWordSide &&
@@ -202,6 +209,7 @@ final class EditorWindowTokens {
     glyph,
     menuGlyph,
     drawGlyph,
+    undoGlyph,
     word,
     wordSide,
     leastWordSide,

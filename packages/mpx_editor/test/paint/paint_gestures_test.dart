@@ -400,7 +400,7 @@ void main() {
       paint.viewChanged(PaintDriver.view(zoom: 2));
       expect(paint.brushMark.value!.width, closeTo(25, 0.01));
       paint.setSize(0);
-      expect(paint.brushMark.value!.width, closeTo(1, 0.01));
+      expect(paint.brushMark.value!.width, closeTo(3.4, 0.01));
     });
 
     test('goes along with the stroke, and away with the mouse', () {

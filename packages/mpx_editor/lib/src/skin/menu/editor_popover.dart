@@ -60,6 +60,7 @@ final class EditorPopoverTokens {
     this.margin = 8,
     this.gap = 8,
     this.leastWidth = 0,
+    this.leastEntityWidth = 0,
     this.maxWidth = 280,
     this.word = const TextStyle(fontSize: 14, height: 1.3),
     this.entry = const TextStyle(fontSize: 16, height: 1.3),
@@ -97,6 +98,7 @@ final class EditorPopoverTokens {
     dimmed: Color(0xFF91979E),
     gap: 0,
     leastWidth: 108,
+    leastEntityWidth: 156,
     entry: TextStyle(fontSize: 13, height: 1.3),
     comes: Duration(milliseconds: 200),
     comesPerEntry: Duration.zero,
@@ -144,6 +146,9 @@ final class EditorPopoverTokens {
 
   /// The narrowest a column gets.
   final double leastWidth;
+
+  /// The narrowest the menu of an entity gets.
+  final double leastEntityWidth;
 
   /// The widest a column gets.
   final double maxWidth;
@@ -245,6 +250,7 @@ final class EditorPopoverTokens {
     double? margin,
     double? gap,
     double? leastWidth,
+    double? leastEntityWidth,
     double? maxWidth,
     TextStyle? word,
     TextStyle? entry,
@@ -283,6 +289,7 @@ final class EditorPopoverTokens {
     margin: margin ?? this.margin,
     gap: gap ?? this.gap,
     leastWidth: leastWidth ?? this.leastWidth,
+    leastEntityWidth: leastEntityWidth ?? this.leastEntityWidth,
     maxWidth: maxWidth ?? this.maxWidth,
     word: word ?? this.word,
     entry: entry ?? this.entry,
@@ -325,6 +332,7 @@ final class EditorPopoverTokens {
       other.margin == margin &&
       other.gap == gap &&
       other.leastWidth == leastWidth &&
+      other.leastEntityWidth == leastEntityWidth &&
       other.maxWidth == maxWidth &&
       other.word == word &&
       other.entry == entry &&
@@ -365,6 +373,7 @@ final class EditorPopoverTokens {
     margin,
     gap,
     leastWidth,
+    leastEntityWidth,
     maxWidth,
     word,
     entry,

@@ -88,8 +88,8 @@ final class PaintPolicy {
 
   /// The behaviour of macOS, Windows and Linux.
   static const PaintPolicy $Desktop = PaintPolicy(
-    sizes: PaintSizes(1, 25, PaintSizeUnit.pixel),
-    brushSizes: {PaintBrush.blur: PaintSizes(3, 75, PaintSizeUnit.pixel)},
+    sizes: PaintSizes(3.4, 25, PaintSizeUnit.pixel),
+    brushSizes: {PaintBrush.blur: PaintSizes(10.2, 75, PaintSizeUnit.pixel)},
     step: 2,
     dynamicBrushes: {},
     reshapes: true,

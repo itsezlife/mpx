@@ -263,7 +263,7 @@ void main() {
       expect(cursor(), SystemMouseCursors.resizeLeftRight);
       await mouse.moveTo(window.steps.center);
       await tester.pump();
-      expect(cursor(), SystemMouseCursors.click);
+      expect(cursor(), SystemMouseCursors.basic);
     });
   });
 

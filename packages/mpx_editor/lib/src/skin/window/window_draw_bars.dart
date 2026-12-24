@@ -51,7 +51,7 @@ class EditorWindowDrawControls extends StatelessWidget {
                   glyph: glyphs.undo,
                   label: labels.undo,
                   look: look,
-                  size: tokens.window.drawGlyph,
+                  size: tokens.window.undoGlyph,
                   onPressed: canUndo ? surface.undo : null,
                 ),
               Expanded(
@@ -69,7 +69,7 @@ class EditorWindowDrawControls extends StatelessWidget {
                   glyph: glyphs.redo,
                   label: labels.redo,
                   look: look,
-                  size: tokens.window.drawGlyph,
+                  size: tokens.window.undoGlyph,
                   onPressed: canRedo ? surface.redo : null,
                 ),
             ],

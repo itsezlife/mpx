@@ -58,9 +58,9 @@ final class EditorWindowVideoTokens {
     this.qualityWords = 16,
     this.qualityDot = 0.6,
     this.qualityOff = 0.5,
-    this.qualityCursor = SystemMouseCursors.click,
+    this.qualityCursor = SystemMouseCursors.basic,
     this.badge = 68,
-    this.badgeGlyph = 44,
+    this.badgeGlyph = 24,
     this.badgeFill = const Color(0x80111111),
     this.badgeColor = const Color(0xFFFFFFFF),
   });
