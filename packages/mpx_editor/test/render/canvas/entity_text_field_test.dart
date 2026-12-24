@@ -238,6 +238,15 @@ void main() {
     expect(find.text('Text'), findsOneWidget);
     EditorTextCheck.expectRooted(tester, within: find.byType(EntityTextField));
     expect(stage.keyboard, isTrue);
+    // Beside the text there is, and seen before there is a frame.
+    expect(
+      tester.getCenter(find.text('Text')),
+      within(
+        distance: 1,
+        from: stage.tool.scene.value!.selection!.center + stage.at(0, 0),
+      ),
+    );
+    expect(stage.field.widget.cursorColor, const Color(0xFFFFFFFF));
     await tester.tapAt(stage.at(20, 380));
     await tester.pumpAndSettle();
     expect(stage.tool.value.part!.entities, hasLength(1));

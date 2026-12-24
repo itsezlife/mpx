@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/entities/entities.dart';
@@ -105,6 +104,11 @@ class _FieldState extends State<_Field>
   /// The caret's width and the least side of what takes a tap, as seen.
   static const double _caret = 2;
   static const double _least = 40;
+
+  /// An empty text has no frame yet, and letters made for one may not be seen
+  /// on the picture.
+  static const Color _emptyColor = Color(0xFFFFFFFF);
+  static const Color _hintColor = Color(0x61FFFFFF);
 
   /// What an editable keeps free beside its lines, on top of the caret.
   static const double _editableGap = 1;
@@ -249,11 +253,6 @@ class _FieldState extends State<_Field>
       width: math.max(seen.width, least),
       height: math.max(seen.height, least),
     );
-    final side = switch (format.align) {
-      TextAlign.center => Alignment.topCenter,
-      TextAlign.start => AlignmentDirectional.topStart,
-      _ => AlignmentDirectional.topEnd,
-    }.resolve(format.direction);
     final toCanvas = Matrix4.identity()
       ..translateByDouble(box.center.dx, box.center.dy, 0, 1)
       ..rotateZ(box.degrees * math.pi / 180)
@@ -292,22 +291,16 @@ class _FieldState extends State<_Field>
                           top: 0,
                           width: format.width,
                           child: IgnorePointer(
-                            child: OverflowBox(
-                              fit: OverflowBoxFit.deferToChild,
-                              alignment: side,
-                              maxWidth: double.infinity,
-                              child: Text(
-                                hint,
-                                maxLines: 1,
-                                softWrap: false,
-                                textScaler: TextScaler.noScaling,
-                                strutStyle: format.strut,
-                                style: format.style.copyWith(
-                                  color: format.style.color!.withValues(
-                                    alpha: 0.38,
-                                  ),
-                                ),
-                              ),
+                            child: Text(
+                              hint,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.visible,
+                              textAlign: format.align,
+                              textDirection: format.direction,
+                              textScaler: TextScaler.noScaling,
+                              strutStyle: format.strut,
+                              style: format.style.copyWith(color: _hintColor),
                             ),
                           ),
                         ),
@@ -340,7 +333,7 @@ class _FieldState extends State<_Field>
   );
 
   Widget _editable(EntityTextFormat format, double caret) {
-    final color = format.style.color!;
+    final color = widget.text.text.isEmpty ? _emptyColor : format.style.color!;
     return EditableText(
       key: editableTextKey,
       controller: _typing,
