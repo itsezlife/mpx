@@ -94,6 +94,8 @@ void main() {
     await tester.tap(findPress('Erase'));
     await tester.pump();
     expect(cutout.value.brush, MaskMode.erase);
+    // A size has no sign.
+    expect(find.text('50'), findsOneWidget);
     final box = tester.getRect(find.byType(EditorSlider));
     final mouse = await tester.startGesture(
       Offset(box.left + 120, box.center.dy),

@@ -345,6 +345,7 @@ class _SliderState extends State<_Slider> {
     number: (_share * 100).round(),
     grip: AdjustGrip.jump,
     hasReadout: false,
+    hasSign: false,
     thumbOf: (track) => track.start + (track.end - track.start) * _share,
     onDown: (pointer, position, track) {
       if (_held != null) return false;
