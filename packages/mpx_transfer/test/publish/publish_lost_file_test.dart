@@ -87,6 +87,37 @@ void main() {
     });
   }
 
+  test('several lost in one job are all prepared again by one retry', () async {
+    transport = fakeTransport();
+    preparation = FakeMediaPreparation();
+    final h = await publishing([transport], preparation: preparation);
+    h.transfers.registerPublisher(publisherId, FakePublisher());
+    final inputs = [_edited(), _edited(), _edited()];
+    final job = h.transfers.publish(
+      requestOf([
+        for (final (index, input) in inputs.indexed)
+          itemOf('$index', PublishSource.prepare(input, _video)),
+      ]),
+    );
+    await pumpEventQueue();
+    for (final input in inputs) {
+      sourceFiles.delete('${input.path}.prepared');
+    }
+    for (final handle in preparation.handles) {
+      handle.complete();
+    }
+    await pumpEventQueue();
+    expect(job.snapshot.state, isA<PublishJobState$Failed>());
+    preparation.onPrepare = (handle) {
+      sourceFiles.put('${handle.input.path}.prepared', size: preparedSize);
+      handle.complete();
+    };
+    expect(job.retry(), isTrue);
+    await pumpEventQueue();
+    expect(job.snapshot.state, const PublishJobState.completed(null));
+    expect(preparation.handles, hasLength(6));
+  });
+
   test('after a restart too', () async {
     final input = _edited();
     final (h, job) = await lostAfterPreparing(input);

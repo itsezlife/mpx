@@ -686,9 +686,18 @@ final class PublishJobs {
       case ItemProgress$Waiting():
         await _lookUpAndPrepare(id, item.item);
       case ItemProgress$Prepared(:final media, :final reuseKey):
+        if (reopened && await _isMadeFileGone(item.item, media)) {
+          return _prepareAgain(id, item.item);
+        }
+        if (!_running(id)) return;
         await _upload(id, item.item, media, reuseKey);
-      case ItemProgress$Uploading():
+      case ItemProgress$Uploading(:final media, :final file):
         if (reopened) {
+          if (_host.recordOf(file) == null &&
+              await _isMadeFileGone(item.item, media)) {
+            return _prepareAgain(id, item.item);
+          }
+          if (!_running(id)) return;
           await _retryFailedUploads(id, item);
           if (!_running(id)) return;
         }
@@ -698,6 +707,20 @@ final class PublishJobs {
         break;
     }
   }
+
+  Future<void> _prepareAgain(PublishJobId id, PublishItem item) async {
+    if (!_running(id)) return;
+    _setItem(id, item, const ItemProgress$Waiting());
+    await _lookUpAndPrepare(id, item);
+  }
+
+  // Whether the file [item]'s preparation wrote is gone, for an item whose job
+  // ended before its upload was made: no upload tells of it.
+  Future<bool> _isMadeFileGone(PublishItem item, PreparedMedia media) async =>
+      item.source is PublishSource$Prepare &&
+      media.bytes == null &&
+      !_uploads.readsPageSources &&
+      await _uploads.stat(media.path) == null;
 
   Future<void> _lookUpAndPrepare(PublishJobId id, PublishItem item) async {
     if (item.source is PublishSource$Remote) {
@@ -2050,13 +2073,15 @@ final class PublishJobs {
     SourceBytes? pageSource,
   }) {
     final id = record.id;
-    final remade = pageSource != null
-        ? const <PublishItemRecord>[]
-        : [
-            for (final item in record.items)
-              if (reset.contains(item.item.itemId) && _isMadeFileLost(item))
-                item,
-          ];
+    final remade = [
+      for (final item in record.items)
+        // An ended job read none of its items' news, and every unfinished one
+        // runs again.
+        if ((record.end != null || reset.contains(item.item.itemId)) &&
+            (pageSource == null || item.item.itemId != itemId) &&
+            _isMadeFileLost(item))
+          item,
+    ];
     final reopened = record.copyWith(
       items: [
         for (final item in record.items)
@@ -2131,14 +2156,18 @@ final class PublishJobs {
 
   // Whether what failed [item] is that a file its preparation made is gone:
   // the preparation can make it again, and nothing else can send it.
-  static bool _isMadeFileLost(PublishItemRecord item) =>
-      switch ((item.item.source, item.progress)) {
-        (
-          PublishSource$Prepare(),
-          ItemProgress$Failed(stage: PublishStage.upload, :final reason),
-        ) =>
+  bool _isMadeFileLost(PublishItemRecord item) =>
+      item.item.source is PublishSource$Prepare &&
+      switch (item.progress) {
+        ItemProgress$Failed(stage: PublishStage.upload, :final reason) =>
           reason.code == TransferFailureKind.sourceLost.name ||
               reason == PublishFailureReason.thumbnailUnreadable,
+        ItemProgress$Uploading() => _uploadsOf(item).any(
+          (upload) => switch (_host.recordOf(upload)?.job.state) {
+            TransferState$Failed(kind: TransferFailureKind.sourceLost) => true,
+            _ => false,
+          },
+        ),
         _ => false,
       };
 
