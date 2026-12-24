@@ -80,7 +80,7 @@ mpx_svg                  ---> mpx_core                    (SVG decoder: sanitize
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
-                              mpx_library                 library grid)
+                              mpx_library                 library grid, file browser)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
 mpx_transfer             ---> mpx_core, http_bytes_cache  (plugin: transfer jobs, journal, upload transports,
                                                            publish jobs, OS envelope)
@@ -270,6 +270,11 @@ rotation are built in. Tokens come from the host. ADR 0006.
   library access state with its banners, and the **picker-mode viewer**
   (`PickerViewer`, the viewer under the picker's check, counter and host
   bottom slot).
+- File browser (ADR 0014): `FileBrowserController` over a file source, recent
+  files, a search seam and a selection seam, with `FileBrowserPolicy.$Android`
+  / `$IOS`; the pieces that draw it (list, header, search field, the library
+  grid as a level), `FileBrowser` for a host with no header of its own, and
+  `FileRow` with its badge. No in-app screen on desktop and web.
 
 ### mpx_library
 
@@ -290,6 +295,9 @@ user picks, as one `SaveJob` with progress, cancel and a result per item,
 with its own add-only access (`SaveAccess`) behind its own build define;
 `saveContent` fetches and leases content not yet local through the core's
 `TrackedTransfers`. Android, iOS, macOS, Windows, Linux and web. ADR 0011.
+`FileSource` (roots with a reach and an access, levels by page), `RecentFiles`
+and `FileSearchSource` are what an in-app file browser reads; the platform's
+sources are on Android and iOS. ADR 0014.
 
 ### mpx_capture
 

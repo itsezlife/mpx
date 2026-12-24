@@ -1,6 +1,6 @@
 # mpx_library
 
-Optional device media library and file intake for mpx: access with its transitions, albums, paged assets, change events, the original of an asset as a file, a fetcher that serves library thumbnails to the asset pipeline, and a saver that writes photos, videos and files to the gallery or Downloads.
+Optional device media library, file intake and file sources for mpx: access with its transitions, albums, paged assets, change events, the original of an asset as a file, a fetcher that serves library thumbnails to the asset pipeline, folders, recent files and search for an in-app file browser, and a saver that writes photos, videos and files to the gallery or Downloads.
 
 ## Install
 
@@ -83,6 +83,33 @@ for (final root in await source.roots()) {
       // Open FileIntake.pickFiles.
     case FileReach$MediaLibrary():
       // Show the library's items as files.
+  }
+}
+```
+
+Files to offer without browsing, and the host's own search (`mpx_ui`'s
+`FileBrowserController` takes the file source, the list of recent sources and
+the search, and does the asking):
+
+```dart
+final recents = RecentFilesFallback([
+  ?PlatformRecentFiles.create(),  // Downloads, on Android
+  sentFiles,                      // the host's own RecentFiles
+]);
+final RecentFilesChoice(:source, :outcome) =
+    await recents.first(limit: 60, sort: FileSort.date);
+
+final class ServerFileSearch implements FileSearchSource {
+  @override
+  Future<FileSearchOutcome> search(
+    FileSearchQuery query, {
+    FileCursor? cursor,
+  }) async {
+    final found = await api.files(query.text, from: cursor?.value);
+    if (found.isEmpty) return const FileSearchOutcome.nothing();
+    return FileSearchOutcome.page([
+      FileSearchSection(found.month, found.files), // IntakeFiles
+    ], next: found.next == null ? null : FileCursor(found.next!));
   }
 }
 ```
@@ -292,7 +319,13 @@ one is `gone`. The storage is read again when the app resumes.
 `PlatformRecentFiles` reads Downloads without asking for anything, so with
 scoped storage it lists what the system shows the app: its own downloads, and
 media the app has access to. A host that wants the section filled puts a
-source of its own after it.
+source of its own after it. A page states its order, or none, and then the
+reader sorts it (`RecentFilesOutcome$Page.sortedBy`). No file and a failure are
+outcomes, for recent files and for a search alike; neither throws.
+
+`FileSearchSource` is asked for a query with something in it, page by page, in
+sections the host names. `FileNameMatcher(query)` finds the files at hand
+without it.
 
 Events: category `files`, op enum `FilesOp` (`rootsListed`, `rootsFailed`,
 `rootChanged`, `accessRequested`, `levelListed`, `levelFailed`,
