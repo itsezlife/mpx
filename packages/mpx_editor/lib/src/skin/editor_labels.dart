@@ -36,6 +36,7 @@ final class EditorLabels {
     this.shapes = 'Shapes',
     this.text = 'Text',
     this.stickers = 'Stickers',
+    this.allColours = 'All colours',
     this.trim = 'Trim',
     this.mute = 'Mute',
     this.quality = 'Quality',
@@ -143,6 +144,9 @@ final class EditorLabels {
 
   /// [EditTool.stickers].
   final String stickers;
+
+  /// Opens the picker with every colour.
+  final String allColours;
 
   // --- Video ---
 

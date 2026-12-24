@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
+import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
@@ -44,14 +46,17 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Creates the surface of [session], which stays its maker's.
   ///
   /// [policy] and [canvasPolicy] are the platform's when null; `EditSurface`
-  /// keeps the first one live.
+  /// keeps the first one live. [memory] keeps the colours the user made: give
+  /// the one the session has.
   EditSurfaceController({
     required this.session,
     this.slots = const EditSlots(),
     this.timing = const EditSwitchTiming(),
     EditPolicy? policy,
     EditCanvasPolicy? canvasPolicy,
-  }) : policy = policy ?? EditPolicy.forEnvironment(session.policy.environment),
+    EditorMemory? memory,
+  }) : palette = ColorPalette(memory: ColorMemory(memory)),
+       policy = policy ?? EditPolicy.forEnvironment(session.policy.environment),
        _canvasPolicy =
            canvasPolicy ??
            EditCanvasPolicy.forEnvironment(session.policy.environment) {
@@ -90,6 +95,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// belongs here, or it lies under the next prompt.
   final EditPopups popups = EditPopups();
 
+  /// The colours one tap away, the same for the paint and the texts.
+  final ColorPalette palette;
+
   final ValueNotifier<EditSurfaceState> _state = ValueNotifier(
     const EditSurfaceState(),
   );
@@ -97,6 +105,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   final ValueNotifier<double> _panel = ValueNotifier(0);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final ValueNotifier<EditNotice?> _notice = ValueNotifier(null);
+  final ValueNotifier<ColorSamples?> _samples = ValueNotifier(null);
   final Completer<EditResult?> _ended = Completer();
   bool _isDisposed = false;
 
@@ -110,6 +119,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // Between a command that asks and the user's answer, which a host may take
   // its time for without a popup of the surface's.
   bool _isAsking = false;
+  // Between the wish to take a colour from the picture and the colour.
+  Completer<EditColor?>? _sampling;
   Object? _failure;
   Timer? _noticeEnd;
 
@@ -138,6 +149,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   /// The word to the user that is up now.
   ValueListenable<EditNotice?> get notice => _notice;
+
+  /// The picture as it is seen, while a colour is taken from it; the surface
+  /// shows an `Eyedropper` over it then.
+  ValueListenable<ColorSamples?> get samples => _samples;
 
   /// Whether it is over: [ended] has completed.
   bool get isOver => _ended.isCompleted;
@@ -188,7 +203,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   @override
   void removeListener(VoidCallback listener) => _state.removeListener(listener);
 
-  /// Releases the surface: the [canvas], the [colours] and the [popups].
+  /// Releases the surface: the [canvas], the [colours], the [palette] and the
+  /// [popups].
   /// Dispose the [session] after it.
   void dispose() {
     if (_isDisposed) return;
@@ -199,12 +215,15 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     popups.dispose();
     _canvas?.dispose();
     _colours?.dispose();
+    palette.dispose();
+    _endSampling(null);
     if (!isOver) _ended.complete(null);
     _state.dispose();
     _bars.dispose();
     _panel.dispose();
     _needsFrames.dispose();
     _notice.dispose();
+    _samples.dispose();
   }
 
   // --- The session ------------------------------------------------------------
@@ -303,6 +322,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       !_isDisposed &&
       !isOver &&
       !_isAsking &&
+      _sampling == null &&
       value.isResting &&
       popups.value == null;
 
@@ -393,20 +413,22 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     }
   }
 
-  /// One level back, for the system's back and Escape: closes a popup, takes
-  /// finishing back, ends what is selected or typed in the tool, leaves the
-  /// tool, closes the edit; the first of them there is.
+  /// One level back, for the system's back and Escape: closes a popup, puts
+  /// the eyedropper away, takes finishing back, takes back the choice of a
+  /// shape to draw, ends what is selected or typed, leaves the tool, closes
+  /// the edit; the first of them there is.
   bool back() {
     if (_isDisposed || isOver) return false;
     if (popups.value case final popup?) {
       return popup.isDismissible && popups.close();
     }
+    if (_sampling != null) return _endSampling(null);
     if (session.value is EditSessionState$Finishing) {
       return session.cancelDone();
     }
     if (!_isInTool || !_mayCommand) return close();
     if (value.mode == EditMode.draw) {
-      if (session.entities.back()) return true;
+      if (session.paint.disarmShape() || session.entities.back()) return true;
       if (session.paint.value.shape != null) {
         session.paint.releaseShape();
         return true;
@@ -449,6 +471,54 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         ),
       );
     });
+  }
+
+  /// Lets the user take a colour from the picture as it is seen. Completes
+  /// with it, or with null when the user went back, when a colour is being
+  /// taken already, and for a video, which has no still picture.
+  ///
+  /// [pixelRatio] is the screen's.
+  Future<EditColor?> takeColour({double pixelRatio = 1}) async {
+    final (canvas, preview) = (_canvas, session.preview);
+    final view = canvas?.view.value;
+    if (!_mayCommand || preview == null || view == null) return null;
+    final sampling = _sampling = Completer<EditColor?>();
+    final CanvasView(:size, :area) = view;
+    try {
+      final samples = await EditCanvas.samplesOf(
+        controller: canvas!,
+        preview: preview,
+        padding: EdgeInsets.fromLTRB(
+          area.left,
+          area.top,
+          size.width - area.right,
+          size.height - area.bottom,
+        ),
+        pixelRatio: pixelRatio,
+      );
+      if (_sampling != sampling) return null;
+      if (samples == null) {
+        _endSampling(null);
+      } else {
+        _samples.value = samples;
+      }
+    } on Object {
+      _endSampling(null);
+      rethrow;
+    }
+    return sampling.future;
+  }
+
+  /// The user took [colour] with the eyedropper, or put it away (null).
+  void endTaking(EditColor? colour) => _endSampling(colour);
+
+  bool _endSampling(EditColor? colour) {
+    final sampling = _sampling;
+    if (sampling == null) return false;
+    _sampling = null;
+    if (!_isDisposed) _samples.value = null;
+    sampling.complete(colour);
+    return true;
   }
 
   // --- Notices ----------------------------------------------------------------

@@ -204,6 +204,8 @@ void main() {
     await tester.openEditor(host);
     await tester.tap(find.text('Draw'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Stickers'));
+    await tester.pump();
     await tester.tap(find.text('Stickers'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('This one'));

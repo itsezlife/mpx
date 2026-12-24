@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
@@ -5,6 +7,7 @@ import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The crop's controls, plain for now: the frame over the picture, a strip
 /// to drag for the angle, and buttons.
@@ -57,6 +60,16 @@ class EditorCropActions extends StatelessWidget {
   /// The look.
   final EditorLook look;
 
+  Future<void> _pickRatio(BuildContext context) async {
+    final crop = surface.session.crop;
+    final ratio = await EditorSheet.show<CropRatio>(
+      context,
+      barrierLabel: look.labels.cancel,
+      builder: (context) => _RatioList(crop: crop, look: look),
+    );
+    if (ratio != null) crop.setRatio(ratio);
+  }
+
   @override
   Widget build(BuildContext context) {
     final EditorLook(:tokens, :labels) = look;
@@ -83,15 +96,7 @@ class EditorCropActions extends StatelessWidget {
               label: labels.ratios,
               tokens: tokens,
               isAccented: crop.value.ratio != null,
-              onPressed: () => surface.popups
-                  .show<CropRatio>(
-                    (context, close) =>
-                        _RatioList(crop: crop, look: look, onPick: close),
-                    barrier: const Color(0x66000000),
-                  )
-                  .then((ratio) {
-                    if (ratio != null) crop.setRatio(ratio);
-                  }),
+              onPressed: () => unawaited(_pickRatio(context)),
             ),
           if (crop.value.reset != CropReset.none)
             EditorButton(
@@ -192,49 +197,33 @@ class _TicksPainter extends CustomPainter {
 }
 
 class _RatioList extends StatelessWidget {
-  const _RatioList({
-    required this.crop,
-    required this.look,
-    required this.onPick,
-  });
+  const _RatioList({required this.crop, required this.look});
 
   final CropController crop;
   final EditorLook look;
-  final void Function([CropRatio? ratio]) onPick;
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Center(
-      child: Material(
-        color: look.tokens.prompt,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: SingleChildScrollView(
-          child: IntrinsicWidth(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final ratio in crop.ratios)
-                  EditorButton(
-                    label: switch (ratio) {
-                      CropRatio$Free() => look.labels.ratioFree,
-                      CropRatio$Original() => look.labels.ratioOriginal,
-                      CropRatio$Of(width: 1, height: 1) =>
-                        look.labels.ratioSquare,
-                      CropRatio$Of(:final width, :final height) =>
-                        '$width:$height',
-                    },
-                    tokens: look.tokens,
-                    padding: 32,
-                    isOn: crop.isLockedTo(ratio),
-                    onPressed: () => onPick(ratio),
-                  ),
-              ],
-            ),
-          ),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final ratio in crop.ratios)
+        EditorButton(
+          label: switch (ratio) {
+            CropRatio$Free() => look.labels.ratioFree,
+            CropRatio$Original() => look.labels.ratioOriginal,
+            CropRatio$Of(width: 1, height: 1) => look.labels.ratioSquare,
+            CropRatio$Of(:final width, :final height) => '$width:$height',
+          },
+          tokens: look.tokens,
+          isOn: crop.isLockedTo(ratio),
+          onPressed: () {
+            // Once: a second tap would close what is behind the sheet.
+            if (ModalRoute.of(context)?.isCurrent ?? false) {
+              Navigator.of(context).pop(ratio);
+            }
+          },
         ),
-      ),
-    ),
+    ],
   );
 }

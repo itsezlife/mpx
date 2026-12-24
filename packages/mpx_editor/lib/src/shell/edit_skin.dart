@@ -1,4 +1,6 @@
 import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_notice.dart';
@@ -48,6 +50,15 @@ abstract class EditSkin {
   /// What lies over the picture and the bars while the session opens its item,
   /// finishes, or could not open it: `surface.session.value` says which.
   Widget buildCover(BuildContext context, EditSurfaceController surface);
+
+  /// What takes a colour from the picture, over the whole canvas: it calls
+  /// [onDone] once.
+  Widget buildEyedropper(
+    BuildContext context,
+    ColorSamples samples,
+    EyedropperManner manner,
+    ValueChanged<EditColor?> onDone,
+  ) => Eyedropper(samples: samples, manner: manner, onDone: onDone);
 
   /// The word to the user, as large as it needs.
   Widget buildNotice(BuildContext context, EditNotice notice);

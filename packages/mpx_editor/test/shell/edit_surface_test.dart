@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
@@ -198,7 +199,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
       final area = surface.canvas!.view.value!.area;
-      expect(area.bottom, 800 - 300 - 48 - 88);
+      expect(area.bottom, 800 - 300 - 48 - 92);
       expect(
         tester.getRect(find.byType(EditableText)).bottom,
         lessThan(area.bottom + 1),
@@ -435,6 +436,81 @@ void main() {
       expect(driver.surface.isOver, isTrue);
     });
   });
+
+  group('a colour from the picture', () {
+    Future<(SurfaceDriver, List<EditColor?>)> taking(
+      WidgetTester tester,
+    ) async {
+      final driver = await tester.open();
+      driver.surface.enter(EditTool.brush);
+      await tester.pumpAndSettle();
+      final taken = <EditColor?>[];
+      await tester.runAsync(() async {
+        unawaited(driver.surface.takeColour().then(taken.add));
+        expect(await driver.surface.takeColour(), isNull, reason: 'a burst');
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pumpAndSettle();
+      expect(find.byType(Eyedropper), findsOneWidget);
+      return (driver, taken);
+    }
+
+    testWidgets('is the one under the finger, and no tool gets the touch', (
+      tester,
+    ) async {
+      final (driver, taken) = await taking(tester);
+      expect(driver.surface.accept(), isFalse);
+      final area = driver.surface.canvas!.view.value!.result;
+      await tester.tapAt(area.topLeft + const Offset(40, 40));
+      await tester.pumpAndSettle();
+      await tester.runAsync(pumpEventQueue);
+      expect(find.byType(Eyedropper), findsNothing);
+      expect(taken.single!.argb, 0xFFFF0000);
+      expect(driver.session.items, 0);
+      expect(driver.surface.accept(), isTrue);
+    });
+
+    testWidgets('back puts it away and stays in the tool', (tester) async {
+      final (driver, taken) = await taking(tester);
+      expect(driver.surface.back(), isTrue);
+      await tester.pump();
+      await tester.runAsync(pumpEventQueue);
+      expect(find.byType(Eyedropper), findsNothing);
+      expect(taken, [null]);
+      expect(driver.surface.value.tool, EditTool.brush);
+    });
+  });
+
+  testWidgets(
+    'Escape goes one level back: the armed shape, the tool, a prompt',
+    (tester) async {
+      final driver = await tester.open(platform: EditPlatform.desktop);
+      final SurfaceDriver(:surface) = driver;
+      surface.enter(EditTool.shapes);
+      await tester.pumpAndSettle();
+      final paint = surface.session.paint
+        ..policy = PaintPolicy.$Desktop
+        ..chooseShape(PaintShapeKind.star);
+      expect(paint.value.armed, PaintShapeKind.star);
+      Future<void> escape() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+      }
+
+      await escape();
+      expect(paint.value.armed, isNull);
+      expect(surface.value.tool, EditTool.shapes);
+      unawaited(surface.popups.askDiscard(EditDiscardReason.tool));
+      await tester.pump();
+      await escape();
+      expect(surface.popups.value, isNull);
+      expect(surface.value.tool, EditTool.shapes);
+      await escape();
+      expect(surface.value.tool, isNull);
+      expect(surface.isOver, isFalse);
+    },
+  );
 
   testWidgets('every tool and its popups are under the text root', (
     tester,

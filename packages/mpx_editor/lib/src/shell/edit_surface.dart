@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_input_class_scope.dart';
@@ -207,27 +209,40 @@ class _SurfaceState extends State<_Surface>
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _surface.popups,
-    builder: (context, _) {
-      final popup = _surface.popups.value;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          ExcludeFocus(
-            excluding: popup != null,
-            // What a tool puts over the picture by itself, a text's handles,
-            // lies on this overlay: under the popups.
-            child: Overlay.wrap(child: _buildEditor(context)),
-          ),
-          if (popup != null)
-            BlockSemantics(
-              child: _PopupHost(popup: popup, skin: widget.skin),
+  Widget build(BuildContext context) => FocusScope(
+    autofocus: true,
+    onKeyEvent: _onKey,
+    child: ListenableBuilder(
+      listenable: _surface.popups,
+      builder: (context, _) {
+        final popup = _surface.popups.value;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeFocus(
+              excluding: popup != null,
+              // What a tool puts over the picture by itself, a text's handles,
+              // lies on this overlay: under the popups.
+              child: Overlay.wrap(child: _buildEditor(context)),
             ),
-        ],
-      );
-    },
+            if (popup != null)
+              BlockSemantics(
+                child: _PopupHost(popup: popup, skin: widget.skin),
+              ),
+          ],
+        );
+      },
+    ),
   );
+
+  // What has the focus hears it first: a text drops what was typed.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyDownEvent) _surface.back();
+    return KeyEventResult.handled;
+  }
 
   Widget _buildEditor(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([_surface, _surface.session]),
@@ -276,6 +291,7 @@ class _SurfaceState extends State<_Surface>
                     padding: layout.paddingOf(metrics),
                     resting: layout.paddingOf(metricsOf(null)),
                     overlay: panel?.buildOverlay(context, _surface),
+                    skin: skin,
                   ),
                 ),
                 top: slots.top == null
@@ -325,6 +341,7 @@ class _Picture extends StatelessWidget {
     required this.padding,
     required this.resting,
     required this.overlay,
+    required this.skin,
   });
 
   final EditSurfaceController surface;
@@ -332,6 +349,7 @@ class _Picture extends StatelessWidget {
   final EdgeInsets padding;
   final EdgeInsets resting;
   final Widget? overlay;
+  final EditSkin skin;
 
   @override
   Widget build(BuildContext context) {
@@ -355,14 +373,26 @@ class _Picture extends StatelessWidget {
             preview: preview,
             padding: padding,
             clip: clip,
-            overlay: overlay == null
-                ? null
-                : ValueListenableBuilder(
-                    valueListenable: panel,
-                    child: overlay,
-                    builder: (context, share, child) =>
-                        Opacity(opacity: share, child: child),
-                  ),
+            overlay: ValueListenableBuilder(
+              valueListenable: surface.samples,
+              builder: (context, samples, _) => samples == null
+                  ? ValueListenableBuilder(
+                      valueListenable: panel,
+                      child: overlay ?? const SizedBox.expand(),
+                      builder: (context, share, child) => IgnorePointer(
+                        ignoring: overlay == null,
+                        child: Opacity(opacity: share, child: child),
+                      ),
+                    )
+                  : skin.buildEyedropper(
+                      context,
+                      samples,
+                      EyedropperManner.forEnvironment(
+                        surface.policy.environment,
+                      ),
+                      surface.endTaking,
+                    ),
+            ),
           ),
           builder: (context, child) {
             final share = surface.value.tool == null ? 1.0 : panel.value;

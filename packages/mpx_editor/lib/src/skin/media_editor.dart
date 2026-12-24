@@ -75,6 +75,7 @@ abstract final class MediaEditor {
       ),
       slots: slots,
       policy: opened,
+      memory: memory,
     );
     final mark = _open[navigator] = surface;
     unawaited(
