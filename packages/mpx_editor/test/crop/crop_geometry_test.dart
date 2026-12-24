@@ -101,11 +101,11 @@ void main() {
               driver.wheel(random.nextDouble() * 120 - 60);
             case 5:
               driver.pinch(math.exp(random.nextDouble() * 4 - 2));
-              crop.pointerMove(2, place());
+              crop.pointerMove(CanvasPointer(2, place()));
               _expectCovered(driver.part, crop.source);
               driver.liftBoth();
             case 6:
-              crop.scroll(way().dx);
+              crop.scroll(Offset.zero, Offset(0, way().dx));
             case 7:
               driver.drag(driver.scene.frame.bottomRight, way());
               _expectCovered(driver.part, crop.source);
