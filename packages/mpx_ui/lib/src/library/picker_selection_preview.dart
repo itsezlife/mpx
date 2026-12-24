@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/library_check.dart';
 import 'package:mpx_ui/src/library/library_grid_cell.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
@@ -427,7 +428,6 @@ class _PreviewItem extends StatelessWidget {
         context,
       )?.know(MediaDescriptor(key: thumbnail, kind: MediaKind.still));
     }
-    final check = policy.checkSize;
     final hit = policy.checkHitSize;
     return Semantics(
       button: true,
@@ -483,24 +483,11 @@ class _PreviewItem extends StatelessWidget {
                         child: Align(
                           alignment: AlignmentDirectional.topEnd,
                           child: Padding(
-                            padding: EdgeInsets.all((hit - check) / 4),
-                            child: Container(
-                              width: check,
-                              height: check,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: tokens.checkFill,
-                                border: Border.all(
-                                  color: tokens.checkRing,
-                                  width: 2,
-                                ),
-                              ),
-                              child: Text(
-                                '${order ?? ''}',
-                                style: tokens.orderNumber(order ?? 0),
-                                maxLines: 1,
-                              ),
+                            padding: EdgeInsets.all(policy.check.inset),
+                            child: LibraryCheck(
+                              style: policy.check,
+                              tokens: tokens,
+                              order: order,
                             ),
                           ),
                         ),

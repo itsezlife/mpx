@@ -13,7 +13,6 @@ const gridLabels = LibraryGridLabels(
   video: 'Video',
   open: 'Open',
   select: 'Select',
-  gif: 'GIF',
   camera: 'Camera',
 );
 
@@ -253,6 +252,20 @@ void main() {
       expect(h.cameras, 1);
     });
 
+    testWidgets(r'$IOS: restricted opens the settings, a burst of taps once', (
+      tester,
+    ) async {
+      final h = PickerHarness(access: LibraryAccess.restricted);
+      await h.pump(tester, policy: LibraryGridPolicy.$IOS);
+      expect(find.text('Access is restricted'), findsOneWidget);
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(find.byKey(const ValueKey('mpx-restricted-settings')));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(h.library.openSettingsCalls, 1);
+      await tester.pump(const Duration(milliseconds: 600));
+    });
+
     testWidgets('restricted shows the host text', (tester) async {
       final h = PickerHarness(access: LibraryAccess.restricted);
       await h.pump(tester);
@@ -457,11 +470,32 @@ void main() {
       expect(find.byKey(const ValueKey('camera')), findsNothing);
     });
 
-    testWidgets(r'$Android: the slot stays and its builder is told', (
+    testWidgets(r'$Android: a banner in the all-media album, whose burst of '
+        'taps opens the camera once', (tester) async {
+      final h = PickerHarness();
+      await h.pump(tester, cameraDenied: true, cameraSlot: true);
+      final banner = find.byKey(const ValueKey('mpx-camera-denied-banner'));
+      expect(find.byKey(const ValueKey('camera')), findsNothing);
+      for (var i = 0; i < 5; i++) {
+        await tester.tap(banner);
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(h.cameraTaps, 1);
+      await tester.pump(const Duration(milliseconds: 600));
+    });
+
+    testWidgets('a policy that keeps the slot tells its builder', (
       tester,
     ) async {
       final h = PickerHarness();
-      await h.pump(tester, cameraDenied: true, cameraSlot: true);
+      await h.pump(
+        tester,
+        cameraDenied: true,
+        cameraSlot: true,
+        policy: LibraryGridPolicy.$Android.copyWith(
+          keepsDeniedCameraSlot: true,
+        ),
+      );
       expect(find.byKey(const ValueKey('camera')), findsOneWidget);
       expect(h.signals.last.cameraDenied, isTrue);
     });

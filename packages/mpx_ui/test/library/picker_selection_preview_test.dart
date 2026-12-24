@@ -13,7 +13,6 @@ const _labels = LibraryGridLabels(
   video: 'Video',
   open: 'Open',
   select: 'Select',
-  gif: 'GIF',
 );
 
 MediaKey _key(int index) =>
@@ -90,10 +89,7 @@ void main() {
     await tester.pumpAndSettle();
     final number = find.text('100');
     expect(number, findsOneWidget);
-    expect(
-      tester.widget<Text>(number).style!.fontSize,
-      closeTo(13 * 10 / 14, 1e-9),
-    );
+    expect(tester.widget<Text>(number).style!.fontSize, 10);
     expectThemedText(tester);
   });
 

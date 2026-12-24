@@ -31,6 +31,7 @@ import 'library/library_access_session_test.dart'
     as library_access_session_test;
 import 'library/library_album_choice_test.dart' as library_album_choice_test;
 import 'library/library_album_menu_test.dart' as library_album_menu_test;
+import 'library/library_check_test.dart' as library_check_test;
 import 'library/library_grid_cell_golden_test.dart'
     as library_grid_cell_golden_test;
 import 'library/library_grid_layout_test.dart' as library_grid_layout_test;
@@ -100,6 +101,7 @@ void main() {
   group('library_access_session_test', library_access_session_test.main);
   group('library_album_choice_test', library_album_choice_test.main);
   group('library_album_menu_test', library_album_menu_test.main);
+  group('library_check_test', library_check_test.main);
   group('library_grid_cell_golden_test', library_grid_cell_golden_test.main);
   group('library_grid_layout_test', library_grid_layout_test.main);
   group('library_grid_test', library_grid_test.main);

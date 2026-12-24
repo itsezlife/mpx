@@ -439,7 +439,7 @@ void main() {
       await h.pump(
         tester,
         policy: FileBrowserPolicy.$IOS,
-        grid: LibraryGridPolicy.$IOS,
+        grid: LibraryGridPolicy.$IOS.copyWith(errorHaptic: true),
         filter: const FileFilter.audio(),
       );
       await h.enter(tester);

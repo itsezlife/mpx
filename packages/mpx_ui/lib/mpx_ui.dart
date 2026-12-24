@@ -94,6 +94,7 @@ export 'src/library/library_access_session.dart';
 export 'src/library/library_album_choice.dart';
 export 'src/library/library_album_menu.dart';
 export 'src/library/library_album_switcher.dart';
+export 'src/library/library_check.dart';
 export 'src/library/library_grid.dart';
 export 'src/library/library_grid_cell.dart';
 export 'src/library/library_grid_diagnostics.dart';

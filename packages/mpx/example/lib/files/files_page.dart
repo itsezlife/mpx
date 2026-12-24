@@ -119,7 +119,6 @@ class _FilesPageState extends State<FilesPage> {
     video: 'Video',
     open: 'Open',
     select: 'Select',
-    gif: 'GIF',
   );
 
   static const _stateLabels = LibraryPickerLabels(

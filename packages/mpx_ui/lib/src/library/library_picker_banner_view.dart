@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_picker_banner.dart';
 import 'package:mpx_ui/src/press/mpx_press.dart';
@@ -50,11 +51,13 @@ class LibraryPickerBannerView extends StatelessWidget {
         labels.manage,
         () => unawaited(selectMore()),
       ),
-      LibraryPickerBanner$CameraDenied(:final openSettings) => (
+      LibraryPickerBanner$CameraDenied(:final step, :final ask) => (
         'mpx-camera-denied-banner',
         labels.cameraDeniedText,
-        labels.openSettings,
-        () => unawaited(openSettings()),
+        step == LibraryAccessStep.prompt
+            ? labels.allowAccess
+            : labels.openSettings,
+        () => unawaited(ask()),
       ),
     };
     return Semantics(

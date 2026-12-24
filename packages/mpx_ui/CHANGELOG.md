@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- `LibraryCheck`: the check with an order number, by a `LibraryCheckStyle`
+  (`$Android`, `$IOS`) with its metrics and its `LibraryCheckMotion`: `sweep`
+  (outline, disc inward, number) or `pop`. The grid's cells and the
+  selected-items preview draw it. `LibraryGridPolicy.check` takes the place of
+  `checkSize`, `checkFrame` and `checkSpring`; `LibraryGridTokens` gains
+  `checkOutline`, `checkRingShadow` and `badgeShadow`.
+- `LibraryGridPolicy.$IOS` marks an item with one icon at the top left and a
+  bare duration, over corner shades. `cornerMarks` takes the place of
+  `durationShade`, `subtypeIcons`, `liveCornerMark` and `videoPlayMark`. The
+  GIF badge is gone, with `gifBadge` and `LibraryGridLabels.gif`;
+  `highQualityBadge` is off on `$IOS`.
+- `LibraryGridPolicy.$Android`: a denied camera has no slot. A banner in the
+  all-media album asks again (`LibraryPickerBanner$CameraDenied.step` and
+  `ask`, in place of `openSettings`).
+- `LibraryPickerRestricted.ask`: on `$IOS` the restricted state opens the
+  settings. The denied state offers no camera on `$IOS` while the camera is
+  denied too.
+- `LibraryGridPolicy.copyWith`, `tabletColumns`, `selectionCurve` and
+  `viewerOverlayCurve`. No platform plays the error haptic.
 - `LibraryPicker`: every state (waiting, denied, restricted, not allowed, an
   empty album) scrolls on the grid's controller and stands between
   `chromeOverGrid` and the bottom padding, so a sheet around it moves with a

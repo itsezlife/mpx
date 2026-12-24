@@ -11,6 +11,8 @@ final class LibraryGridTokens {
     this.cellPlaceholder = const Color(0xFF1C1C1C),
     this.checkFill = const Color(0xFF3390EC),
     this.checkRing = const Color(0xFFFFFFFF),
+    this.checkRingShadow = const Color(0x38000000),
+    this.checkOutline = const Color(0xFF1C1C1C),
     this.checkIdleFill = const Color(0x33000000),
     this.checkNumber = const TextStyle(
       color: Color(0xFFFFFFFF),
@@ -19,7 +21,8 @@ final class LibraryGridTokens {
     ),
     this.badgeForeground = const Color(0xFFFFFFFF),
     this.badgeFill = const Color(0x66000000),
-    this.shade = const Color(0x99000000),
+    this.shade = const Color(0x2C000000),
+    this.badgeShadow = const Color(0x66000000),
     this.cameraSlotBackground = const Color(0xFF000000),
     this.text = const TextStyle(color: Color(0xFFFFFFFF), fontSize: 15),
     this.title = const TextStyle(
@@ -50,10 +53,18 @@ final class LibraryGridTokens {
   /// The check's ring.
   final Color checkRing;
 
+  /// The shadow of the check's ring, where its style has one.
+  final Color checkRingShadow;
+
+  /// The outline round a selected check, where its style has one: what lies
+  /// behind the cells.
+  final Color checkOutline;
+
   /// The inside of an unselected check.
   final Color checkIdleFill;
 
-  /// The order number in a check.
+  /// The order number in a check; on a cell the size and weight are the
+  /// check style's.
   final TextStyle checkNumber;
 
   /// [checkNumber] for [order]: at its size up to two digits, stepped down
@@ -72,8 +83,11 @@ final class LibraryGridTokens {
   /// The pill behind a badge (Android).
   final Color badgeFill;
 
-  /// The shade under a badge (iOS).
+  /// The darkest of the shade in a corner with a bare mark (iOS).
   final Color shade;
+
+  /// The shadow of a bare duration (iOS).
+  final Color badgeShadow;
 
   /// The camera slot behind the host's preview.
   final Color cameraSlotBackground;
@@ -113,7 +127,6 @@ final class LibraryGridLabels {
     required this.video,
     required this.open,
     required this.select,
-    required this.gif,
     this.back,
     this.camera,
     this.dateOf,
@@ -134,9 +147,6 @@ final class LibraryGridLabels {
 
   /// The picker-mode viewer's back button; no label when null.
   final String? back;
-
-  /// The badge of an animated picture.
-  final String gif;
 
   /// The badge of a checked photo sent in high quality ("HD"); no badge
   /// when null.

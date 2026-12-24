@@ -67,7 +67,6 @@ class _PickerPageState extends State<PickerPage> {
     video: 'Video',
     open: 'Open',
     select: 'Select',
-    gif: 'GIF',
     camera: 'Camera',
   );
 

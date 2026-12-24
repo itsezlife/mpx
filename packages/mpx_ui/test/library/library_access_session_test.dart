@@ -16,7 +16,7 @@ void main() {
     const table = <(LibraryAccess, LibraryAccessStep, LibraryAccessStep)>[
       (LibraryAccess.notDetermined, prompt, prompt),
       (LibraryAccess.denied, prompt, settings),
-      (LibraryAccess.restricted, none, none),
+      (LibraryAccess.restricted, none, settings),
       (LibraryAccess.limited, none, none),
       (LibraryAccess.partial, none, none),
       (LibraryAccess.full, none, none),

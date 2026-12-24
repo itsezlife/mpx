@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/library_check.dart';
+import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 
 /// How a swipe across the grid selects cells.
 enum SwipeSelectRule {
@@ -46,11 +47,13 @@ enum LibraryAccessStep {
 /// | Columns | 3 portrait, 4 landscape or tablet | 3 portrait, 5 landscape |
 /// | Gap | 2 dp, and 2 dp padding | 1 pt, cells `floor((w - (n - 1)) / n)` |
 /// | First-row outer corners | 16 dp | none |
-/// | Check | 24 in a 26 frame, 42 hit | 29, slop 8 |
-/// | Selected image | scales to 0.787 over 200 ms | stays; the check springs over 0.5 s |
-/// | Duration | bottom-left, bold 12 | bottom-right, semibold 11 over a shade |
+/// | Check ([LibraryCheckStyle]) | 26, 42 hit | 29, 45 hit |
+/// | Selected image | scales to 0.787 over 200 ms | stays |
+/// | Duration | bottom-left, medium 12 on a pill after a play mark | bottom-right, semibold 11 over a corner shade |
+/// | Kind of item | a live photo's mark, 8 in | one icon at the top left over a corner shade |
 /// | Swipe select | long press, then drag | horizontal pan from x > 44 |
 /// | Camera slot | all-media album | all-media album at 3 columns |
+/// | Camera denied | no slot, a banner in the all-media album | no slot, a banner |
 /// | Changes while the viewer is open | deferred | applied |
 /// | A denied access | is asked for again, then the settings | the settings |
 /// | Press feedback on a check | none | yes |
@@ -65,17 +68,14 @@ final class LibraryGridPolicy {
     required this.padding,
     required this.floorCells,
     required this.firstRowCornerRadius,
-    required this.checkSize,
-    required this.checkFrame,
+    required this.check,
     required this.checkHitSize,
     required this.selectedImageScale,
     required this.selectionDuration,
-    required this.checkSpring,
     required this.durationAlignment,
     required this.durationFontWeight,
     required this.durationFontSize,
-    required this.durationShade,
-    required this.subtypeIcons,
+    required this.cornerMarks,
     required this.swipeRule,
     required this.cameraPlacement,
     required this.defersChangesWhileViewerOpen,
@@ -91,10 +91,11 @@ final class LibraryGridPolicy {
     this.autoScrollEdge = 60,
     this.autoScrollMaxStep = 16,
     this.viewerOverlayFade = const Duration(milliseconds: 180),
+    this.viewerOverlayCurve = Curves.decelerate,
+    this.selectionCurve = const ViewerAccelerateDecelerateCurve(),
+    this.tabletColumns,
     this.tabletShortestSide = 600,
-    this.gifBadge = true,
-    this.liveCornerMark = false,
-    this.videoPlayMark = false,
+    this.highQualityBadge = true,
     this.viewerTapSelects = true,
     this.captureViewerEvery,
     this.repeatsPrompt = true,
@@ -110,20 +111,15 @@ final class LibraryGridPolicy {
     padding: 2,
     floorCells: false,
     firstRowCornerRadius: 16,
-    checkSize: 24,
-    checkFrame: 26,
+    check: LibraryCheckStyle.$Android,
     checkHitSize: 42,
     selectedImageScale: 0.787,
     selectionDuration: Duration(milliseconds: 200),
-    checkSpring: Duration.zero,
     durationAlignment: AlignmentDirectional.bottomStart,
-    durationFontWeight: FontWeight.bold,
+    durationFontWeight: FontWeight.w500,
     durationFontSize: 12,
-    durationShade: false,
-    subtypeIcons: false,
-    gifBadge: false,
-    liveCornerMark: true,
-    videoPlayMark: true,
+    cornerMarks: false,
+    tabletColumns: 4,
     swipeRule: SwipeSelectRule.longPressDrag,
     // The range selector: 80 hotspots, each step half as far
     // as the finger is into one (up to 40 at the end).
@@ -132,7 +128,7 @@ final class LibraryGridPolicy {
     cameraPlacement: CameraSlotPlacement.allMediaAlbum,
     defersChangesWhileViewerOpen: true,
     errorHaptic: false,
-    keepsDeniedCameraSlot: true,
+    keepsDeniedCameraSlot: false,
     viewerCheckSize: 34,
   );
 
@@ -144,21 +140,21 @@ final class LibraryGridPolicy {
     padding: 0,
     floorCells: true,
     firstRowCornerRadius: 0,
-    checkSize: 29,
-    checkFrame: 29,
+    check: LibraryCheckStyle.$IOS,
     checkHitSize: 29 + 2 * 8,
     selectedImageScale: 1,
     selectionDuration: Duration(milliseconds: 200),
-    checkSpring: Duration(milliseconds: 500),
     durationAlignment: AlignmentDirectional.bottomEnd,
     durationFontWeight: FontWeight.w600,
     durationFontSize: 11,
-    durationShade: true,
-    subtypeIcons: true,
+    cornerMarks: true,
+    highQualityBadge: false,
+    viewerOverlayFade: Duration(milliseconds: 300),
+    viewerOverlayCurve: Curves.easeInOut,
     swipeRule: SwipeSelectRule.horizontalPan,
     cameraPlacement: CameraSlotPlacement.allMediaAlbumAtThreeColumns,
     defersChangesWhileViewerOpen: false,
-    errorHaptic: true,
+    errorHaptic: false,
     keepsDeniedCameraSlot: false,
     viewerCheckSize: 29,
     viewerInfoLine: false,
@@ -175,11 +171,99 @@ final class LibraryGridPolicy {
         _ => $Android,
       };
 
+  /// This policy with the given values changed.
+  LibraryGridPolicy copyWith({
+    int? portraitColumns,
+    int? landscapeColumns,
+    int? tabletColumns,
+    double? gap,
+    double? padding,
+    bool? floorCells,
+    double? firstRowCornerRadius,
+    LibraryCheckStyle? check,
+    double? checkHitSize,
+    double? selectedImageScale,
+    Duration? selectionDuration,
+    Curve? selectionCurve,
+    AlignmentDirectional? durationAlignment,
+    FontWeight? durationFontWeight,
+    double? durationFontSize,
+    bool? cornerMarks,
+    bool? highQualityBadge,
+    SwipeSelectRule? swipeRule,
+    CameraSlotPlacement? cameraPlacement,
+    bool? defersChangesWhileViewerOpen,
+    bool? errorHaptic,
+    double? viewerCheckSize,
+    double? selectedStripHeight,
+    bool? viewerInfoLine,
+    bool? keepsDeniedCameraSlot,
+    double? disabledOpacity,
+    double? swipeStartInset,
+    double? swipeVerticalSlop,
+    double? swipeHorizontalSlop,
+    double? autoScrollEdge,
+    Duration? viewerOverlayFade,
+    Curve? viewerOverlayCurve,
+    double? autoScrollMaxStep,
+    bool? viewerTapSelects,
+    int? captureViewerEvery,
+    bool? repeatsPrompt,
+    bool? checkPress,
+    Duration? checkRepeat,
+    double? tabletShortestSide,
+  }) => LibraryGridPolicy(
+    portraitColumns: portraitColumns ?? this.portraitColumns,
+    landscapeColumns: landscapeColumns ?? this.landscapeColumns,
+    tabletColumns: tabletColumns ?? this.tabletColumns,
+    gap: gap ?? this.gap,
+    padding: padding ?? this.padding,
+    floorCells: floorCells ?? this.floorCells,
+    firstRowCornerRadius: firstRowCornerRadius ?? this.firstRowCornerRadius,
+    check: check ?? this.check,
+    checkHitSize: checkHitSize ?? this.checkHitSize,
+    selectedImageScale: selectedImageScale ?? this.selectedImageScale,
+    selectionDuration: selectionDuration ?? this.selectionDuration,
+    selectionCurve: selectionCurve ?? this.selectionCurve,
+    durationAlignment: durationAlignment ?? this.durationAlignment,
+    durationFontWeight: durationFontWeight ?? this.durationFontWeight,
+    durationFontSize: durationFontSize ?? this.durationFontSize,
+    cornerMarks: cornerMarks ?? this.cornerMarks,
+    highQualityBadge: highQualityBadge ?? this.highQualityBadge,
+    swipeRule: swipeRule ?? this.swipeRule,
+    cameraPlacement: cameraPlacement ?? this.cameraPlacement,
+    defersChangesWhileViewerOpen:
+        defersChangesWhileViewerOpen ?? this.defersChangesWhileViewerOpen,
+    errorHaptic: errorHaptic ?? this.errorHaptic,
+    viewerCheckSize: viewerCheckSize ?? this.viewerCheckSize,
+    selectedStripHeight: selectedStripHeight ?? this.selectedStripHeight,
+    viewerInfoLine: viewerInfoLine ?? this.viewerInfoLine,
+    keepsDeniedCameraSlot: keepsDeniedCameraSlot ?? this.keepsDeniedCameraSlot,
+    disabledOpacity: disabledOpacity ?? this.disabledOpacity,
+    swipeStartInset: swipeStartInset ?? this.swipeStartInset,
+    swipeVerticalSlop: swipeVerticalSlop ?? this.swipeVerticalSlop,
+    swipeHorizontalSlop: swipeHorizontalSlop ?? this.swipeHorizontalSlop,
+    autoScrollEdge: autoScrollEdge ?? this.autoScrollEdge,
+    viewerOverlayFade: viewerOverlayFade ?? this.viewerOverlayFade,
+    viewerOverlayCurve: viewerOverlayCurve ?? this.viewerOverlayCurve,
+    autoScrollMaxStep: autoScrollMaxStep ?? this.autoScrollMaxStep,
+    viewerTapSelects: viewerTapSelects ?? this.viewerTapSelects,
+    captureViewerEvery: captureViewerEvery ?? this.captureViewerEvery,
+    repeatsPrompt: repeatsPrompt ?? this.repeatsPrompt,
+    checkPress: checkPress ?? this.checkPress,
+    checkRepeat: checkRepeat ?? this.checkRepeat,
+    tabletShortestSide: tabletShortestSide ?? this.tabletShortestSide,
+  );
+
   /// Columns in portrait.
   final int portraitColumns;
 
-  /// Columns in landscape, and on a tablet ([$Android]).
+  /// Columns in landscape.
   final int landscapeColumns;
+
+  /// Columns on a tablet, whichever way it is turned; null to count as any
+  /// other screen.
+  final int? tabletColumns;
 
   /// The space between cells, in logical pixels.
   final double gap;
@@ -194,11 +278,8 @@ final class LibraryGridPolicy {
   /// The radius of the first row's outer corners.
   final double firstRowCornerRadius;
 
-  /// The check's diameter.
-  final double checkSize;
-
-  /// The frame the check sits in (its ring's outer size).
-  final double checkFrame;
+  /// The check's metrics and motion.
+  final LibraryCheckStyle check;
 
   /// The check's hit square.
   final double checkHitSize;
@@ -209,8 +290,8 @@ final class LibraryGridPolicy {
   /// How long the image's scale takes.
   final Duration selectionDuration;
 
-  /// How long the check's spring takes; zero for none.
-  final Duration checkSpring;
+  /// The curve of the image's scale.
+  final Curve selectionCurve;
 
   /// Where a video's duration sits.
   final AlignmentDirectional durationAlignment;
@@ -221,11 +302,15 @@ final class LibraryGridPolicy {
   /// The duration's size.
   final double durationFontSize;
 
-  /// Whether a shade lies under the duration.
-  final bool durationShade;
+  /// Whether an item's marks stand bare in the picture's corners, each over a
+  /// shade: what it is (live, favourite, slow-motion, time-lapse, video) at
+  /// the top start and a video's duration at [durationAlignment]. Otherwise
+  /// the duration is on a pill after a play mark, and a live photo alone has
+  /// a mark at the top start.
+  final bool cornerMarks;
 
-  /// Whether cells mark live, slow-motion and time-lapse items.
-  final bool subtypeIcons;
+  /// Whether a checked photo sent in high quality says so in a badge.
+  final bool highQualityBadge;
 
   /// How a swipe selects.
   final SwipeSelectRule swipeRule;
@@ -272,24 +357,15 @@ final class LibraryGridPolicy {
   final double autoScrollEdge;
 
   /// How long a cell's check and marks take to fade out as the viewer opens
-  /// on it, and back as the viewer leaves it (180 ms,
-  /// decelerating); zero to switch at once.
+  /// on it, and back as the viewer leaves it; zero to switch at once.
   final Duration viewerOverlayFade;
+
+  /// The curve of [viewerOverlayFade].
+  final Curve viewerOverlayCurve;
 
   /// How far a swipe's auto-scroll moves a frame with the finger at the very
   /// edge; less the shallower it is in the band, linearly.
   final double autoScrollMaxStep;
-
-  /// Whether an animated picture says GIF in its badge (`$IOS`); `$Android`
-  /// shows it as a photo.
-  final bool gifBadge;
-
-  /// Whether a live photo has its mark at the top start, 8 px in, 22 x 18
-  /// (`$Android`); `$IOS` shows it among the subtype icons.
-  final bool liveCornerMark;
-
-  /// Whether a video's badge leads with a play mark (`$Android`).
-  final bool videoPlayMark;
 
   /// Whether a single tap on a photo in the picker-mode viewer toggles its
   /// selection; a tap on a video plays or pauses it either way, and the
@@ -320,13 +396,14 @@ final class LibraryGridPolicy {
   /// | --- | --- | --- |
   /// | not determined | prompt | prompt |
   /// | denied | prompt | settings |
-  /// | restricted | none | none |
+  /// | restricted | none | settings |
   /// | limited, partial, full | none | none |
   LibraryAccessStep accessStep(LibraryAccess access) => switch (access) {
     LibraryAccess.notDetermined => LibraryAccessStep.prompt,
     LibraryAccess.denied when repeatsPrompt => LibraryAccessStep.prompt,
-    LibraryAccess.denied => LibraryAccessStep.settings,
-    LibraryAccess.restricted ||
+    LibraryAccess.restricted when repeatsPrompt => LibraryAccessStep.none,
+    LibraryAccess.denied ||
+    LibraryAccess.restricted => LibraryAccessStep.settings,
     LibraryAccess.limited ||
     LibraryAccess.partial ||
     LibraryAccess.full => LibraryAccessStep.none,
@@ -360,11 +437,11 @@ final class LibraryGridPolicy {
 
   /// The column count for a grid of [size] on a screen of [screen].
   int columnsFor(Size size, {Size? screen}) {
-    final landscape = size.width > size.height;
-    final tablet =
-        identical(this, $Android) &&
-        (screen ?? size).shortestSide >= tabletShortestSide;
-    return landscape || tablet ? landscapeColumns : portraitColumns;
+    if (tabletColumns case final columns?
+        when (screen ?? size).shortestSide >= tabletShortestSide) {
+      return columns;
+    }
+    return size.width > size.height ? landscapeColumns : portraitColumns;
   }
 
   /// The side of a cell in a grid [width] wide with [columns] columns.

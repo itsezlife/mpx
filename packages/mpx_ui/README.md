@@ -161,7 +161,6 @@ LibraryGrid(
   policy: LibraryGridPolicy.forPlatform(defaultTargetPlatform),
   labels: const LibraryGridLabels(
     photo: 'Photo', video: 'Video', open: 'Open', select: 'Select',
-    gif: 'GIF',
   ),
   onOpen: (asset, index) => openViewer(index),
   onRefused: (key, reason) => showLimit(reason),

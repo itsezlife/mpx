@@ -38,8 +38,10 @@ sealed class LibraryPickerStatus {
     VoidCallback? onCamera,
   }) = LibraryPickerDenied;
 
-  /// No access, and none to be granted.
-  const factory LibraryPickerStatus.restricted() = LibraryPickerRestricted;
+  /// No access, and none the user may grant here.
+  const factory LibraryPickerStatus.restricted({
+    required Future<void> Function() ask,
+  }) = LibraryPickerRestricted;
 
   /// The albums are being read.
   const factory LibraryPickerStatus.loading({required LibraryAccess access}) =
@@ -91,14 +93,21 @@ final class LibraryPickerDenied extends LibraryPickerStatus {
   final Future<void> Function() ask;
 
   /// Opens the host's camera (`LibraryPicker.onCamera`), a burst of calls
-  /// once; null without one.
+  /// once; null without one, and where the camera is denied too and the
+  /// system would not ask for it again.
   final VoidCallback? onCamera;
 }
 
-/// Library access is restricted by the system; the user cannot grant it.
+/// Library access is restricted by the system; no prompt changes it.
 final class LibraryPickerRestricted extends LibraryPickerStatus {
   /// Creates the status.
-  const LibraryPickerRestricted() : super(access: LibraryAccess.restricted);
+  const LibraryPickerRestricted({required this.ask})
+    : super(access: LibraryAccess.restricted);
+
+  /// Does what the platform offers (`LibraryGridPolicy.accessStep`): `$IOS`
+  /// opens the settings, `$Android` has nothing. Completes once that is done;
+  /// dropped while another request is up.
+  final Future<void> Function() ask;
 }
 
 /// The albums are being read for the first time.

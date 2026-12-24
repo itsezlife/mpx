@@ -59,7 +59,25 @@ class LibraryPickerStatusView extends StatelessWidget {
     LibraryPickerNotAllowed() => _view(context, _message(notAllowedText ?? '')),
     LibraryPickerUndetermined() ||
     LibraryPickerLoading() => _view(context, _Spinner(tokens.accent)),
-    LibraryPickerRestricted() => _view(context, _message(labels.restricted)),
+    LibraryPickerRestricted(:final ask) => switch (policy.accessStep(
+      status.access,
+    )) {
+      LibraryAccessStep.none => _view(context, _message(labels.restricted)),
+      LibraryAccessStep.prompt || LibraryAccessStep.settings => _view(
+        context,
+        _titled(
+          title: labels.deniedTitle,
+          text: _message(labels.restricted),
+          buttons: [
+            _button(
+              const ValueKey('mpx-restricted-settings'),
+              labels.openSettings,
+              () => unawaited(ask()),
+            ),
+          ],
+        ),
+      ),
+    },
     LibraryPickerEmpty(:final banners) => _view(
       context,
       _message(labels.empty),

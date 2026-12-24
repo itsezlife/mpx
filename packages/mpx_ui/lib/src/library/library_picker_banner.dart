@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:mpx_ui/src/library/library_grid_policy.dart';
 
 /// Builds a [LibraryPickerBanner] in place of the picker's own; null keeps
 /// the picker's own for that banner.
@@ -33,7 +34,8 @@ sealed class LibraryPickerBanner {
 
   /// No camera.
   const factory LibraryPickerBanner.cameraDenied({
-    required Future<void> Function() openSettings,
+    required LibraryAccessStep step,
+    required Future<void> Function() ask,
   }) = LibraryPickerBanner$CameraDenied;
 }
 
@@ -64,8 +66,16 @@ final class LibraryPickerBanner$Partial extends LibraryPickerBanner {
 /// Camera access is denied, and the grid has no camera slot to say so.
 final class LibraryPickerBanner$CameraDenied extends LibraryPickerBanner {
   /// Creates the banner.
-  const LibraryPickerBanner$CameraDenied({required this.openSettings});
+  const LibraryPickerBanner$CameraDenied({
+    required this.step,
+    required this.ask,
+  });
 
-  /// Opens the app's settings.
-  final Future<void> Function() openSettings;
+  /// What [ask] does: asks again, or opens the settings.
+  final LibraryAccessStep step;
+
+  /// Asks for the camera: with [LibraryAccessStep.prompt] opens the host's
+  /// (`LibraryPicker.onCameraTap`), which asks the system again; with
+  /// [LibraryAccessStep.settings] opens the app's settings.
+  final Future<void> Function() ask;
 }

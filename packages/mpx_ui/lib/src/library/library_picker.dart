@@ -51,8 +51,9 @@ import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 /// behind the buttons run one at a time ([LibraryAccessSession]).
 ///
 /// Without [mediaAllowed] the grid is hidden behind the host's
-/// [notAllowedText]. With [cameraDenied] `$IOS` shows a banner instead of
-/// the camera slot; `$Android` keeps the slot and tells its builder.
+/// [notAllowedText]. With [cameraDenied] a banner stands in place of the
+/// camera slot, on `$Android` in the all-media album only; a policy that
+/// keeps the slot tells its builder.
 /// Access and albums are read again when the app resumes. Strings,
 /// colours and the switcher's place ([headerBuilder]) come from the host;
 /// so can the states without a grid ([statusBuilder]), the banners
@@ -623,13 +624,18 @@ class LibraryPickerState extends State<LibraryPicker> {
       case LibraryAccess.notDetermined:
         return _state(context, const LibraryPickerStatus.undetermined());
       case LibraryAccess.restricted:
-        return _state(context, const LibraryPickerStatus.restricted());
+        return _state(
+          context,
+          LibraryPickerStatus.restricted(ask: _access.ask),
+        );
       case LibraryAccess.denied:
         return _state(
           context,
           LibraryPickerStatus.denied(
             ask: _access.ask,
             onCamera: switch (widget.onCamera) {
+              _ when widget.cameraDenied && !widget.policy.repeatsPrompt =>
+                null,
               final open? => () => unawaited(_camera.run(open)),
               null => null,
             },
@@ -652,7 +658,7 @@ class LibraryPickerState extends State<LibraryPicker> {
     final tokens = widget.tokens;
     final album = _album;
     final pages = _pages;
-    final banners = _banners(context, access);
+    final banners = _banners(context, access, album);
     if (album == null || pages == null) {
       return _state(
         context,
@@ -745,7 +751,11 @@ class LibraryPickerState extends State<LibraryPicker> {
       );
 
   // Everything the items leave out, one under another; null for nothing.
-  Widget? _banners(BuildContext context, LibraryAccess access) {
+  Widget? _banners(
+    BuildContext context,
+    LibraryAccess access,
+    LibraryAlbum? album,
+  ) {
     final banners = <LibraryPickerBanner>[
       if (access == LibraryAccess.limited)
         LibraryPickerBanner.limited(
@@ -754,8 +764,21 @@ class LibraryPickerState extends State<LibraryPicker> {
         ),
       if (access == LibraryAccess.partial)
         LibraryPickerBanner.partial(selectMore: _access.selectMore),
-      if (widget.cameraDenied && !widget.policy.keepsDeniedCameraSlot)
-        LibraryPickerBanner.cameraDenied(openSettings: _access.openSettings),
+      if (widget.cameraDenied &&
+          !widget.policy.keepsDeniedCameraSlot &&
+          (!widget.policy.repeatsPrompt ||
+              album?.kind == LibraryAlbumKind.allMedia))
+        switch (widget.onCameraTap) {
+          final open? when widget.policy.repeatsPrompt =>
+            LibraryPickerBanner.cameraDenied(
+              step: LibraryAccessStep.prompt,
+              ask: () => _camera.run(open),
+            ),
+          _ => LibraryPickerBanner.cameraDenied(
+            step: LibraryAccessStep.settings,
+            ask: _access.openSettings,
+          ),
+        },
     ];
     if (banners.isEmpty) return null;
     return Column(

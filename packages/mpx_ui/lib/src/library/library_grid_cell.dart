@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/library_check.dart';
 import 'package:mpx_ui/src/library/library_grid_diagnostics.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
@@ -11,8 +12,7 @@ import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 
 /// One cell of the library grid: the thumbnail through the asset cache, the
-/// check with its order number, the duration or GIF badge, the subtype
-/// marks, and the host's decoration.
+/// check with its order number, the marks, and the host's decoration.
 ///
 /// Built by `LibraryGrid`; public so a host's own grid can draw the same
 /// cell.
@@ -117,7 +117,7 @@ class LibraryGridCell extends StatelessWidget {
     final index? => ViewerOriginOverlay(
       index: index,
       duration: policy.viewerOverlayFade,
-      curve: Curves.decelerate,
+      curve: policy.viewerOverlayCurve,
       child: overlay,
     ),
     null => overlay,
@@ -159,7 +159,7 @@ class LibraryGridCell extends StatelessWidget {
       picture = AnimatedScale(
         scale: _selected ? policy.selectedImageScale : 1,
         duration: policy.selectionDuration,
-        curve: Curves.easeOut,
+        curve: policy.selectionCurve,
         child: picture,
       );
     }
@@ -201,17 +201,20 @@ class LibraryGridCell extends StatelessWidget {
             onTap: onToggle,
             child: _pressable(
               context,
-              Align(
-                alignment: AlignmentDirectional.topEnd,
-                child: Padding(
-                  padding: EdgeInsets.all(
-                    math.max(
-                      0,
-                      (policy.checkHitSize - policy.checkFrame) / 2 - 4,
+              LibraryCheckPressScale(
+                style: policy.check,
+                child: Align(
+                  alignment: AlignmentDirectional.topEnd,
+                  child: Padding(
+                    padding: EdgeInsets.all(policy.check.inset),
+                    child: _overUnderViewer(
+                      LibraryCheck(
+                        key: ValueKey(asset.id),
+                        style: policy.check,
+                        tokens: tokens,
+                        order: order,
+                      ),
                     ),
-                  ),
-                  child: _overUnderViewer(
-                    _Check(policy: policy, tokens: tokens, order: order),
                   ),
                 ),
               ),
@@ -228,10 +231,14 @@ class LibraryGridCell extends StatelessWidget {
 }
 
 /// The marks a library item's picture carries, as the grid draws them on a
-/// cell and the selected-items preview on its items: a video's duration
-/// (after a play mark on `$Android`), GIF (`$IOS`), the subtype icons
-/// (`$IOS`) or a live photo's corner mark (`$Android`), and HD on a checked
-/// photo sent in high quality. Fills the item's box.
+/// cell and the selected-items preview on its items. Fills the item's box.
+///
+/// | | [LibraryGridPolicy.cornerMarks] off | on |
+/// | --- | --- | --- |
+/// | Video | its duration on a pill after a play mark | an icon at the top start, its duration bare |
+/// | Live photo | a mark at the top start | an icon at the top start |
+/// | Favourite, slow-motion, time-lapse | none | an icon at the top start, one of them |
+/// | Checked photo in high quality | HD on the pill, by the policy | HD bare, by the policy |
 class LibraryAssetMarks extends StatelessWidget {
   /// Creates the marks of [asset].
   const LibraryAssetMarks({
@@ -258,103 +265,91 @@ class LibraryAssetMarks extends StatelessWidget {
   /// Whether a photo's badge says HD.
   final bool highQuality;
 
-  @override
-  Widget build(BuildContext context) =>
-      Stack(fit: StackFit.expand, children: _marks());
+  bool get _video => asset.kind == LibraryAssetKind.video;
 
-  List<Widget> _marks() {
-    final style = TextStyle(
-      color: tokens.badgeForeground,
-      fontSize: policy.durationFontSize,
-      fontWeight: policy.durationFontWeight,
-    );
-    final video = asset.kind == LibraryAssetKind.video;
-    final text = switch (asset) {
-      LibraryAsset(kind: LibraryAssetKind.video, :final duration?) =>
-        LibraryGridLabels.formatDuration(duration),
-      _ when policy.gifBadge && asset.has(LibraryAssetSubtype.animated) =>
-        labels.gif,
-      _ when highQuality && !video => labels.highQuality,
-      _ => null,
-    };
-    final play = video && policy.videoPlayMark;
-    final live = policy.liveCornerMark && asset.has(LibraryAssetSubtype.live)
-        ? [
-            PositionedDirectional(
-              top: 8,
-              start: 8,
-              width: 22,
-              height: 18,
-              child: CustomPaint(
-                key: const ValueKey('mpx-mark-live'),
-                painter: _SubtypePainter(
-                  LibraryAssetSubtype.live,
-                  tokens.badgeForeground,
-                ),
-              ),
+  String? get _text => switch (asset) {
+    LibraryAsset(kind: LibraryAssetKind.video, :final duration?) =>
+      LibraryGridLabels.formatDuration(duration),
+    _ when highQuality && !_video && policy.highQualityBadge =>
+      labels.highQuality,
+    _ => null,
+  };
+
+  // What the item is, in one icon.
+  _MarkIcon? get _icon => switch (asset) {
+    _ when !_video && asset.has(LibraryAssetSubtype.live) => _MarkIcon.live,
+    _ when asset.has(LibraryAssetSubtype.favourite) => _MarkIcon.favourite,
+    _ when _video && asset.has(LibraryAssetSubtype.slowMotion) =>
+      _MarkIcon.slowMotion,
+    _ when _video && asset.has(LibraryAssetSubtype.timeLapse) =>
+      _MarkIcon.timeLapse,
+    _ when _video => _MarkIcon.video,
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Stack(
+      fit: StackFit.expand,
+      children: policy.cornerMarks ? _bare() : _onPill(),
+    ),
+  );
+
+  TextStyle get _style => TextStyle(
+    color: tokens.badgeForeground,
+    fontSize: policy.durationFontSize,
+    fontWeight: policy.durationFontWeight,
+  );
+
+  Widget _mark(_MarkIcon icon) => CustomPaint(
+    key: ValueKey('mpx-mark-${icon.name}'),
+    painter: _MarkPainter(icon, tokens.badgeForeground),
+  );
+
+  List<Widget> _bare() => [
+    if (_icon case final icon?) ...[
+      _shade(AlignmentDirectional.topStart),
+      PositionedDirectional(
+        top: 1,
+        start: 0,
+        width: 19,
+        height: 19,
+        child: _mark(icon),
+      ),
+    ],
+    if (_text case final text?) ...[
+      _shade(policy.durationAlignment),
+      Align(
+        alignment: policy.durationAlignment,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Text(
+            text,
+            style: _style.copyWith(
+              shadows: [Shadow(color: tokens.badgeShadow, blurRadius: 4)],
             ),
-          ]
-        : const <Widget>[];
-    final marks = policy.subtypeIcons
-        ? [
-            for (final subtype in const [
-              LibraryAssetSubtype.live,
-              LibraryAssetSubtype.slowMotion,
-              LibraryAssetSubtype.timeLapse,
-            ])
-              if (asset.has(subtype)) subtype,
-          ]
-        : const <LibraryAssetSubtype>[];
-    if (text == null && marks.isEmpty) return live;
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (play)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 3),
-            child: CustomPaint(
-              key: const ValueKey('mpx-mark-play'),
-              size: const Size(7, 8),
-              painter: _PlayMark(tokens.badgeForeground),
-            ),
-          ),
-        for (final mark in marks)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 3),
-            child: CustomPaint(
-              size: Size.square(policy.durationFontSize + 3),
-              painter: _SubtypePainter(mark, tokens.badgeForeground),
-            ),
-          ),
-        if (text != null) Text(text, style: style, maxLines: 1),
-      ],
-    );
-    if (policy.durationShade) {
-      return [
-        ...live,
-        PositionedDirectional(
-          start: 0,
-          end: 0,
-          bottom: 0,
-          height: 26,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [tokens.shade.withValues(alpha: 0), tokens.shade],
-              ),
-            ),
+            maxLines: 1,
           ),
         ),
-        Align(
-          alignment: policy.durationAlignment,
-          child: Padding(padding: const EdgeInsets.all(5), child: row),
-        ),
-      ];
-    }
-    return [
-      ...live,
+      ),
+    ],
+  ];
+
+  Widget _shade(AlignmentDirectional corner) => CustomPaint(
+    key: ValueKey('mpx-mark-shade-$corner'),
+    painter: _CornerShade(corner, tokens.shade),
+  );
+
+  List<Widget> _onPill() => [
+    if (_icon == _MarkIcon.live)
+      PositionedDirectional(
+        top: 8,
+        start: 8,
+        width: 22,
+        height: 18,
+        child: _mark(_MarkIcon.live),
+      ),
+    if (_text case final text?)
       Align(
         alignment: policy.durationAlignment,
         child: Padding(
@@ -367,12 +362,67 @@ class LibraryAssetMarks extends StatelessWidget {
               color: tokens.badgeFill,
               borderRadius: BorderRadius.circular(4),
             ),
-            child: Center(widthFactor: 1, child: row),
+            child: Center(
+              widthFactor: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The words start 13 after the pill's padding.
+                  if (_video)
+                    SizedBox(
+                      width: 13,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: CustomPaint(
+                          key: const ValueKey('mpx-mark-play'),
+                          size: const Size(8, 9),
+                          painter: _PlayMark(tokens.badgeForeground),
+                        ),
+                      ),
+                    ),
+                  Text(text, style: _style, maxLines: 1),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-    ];
+  ];
+}
+
+/// The shade a bare mark stands on: darkest in its corner, gone 110 along the
+/// horizontal edge and 38 along the vertical one.
+class _CornerShade extends CustomPainter {
+  const _CornerShade(this.corner, this.color);
+
+  final AlignmentDirectional corner;
+  final Color color;
+
+  static const double _width = 110;
+  static const double _height = 38;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final at = corner.resolve(TextDirection.ltr).alongSize(size);
+    canvas
+      ..save()
+      ..clipRect(Offset.zero & size)
+      ..translate(at.dx, at.dy)
+      ..scale(1, _height / _width)
+      ..drawCircle(
+        Offset.zero,
+        _width,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: _width)),
+      )
+      ..restore();
   }
+
+  @override
+  bool shouldRepaint(_CornerShade old) =>
+      old.corner != corner || old.color != color;
 }
 
 class _PlayMark extends CustomPainter {
@@ -396,58 +446,17 @@ class _PlayMark extends CustomPainter {
   bool shouldRepaint(_PlayMark old) => old.color != color;
 }
 
-class _Check extends StatelessWidget {
-  const _Check({required this.policy, required this.tokens, this.order});
+// What an item is, drawn so the package needs no icon font.
+enum _MarkIcon { live, favourite, slowMotion, timeLapse, video }
 
-  final LibraryGridPolicy policy;
-  final LibraryGridTokens tokens;
-  final int? order;
+class _MarkPainter extends CustomPainter {
+  const _MarkPainter(this.icon, this.color);
 
-  @override
-  Widget build(BuildContext context) {
-    final selected = order != null;
-    Widget check = Container(
-      width: policy.checkSize,
-      height: policy.checkSize,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: selected ? tokens.checkFill : tokens.checkIdleFill,
-        border: Border.all(
-          color: tokens.checkRing,
-          width: (policy.checkFrame - policy.checkSize) / 2 + 1.5,
-        ),
-      ),
-      child: selected
-          ? Text('$order', style: tokens.orderNumber(order!), maxLines: 1)
-          : null,
-    );
-    if (policy.checkSpring > Duration.zero) {
-      // A spring on selecting: the check pops from 0.6 and settles.
-      check = TweenAnimationBuilder<double>(
-        key: ValueKey(selected),
-        tween: Tween(begin: selected ? 0.6 : 1, end: 1),
-        duration: policy.checkSpring,
-        curve: Curves.elasticOut,
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: check,
-      );
-    }
-    return SizedBox.square(
-      dimension: policy.checkFrame,
-      child: Center(child: check),
-    );
-  }
-}
-
-// Small marks for live, slow-motion and time-lapse items, drawn so the
-// package needs no icon font.
-class _SubtypePainter extends CustomPainter {
-  const _SubtypePainter(this.subtype, this.color);
-
-  final LibraryAssetSubtype subtype;
+  final _MarkIcon icon;
   final Color color;
+
+  // The icon's side; it is centred in its box.
+  static const double _side = 13;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -455,27 +464,64 @@ class _SubtypePainter extends CustomPainter {
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
+    final fill = Paint()..color = color;
     final c = size.center(Offset.zero);
-    final r = size.shortestSide / 2 - 1;
-    switch (subtype) {
-      case LibraryAssetSubtype.live:
+    const r = _side / 2 - 0.6;
+    switch (icon) {
+      case _MarkIcon.live:
         canvas
           ..drawCircle(c, r, paint)
           ..drawCircle(c, r * 0.55, paint)
-          ..drawCircle(c, r * 0.18, paint..style = PaintingStyle.fill);
-      case LibraryAssetSubtype.slowMotion || LibraryAssetSubtype.timeLapse:
-        final ticks = subtype == LibraryAssetSubtype.slowMotion ? 12 : 24;
+          ..drawCircle(c, r * 0.18, fill);
+      case _MarkIcon.slowMotion || _MarkIcon.timeLapse:
+        final ticks = icon == _MarkIcon.slowMotion ? 12 : 24;
         for (var i = 0; i < ticks; i++) {
           final a = 2 * math.pi * i / ticks;
           final d = Offset(math.cos(a), math.sin(a));
           canvas.drawLine(c + d * (r * 0.7), c + d * r, paint);
         }
-      default:
-        break;
+      case _MarkIcon.video:
+        canvas.drawPath(
+          Path()
+            ..addRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(c.dx - 6.5, c.dy - 4, 8.5, 8),
+                const Radius.circular(2),
+              ),
+            )
+            ..moveTo(c.dx + 3, c.dy)
+            ..lineTo(c.dx + 6.5, c.dy - 3.25)
+            ..lineTo(c.dx + 6.5, c.dy + 3.25)
+            ..close(),
+          fill,
+        );
+      case _MarkIcon.favourite:
+        canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy + 5.5)
+            ..cubicTo(
+              c.dx - 11,
+              c.dy - 1.5,
+              c.dx - 4.5,
+              c.dy - 8.5,
+              c.dx,
+              c.dy - 3,
+            )
+            ..cubicTo(
+              c.dx + 4.5,
+              c.dy - 8.5,
+              c.dx + 11,
+              c.dy - 1.5,
+              c.dx,
+              c.dy + 5.5,
+            )
+            ..close(),
+          fill,
+        );
     }
   }
 
   @override
-  bool shouldRepaint(_SubtypePainter old) =>
-      old.subtype != subtype || old.color != color;
+  bool shouldRepaint(_MarkPainter old) =>
+      old.icon != icon || old.color != color;
 }
