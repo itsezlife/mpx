@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/skin/draw/draw_look.dart';
 import 'package:mpx_editor/src/skin/editor_glyphs.dart';
 import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_motion.dart';
@@ -15,6 +16,7 @@ final class EditorLook {
     this.glyphs = const EditorGlyphs(),
     this.motion = const EditorMotion(),
     this.colours = const ColorLabels(),
+    this.draw = const EditorDrawLook(),
   });
 
   /// The colours and the type.
@@ -31,4 +33,7 @@ final class EditorLook {
 
   /// The words of the colours, their picker and the eyedropper.
   final ColorLabels colours;
+
+  /// Drawing, texts and stickers.
+  final EditorDrawLook draw;
 }

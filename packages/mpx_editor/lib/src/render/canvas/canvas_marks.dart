@@ -1,0 +1,290 @@
+import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
+
+/// The look of what is drawn over the picture around the selected entity or
+/// shape: the frame, the handles, the lines that show what holds it.
+@immutable
+final class CanvasMarkTokens {
+  /// Creates tokens; the defaults are the preset look.
+  const CanvasMarkTokens({
+    this.line = const Color(0xFFFFFFFF),
+    this.shadow = const Color(0x50000000),
+    this.frameWidth = 2,
+    this.frameDash = 10,
+    this.frameRadius = 12,
+    this.grip = const Color(0xFF1A9CFF),
+    this.gripRadius = 5.66,
+    this.gripEdge = 2.66,
+    this.handle = const Color(0xFF007AFF),
+    this.turnHandle = const Color(0xFF2CD058),
+    this.handleRadius = 5,
+    this.handleEdge = 1,
+    this.axisWidth = 0.8,
+    this.axisDash = 8,
+    this.guideWidth = 2,
+    this.comes = const Duration(milliseconds: 280),
+    this.yields = const Duration(milliseconds: 250),
+    this.curve = const Cubic(0.23, 1, 0.32, 1),
+    this.scaleFrom = 0.9,
+  });
+
+  /// The frame, the edges of the handles, the guides.
+  final Color line;
+
+  /// The soft edge of [line], for a light picture.
+  final Color shadow;
+
+  /// The width of an entity's frame.
+  final double frameWidth;
+
+  /// The length of a dash of the frame, and of a gap.
+  final double frameDash;
+
+  /// The radius of the frame's corners.
+  final double frameRadius;
+
+  /// The two handles of an entity.
+  final Color grip;
+
+  /// How large they are, to the middle of their edge.
+  final double gripRadius;
+
+  /// How thick their edge is.
+  final double gripEdge;
+
+  /// A handle of a shape.
+  final Color handle;
+
+  /// The handle that turns a shape.
+  final Color turnHandle;
+
+  /// How large a shape's handle is.
+  final double handleRadius;
+
+  /// How thick its edge is.
+  final double handleEdge;
+
+  /// The width of the line along an arrow, through its handles.
+  final double axisWidth;
+
+  /// The length of a dash of that line, and of a gap.
+  final double axisDash;
+
+  /// The width of the lines that show what holds the entity or the shape.
+  final double guideWidth;
+
+  /// How long the frame takes to come and to go.
+  final Duration comes;
+
+  /// How long it takes to make room for two fingers, and to be back.
+  final Duration yields;
+
+  /// The curve of both.
+  final Curve curve;
+
+  /// How large the frame is as it comes and as it goes.
+  final double scaleFrom;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CanvasMarkTokens &&
+      other.line == line &&
+      other.shadow == shadow &&
+      other.frameWidth == frameWidth &&
+      other.frameDash == frameDash &&
+      other.frameRadius == frameRadius &&
+      other.grip == grip &&
+      other.gripRadius == gripRadius &&
+      other.gripEdge == gripEdge &&
+      other.handle == handle &&
+      other.turnHandle == turnHandle &&
+      other.handleRadius == handleRadius &&
+      other.handleEdge == handleEdge &&
+      other.axisWidth == axisWidth &&
+      other.axisDash == axisDash &&
+      other.guideWidth == guideWidth &&
+      other.comes == comes &&
+      other.yields == yields &&
+      other.curve == curve &&
+      other.scaleFrom == scaleFrom;
+
+  @override
+  int get hashCode => Object.hashAll([
+    line,
+    shadow,
+    frameWidth,
+    frameDash,
+    frameRadius,
+    grip,
+    gripRadius,
+    gripEdge,
+    handle,
+    turnHandle,
+    handleRadius,
+    handleEdge,
+    axisWidth,
+    axisDash,
+    guideWidth,
+    comes,
+    yields,
+    curve,
+    scaleFrom,
+  ]);
+}
+
+/// What the marks are drawn with.
+@internal
+abstract final class CanvasMarks {
+  /// How far the soft edge reaches.
+  static const double _blur = 0.75;
+
+  /// Strokes [path] with its soft edge.
+  static void stroke(
+    Canvas canvas,
+    Path path,
+    CanvasMarkTokens tokens, {
+    required double width,
+    double opacity = 1,
+    StrokeCap cap = StrokeCap.butt,
+  }) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = cap;
+    canvas
+      ..drawPath(
+        path,
+        paint
+          ..color = _seen(tokens.shadow, opacity)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, _blur),
+      )
+      ..drawPath(
+        path,
+        paint
+          ..color = _seen(tokens.line, opacity)
+          ..maskFilter = null,
+      );
+  }
+
+  /// A round handle at [center], its edge half in and half out of [radius].
+  static void handle(
+    Canvas canvas,
+    Offset center,
+    CanvasMarkTokens tokens, {
+    required Color fill,
+    required double radius,
+    required double edge,
+    double opacity = 1,
+  }) {
+    canvas.drawCircle(center, radius, Paint()..color = _seen(fill, opacity));
+    stroke(
+      canvas,
+      Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
+      tokens,
+      width: edge,
+      opacity: opacity,
+    );
+  }
+
+  /// A line that shows what holds something.
+  static void guide(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    CanvasMarkTokens tokens, {
+    double opacity = 1,
+  }) => canvas.drawLine(
+    from,
+    to,
+    Paint()
+      ..color = _seen(tokens.line, opacity)
+      ..strokeWidth = tokens.guideWidth,
+  );
+
+  /// The dashes of [path]. Around a closed one they are stretched a little,
+  /// so that the last meets the first as any other.
+  static Path dashed(Path path, double length) {
+    final dashes = Path();
+    for (final line in path.computeMetrics()) {
+      final pairs = (line.length / (2 * length)).round();
+      final step = line.isClosed && pairs > 0
+          ? line.length / pairs
+          : 2 * length;
+      if (!step.isFinite || step <= 0) continue;
+      for (var at = 0.0; at < line.length; at += step) {
+        dashes.addPath(line.extractPath(at, at + step / 2), Offset.zero);
+      }
+    }
+    return dashes;
+  }
+
+  static Color _seen(Color color, double opacity) =>
+      opacity >= 1 ? color : color.withValues(alpha: color.a * opacity);
+}
+
+/// Draws the handles of the selected shape, the line along an arrow, and what
+/// holds the shape while it is moved.
+final class PaintMarksPainter extends CustomPainter {
+  /// Draws the marks of [paint]'s selected shape.
+  PaintMarksPainter(this.controller, {this.tokens = const CanvasMarkTokens()})
+    : super(repaint: Listenable.merge([controller.handles, controller.guides]));
+
+  /// The paint.
+  final PaintController controller;
+
+  /// The look.
+  final CanvasMarkTokens tokens;
+
+  // These keep still while the others turn around them, so they lie lowest.
+  static const Set<PaintHandle> _under = {
+    PaintHandle.tail,
+    PaintHandle.head,
+    PaintHandle.middle,
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final PaintGuideLine(:from, :to) in controller.guides.value) {
+      CanvasMarks.guide(canvas, from, to, tokens);
+    }
+    final handles = controller.handles.value;
+    if (handles case {
+      PaintHandle.tail: final tail,
+      PaintHandle.middle: final middle,
+      PaintHandle.tip: final tip,
+    }) {
+      for (final end in [tail, tip]) {
+        CanvasMarks.stroke(
+          canvas,
+          CanvasMarks.dashed(
+            Path()
+              ..moveTo(middle.dx, middle.dy)
+              ..lineTo(end.dx, end.dy),
+            tokens.axisDash,
+          ),
+          tokens,
+          width: tokens.axisWidth,
+        );
+      }
+    }
+    for (final isUnder in [true, false]) {
+      for (final MapEntry(key: handle, value: place) in handles.entries) {
+        if (_under.contains(handle) != isUnder) continue;
+        CanvasMarks.handle(
+          canvas,
+          place,
+          tokens,
+          fill: handle == PaintHandle.turn ? tokens.turnHandle : tokens.handle,
+          radius: tokens.handleRadius,
+          edge: tokens.handleEdge,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(PaintMarksPainter oldDelegate) =>
+      oldDelegate.controller != controller || oldDelegate.tokens != tokens;
+}

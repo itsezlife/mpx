@@ -5,6 +5,7 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'canvas/adjust_scene_painter_test.dart' as adjust_scene_painter_test;
+import 'canvas/canvas_marks_test.dart' as canvas_marks_test;
 import 'canvas/crop_view_test.dart' as crop_view_test;
 import 'canvas/edit_canvas_controller_test.dart' as edit_canvas_controller_test;
 import 'canvas/edit_canvas_test.dart' as edit_canvas_test;
@@ -32,6 +33,7 @@ import 'still_budget_test.dart' as still_budget_test;
 
 void main() {
   group('adjust_scene_painter_test', adjust_scene_painter_test.main);
+  group('canvas_marks_test', canvas_marks_test.main);
   group('crop_view_test', crop_view_test.main);
   group('edit_canvas_controller_test', edit_canvas_controller_test.main);
   group('edit_canvas_test', edit_canvas_test.main);

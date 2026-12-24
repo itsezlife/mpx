@@ -10,6 +10,8 @@ class EditorPress extends StatelessWidget {
     required this.child,
     this.isSelected,
     this.radius = 24,
+    this.fills = false,
+    this.onHeld,
     super.key,
   });
 
@@ -25,6 +27,12 @@ class EditorPress extends StatelessWidget {
   /// How far the press shows around its middle.
   final double radius;
 
+  /// Whether the press shows on all of [child], a row, instead of a circle.
+  final bool fills;
+
+  /// Called for a finger that rests on it.
+  final VoidCallback? onHeld;
+
   /// What is seen.
   final Widget child;
 
@@ -36,11 +44,15 @@ class EditorPress extends StatelessWidget {
     label: label,
     excludeSemantics: true,
     onTap: onPressed,
+    onLongPress: onHeld,
     child: Material(
       type: MaterialType.transparency,
       child: InkResponse(
         onTap: onPressed,
-        radius: radius,
+        onLongPress: onHeld,
+        radius: fills ? null : radius,
+        containedInkWell: fills,
+        highlightShape: fills ? BoxShape.rectangle : BoxShape.circle,
         highlightColor: const Color(0x1FFFFFFF),
         splashColor: const Color(0x1FFFFFFF),
         hoverColor: const Color(0x14FFFFFF),

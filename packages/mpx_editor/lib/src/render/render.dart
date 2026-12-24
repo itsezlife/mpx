@@ -4,12 +4,14 @@
 library;
 
 export 'canvas/adjust_scene_painter.dart';
+export 'canvas/canvas_marks.dart' show CanvasMarkTokens, PaintMarksPainter;
 export 'canvas/crop_frame_painter.dart';
 export 'canvas/crop_view.dart';
 export 'canvas/cutout_scene_painter.dart';
 export 'canvas/edit_canvas.dart';
 export 'canvas/edit_canvas_controller.dart';
 export 'canvas/edit_canvas_policy.dart';
+export 'canvas/entity_marks.dart';
 export 'canvas/entity_text_field.dart';
 export 'edit_frame.dart';
 export 'edit_preview.dart';
