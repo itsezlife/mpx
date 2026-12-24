@@ -40,14 +40,14 @@ final class PickerEditVideo {
   /// The video [asset] of [library] on its player of [players], the viewer's
   /// pool. [probe] reads the file, as a transcoder does.
   ///
-  /// [effects] is for a scenario whose tools change colours.
+  /// [effects] is what `PickerEditor.videoOf` was called with.
   static Future<PickerEditVideo> ofLibrary(
     MediaLibrary library,
     LibraryAsset asset,
     CancellationToken cancellation, {
     required PlayerPool players,
     required Future<SourceVideo> Function(String path) probe,
-    bool effects = true,
+    required bool effects,
   }) async {
     final lease = await library.original(asset.id, cancellation: cancellation);
     try {
@@ -456,11 +456,7 @@ final class PickerVideoHost implements ViewerVideoHost {
 
   @override
   bool usesEffects(GalleryItem item) => switch (assetOf(item.key)) {
-    final asset? =>
-      editor.kindOf(asset) == EditSourceKind.video &&
-          editor
-              .toolsFor(asset, policy)
-              .any((tool) => EditMode.of(tool) == EditMode.colour),
+    final asset? => editor.usesEffects(asset, policy),
     null => false,
   };
 

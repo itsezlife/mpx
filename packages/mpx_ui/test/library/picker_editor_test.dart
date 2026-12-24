@@ -275,6 +275,32 @@ void main() {
     });
   });
 
+  group('the page goes after the tool was accepted', () {
+    // Wherever the edit is on its way to its file.
+    for (final (name, wait) in [
+      ('at once', Duration.zero),
+      ('on the way out', const Duration(milliseconds: 100)),
+      ('while its file is made', const Duration(seconds: 1)),
+    ]) {
+      testWidgets('$name: the result comes all the same', (tester) async {
+        final d = PickerEditorDriver();
+        await d.goInto(tester);
+        d
+          ..draw()
+          ..surface.accept()
+          ..surface.advance(wait);
+        await tester.pump();
+        d.editor.leave(d.page);
+        await d.untilIdle(tester);
+        await tester.pump();
+        expect(d.editor.results.value, hasLength(1));
+        expect(d.lent, 0);
+        // Its page is gone: nothing is asked of it.
+        expect(d.page.prepared, isEmpty);
+      });
+    }
+  });
+
   group('the quality', () {
     testWidgets('makes a file without marking the photo edited', (
       tester,

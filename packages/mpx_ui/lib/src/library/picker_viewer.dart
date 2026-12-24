@@ -716,6 +716,8 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
       editor
         ..isTyping = false
         ..leave(_page);
+      // What it tells may build.
+      scheduleMicrotask(editor.closeDesk);
     }
     _bars.dispose();
     _slotFocus.dispose();
@@ -743,10 +745,14 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
     _isSettling = false;
     if (!mounted || viewer != null && !viewer.isOpen) return;
     final editor = _editor!;
-    editor.show(
-      widget.source.assetAt(widget.index.value),
-      policy: EditPolicyScope.resolve(context, policy: editor.policy),
-    );
+    if (widget.source.assetAt(widget.index.value) case final asset?) {
+      editor.show(
+        asset,
+        policy: EditPolicyScope.resolve(context, policy: editor.policy),
+      );
+    } else {
+      editor.closeDesk();
+    }
   }
 
   // Where the fade heads; the controller tells of every change (an index,

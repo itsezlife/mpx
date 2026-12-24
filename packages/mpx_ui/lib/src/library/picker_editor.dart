@@ -198,11 +198,14 @@ final class PickerEditor {
   sourceOf;
 
   /// Gives a video with a surface for it ([PickerEditVideo.ofLibrary] for a
-  /// library's); null where videos go as they are.
+  /// library's); null where videos go as they are. The surface has an effect
+  /// chain when `effects` says that a tool needs one: the viewer asked for its
+  /// player in the same way, and another wish would start it anew.
   final Future<PickerEditVideo> Function(
     LibraryAsset asset,
-    CancellationToken cancellation,
-  )?
+    CancellationToken cancellation, {
+    required bool effects,
+  })?
   videoOf;
 
   /// Where the results go.
@@ -362,6 +365,15 @@ final class PickerEditor {
         policy,
       ).any((tool) => EditMode.of(tool) == EditMode.video);
 
+  /// Whether a tool of the video [asset] changes colours under [policy], which
+  /// takes a player with an effect chain.
+  bool usesEffects(LibraryAsset asset, EditPolicy policy) =>
+      kindOf(asset) == EditSourceKind.video &&
+      toolsFor(
+        asset,
+        policy,
+      ).any((tool) => EditMode.of(tool) == EditMode.colour);
+
   /// Whether the photo [asset] has a choice of quality under [policy].
   bool offersPhotoHd(LibraryAsset asset, EditPolicy policy) =>
       scenario.hdOutput != null &&
@@ -482,7 +494,7 @@ final class PickerEditor {
     );
     _begin(visit, PickerEditState$Busy(key));
     // One session at a time makes the results of an item.
-    if (_deskOf(key) != null) show(null, policy: visit.policy);
+    if (_deskOf(key) != null) closeDesk();
     try {
       await _deskEnds(key);
       final item = await _itemOf(visit, kind);
@@ -530,8 +542,8 @@ final class PickerEditor {
   }
 
   /// The [page] goes: a tool open on it ends without a result, and what the
-  /// user finished is made without the page. So is what was changed with a
-  /// video's quick controls.
+  /// user finished is made without the page. A video on it is let go with
+  /// [closeDesk].
   void leave(PickerEditPage page) {
     if (_visit case final visit? when identical(visit.page, page)) {
       final session = visit.surface?.session;
@@ -553,7 +565,6 @@ final class PickerEditor {
           _end(visit);
       }
     }
-    if (_desk.value != null) show(null, policy: _deskPolicy!);
   }
 
   static bool _isAccepted(EditSession session) => switch (session.value) {
@@ -565,20 +576,25 @@ final class PickerEditor {
 
   EditPolicy? _deskPolicy;
 
-  /// The page rests on [asset], or on nothing: a video with quick controls
-  /// under [policy] is opened for them, and the one before is saved and given
-  /// back. The same one again changes nothing. Not during a build.
-  void show(LibraryAsset? asset, {required EditPolicy policy}) {
-    if (_isDisposed) return;
-    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
-    final last = _desk.value;
-    if (last?.key == key) return;
+  /// The page rests on [asset]: a video with quick controls under [policy] is
+  /// opened for them, and the one before is let go as by [closeDesk]. The same
+  /// one again changes nothing. Not during a build.
+  void show(LibraryAsset asset, {required EditPolicy policy}) {
+    if (_isDisposed || _deskOf(PickerCaptureKeys.keyOf(asset)) != null) return;
     final opens =
-        asset != null &&
         kindOf(asset) == EditSourceKind.video &&
         toolsFor(asset, policy).isNotEmpty;
-    final next = opens ? _deskFor(asset, policy) : null;
     _deskPolicy = policy;
+    _turnTo(opens ? _deskFor(asset, policy) : null);
+  }
+
+  /// The page goes, or shows nothing yet: what was changed of the video on it
+  /// is saved, and its player given back. Not during a build.
+  void closeDesk() => _turnTo(null);
+
+  void _turnTo(PickerVideoDesk? next) {
+    final last = _isDisposed ? null : _desk.value;
+    if (last == null && next == null) return;
     _desk.value = next;
     if (last != null) unawaited(last.close());
     _shown.tell();
@@ -595,7 +611,11 @@ final class PickerEditor {
       onSaved: (result) => _store(key, result),
       open: (cancellation) async {
         await before;
-        return videoOf!(asset, cancellation);
+        return videoOf!(
+          asset,
+          cancellation,
+          effects: usesEffects(asset, policy),
+        );
       },
       sessionOf: (video) => _sessionOver(
         EditItem.video(
@@ -676,6 +696,7 @@ final class PickerEditor {
       final video = visit.video = await videoOf!(
         visit.asset,
         visit.cancellation,
+        effects: usesEffects(visit.asset, visit.policy),
       );
       return EditItem.video(
         surface: video.surface,

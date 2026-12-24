@@ -5,6 +5,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
+import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 import 'package:mpx_ui/testing.dart';
 
@@ -103,6 +104,7 @@ final class PickerHarness {
     EdgeInsets chromeOverGrid = EdgeInsets.zero,
     LibraryPickerStatusBuilder? statusBuilder,
     PickerEditor? editor,
+    PlayerPool? players,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
   }) async {
     tester.view
@@ -157,6 +159,7 @@ final class PickerHarness {
                       chromeOverGrid: chromeOverGrid,
                       statusBuilder: statusBuilder,
                       editor: editor,
+                      players: players,
                       key: pickerKey,
                       captures: captures,
                       opensFirstCapture: opensFirstCapture,
