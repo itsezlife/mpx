@@ -37,6 +37,7 @@ A new test file is added there; a test restores any global state it changes.
 | `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md) |
 | `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets | [0006](docs/adr/0006-viewer.md) |
 | `packages/mpx_editor` | Optional: photo and video editor: headless tools over the core's edit recipe, render, session, the edit surface with scenarios and tool policy, the preset look | [0014](docs/adr/0014-media-editor.md) |
+| `packages/mpx_segmentation` | Optional plugin: the subjects of a still over the system's models (the core's `SubjectSegmenter`) | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_library` | Optional plugin: device media library, file intake, library keys and fetcher | [0011](docs/adr/0011-library-and-picking.md) |
 | `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md) |
 | `packages/mpx_transfer` | Optional plugin: transfer jobs (uploads, tracked downloads), their state and query on the `Transfers` facade, the OS envelope seam | [0012](docs/adr/0012-transfers-and-publish-jobs.md) |
@@ -49,6 +50,7 @@ mpx_lottie, mpx_video_decoder, mpx_svg -> mpx_core
 mpx_player                    -> mpx_core, http_bytes_cache
 mpx_library                   -> mpx_core
 mpx_editor                    -> mpx_core
+mpx_segmentation              -> mpx_core
 mpx_ui                        -> mpx_player, mpx_core, mpx_library
 mpx_capture, mpx              -> mpx_core, http_bytes_cache
 mpx_transfer                  -> mpx_core, http_bytes_cache
@@ -60,7 +62,7 @@ There are no workspace lints; review holds these:
 
 - Edges exactly as above. `mpx_core` and `http_bytes_cache` never depend on
   each other; `mpx` never depends on the decoders (`mpx_svg` included), the player, the UI,
-  the editor, the library, capture or transfer. Optional packages meet at
+  the editor, segmentation, the library, capture or transfer. Optional packages meet at
   seams in `mpx_core` (`MediaPreparation`, `TrackedTransfers`), never through an edge
   between them (`mpx_ui -> mpx_library` is the one exception).
 - No package re-exports another package's API, `mpx` included.

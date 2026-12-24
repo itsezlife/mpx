@@ -80,6 +80,7 @@ mpx_svg                  ---> mpx_core                    (SVG decoder: sanitize
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
+mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
                               mpx_library                 library grid)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
@@ -90,8 +91,8 @@ mpx                      ---> mpx_core, http_bytes_cache  (plugin: composition r
 ```
 
 `mpx_core` and `http_bytes_cache` do not depend on each other; `mpx` joins
-them. `mpx` depends on no decoder, player, UI, editor, library, capture or
-transfer package; the host passes decoders into the stack and wires the optional
+them. `mpx` depends on no decoder, player, UI, editor, segmentation, library,
+capture or transfer package; the host passes decoders into the stack and wires the optional
 packages. `mpx_ui` takes no edge to `mpx_capture`: the library grid leaves a
 camera slot the host fills (ADR 0011). The other optional packages meet at
 two seams in `mpx_core`, `MediaPreparation` and `TrackedTransfers`, never
@@ -290,6 +291,14 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   (platform, width class, input class); `EditPolicyScope` is the host's way in.
 - The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
 
+### mpx_segmentation
+
+`PlatformSubjectSegmenter`, the core's `SubjectSegmenter` over the system's
+own models: ML Kit subject segmentation through Play services on Android
+(fetched at the first `prepare`, with its progress), Vision's foreground
+instance mask on iOS 17 and macOS 14. Elsewhere it is unavailable and the cut
+is made by hand. No model is bundled. ADR 0014.
+
 ### mpx_library
 
 The device media library and the file intake, a plugin that declares no
@@ -476,7 +485,7 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
   code never downcasts to a fake or a concrete cache.
 - Native code lives in the package whose Dart calls it. Build hooks:
   `mpx_lottie`, `mpx_video_decoder`. Plugins (`mpx_core`, `mpx_player`,
-  `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
+  `mpx_segmentation`, `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
   Manager.
 - A new package needs a reason from ADR 0001's list (heavy native code,
   permissions, standalone pure Dart, large optional UI, wiring); anything else
@@ -484,8 +493,8 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - Native names (C symbols, libraries, asset ids, channel ids, env vars) start
   with the `mpx` prefix and the owning component: `mpx_lottie_*`, `dev.mpx.frame_texture`,
   `MPX_VIDEO_FFMPEG_DIR`, `http_bytes_cache_*` / `hbc_*`. No `chat_` remains.
-- `mpx_ui`, `mpx_editor`, `mpx_library`, `mpx_capture` and `mpx_transfer` are
-  optional.
+- `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and
+  `mpx_transfer` are optional.
   Nothing below them imports them, and none imports another except
   `mpx_ui -> mpx_library`; they meet at seams in `mpx_core` (ADR 0012).
 - No citations of the source clients (file names, line numbers, client names) in
