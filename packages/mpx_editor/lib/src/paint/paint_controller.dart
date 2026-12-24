@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -6,8 +7,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/paint/paint_gestures.dart';
+import 'package:mpx_editor/src/paint/paint_item_drawing.dart';
 import 'package:mpx_editor/src/paint/paint_policy.dart';
+import 'package:mpx_editor/src/paint/paint_settings.dart';
+import 'package:mpx_editor/src/paint/paint_settings_codec.dart';
 import 'package:mpx_editor/src/paint/paint_shape_edit.dart';
+import 'package:mpx_editor/src/paint/paint_shape_sight.dart';
+import 'package:mpx_editor/src/paint/paint_shape_snap.dart';
 import 'package:mpx_editor/src/paint/paint_state.dart';
 import 'package:mpx_editor/src/paint/paint_tool.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
@@ -37,7 +44,14 @@ import 'package:mpx_editor/src/stroke/stroke.dart';
 ///
 /// **A new shape is selected**: a finger on it or on its [handles] changes
 /// it, two pinch it, and a touch anywhere else lets go of it and does nothing
-/// more. An eraser takes shapes as it takes strokes.
+/// more. An eraser takes shapes as it takes strokes. Where the policy says so
+/// ([PaintPolicy.drawsShapes]) a shape that is chosen is drawn instead of put
+/// in the middle: see [chooseShape].
+///
+/// What else a hand can do is the policy's: rest to paint over everything, or
+/// to turn a stroke into a shape, or hold Shift for a straight line. Some of
+/// it, and an arrow's head, comes to its end by itself
+/// ([PaintPhase$Finishing]); the canvas lets the time pass.
 ///
 /// While a gesture runs, commands are dropped, not queued.
 final class PaintController
@@ -48,23 +62,31 @@ final class PaintController
   ///
   /// [policy] is the preset of [environment] when null, and that is this
   /// platform's when null. A policy that was not given goes on following what
-  /// the user points with. [tools] is what brushes were set to before; the
-  /// ones that are not in it start from [standardTools].
+  /// the user points with.
+  ///
+  /// [kind] is what the picture is of; it says which [brushes] there are.
+  /// [brush], [tools] and [fillsShapes] are what the host wants to start with.
+  /// What it does not say is as it was the last time, by what [memory] holds,
+  /// or else as in [standardTools], with the pen in hand.
   PaintController({
     required MediaDimensions source,
     PaintPart? paint,
     PaintPolicy? policy,
-    PaintBrush brush = PaintBrush.pen,
+    EditSourceKind kind = EditSourceKind.photo,
+    PaintBrush? brush,
     Map<PaintBrush, PaintTool> tools = const {},
-    bool fillsShapes = false,
+    bool? fillsShapes,
+    EditorMemory? memory,
     EditEnvironment? environment,
   }) : this._(
          source: source,
          paint: paint,
          policy: policy,
+         brushes: brushesFor(kind),
          brush: brush,
          tools: tools,
          fillsShapes: fillsShapes,
+         memory: memory,
          environment: environment ?? _thisPlatform,
        );
 
@@ -72,18 +94,23 @@ final class PaintController
     required this.source,
     required PaintPart? paint,
     required PaintPolicy? policy,
-    required PaintBrush brush,
+    required this.brushes,
+    required PaintBrush? brush,
     required Map<PaintBrush, PaintTool> tools,
-    required bool fillsShapes,
+    required bool? fillsShapes,
+    required this.memory,
     required EditEnvironment environment,
   }) : _policy = policy ?? PaintPolicy.forEnvironment(environment),
        _environment = policy == null ? environment : null,
-       _brush = brushes.contains(brush) ? brush : PaintBrush.pen,
+       _brush = brushes.contains(brush) ? brush! : PaintBrush.pen,
        _tools = UnmodifiableMapView({...standardTools, ...tools}),
-       _fillsShapes = fillsShapes,
+       _fillsShapes = fillsShapes ?? false,
        _items = paint?.items ?? const [] {
     _reported = _published;
     _state = ValueNotifier(_buildState());
+    if (memory != null) {
+      unawaited(_recall(brush: brush, tools: tools, fillsShapes: fillsShapes));
+    }
   }
 
   static EditEnvironment get _thisPlatform => EditEnvironment(
@@ -92,14 +119,15 @@ final class PaintController
     input: EditInputClass.forPlatform(defaultTargetPlatform),
   );
 
-  /// The brushes there are, in their order. The blur brush is not among them
-  /// until it can be drawn.
-  static const List<PaintBrush> brushes = [
+  /// The brushes for a picture of [kind], in their order. The blur brush is
+  /// for photos only: over moving frames it would have to blur each of them.
+  static List<PaintBrush> brushesFor(EditSourceKind kind) => [
     PaintBrush.pen,
     PaintBrush.arrow,
     PaintBrush.marker,
     PaintBrush.neon,
     PaintBrush.eraser,
+    if (kind == EditSourceKind.photo) PaintBrush.blur,
   ];
 
   /// What each brush is set to before the user sets anything.
@@ -115,6 +143,15 @@ final class PaintController
   /// The picture's size, upright.
   final MediaDimensions source;
 
+  /// The brushes there are, in their order.
+  final List<PaintBrush> brushes;
+
+  /// Where the brushes' settings are remembered; null for nowhere.
+  final EditorMemory? memory;
+
+  // Under it `PaintSettingsCodec` keeps them.
+  static const String _memoryKey = 'paint.tools';
+
   PaintPolicy _policy;
   // What the policy is the preset of; null when it is the host's.
   EditEnvironment? _environment;
@@ -125,19 +162,26 @@ final class PaintController
   );
   final ObserverList<ValueChanged<PaintEvent>> _listeners = ObserverList();
   final List<PaintEvent> _pending = [];
+  final ValueNotifier<List<PaintGuideLine>> _guides = ValueNotifier(const []);
+  final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  bool _isDisposed = false;
+  // The user set something: what is remembered comes too late.
+  bool _isSet = false;
 
   PaintBrush _brush;
   UnmodifiableMapView<PaintBrush, PaintTool> _tools;
   bool _fillsShapes;
 
-  // What is painted, the change of a shape in progress included; the stroke
-  // in progress lies over it.
+  // What is painted, the change of a shape in progress included; what is being
+  // drawn lies over it.
   List<PaintItem> _items;
-  PaintItem? _stroke;
+  List<PaintItem> _live = const [];
   // The place of the selected shape in the items.
   int? _selected;
   // The selected shape was just added, and nothing was done to it yet.
   bool _isFresh = false;
+  // What the next touch draws.
+  PaintShapeKind? _armed;
   PaintPart? _reported;
 
   CanvasView? _view;
@@ -152,6 +196,10 @@ final class PaintController
   /// Where the selected shape can be held, on the canvas; empty without one.
   ValueListenable<Map<PaintHandle, Offset>> get handles => _handles;
 
+  /// The lines that show what holds the selected shape while it is moved;
+  /// empty when nothing does.
+  ValueListenable<List<PaintGuideLine>> get guides => _guides;
+
   /// How the paint answers. Another policy ends what is going on; one that
   /// was set stays, whatever the user points with.
   PaintPolicy get policy => _policy;
@@ -162,8 +210,9 @@ final class PaintController
 
   void _follow(PaintPolicy policy) {
     if (policy == _policy) return;
-    _giveUp();
+    _endNow();
     _policy = policy;
+    if (!policy.drawsShapes) _armed = null;
     _publish();
   }
 
@@ -186,18 +235,23 @@ final class PaintController
 
   /// Releases the controller.
   void dispose() {
+    _isDisposed = true;
     _state.dispose();
     _handles.dispose();
+    _guides.dispose();
+    _needsFrames.dispose();
   }
 
   // --- Commands ---------------------------------------------------------------
 
-  /// Takes [brush] in hand, and lets go of a selected shape. Nothing for one
-  /// that is not among [brushes].
+  /// Takes [brush] in hand, and lets go of a shape, selected or chosen.
+  /// Nothing for one that is not among [brushes].
   void setBrush(PaintBrush brush) {
     if (_gesture != null || !brushes.contains(brush)) return;
     _brush = brush;
+    _armed = null;
     _select(null);
+    _remember();
     _publish();
   }
 
@@ -211,7 +265,11 @@ final class PaintController
       _setTool(_ink, _tools[_ink]!.copyWith(color: color));
     }
     _restyle((shape) => PaintShapeEdit.restyle(shape, color: color));
-    if (isDone) _report();
+    _isSet = true;
+    if (isDone) {
+      _report();
+      _remember();
+    }
     _publish();
   }
 
@@ -222,7 +280,11 @@ final class PaintController
     final brush = _selected == null ? _brush : _ink;
     _setTool(brush, _tools[brush]!.copyWith(size: size));
     _restyle((shape) => PaintShapeEdit.restyle(shape, thickness: _width(_ink)));
-    if (isDone) _report();
+    _isSet = true;
+    if (isDone) {
+      _report();
+      _remember();
+    }
     _publish();
   }
 
@@ -232,7 +294,32 @@ final class PaintController
     _fillsShapes = fills;
     _restyle((shape) => PaintShapeEdit.restyle(shape, filled: fills));
     _report();
+    _remember();
     _publish();
+  }
+
+  /// The user chose a shape. Where the policy draws shapes, the next touch
+  /// does: from corner to corner, an arrow from its start to its tip, or as
+  /// large as usual where a click is; until then the shape is
+  /// [PaintState.armed]. Elsewhere, and with [atOnce], it is [addShape].
+  void chooseShape(PaintShapeKind kind, {bool atOnce = false}) {
+    if (_gesture != null) return;
+    if (atOnce || !_policy.drawsShapes) {
+      _armed = null;
+      return addShape(kind);
+    }
+    _select(null);
+    _armed = kind;
+    _publish();
+  }
+
+  /// Takes back the choice of a shape to draw. Returns whether there was one,
+  /// so that a key that goes a step back knows whether it did.
+  bool disarmShape() {
+    if (_gesture != null || _armed == null) return false;
+    _armed = null;
+    _publish();
+    return true;
   }
 
   /// Adds a shape in the middle of what is seen, and selects it.
@@ -248,24 +335,10 @@ final class PaintController
       return _publish();
     }
     final view = _view;
-    final (center, side) = view == null
-        ? (
-            Offset(source.width / 2, source.height / 2),
-            math.min(source.width, source.height).toDouble(),
-          )
-        : (
-            view.toSource(_seen(view).center),
-            view.result.shortestSide / view.zoom / view.scale,
-          );
-    final shape = PaintShapeEdit.create(
-      kind,
-      center: center,
-      radius: side / 5,
-      angle: view == null ? EditAngle.zero : _upright(view),
-      color: _tools[_ink]!.color,
-      thickness: _width(_ink),
-      filled: _fillsShapes,
-    );
+    final center = view == null
+        ? Offset(source.width / 2, source.height / 2)
+        : view.toSource(_seen(view).center);
+    final shape = _createShape(kind, center: center);
     _items = replaced == null
         ? [..._items, shape]
         : ([..._items]..[replaced] = shape);
@@ -280,6 +353,55 @@ final class PaintController
   void releaseShape() {
     if (_gesture != null) return;
     _select(null);
+    _publish();
+  }
+
+  // As large as usual.
+  PaintShape _createShape(PaintShapeKind kind, {required Offset center}) {
+    final view = _view;
+    final side = view == null
+        ? math.min(source.width, source.height).toDouble()
+        : view.result.shortestSide / view.zoom / view.scale;
+    return PaintShapeEdit.create(
+      kind,
+      center: center,
+      radii: Size.square(side / 5),
+      angle: view == null ? EditAngle.zero : PaintShapeSight.upright(view),
+      color: _tools[_ink]!.color,
+      thickness: _width(_ink),
+      filled: _fillsShapes,
+    );
+  }
+
+  /// Puts a copy of the selected shape on top, beside it, and selects that;
+  /// nothing where the policy has no copies.
+  void duplicateShape() {
+    final (selected, duplicate) = (_selected, _policy.duplicate);
+    if (_gesture != null || selected == null || duplicate == null) return;
+    if (isFull) {
+      _pending.add(const PaintEvent$Full());
+      return _publish();
+    }
+    final shape = _items[selected] as PaintShape;
+    final view = _view;
+    final by = switch (duplicate.unit) {
+      PaintDuplicateUnit.result => Size.square(
+        view?.result.width ?? source.width.toDouble(),
+      ),
+      PaintDuplicateUnit.shape => PaintShapeSight.boundsOf(shape, view).size,
+    };
+    final offset = Offset(by.width, by.height) * duplicate.share;
+    _items = [
+      ..._items,
+      PaintShapeEdit.move(
+        shape,
+        view == null
+            ? offset
+            : view.toSource(offset) - view.toSource(Offset.zero),
+      ),
+    ];
+    _select(_items.length - 1);
+    _report();
     _publish();
   }
 
@@ -307,6 +429,7 @@ final class PaintController
   /// while there still is one in its place.
   void restore(PaintPart? paint) {
     _giveUp();
+    _guides.value = const [];
     _items = paint?.items ?? const [];
     if (_selected case final selected?
         when selected >= _items.length || _items[selected] is! PaintShape) {
@@ -322,7 +445,7 @@ final class PaintController
   @override
   void viewChanged(CanvasView? view) {
     // A stroke goes on when only the bars around the picture move.
-    if (!listEquals(view?.matrix, _view?.matrix)) _giveUp();
+    if (!listEquals(view?.matrix, _view?.matrix)) _endNow();
     _view = view;
     _publish();
   }
@@ -330,26 +453,55 @@ final class PaintController
   @override
   bool pointerDown(CanvasPointer pointer) {
     final view = _view;
-    if (view == null || pointer.isSecondary || !pointer.position.isFinite) {
-      return false;
+    if (view == null || !pointer.position.isFinite) return false;
+    if (_gesture is _Finish) {
+      // Kept from the canvas too: what is finishing is over in a moment.
+      _pointers[pointer.id] = pointer.position;
+      return true;
+    }
+    if (pointer.isSecondary) {
+      if (_pointers.isNotEmpty || _armed == null) return false;
+      _pointers[pointer.id] = pointer.position;
+      _armed = null;
+      _gesture = const _Swallowed();
+      _publish();
+      return true;
     }
     if (_pointers.isNotEmpty) return _joinedBy(pointer, view);
     _pointWith(pointer);
     _pointers[pointer.id] = pointer.position;
     final at = view.toSource(pointer.position);
-    if (_selected case final selected?) {
+    if (_armed case final kind?) {
+      if (isFull) {
+        _pending.add(const PaintEvent$Full());
+        _gesture = const _Swallowed();
+      } else {
+        _gesture = _Draft(kind, from: pointer.position);
+      }
+    } else if (_selected case final selected?) {
       final handle = _handleAt(pointer.position);
       if (handle == null && !_holds(selected, pointer.position, view)) {
         // The touch that lets go of a shape does nothing else.
         _select(null);
         _gesture = const _Swallowed();
       } else {
-        _hold(selected, handle, at);
+        _hold(selected, handle, at, time: pointer.time);
       }
     } else if (_brush == PaintBrush.eraser && _items.isEmpty) {
       _gesture = const _Swallowed();
     } else {
-      _gesture = _Stroke(_sampler(pointer, at, view), width: _width(_brush));
+      _gesture = _Stroke(
+        _sampler(pointer, at, view),
+        width: _width(_brush),
+        at: pointer.position,
+        // A finger that rests on a shape is about the shape.
+        canFill:
+            _policy.fill != null &&
+            !(_policy.reshapes && _shapeAt(at, view) != null),
+        canBecomeShape:
+            _policy.recognition != null &&
+            const {PaintBrush.pen, PaintBrush.marker}.contains(_brush),
+      );
     }
     _publish();
     return true;
@@ -359,11 +511,11 @@ final class PaintController
   bool _joinedBy(CanvasPointer pointer, CanvasView view) {
     if (_gesture case _Reshape() when _pointers.length == 1) {
       _pointers[pointer.id] = pointer.position;
-      _pinch(view);
+      _pinch(view, pointer.time);
       _publish();
       return true;
     }
-    if (_gesture is _Stroke) {
+    if (_gesture is _Stroke || _gesture is _Draft) {
       _giveUp();
       _publish();
     }
@@ -381,15 +533,12 @@ final class PaintController
     _pointers[pointer.id] = pointer.position;
     switch (_gesture) {
       case final _Stroke gesture:
-        gesture.sampler.add(
-          view.toSource(pointer.position),
-          time: pointer.time,
-          pressure: _pressureOf(pointer),
-        );
-        if (gesture.sampler.hasMoved) _draw(gesture);
+        _moveStroke(gesture, pointer, view);
+      case final _Draft gesture:
+        _moveDraft(gesture, pointer, view);
       case final _Reshape gesture:
-        _reshape(gesture, view);
-      case _Swallowed() || null:
+        _reshape(gesture, view, pointer.time);
+      case _Swallowed() || _Finish() || null:
         return;
     }
     _publish();
@@ -402,21 +551,32 @@ final class PaintController
     switch (_gesture) {
       case final _Stroke gesture:
         _finishStroke(gesture, view);
+      case final _Draft gesture:
+        _finishDraft(gesture, view);
       case _Reshape(:final index) when _pointers.isNotEmpty:
         // The finger that stays goes on moving the shape.
-        _hold(index, null, view.toSource(_pointers.values.single));
+        _settle();
+        _hold(
+          index,
+          null,
+          view.toSource(_pointers.values.single),
+          time: pointer.time,
+        );
       case _Reshape():
+        _settle();
         _gesture = null;
         _report();
+      case _Finish():
+        return;
       case _Swallowed() || null:
-        _gesture = null;
+        if (_pointers.isEmpty) _gesture = null;
     }
     _publish();
   }
 
   @override
   void pointerCancel(int pointer) {
-    if (_pointers.remove(pointer) == null) return;
+    if (_pointers.remove(pointer) == null || _gesture is _Finish) return;
     _giveUp();
     _publish();
   }
@@ -435,6 +595,73 @@ final class PaintController
     return SystemMouseCursors.precise;
   }
 
+  // --- Time -------------------------------------------------------------------
+
+  @override
+  ValueListenable<bool> get needsFrames => _needsFrames;
+
+  @override
+  void advance(Duration elapsed) {
+    if (elapsed <= Duration.zero) return;
+    switch (_gesture) {
+      case final _Stroke gesture:
+        _rest(gesture, elapsed);
+      case final _Finish gesture:
+        _goOn(gesture, elapsed);
+      case final _Reshape gesture:
+        _advanceSnap(gesture, elapsed);
+      case _Draft() || _Swallowed() || null:
+        return;
+    }
+    _publish();
+  }
+
+  bool get _waits => switch (_gesture) {
+    final _Stroke stroke =>
+      stroke.canFill ||
+          stroke.canBecomeShape && stroke.age <= _policy.recognition!.within ||
+          stroke.figure != null,
+    _Finish() => true,
+    _Reshape(:final snap) => snap != null,
+    _Draft() || _Swallowed() || null => false,
+  };
+
+  void _goOn(_Finish finish, Duration elapsed) {
+    finish.elapsed += elapsed;
+    final part =
+        finish.elapsed.inMicroseconds /
+        math.max(1, finish.motion.duration.inMicroseconds);
+    if (finish.haptic case (final at, final haptic)? when part >= at) {
+      finish.haptic = null;
+      _pending.add(PaintEvent$Haptic(haptic));
+    }
+    if (part >= 1) return _commit(finish.item);
+    _live = finish.frame(finish.motion.at(finish.elapsed));
+  }
+
+  // Brings [item] to its end by itself, with [frame] saying what shows on the
+  // way, and [haptic] felt at a part of it.
+  void _finish(
+    PaintItem item,
+    PaintMotion motion, {
+    required List<PaintItem> Function(double t) frame,
+    Duration elapsed = Duration.zero,
+    (double, PaintHaptic)? haptic,
+  }) {
+    final finish = _Finish(item, motion, frame: frame, haptic: haptic);
+    _gesture = finish;
+    _goOn(finish, elapsed);
+  }
+
+  // What was drawn is there.
+  void _commit(PaintItem item) {
+    _live = const [];
+    _items = [..._items, item];
+    // A finger that is still down does nothing more.
+    _gesture = _pointers.isEmpty ? null : const _Swallowed();
+    _report();
+  }
+
   // --- A trackpad pinches a selected shape ------------------------------------
 
   // Two places as far apart as fingers would be, about the gesture's focus.
@@ -443,6 +670,8 @@ final class PaintController
   @override
   bool startTransform(Offset focus) {
     final (view, selected) = (_view, _selected);
+    // Nor may the canvas zoom under what is finishing.
+    if (_gesture is _Finish) return true;
     if (view == null || selected == null || _gesture != null) return false;
     if (!focus.isFinite || !_holds(selected, focus, view)) return false;
     _gesture = _Reshape(
@@ -453,6 +682,12 @@ final class PaintController
         view.toSource(focus + _virtualSpan),
       ),
       focus: focus,
+      snap: PaintShapeSnap.start(
+        _items[selected] as PaintShape,
+        rules: _policy.snapping,
+        view: view,
+        isPinch: true,
+      ),
     );
     _publish();
     return true;
@@ -472,8 +707,10 @@ final class PaintController
       return;
     }
     final span = Offset.fromDirection(rotation, _virtualSpan.dx * scale);
-    _replace(
-      gesture.index,
+    // A trackpad's gesture has no clock here: it counts as a slow one.
+    _snapTo(
+      gesture,
+      Duration.zero,
       PaintShapeEdit.pinch(
         gesture.shape,
         from: gesture.from,
@@ -489,6 +726,7 @@ final class PaintController
   @override
   void endTransform() {
     if (_gesture is! _Reshape || _pointers.isNotEmpty) return;
+    _settle();
     _gesture = null;
     _report();
     _publish();
@@ -516,35 +754,306 @@ final class PaintController
     _ => null,
   };
 
-  void _draw(_Stroke gesture) {
-    if (isFull) {
-      _stroke = null;
-      _gesture = const _Swallowed();
-      _pending.add(const PaintEvent$Full());
-      return;
+  void _moveStroke(_Stroke stroke, CanvasPointer pointer, CanvasView view) {
+    final position = pointer.position;
+    if (stroke.canFill) {
+      // The finger rests, or the dot grows from under it.
+      if ((position - stroke.start).distance > _policy.fill!.reach) {
+        stroke
+          ..canFill = false
+          ..growing = null;
+      }
     }
-    _stroke = PaintItem.stroke(
-      brush: _brush,
-      color: _tools[_brush]!.color,
-      size: gesture.width,
-      path: gesture.sampler.path,
-    );
+    if (stroke.canBecomeShape &&
+        (position - stroke.restsAt).distance > _policy.recognition!.reach) {
+      stroke
+        ..restsAt = position
+        ..resting = Duration.zero
+        ..isAsked = false
+        ..figure = null
+        ..offered = Duration.zero;
+    }
+    if (_policy.straightens && pointer.isConstrained) {
+      final from = view.toCanvas(stroke.sampler.lineStart);
+      stroke.sampler.lineTo(
+        view.toSource(_straight(from, position)),
+        time: pointer.time,
+      );
+    } else {
+      stroke.sampler.add(
+        view.toSource(position),
+        time: pointer.time,
+        pressure: _pressureOf(pointer),
+      );
+    }
+    if (stroke.growing == null && stroke.sampler.hasMoved) _draw(stroke);
   }
+
+  // The nearest place to [to] on a line from [from] at a multiple of 45
+  // degrees.
+  static Offset _straight(Offset from, Offset to) {
+    final way = to - from;
+    const step = math.pi / 4;
+    final angle = (way.direction / step).round() * step;
+    final along = Offset.fromDirection(angle);
+    return from + along * (way.dx * along.dx + way.dy * along.dy);
+  }
+
+  // Whether there is room for one more; a try without is told and is over.
+  bool _hasRoom() {
+    if (!isFull) return true;
+    _live = const [];
+    _gesture = const _Swallowed();
+    _pending.add(const PaintEvent$Full());
+    return false;
+  }
+
+  // The stroke so far. An arrow has no head until it is let go of: it would
+  // turn about with every tremble of the hand.
+  void _draw(_Stroke gesture) {
+    if (!_hasRoom()) return;
+    final brush = _brush == PaintBrush.arrow ? PaintBrush.pen : _brush;
+    final figure = gesture.figure;
+    if (figure == null) {
+      _live = [_strokeOf(gesture, brush)];
+    } else {
+      final shown = _policy.recognition!.offer.at(gesture.offered) / 2;
+      _live = [
+        _strokeOf(gesture, brush, opacity: 1 - shown),
+        _faded(figure, shown),
+      ];
+    }
+  }
+
+  PaintItem$Stroke _strokeOf(
+    _Stroke gesture,
+    PaintBrush brush, {
+    double opacity = 1,
+  }) => PaintItem$Stroke(
+    brush: brush,
+    color: _through(_tools[_brush]!.color, opacity),
+    size: gesture.width,
+    path: gesture.sampler.path,
+  );
+
+  static EditColor _through(EditColor color, double opacity) {
+    final alpha = ((color.argb >>> 24) * opacity).round();
+    return EditColor(color.argb & 0x00FFFFFF | alpha << 24);
+  }
+
+  static PaintShape _faded(PaintShape shape, double opacity) =>
+      PaintShapeEdit.restyle(shape, color: _through(shape.color, opacity));
 
   void _finishStroke(_Stroke gesture, CanvasView view) {
     _gesture = null;
+    // Taken back while the dot grew.
+    if (gesture.growing != null) {
+      _live = const [];
+      return;
+    }
     if (!gesture.sampler.hasMoved && _policy.reshapes) {
       final start = gesture.sampler.path.points.single;
       final tapped = _shapeAt(Offset(start.x, start.y), view);
       if (tapped != null) return _select(tapped);
     }
-    _draw(gesture);
+    if (!_hasRoom()) {
+      _gesture = null;
+      return;
+    }
+    if (gesture.figure case final figure?) {
+      return _finishFigure(gesture, figure);
+    }
+    final stroke = _strokeOf(gesture, _brush);
+    final ends = _brush == PaintBrush.arrow
+        ? PaintItemDrawing.arrowHeadEnds(stroke)
+        : null;
+    if (ends == null || _policy.arrowHead.duration == Duration.zero) {
+      return _commit(stroke);
+    }
+    _finish(
+      stroke,
+      _policy.arrowHead,
+      frame: (t) => [_withHead(stroke, ends, t)],
+      haptic: (0.4, PaintHaptic.arrowHead),
+    );
+  }
+
+  // The arrow's line with its head [t] of its length out: as one line that
+  // goes to each end and back, so that a see-through colour stays one tone.
+  static PaintItem$Stroke _withHead(
+    PaintItem$Stroke stroke,
+    (Offset, Offset) ends,
+    double t,
+  ) {
+    final points = stroke.path.points;
+    final last = points.last;
+    final tip = Offset(last.x, last.y);
+    // A doubled point is a corner.
+    Iterable<StrokePoint> corner(Offset at) => [
+      for (var i = 0; i < 2; i++) StrokePoint(at.dx, at.dy, width: last.width),
+    ];
+    return PaintItem$Stroke(
+      brush: PaintBrush.pen,
+      color: stroke.color,
+      size: stroke.size,
+      path: StrokePath([
+        ...points,
+        last,
+        for (final end in [ends.$1, ends.$2]) ...[
+          ...corner(Offset.lerp(tip, end, t)!),
+          ...corner(tip),
+        ],
+      ]),
+    );
+  }
+
+  // --- A finger that rests ----------------------------------------------------
+
+  void _rest(_Stroke stroke, Duration elapsed) {
+    stroke
+      ..age += elapsed
+      ..resting += elapsed;
+    if (stroke.canFill) {
+      final fill = _policy.fill!;
+      if (stroke.age >= fill.hold) _grow(stroke, fill, stroke.age - fill.hold);
+      return;
+    }
+    if (!stroke.canBecomeShape) return;
+    final rules = _policy.recognition!;
+    if (stroke.figure != null) {
+      stroke.offered += elapsed;
+      _draw(stroke);
+    } else if (!stroke.isAsked &&
+        stroke.resting >= rules.pause &&
+        stroke.age <= rules.within) {
+      stroke.isAsked = true;
+      if (stroke.sampler.length < rules.minPoints || isFull) return;
+      final figure = _figureOf(stroke);
+      if (figure == null) return;
+      stroke.figure = figure;
+      _pending.add(const PaintEvent$Haptic(PaintHaptic.shapeOffered));
+      _draw(stroke);
+    }
+  }
+
+  // Paints over everything, by a dot that has grown for [growing].
+  void _grow(_Stroke stroke, PaintFill fill, Duration growing) {
+    if (!_hasRoom()) return;
+    final at = stroke.sampler.path.points.first;
+    final from = Offset(at.x, at.y);
+    var farthest = 0.0;
+    for (final x in [0, source.width]) {
+      for (final y in [0, source.height]) {
+        final corner = Offset(x.toDouble(), y.toDouble());
+        farthest = math.max(farthest, (corner - from).distance);
+      }
+    }
+    final color = _tools[_brush]!.color;
+    // Room for the round edge to pass the corner.
+    final whole = math.max(farthest * 2.02, stroke.width);
+    PaintItem dot(double t) => PaintItem.stroke(
+      brush: _brush.usesColor ? PaintBrush.pen : _brush,
+      color: _brush == PaintBrush.marker
+          ? _through(color, fill.markerOpacity)
+          : color,
+      size: math.max(1, whole * t),
+      path: StrokePath([StrokePoint(from.dx, from.dy)]),
+    );
+
+    if (growing < fill.confirm) {
+      stroke.growing = growing;
+      _live = [dot(fill.motion.at(growing))];
+      return;
+    }
+    _pending.add(const PaintEvent$Haptic(PaintHaptic.fill));
+    _finish(dot(1), fill.motion, elapsed: growing, frame: (t) => [dot(t)]);
+  }
+
+  // The shape a stroke looks like, drawn by the brush in hand.
+  PaintShape? _figureOf(_Stroke stroke) {
+    final isMarker = _brush == PaintBrush.marker;
+    return PaintShapeSight.recognize(
+      stroke.sampler.path,
+      view: _view!,
+      color: _through(
+        _tools[_brush]!.color,
+        isMarker ? PaintItemDrawing.markerOpacity : 1,
+      ),
+      size: stroke.width * (isMarker ? PaintItemDrawing.markerWidth : 1),
+    );
+  }
+
+  void _finishFigure(_Stroke gesture, PaintShape figure) {
+    _pending.add(const PaintEvent$Haptic(PaintHaptic.shapeTaken));
+    final rules = _policy.recognition!;
+    final shown = rules.offer.at(gesture.offered) / 2;
+    final brush = _brush;
+    _finish(
+      figure,
+      rules.motion,
+      frame: (t) => [
+        _strokeOf(gesture, brush, opacity: (1 - shown) * (1 - t)),
+        _faded(figure, shown + (1 - shown) * t),
+      ],
+    );
+  }
+
+  // --- Drawing a shape --------------------------------------------------------
+
+  // Smaller than this part of the picture's longer side it is no shape yet.
+  static const double _leastShape = 0.05;
+
+  // How far a mouse goes before it draws one, in logical pixels.
+  static const double _draftSlop = 4;
+
+  void _moveDraft(_Draft draft, CanvasPointer pointer, CanvasView view) {
+    if (pointer.isSecondary) {
+      // The other button takes the draft back; the shape stays chosen.
+      _live = const [];
+      _gesture = const _Swallowed();
+      return;
+    }
+    final from = draft.from;
+    var to = pointer.position;
+    if (!draft.hasLeft && (to - from).distance < _draftSlop) return;
+    draft.hasLeft = true;
+    if (pointer.isConstrained) {
+      final way = to - from;
+      final side = math.max(way.dx.abs(), way.dy.abs());
+      to = draft.kind == PaintShapeKind.arrow
+          ? _straight(from, to)
+          : from + Offset(way.dx < 0 ? -side : side, way.dy < 0 ? -side : side);
+    }
+    final shape = PaintShapeEdit.createBetween(
+      draft.kind,
+      from: view.toSource(from),
+      to: view.toSource(to),
+      angle: PaintShapeSight.upright(view),
+      color: _tools[_ink]!.color,
+      thickness: _width(_ink),
+      filled: _fillsShapes,
+    );
+    final least =
+        math.max(source.width, source.height) * _leastShape * view.scale;
+    final size = Rect.fromPoints(from, to).size;
+    final fits = draft.kind == PaintShapeKind.arrow
+        ? (to - from).distance >= least
+        : size.shortestSide >= least;
+    draft.shape = fits ? shape : null;
+    _live = [if (fits) shape else _faded(shape, 0.5)];
+  }
+
+  void _finishDraft(_Draft draft, CanvasView view) {
+    _live = const [];
     _gesture = null;
-    final stroke = _stroke;
-    if (stroke == null) return;
-    _stroke = null;
-    _items = [..._items, stroke];
-    _report();
+    final shape = draft.hasLeft
+        ? draft.shape
+        : _createShape(draft.kind, center: view.toSource(draft.from));
+    // Too small: nothing was drawn, and the next touch tries again.
+    if (shape == null) return;
+    _armed = null;
+    _commit(shape);
+    _select(_items.length - 1);
   }
 
   // --- Shapes -----------------------------------------------------------------
@@ -568,7 +1077,12 @@ final class PaintController
     if (shape != _items[index]) _items = [..._items]..[index] = shape;
   }
 
-  void _hold(int index, PaintHandle? handle, Offset at) {
+  void _hold(
+    int index,
+    PaintHandle? handle,
+    Offset at, {
+    required Duration time,
+  }) {
     final before = switch (_gesture) {
       _Reshape(:final before) => before,
       _ => _items,
@@ -582,25 +1096,40 @@ final class PaintController
       current: shape,
       handle: handle,
       from: (at, anchor),
+      snap: PaintShapeSnap.start(
+        shape,
+        rules: _policy.snapping,
+        view: _view,
+        handle: handle,
+        time: time,
+      ),
     );
   }
 
-  void _pinch(CanvasView view) {
+  void _pinch(CanvasView view, Duration time) {
     final gesture = _gesture! as _Reshape;
     final [first, second] = [..._pointers.values];
+    final shape = _items[gesture.index] as PaintShape;
     _gesture = _Reshape(
       index: gesture.index,
       before: gesture.before,
-      current: _items[gesture.index] as PaintShape,
+      current: shape,
       from: (view.toSource(first), view.toSource(second)),
       isPinch: true,
+      snap: PaintShapeSnap.start(
+        shape,
+        rules: _policy.snapping,
+        view: _view,
+        isPinch: true,
+        time: time,
+      ),
     );
   }
 
-  void _reshape(_Reshape gesture, CanvasView view) {
+  void _reshape(_Reshape gesture, CanvasView view, Duration time) {
     final (from, anchor) = gesture.from;
     final to = view.toSource(_pointers.values.first);
-    _replace(gesture.index, switch (gesture.handle) {
+    _snapTo(gesture, time, switch (gesture.handle) {
       _ when gesture.isPinch => PaintShapeEdit.pinch(
         gesture.shape,
         from: gesture.from,
@@ -614,6 +1143,36 @@ final class PaintController
         anchor + to - from,
       ),
     });
+  }
+
+  // The fingers ask for [free]; the shape goes where it is caught.
+  void _snapTo(_Reshape gesture, Duration time, PaintShape free) {
+    final snap = gesture.snap;
+    if (snap == null) return _replace(gesture.index, free);
+    if (snap.moveTo(free, time)) _feelSnap();
+    _applySnap(gesture, snap);
+  }
+
+  void _advanceSnap(_Reshape gesture, Duration elapsed) {
+    final snap = gesture.snap;
+    if (snap == null) return;
+    if (snap.advance(elapsed)) _feelSnap();
+    _applySnap(gesture, snap);
+  }
+
+  void _feelSnap() => _pending.add(const PaintEvent$Haptic(PaintHaptic.snap));
+
+  void _applySnap(_Reshape gesture, PaintShapeSnap snap) {
+    _replace(gesture.index, snap.shape);
+    _guides.value = snap.guides;
+  }
+
+  // Puts a shape on its way to where it was caught there.
+  void _settle() {
+    if (_gesture case _Reshape(:final index, :final snap?)) {
+      _replace(index, snap.end);
+    }
+    _guides.value = const [];
   }
 
   PaintHandle? _handleAt(Offset position) {
@@ -654,10 +1213,63 @@ final class PaintController
       ? view.result.intersect(view.area)
       : view.result;
 
-  // The turn in the picture that looks upright on the canvas.
-  static EditAngle _upright(CanvasView view) {
-    final up = view.toSource(const Offset(0, -1)) - view.toSource(Offset.zero);
-    return EditAngle.radians(up.direction + math.pi / 2);
+  // --- Memory -----------------------------------------------------------------
+
+  Future<void> _recall({
+    required PaintBrush? brush,
+    required Map<PaintBrush, PaintTool> tools,
+    required bool? fillsShapes,
+  }) => _guarded('read the brushes\' settings', () async {
+    final kept = await memory!.read(_memoryKey);
+    if (kept == null || _isDisposed || _isSet) return;
+    final settings = const PaintSettingsCodec().decode(kept);
+    // What is drawn meanwhile goes on with what it began with.
+    if (_gesture != null) return;
+    if (brush == null && brushes.contains(settings.brush)) {
+      _brush = settings.brush;
+    }
+    _tools = UnmodifiableMapView({..._tools, ...settings.tools, ...tools});
+    _fillsShapes = fillsShapes ?? settings.fillsShapes;
+    _publish();
+  });
+
+  void _remember() {
+    _isSet = true;
+    final memory = this.memory;
+    if (memory == null) return;
+    final settings = PaintSettings(
+      brush: _brush,
+      tools: _tools,
+      fillsShapes: _fillsShapes,
+    );
+    unawaited(
+      _guarded(
+        'keep the brushes\' settings',
+        () => memory.write(
+          _memoryKey,
+          const PaintSettingsCodec().encode(settings),
+        ),
+      ),
+    );
+  }
+
+  // A preference that cannot be read or kept must not stop an edit.
+  static Future<void> _guarded(
+    String what,
+    Future<void> Function() call,
+  ) async {
+    try {
+      await call();
+    } on Object catch (error, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_editor',
+          context: ErrorDescription('while trying to $what'),
+        ),
+      );
+    }
   }
 
   // --- Inside -----------------------------------------------------------------
@@ -694,14 +1306,21 @@ final class PaintController
   // Ends the gesture as if it had not been.
   void _giveUp() {
     if (_gesture case _Reshape(:final before)) _items = before;
-    _stroke = null;
+    _live = const [];
     _gesture = null;
+    _guides.value = const [];
     _pointers.clear();
   }
 
+  // Ends the gesture; what only had to finish is there.
+  void _endNow() {
+    if (_gesture case _Finish(:final item)) _commit(item);
+    _giveUp();
+  }
+
   PaintPart? get _published {
-    if (_items.isEmpty && _stroke == null) return null;
-    final part = PaintPart([..._items, ?_stroke]);
+    if (_items.isEmpty && _live.isEmpty) return null;
+    final part = PaintPart([..._items, ..._live]);
     return part.isIdentity ? null : part;
   }
 
@@ -715,7 +1334,8 @@ final class PaintController
   PaintState _buildState() => PaintState(
     paint: _published,
     phase: switch (_gesture) {
-      _Stroke() => const PaintPhase$Drawing(),
+      _Stroke() || _Draft() => const PaintPhase$Drawing(),
+      _Finish() => const PaintPhase$Finishing(),
       _Reshape(:final handle) => PaintPhase$Reshaping(handle),
       _Swallowed() || null => const PaintPhase$Idle(),
     },
@@ -726,6 +1346,7 @@ final class PaintController
       null => null,
       final selected => _items[selected] as PaintShape,
     },
+    armed: _armed,
   );
 
   void _publish() {
@@ -739,6 +1360,7 @@ final class PaintController
       _ => const <PaintHandle, Offset>{},
     };
     if (!mapEquals(handles, _handles.value)) _handles.value = handles;
+    _needsFrames.value = _waits;
     _state.value = state;
     if (_pending.isEmpty) return;
     final events = [..._pending];
@@ -757,12 +1379,80 @@ sealed class _Gesture {
 }
 
 final class _Stroke extends _Gesture {
-  const _Stroke(this.sampler, {required this.width});
+  _Stroke(
+    this.sampler, {
+    required this.width,
+    required Offset at,
+    required this.canFill,
+    required this.canBecomeShape,
+  }) : start = at,
+       restsAt = at;
 
   final StrokeSampler sampler;
 
   /// Of the line, in source pixels.
   final double width;
+
+  /// Where the finger came down on the canvas.
+  final Offset start;
+
+  /// The time since then.
+  Duration age = Duration.zero;
+
+  /// Whether the finger still rests there, to paint over everything.
+  bool canFill;
+
+  /// How long the dot that does so has grown; null before it does.
+  Duration? growing;
+
+  /// Whether a pause makes a shape of the stroke.
+  final bool canBecomeShape;
+
+  /// Where the finger last paused, and for how long.
+  Offset restsAt;
+  Duration resting = Duration.zero;
+
+  /// Whether the stroke was looked at in this pause.
+  bool isAsked = false;
+
+  /// The shape it looks like, and for how long that is offered.
+  PaintShape? figure;
+  Duration offered = Duration.zero;
+}
+
+/// A shape is drawn from corner to corner.
+final class _Draft extends _Gesture {
+  _Draft(this.kind, {required this.from});
+
+  final PaintShapeKind kind;
+
+  /// Where the pointer came down on the canvas.
+  final Offset from;
+
+  /// Whether it went further than a click does.
+  bool hasLeft = false;
+
+  /// The shape, once it is large enough to be one.
+  PaintShape? shape;
+}
+
+/// Something drawn comes to its end by itself; what the pointers do meanwhile
+/// is nothing.
+final class _Finish extends _Gesture {
+  _Finish(this.item, this.motion, {required this.frame, this.haptic});
+
+  /// What is there in the end.
+  final PaintItem item;
+
+  final PaintMotion motion;
+
+  /// What shows on the way, by how far it is.
+  final List<PaintItem> Function(double t) frame;
+
+  /// What is felt, and at which part of the time; null once it was.
+  (double, PaintHaptic)? haptic;
+
+  Duration elapsed = Duration.zero;
 }
 
 final class _Reshape extends _Gesture {
@@ -774,6 +1464,7 @@ final class _Reshape extends _Gesture {
     this.handle,
     this.isPinch = false,
     this.focus,
+    this.snap,
   }) : shape = current ?? before[index] as PaintShape;
 
   /// The place of the shape in the items.
@@ -796,6 +1487,9 @@ final class _Reshape extends _Gesture {
 
   /// Where a trackpad's gesture began on the canvas.
   final Offset? focus;
+
+  /// What may catch it; null when nothing does.
+  final PaintShapeSnap? snap;
 }
 
 /// A pointer that does nothing until it is up.

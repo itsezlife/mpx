@@ -8,8 +8,16 @@ import 'package:mpx_editor/mpx_editor.dart';
 /// Plays the canvas and the fingers of a paint: a 4000 x 2000 picture shown
 /// 400 wide, a tenth of its size.
 final class PaintDriver {
-  PaintDriver([PaintPolicy policy = PaintPolicy.$Android, PaintPart? initial])
-    : paint = PaintController(source: picture, policy: policy, paint: initial) {
+  PaintDriver([
+    PaintPolicy policy = PaintPolicy.$Android,
+    PaintPart? initial,
+    EditorMemory? memory,
+  ]) : paint = PaintController(
+         source: picture,
+         policy: policy,
+         paint: initial,
+         memory: memory,
+       ) {
     paint
       ..viewChanged(view())
       ..addEventListener(events.add);
@@ -54,6 +62,21 @@ final class PaintDriver {
     );
   }
 
+  /// A canvas that shows all of a picture of [size], [scale] times as large.
+  static CanvasView viewOf(MediaDimensions size, {required double scale}) {
+    final result = Offset.zero & Size(size.width * scale, size.height * scale);
+    return CanvasView(
+      size: result.size,
+      area: result,
+      result: result,
+      matrix: Float64List(16)
+        ..[0] = scale
+        ..[5] = scale
+        ..[10] = 1
+        ..[15] = 1,
+    );
+  }
+
   List<PaintItem> get items => paint.value.paint?.items ?? const [];
   PaintItem$Stroke get stroke => items.last as PaintItem$Stroke;
   int get steps => events.whereType<PaintEvent$Step>().length;
@@ -63,11 +86,15 @@ final class PaintDriver {
     Offset at, {
     PointerDeviceKind kind = PointerDeviceKind.touch,
     double? pressure,
+    bool shift = false,
+    bool secondary = false,
   }) => CanvasPointer(
     id,
     at,
     kind: kind,
     pressure: pressure,
+    isConstrained: shift,
+    isSecondary: secondary,
     time: _time += const Duration(milliseconds: 8),
   );
 
@@ -76,17 +103,60 @@ final class PaintDriver {
     int id = 1,
     PointerDeviceKind kind = PointerDeviceKind.touch,
     double? pressure,
-  }) => paint.pointerDown(_pointer(id, at, kind: kind, pressure: pressure));
+    bool secondary = false,
+  }) => paint.pointerDown(
+    _pointer(id, at, kind: kind, pressure: pressure, secondary: secondary),
+  );
 
   void move(
     Offset at, {
     int id = 1,
     PointerDeviceKind kind = PointerDeviceKind.touch,
     double? pressure,
-  }) => paint.pointerMove(_pointer(id, at, kind: kind, pressure: pressure));
+    bool shift = false,
+    bool secondary = false,
+  }) => paint.pointerMove(
+    _pointer(
+      id,
+      at,
+      kind: kind,
+      pressure: pressure,
+      shift: shift,
+      secondary: secondary,
+    ),
+  );
 
   void up([Offset at = Offset.zero, int id = 1]) =>
       paint.pointerUp(_pointer(id, at));
+
+  /// Lets [milliseconds] pass as the canvas does: frame by frame, and only
+  /// while something waits for them.
+  void wait(int milliseconds) {
+    for (var passed = 0; passed < milliseconds; passed += 10) {
+      _time += const Duration(milliseconds: 10);
+      if (paint.needsFrames.value) {
+        paint.advance(const Duration(milliseconds: 10));
+      }
+    }
+  }
+
+  /// What was felt so far.
+  List<PaintHaptic> get felt => [
+    for (final event in events)
+      if (event case PaintEvent$Haptic(:final haptic)) haptic,
+  ];
+
+  /// A finger along [points] in steps of 4 pixels, left down.
+  void follow(List<Offset> points) {
+    down(points.first);
+    for (var i = 1; i < points.length; i++) {
+      final way = points[i] - points[i - 1];
+      final steps = math.max(1, way.distance ~/ 4);
+      for (var step = 1; step <= steps; step++) {
+        move(points[i - 1] + way * (step / steps));
+      }
+    }
+  }
 
   /// One finger from [from] to [to], left down.
   void drag(Offset from, Offset to) {
@@ -109,4 +179,25 @@ final class PaintDriver {
 
   /// A line's width on the screen, in logical pixels.
   double onScreen(double width, {double zoom = 1}) => width * 0.1 * zoom;
+}
+
+/// Lines a hand may draw on the driver's canvas.
+abstract final class PaintDrawings {
+  /// A circle of 100 pixels about the canvas's middle.
+  static final List<Offset> circle = [
+    for (var i = 0; i <= 48; i++)
+      const Offset(200, 200) + Offset.fromDirection(i / 24 * math.pi, 50),
+  ];
+
+  /// An arrow to the right, 120 pixels long.
+  static const List<Offset> arrow = [
+    Offset(140, 200),
+    Offset(260, 200),
+    Offset(235, 182),
+    Offset(260, 200),
+    Offset(235, 218),
+  ];
+
+  /// A line that is no shape.
+  static const List<Offset> line = [Offset(100, 200), Offset(260, 210)];
 }

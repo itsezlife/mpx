@@ -26,12 +26,13 @@ abstract final class PaintShapeEdit {
     PaintHandle.bottomRight,
   };
 
-  /// A new shape about [center], [radius] large, upright for someone who sees
-  /// the picture turned by [angle].
+  /// A new shape about [center], as large as [radii] says (from the middle to
+  /// a side, across and down), upright for someone who sees the picture turned
+  /// by [angle].
   static PaintShape create(
     PaintShapeKind kind, {
     required Offset center,
-    required double radius,
+    required Size radii,
     required EditAngle angle,
     required EditColor color,
     required double thickness,
@@ -39,10 +40,11 @@ abstract final class PaintShapeEdit {
   }) {
     final box = ShapeBox(
       center: _point(center),
-      radiusX: radius,
-      radiusY: radius,
+      radiusX: radii.width,
+      radiusY: radii.height,
       angle: angle,
     );
+    final rounding = radii.shortestSide * _rounding;
     PaintShape figure(FigureKind kind, {double rounding = 0}) =>
         PaintShape$Figure(
           kind: kind,
@@ -54,7 +56,7 @@ abstract final class PaintShapeEdit {
         );
     switch (kind) {
       case PaintShapeKind.rectangle:
-        return figure(FigureKind.rectangle, rounding: radius * _rounding);
+        return figure(FigureKind.rectangle, rounding: rounding);
       case PaintShapeKind.ellipse:
         return figure(FigureKind.ellipse);
       case PaintShapeKind.star:
@@ -65,29 +67,77 @@ abstract final class PaintShapeEdit {
           tail: _point(
             center +
                 _turn(
-                  Offset(radius * 0.8, radius * 1.2 + thickness),
+                  Offset(radii.width * 0.8, radii.height * 1.2 + thickness),
                   angle.radians,
                 ),
           ),
-          rounding: radius * _rounding,
+          rounding: rounding,
           color: color,
           thickness: thickness,
           filled: filled,
         );
       case PaintShapeKind.arrow:
-        final half = _turn(Offset(0, radius), angle.radians);
-        final length = radius * 2;
-        return PaintShape$Arrow(
-          tail: _point(center + half),
-          tip: _point(center - half),
-          headLength: _head(
-            math.max(length * _headOfLength, thickness * _headOfThickness),
-            length,
-          ),
+        final half = _turn(Offset(0, radii.height), angle.radians);
+        return createArrow(
+          tail: center + half,
+          tip: center - half,
           color: color,
           thickness: thickness,
         );
     }
+  }
+
+  /// A new arrow, its head as long as fits it when [headLength] is not given.
+  static PaintShape createArrow({
+    required Offset tail,
+    required Offset tip,
+    required EditColor color,
+    required double thickness,
+    double? headLength,
+  }) {
+    final length = (tip - tail).distance;
+    return PaintShape$Arrow(
+      tail: _point(tail),
+      tip: _point(tip),
+      headLength: _head(
+        headLength ??
+            math.max(length * _headOfLength, thickness * _headOfThickness),
+        length,
+      ),
+      color: color,
+      thickness: thickness,
+    );
+  }
+
+  /// A new shape drawn from one corner of its box to the other; an arrow
+  /// points from the first to the second.
+  static PaintShape createBetween(
+    PaintShapeKind kind, {
+    required Offset from,
+    required Offset to,
+    required EditAngle angle,
+    required EditColor color,
+    required double thickness,
+    required bool filled,
+  }) {
+    if (kind == PaintShapeKind.arrow) {
+      return createArrow(
+        tail: from,
+        tip: to,
+        color: color,
+        thickness: thickness,
+      );
+    }
+    final diagonal = _turn(to - from, -angle.radians);
+    return create(
+      kind,
+      center: (from + to) / 2,
+      radii: Size(diagonal.dx.abs() / 2, diagonal.dy.abs() / 2),
+      angle: angle,
+      color: color,
+      thickness: thickness,
+      filled: filled,
+    );
   }
 
   /// [shape] with another line, colour or inside; an arrow has no inside.
@@ -259,6 +309,55 @@ abstract final class PaintShapeEdit {
   /// [shape] moved [by].
   static PaintShape move(PaintShape shape, Offset by) =>
       _map(shape, (point) => point + by, scale: 1, turn: 0);
+
+  /// [shape] turned by [radians] about its own middle; [withTail] says whether
+  /// a bubble's tail goes along. An arrow stays.
+  static PaintShape turn(
+    PaintShape shape,
+    double radians, {
+    required bool withTail,
+  }) {
+    ShapeBox turned(ShapeBox box) =>
+        box.copyWith(angle: EditAngle.radians(box.angle.radians + radians));
+    switch (shape) {
+      case PaintShape$Figure(:final box):
+        return _figure(shape, box: turned(box));
+      case PaintShape$Bubble(:final box, :final tail):
+        final center = _offset(box.center);
+        return _bubble(
+          shape,
+          box: turned(box),
+          tail: withTail
+              ? center + _turn(_offset(tail) - center, radians)
+              : null,
+        );
+      case PaintShape$Arrow():
+        return shape;
+    }
+  }
+
+  /// The box of [shape]; null for an arrow.
+  static ShapeBox? boxOf(PaintShape shape) => switch (shape) {
+    PaintShape$Figure(:final box) || PaintShape$Bubble(:final box) => box,
+    PaintShape$Arrow() => null,
+  };
+
+  /// The outermost points of [shape], for a rectangle around it; without its
+  /// line and a bubble's tail.
+  static List<Offset> corners(PaintShape shape) => switch (boxOf(shape)) {
+    final box? => [
+      for (final corner in _corners)
+        _offset(box.center) +
+            _turn(
+              _cornerOf(corner).scale(box.radiusX, box.radiusY),
+              box.angle.radians,
+            ),
+    ],
+    null => [
+      for (final MapEntry(key: handle, value: place) in handles(shape).entries)
+        if (handle != PaintHandle.head) place,
+    ],
+  };
 
   /// [shape] moved, turned and scaled as two fingers on it went, from the
   /// places in [from] to the ones in [to]. The line keeps its width.

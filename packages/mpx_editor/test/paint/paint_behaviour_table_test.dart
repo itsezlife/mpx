@@ -215,17 +215,201 @@ void main() {
     expect(create(PaintPolicy.$Web).policy.handleReach, 10);
   });
 
-  test('every brush there is has a size in every preset, and the blur brush is '
-      'not there yet', () {
-    expect(PaintController.brushes, [
+  _row(
+    'a finger that rests for 0.6 s, held or lifted then',
+    android: ('all', 'all'),
+    iOS: ('all', 'nothing'),
+    desktop: ('a dot', 'a dot'),
+    web: ('a dot', 'a dot'),
+    read: (driver) {
+      String what() => switch (driver.items) {
+        [] => 'nothing',
+        // From the middle to a corner, twice.
+        [PaintItem$Stroke(:final size)] when size > 4470 => 'all',
+        [PaintItem$Stroke(:final path)] when path.points.length == 1 => 'a dot',
+        _ => '${driver.items}',
+      };
+      String rest({required int lifted}) {
+        driver.down(const Offset(200, 200));
+        driver.wait(lifted);
+        driver.up(const Offset(200, 200));
+        driver.wait(1500 - lifted);
+        final result = what();
+        driver.paint.restore(null);
+        return result;
+      }
+
+      return (rest(lifted: 1400), rest(lifted: 600));
+    },
+  );
+
+  _row(
+    'a pause at the end of a circle',
+    android: 'an ellipse',
+    iOS: 'the stroke',
+    desktop: 'the stroke',
+    web: 'the stroke',
+    read: (driver) {
+      driver
+        ..follow(PaintDrawings.circle)
+        ..wait(400)
+        ..up(PaintDrawings.circle.last)
+        ..wait(1000);
+      return switch (driver.items) {
+        [PaintShape$Figure(kind: FigureKind.ellipse)] => 'an ellipse',
+        [PaintItem$Stroke()] => 'the stroke',
+        _ => '${driver.items}',
+      };
+    },
+  );
+
+  _row(
+    'Shift while a stroke is drawn',
+    android: 'by hand',
+    iOS: 'by hand',
+    desktop: 'by hand',
+    web: 'straight',
+    read: (driver) {
+      driver.down(const Offset(100, 150));
+      for (var i = 1; i <= 10; i++) {
+        driver.move(Offset(100.0 + i * 10, 150.0 + i * i / 4), shift: true);
+      }
+      driver.up();
+      final points = driver.stroke.path.points;
+      return points.length == 2 && points.last.y == points.first.y
+          ? 'straight'
+          : 'by hand';
+    },
+  );
+
+  _row(
+    'a shape let go of three pixels off the middle',
+    android: 'free',
+    iOS: 'snapped',
+    desktop: 'free',
+    web: 'free',
+    read: (driver) {
+      driver
+        ..paint.addShape(PaintShapeKind.ellipse)
+        ..down(const Offset(200, 200));
+      // Away and slowly back.
+      for (var i = 1; i <= 40; i++) {
+        driver
+          ..move(Offset(200.0 + i, 200))
+          ..wait(20);
+      }
+      for (var i = 40; i >= 3; i--) {
+        driver
+          ..move(Offset(200.0 + i, 200))
+          ..wait(20);
+      }
+      driver.up(const Offset(203, 200));
+      final center = (driver.items.single as PaintShape$Figure).box.center;
+      return center.x == 2000 ? 'snapped' : 'free';
+    },
+  );
+
+  _row(
+    'how far off the copy of a shape 80 x 80 lies on screen',
+    android: null,
+    iOS: const Offset(40, 40),
+    desktop: const Offset(26.67, 26.67),
+    web: const Offset(26.67, 26.67),
+    read: (driver) {
+      driver.paint
+        ..addShape(PaintShapeKind.rectangle)
+        ..duplicateShape();
+      if (driver.items.length == 1) return null;
+      final [first as PaintShape$Figure, second as PaintShape$Figure] =
+          driver.items;
+      double off(double from, double to) =>
+          ((to - from) * 10).roundToDouble() / 100;
+      return Offset(
+        off(first.box.center.x, second.box.center.x),
+        off(first.box.center.y, second.box.center.y),
+      );
+    },
+  );
+
+  _row(
+    'a shape that is chosen',
+    android: 'is there',
+    iOS: 'is there',
+    desktop: 'waits to be drawn',
+    web: 'waits to be drawn',
+    read: (driver) {
+      driver.paint.chooseShape(PaintShapeKind.star);
+      return switch (driver.paint.value) {
+        PaintState(shape: PaintShape(), armed: null) => 'is there',
+        PaintState(paint: null, armed: PaintShapeKind.star) =>
+          'waits to be drawn',
+        final state => '$state',
+      };
+    },
+  );
+
+  _row(
+    'how long an arrow\'s head takes, in milliseconds',
+    android: 240,
+    iOS: 200,
+    desktop: 0,
+    web: 120,
+    read: (driver) {
+      driver
+        ..paint.setBrush(PaintBrush.arrow)
+        ..draw(const Offset(100, 150), const Offset(200, 150));
+      var passed = 0;
+      while (!driver.paint.value.isReady && passed < 1000) {
+        driver.wait(10);
+        passed += 10;
+      }
+      return passed;
+    },
+  );
+
+  test('a browser puts a chosen shape in the middle for a finger', () {
+    expect(
+      PaintPolicy.forEnvironment(
+        const EditEnvironment(
+          platform: EditPlatform.web,
+          width: EditWidthClass.wide,
+          input: EditInputClass.touch,
+        ),
+      ).drawsShapes,
+      isFalse,
+    );
+  });
+
+  test('a policy can be taken away what it has', () {
+    final policy = PaintPolicy.$Android.copyWith(
+      fill: () => null,
+      recognition: () => null,
+    );
+    expect(policy.fill, isNull);
+    expect(policy.recognition, isNull);
+    expect(policy.copyWith(step: 3).fill, isNull);
+    expect(policy, isNot(PaintPolicy.$Android));
+    expect(PaintPolicy.$IOS.copyWith(snapping: () => null).snapping, isNull);
+    expect(PaintPolicy.$IOS.copyWith(duplicate: () => null).duplicate, isNull);
+  });
+
+  test('every brush has a size in every preset, and the blur brush is there '
+      'for a photo only', () {
+    const drawn = [
       PaintBrush.pen,
       PaintBrush.arrow,
       PaintBrush.marker,
       PaintBrush.neon,
       PaintBrush.eraser,
-    ]);
+    ];
+    for (final kind in EditSourceKind.values) {
+      expect(PaintController.brushesFor(kind), [
+        ...drawn,
+        if (kind == EditSourceKind.photo) PaintBrush.blur,
+      ]);
+    }
     for (final platform in _On.values) {
-      for (final brush in PaintController.brushes) {
+      for (final brush in PaintBrush.values) {
         final sizes = platform.policy.sizesOf(brush);
         expect(sizes.min, greaterThan(0));
         expect(sizes.max, greaterThan(sizes.min));
