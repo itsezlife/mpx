@@ -24,6 +24,8 @@ const stateLabels = LibraryPickerLabels(
   cameraAlbum: 'Camera',
   favourites: 'Favourites',
   empty: 'No photos yet',
+  failed: 'Could not read the photos',
+  retry: 'Try again',
   deniedTitle: 'Access to media',
   deniedText: 'Allow access to your photos and videos.',
   allowAccess: 'Allow access',
@@ -47,10 +49,12 @@ final class PickerHarness {
     int assets = 30,
     LibraryAccess access = LibraryAccess.full,
     LibraryAccess grantOnRequest = LibraryAccess.full,
+    int promptsLeft = 0,
   }) : library = FakeMediaLibrary(
          assets: assets,
          access: access,
          grantOnRequest: grantOnRequest,
+         promptsLeft: promptsLeft,
        ) {
     clock = PlaybackClock(ticks: ManualPlaybackTickSource());
     scope = AssetCacheScope(producer: producer, clock: clock);
@@ -102,6 +106,9 @@ final class PickerHarness {
     ViewerPolicy? viewerPolicy,
     EdgeInsets chromeOverGrid = EdgeInsets.zero,
     LibraryPickerStatusBuilder? statusBuilder,
+    LibraryPickerBannerBuilder? bannerBuilder,
+    MpxPressBuilder? press,
+    LibraryGridTokens tokens = const LibraryGridTokens(),
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -154,6 +161,9 @@ final class PickerHarness {
                       gridBuilder: gridBuilder,
                       chromeOverGrid: chromeOverGrid,
                       statusBuilder: statusBuilder,
+                      bannerBuilder: bannerBuilder,
+                      press: press,
+                      tokens: tokens,
                       key: pickerKey,
                       captures: captures,
                       opensFirstCapture: opensFirstCapture,
@@ -260,6 +270,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('mpx-manage-0')));
       await PickerHarness.settle(tester);
       expect(h.library.manageSelectedCalls, 1);
+      await tester.pump(RequestGuard.defaultWindow);
       await tester.tap(find.byKey(const ValueKey('mpx-limited-banner')));
       await PickerHarness.settle(tester);
       await tester.tap(find.byKey(const ValueKey('mpx-manage-1')));
@@ -313,7 +324,10 @@ void main() {
         LibraryPickerNotAllowed() => 'host not allowed',
         LibraryPickerDenied() => 'host denied',
         LibraryPickerRestricted() => 'host restricted',
-        LibraryPickerEmpty(:final album) => 'host empty ${album.id.value}',
+        LibraryPickerUndetermined() => 'host undetermined',
+        LibraryPickerLoading() => 'host loading',
+        LibraryPickerFailed() => 'host failed',
+        LibraryPickerEmpty(:final album) => 'host empty ${album?.id.value}',
       }, key: const ValueKey('host-status'));
     }
 
@@ -328,7 +342,7 @@ void main() {
       final status = statuses.last as LibraryPickerEmpty;
       expect(status.access, LibraryAccess.full);
       expect(hostStatus, findsOneWidget);
-      expect(find.text('host empty ${status.album.id.value}'), findsOneWidget);
+      expect(find.text('host empty ${status.album?.id.value}'), findsOneWidget);
       // The album switcher stays above it.
       final switcher = find.byType(LibraryAlbumSwitcher);
       expect(switcher, findsOneWidget);
@@ -395,7 +409,7 @@ void main() {
     testWidgets('a full album never reaches the builder', (tester) async {
       final h = PickerHarness();
       await h.pump(tester, statusBuilder: host);
-      expect(statuses, isEmpty);
+      expect(statuses, everyElement(isA<LibraryPickerLoading>()));
       expect(find.byType(LibraryGrid), findsOneWidget);
     });
   });

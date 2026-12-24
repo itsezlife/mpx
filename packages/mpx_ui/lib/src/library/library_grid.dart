@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -16,6 +17,8 @@ import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_pages.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
+import 'package:mpx_ui/src/press/request_guard.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// What the camera slot's host builder is told: whether the preview in the
@@ -148,6 +151,8 @@ class LibraryGrid extends StatefulWidget {
     this.lookup,
     this.tapSelects = false,
     this.swipeSelects = true,
+    this.leading,
+    this.press,
     super.key,
   });
 
@@ -192,7 +197,8 @@ class LibraryGrid extends StatefulWidget {
   /// ([CameraSlotSignals.cameraDenied]).
   final bool cameraDenied;
 
-  /// Called by a tap on the camera slot.
+  /// Called by a tap on the camera slot; a burst of taps and long presses
+  /// ([RequestGuard]) as one.
   final VoidCallback? onCameraTap;
 
   /// Called by a long press on the camera slot.
@@ -238,6 +244,14 @@ class LibraryGrid extends StatefulWidget {
   /// Whether a swipe across the cells selects them; false where one item is
   /// picked by its tap.
   final bool swipeSelects;
+
+  /// Stands over the first row and scrolls with it (a banner); as wide as
+  /// the grid, as high as it wants. Null for nothing.
+  final Widget? leading;
+
+  /// The press feedback of a cell's check, where the policy shows one
+  /// ([LibraryGridPolicy.checkPress]); null for the stock highlight.
+  final MpxPressBuilder? press;
 
   @override
   State<LibraryGrid> createState() => LibraryGridState();
@@ -295,6 +309,17 @@ class LibraryGridState extends State<LibraryGrid>
   double _padding = 0;
   bool _hasCamera = false;
 
+  // The cells' sliver, for how far [LibraryGrid.leading] pushes it down.
+  final GlobalKey _cells = GlobalKey();
+  final RequestGuard _camera = RequestGuard();
+
+  // The height of what scrolls over the cells.
+  double get _leading => switch (_cells.currentContext?.findRenderObject()) {
+    RenderSliver(attached: true, geometry: _?, :final constraints) =>
+      constraints.precedingScrollExtent,
+    _ => 0,
+  };
+
   /// The pages read so far, for tests and diagnostics.
   LibraryPages get pages => _pages;
 
@@ -311,7 +336,7 @@ class LibraryGridState extends State<LibraryGrid>
 
   // Layout of the last build that the lookup answered from, to tell it when
   // a new one moves its answers.
-  (int, double, bool)? _toldLayout;
+  (int, double, bool, bool)? _toldLayout;
 
   void _dropPages() {
     _dropItems();
@@ -399,6 +424,7 @@ class LibraryGridState extends State<LibraryGrid>
     widget.lookup?._detach(this);
     unawaited(_changes?.cancel());
     _edgeScroll?.dispose();
+    _camera.dispose();
     _dropPages();
     _ownController?.dispose();
     _signals.dispose();
@@ -421,13 +447,23 @@ class LibraryGridState extends State<LibraryGrid>
   // after the frame, as listeners may rebuild.
   void _tellLayout() {
     final layout = _layout;
-    final lookup = widget.lookup;
-    if (layout == null || lookup == null) return;
-    final now = (layout.columns, layout.extent, layout.cameraSlot);
+    if (layout == null) return;
+    final now = (
+      layout.columns,
+      layout.extent,
+      layout.cameraSlot,
+      widget.leading != null,
+    );
     if (now == _toldLayout) return;
     _toldLayout = now;
+    _tellAfterFrame();
+  }
+
+  void _tellAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.lookup?._tell();
+      if (!mounted) return;
+      _updateSignals();
+      widget.lookup?._tell();
     });
   }
 
@@ -440,7 +476,7 @@ class LibraryGridState extends State<LibraryGrid>
     if (layout == null || total == 0) return null;
     final stride = layout.extent + layout.gap;
     if (stride <= 0) return null;
-    final y = math.max(0, scrollOffset - _padding);
+    final y = math.max(0, scrollOffset - _leading - _padding);
     final row = y ~/ stride;
     final n = layout.columns;
     final index = !_hasCamera
@@ -468,7 +504,7 @@ class LibraryGridState extends State<LibraryGrid>
     final offset = _controller.hasClients ? _controller.offset : 0.0;
     final slotEnd = layout == null
         ? double.infinity
-        : _padding + 2 * layout.extent + layout.gap;
+        : _leading + _padding + 2 * layout.extent + layout.gap;
     _signals.value = CameraSlotSignals(
       onScreen: offset < slotEnd,
       viewerOpen: widget.viewerOpen,
@@ -500,7 +536,7 @@ class LibraryGridState extends State<LibraryGrid>
     if (layout == null) return null;
     final offset = _controller.hasClients ? _controller.offset : 0.0;
     final x = local.dx - _padding;
-    final y = local.dy - _padding + offset;
+    final y = local.dy - _leading - _padding + offset;
     if (x < 0 || y < 0) return null;
     final stride = layout.extent + layout.gap;
     final row = y ~/ stride;
@@ -703,7 +739,20 @@ class LibraryGridState extends State<LibraryGrid>
               // One screen of prefetch; cells past it are not built.
               cacheExtent: size.height.isFinite ? size.height : 500,
               slivers: [
+                if (widget.leading case final leading?)
+                  SliverToBoxAdapter(
+                    // Its height changed (its text wraps in a turned
+                    // screen): what the grid answers by offset moved.
+                    child: NotificationListener<SizeChangedLayoutNotification>(
+                      onNotification: (_) {
+                        _tellAfterFrame();
+                        return true;
+                      },
+                      child: SizeChangedLayoutNotifier(child: leading),
+                    ),
+                  ),
                 SliverPadding(
+                  key: _cells,
                   // The host's bars over the grid's bottom (a caption bar,
                   // tabs, the safe area) come as the bottom padding: the
                   // last row scrolls clear of them.
@@ -735,6 +784,13 @@ class LibraryGridState extends State<LibraryGrid>
     );
   }
 
+  // The camera's tap and long press each open a camera: one of them at a
+  // time.
+  VoidCallback? _once(VoidCallback? open) => switch (open) {
+    final open? => () => unawaited(_camera.run(open)),
+    null => null,
+  };
+
   Widget _cell(
     BuildContext context,
     int child, {
@@ -755,12 +811,12 @@ class LibraryGridState extends State<LibraryGrid>
       return Semantics(
         button: true,
         label: widget.labels.camera,
-        onTap: widget.onCameraTap,
-        onLongPress: widget.onCameraLongPress,
+        onTap: _once(widget.onCameraTap),
+        onLongPress: _once(widget.onCameraLongPress),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onCameraTap,
-          onLongPress: widget.onCameraLongPress,
+          onTap: _once(widget.onCameraTap),
+          onLongPress: _once(widget.onCameraLongPress),
           child: ClipRRect(
             borderRadius: radius,
             child: ColoredBox(
@@ -796,6 +852,7 @@ class LibraryGridState extends State<LibraryGrid>
           ? null
           : widget.decorationBuilder?.call(context, asset),
       highQuality: widget.highQuality,
+      press: widget.press,
       onToggle: () {
         if (asset != null) _toggle(asset);
       },

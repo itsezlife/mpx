@@ -192,8 +192,10 @@ or the host's own list through `LibraryPicker.albumMenu`; in a header
 outside the picker through a `LibraryAlbumChoice`),
 the grid in every library access state (a Manage banner for iOS's limited
 access, a banner that asks again for Android 14's partial access, the
-denied and restricted states, an empty album, media not allowed; a host
-draws those four itself through `LibraryPicker.statusBuilder`), and the
+denied and restricted states, an empty album, albums that could not be read,
+media not allowed; a host draws the states itself through
+`LibraryPicker.statusBuilder` and the banners through `bannerBuilder`, and
+puts its own press feedback on the controls through `press`), and the
 picker-mode viewer (`PickerViewer`): the fullscreen viewer over the album
 with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with

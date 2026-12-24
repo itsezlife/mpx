@@ -27,6 +27,8 @@ import 'files/file_size_labels_test.dart' as file_size_labels_test;
 import 'gallery/gallery_pager_test.dart' as gallery_pager_test;
 import 'gallery/gallery_physics_test.dart' as gallery_physics_test;
 import 'library/edge_auto_scroll_test.dart' as edge_auto_scroll_test;
+import 'library/library_access_session_test.dart'
+    as library_access_session_test;
 import 'library/library_album_choice_test.dart' as library_album_choice_test;
 import 'library/library_album_menu_test.dart' as library_album_menu_test;
 import 'library/library_grid_cell_golden_test.dart'
@@ -35,6 +37,7 @@ import 'library/library_grid_layout_test.dart' as library_grid_layout_test;
 import 'library/library_grid_test.dart' as library_grid_test;
 import 'library/library_pages_test.dart' as library_pages_test;
 import 'library/library_picker_golden_test.dart' as library_picker_golden_test;
+import 'library/library_picker_states_test.dart' as library_picker_states_test;
 import 'library/library_picker_test.dart' as library_picker_test;
 import 'library/library_player_sources_test.dart'
     as library_player_sources_test;
@@ -94,6 +97,7 @@ void main() {
   group('file_size_labels_test', file_size_labels_test.main);
   group('gallery_pager_test', gallery_pager_test.main);
   group('gallery_physics_test', gallery_physics_test.main);
+  group('library_access_session_test', library_access_session_test.main);
   group('library_album_choice_test', library_album_choice_test.main);
   group('library_album_menu_test', library_album_menu_test.main);
   group('library_grid_cell_golden_test', library_grid_cell_golden_test.main);
@@ -102,6 +106,7 @@ void main() {
   group('library_pages_test', library_pages_test.main);
   group('library_picker_golden_test', library_picker_golden_test.main);
   group('library_player_sources_test', library_player_sources_test.main);
+  group('library_picker_states_test', library_picker_states_test.main);
   group('library_picker_test', library_picker_test.main);
   group('picker_selection_preview_test', picker_selection_preview_test.main);
   group('picker_selection_test', picker_selection_test.main);

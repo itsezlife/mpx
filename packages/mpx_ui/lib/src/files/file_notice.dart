@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
-import 'package:mpx_ui/src/files/file_press.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// The stock form of a [FileBrowserNotice]: a picture, a title, a text, and a
@@ -109,9 +109,9 @@ class FileNotice extends StatelessWidget {
         onTap: onTap,
         child: ExcludeSemantics(
           child: Builder(
-            builder: (context) => (skin.press ?? FilePress.highlight)(
+            builder: (context) => (skin.press ?? MpxPress.highlight)(
               context,
-              FilePress(
+              MpxPress(
                 onTap: onTap,
                 color: skin.tokens.row.pressed,
                 radius: BorderRadius.circular(_buttonHeight / 2),

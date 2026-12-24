@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_ui/src/library/library_access_session.dart';
 import 'package:mpx_ui/src/library/library_album_choice.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_album_switcher.dart';
@@ -13,11 +14,16 @@ import 'package:mpx_ui/src/library/library_grid.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_pages.dart';
+import 'package:mpx_ui/src/library/library_picker_banner.dart';
+import 'package:mpx_ui/src/library/library_picker_banner_view.dart';
 import 'package:mpx_ui/src/library/library_picker_status.dart';
+import 'package:mpx_ui/src/library/library_picker_status_view.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/library/picker_strip_controller.dart';
 import 'package:mpx_ui/src/library/picker_viewer.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
+import 'package:mpx_ui/src/press/request_guard.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 import 'package:mpx_ui/src/viewer/viewer_flight_layer.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
@@ -30,18 +36,27 @@ import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 /// | Access | Shows |
 /// | --- | --- |
 /// | not determined | a spinner; access is asked on the first show |
-/// | denied | `$Android`: an empty view with camera and access buttons; `$IOS`: a placeholder with Open Settings and a camera tile |
+/// | denied | `$Android`: an empty view with camera and access buttons (the prompt while the system still shows it, then the settings); `$IOS`: a placeholder with Open Settings and a camera tile |
 /// | restricted | the host's text |
 /// | limited (iOS) | the grid under a Manage banner (Select more, Change settings) |
 /// | partial (Android 14) | the chosen items under a banner that asks again |
 /// | full | the grid |
+///
+/// Until the albums are read a spinner shows; when they could not be read,
+/// the host's words and a retry.
+///
+/// Every state scrolls on [controller] like the grid, with its content
+/// centred in what [chromeOverGrid] and the bottom padding leave free; the
+/// banners stand over the first row and scroll away with it. The requests
+/// behind the buttons run one at a time ([LibraryAccessSession]).
 ///
 /// Without [mediaAllowed] the grid is hidden behind the host's
 /// [notAllowedText]. With [cameraDenied] `$IOS` shows a banner instead of
 /// the camera slot; `$Android` keeps the slot and tells its builder.
 /// Access and albums are read again when the app resumes. Strings,
 /// colours and the switcher's place ([headerBuilder]) come from the host;
-/// so can the states without a grid ([statusBuilder]).
+/// so can the states without a grid ([statusBuilder]), the banners
+/// ([bannerBuilder]) and the press feedback ([press]).
 class LibraryPicker extends StatefulWidget {
   /// Creates the picker.
   const LibraryPicker({
@@ -88,14 +103,27 @@ class LibraryPicker extends StatefulWidget {
     this.opensFirstCapture = true,
     this.onViewerClosed,
     this.statusBuilder,
+    this.bannerBuilder,
+    this.press,
     super.key,
   });
 
-  /// Draws a state without a grid (denied, restricted, not allowed, an
-  /// empty album) in place of the picker's own: given the
+  /// Draws a state without a grid (loading, failed, denied, restricted, not
+  /// allowed, an empty album) in place of the picker's own: given the
   /// [LibraryPickerStatus], with what acting on it takes. A null builder,
   /// or a null from it, keeps the picker's own for that state.
   final LibraryPickerStatusBuilder? statusBuilder;
+
+  /// Draws a banner (limited or partial access, the camera denied) in place
+  /// of the picker's own, given the [LibraryPickerBanner] with what acting on
+  /// it takes. It stands over the grid's first row and scrolls with it. A
+  /// null builder, or a null from it, keeps the picker's own.
+  final LibraryPickerBannerBuilder? bannerBuilder;
+
+  /// The press feedback of the picker's controls: the album switcher, the
+  /// states' buttons, the banners, the checks where the policy shows one.
+  /// Null for the stock highlight.
+  final MpxPressBuilder? press;
 
   /// The host's captures (from its camera), oldest first: shown ahead of the
   /// album in the grid, newest first, and paged first in the viewer. The
@@ -274,7 +302,12 @@ class LibraryPickerState extends State<LibraryPicker> {
   LibraryPages? _pages;
   LibraryGallerySource? _gallery;
   AppLifecycleListener? _lifecycle;
-  bool _asked = false;
+  late LibraryAccessSession _access = _accessOf(widget);
+  // The host's camera, from a state's button; the limited banner's menu; a
+  // failed read's retry.
+  final RequestGuard _camera = RequestGuard();
+  final RequestGuard _menu = RequestGuard();
+  final RequestGuard _retry = RequestGuard();
   bool _viewerOpen = false;
   final GlobalKey<ViewerOriginScopeState> _origins = GlobalKey();
 
@@ -407,9 +440,17 @@ class LibraryPickerState extends State<LibraryPicker> {
     }
   }
 
+  static LibraryAccessSession _accessOf(LibraryPicker picker) =>
+      LibraryAccessSession(picker.library, policy: picker.policy);
+
   @override
   void didUpdateWidget(LibraryPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.library, widget.library) ||
+        !identical(oldWidget.policy, widget.policy)) {
+      _access.dispose();
+      _access = _accessOf(widget);
+    }
     if (!identical(oldWidget.captures, widget.captures)) {
       oldWidget.captures?.removeListener(_onCaptures);
       widget.captures?.addListener(_onCaptures);
@@ -457,6 +498,10 @@ class LibraryPickerState extends State<LibraryPicker> {
 
   @override
   void dispose() {
+    _access.dispose();
+    _camera.dispose();
+    _menu.dispose();
+    _retry.dispose();
     _flight.dispose();
     _choice.removeListener(_onChoice);
     _own?.dispose();
@@ -471,10 +516,7 @@ class LibraryPickerState extends State<LibraryPicker> {
 
   void _onAccess() {
     final access = widget.library.access.value;
-    if (access == LibraryAccess.notDetermined && !_asked) {
-      _asked = true;
-      unawaited(widget.library.requestAccess());
-    }
+    unawaited(_access.begin());
     if (access.canRead) {
       unawaited(reload());
     } else if (mounted) {
@@ -560,6 +602,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       policy: widget.policy,
       tokens: widget.tokens,
       presentMenu: widget.albumMenu,
+      press: widget.press,
     );
     return widget.headerBuilder?.call(context, switcher) ??
         Align(alignment: AlignmentDirectional.centerStart, child: switcher);
@@ -572,70 +615,48 @@ class LibraryPickerState extends State<LibraryPicker> {
       MpxTextRoot.wrap(context, _content(context));
 
   Widget _content(BuildContext context) {
-    final tokens = widget.tokens;
-    final labels = widget.stateLabels;
-    final ios = identical(widget.policy, LibraryGridPolicy.$IOS);
     final access = widget.library.access.value;
-    Widget? host(LibraryPickerStatus status) =>
-        widget.statusBuilder?.call(context, status);
     if (!widget.mediaAllowed) {
-      return host(LibraryPickerNotAllowed(access: access)) ??
-          _Message(text: widget.notAllowedText ?? '', tokens: tokens);
+      return _state(context, LibraryPickerStatus.notAllowed(access: access));
     }
     switch (access) {
       case LibraryAccess.notDetermined:
-        return _Loading(tokens: tokens);
+        return _state(context, const LibraryPickerStatus.undetermined());
       case LibraryAccess.restricted:
-        return host(const LibraryPickerRestricted()) ??
-            _Message(text: labels.restricted, tokens: tokens);
+        return _state(context, const LibraryPickerStatus.restricted());
       case LibraryAccess.denied:
-        final ask = ios ? widget.library.openSettings : _askAccess;
-        return host(LibraryPickerDenied(ask: ask, onCamera: widget.onCamera)) ??
-            _Denied(
-              ios: ios,
-              labels: labels,
-              tokens: tokens,
-              onCamera: widget.onCamera,
-              onAccess: ask,
-            );
+        return _state(
+          context,
+          LibraryPickerStatus.denied(
+            ask: _access.ask,
+            onCamera: switch (widget.onCamera) {
+              final open? => () => unawaited(_camera.run(open)),
+              null => null,
+            },
+          ),
+        );
       case LibraryAccess.limited || LibraryAccess.partial || LibraryAccess.full:
         break;
     }
     final albums = _choice.albums;
+    if (albums == null) {
+      return _state(context, switch (_choice.error) {
+        final error? => LibraryPickerStatus.failed(
+          access: access,
+          error: error,
+          retry: () => _retry.run(_choice.reload),
+        ),
+        null => LibraryPickerStatus.loading(access: access),
+      });
+    }
+    final tokens = widget.tokens;
     final album = _album;
     final pages = _pages;
-    final banners = <Widget>[
-      if (access == LibraryAccess.limited)
-        _Banner(
-          key: const ValueKey('mpx-limited-banner'),
-          text: labels.limitedText,
-          action: labels.manage,
-          tokens: tokens,
-          onTap: () => unawaited(_manage(context)),
-        ),
-      if (access == LibraryAccess.partial)
-        _Banner(
-          key: const ValueKey('mpx-partial-banner'),
-          text: labels.partialText,
-          action: labels.manage,
-          tokens: tokens,
-          onTap: () => unawaited(widget.library.manageSelected()),
-        ),
-      if (ios && widget.cameraDenied)
-        _Banner(
-          key: const ValueKey('mpx-camera-denied-banner'),
-          text: labels.cameraDeniedText,
-          action: labels.openSettings,
-          tokens: tokens,
-          onTap: () => unawaited(widget.library.openSettings()),
-        ),
-    ];
-    if (albums == null || album == null || pages == null) {
-      return Column(
-        children: [
-          ...banners,
-          Expanded(child: _Loading(tokens: tokens)),
-        ],
+    final banners = _banners(context, access);
+    if (album == null || pages == null) {
+      return _state(
+        context,
+        LibraryPickerStatus.empty(access: access, banners: banners),
       );
     }
     final header = widget.albumChoice == null
@@ -666,20 +687,27 @@ class LibraryPickerState extends State<LibraryPicker> {
       swipeSelects: widget.swipeSelects,
       viewerOpen: _viewerOpen,
       active: widget.active,
+      leading: banners,
+      press: widget.press,
     );
     return ColoredBox(
       color: tokens.background,
       child: Column(
         children: [
           ?header,
-          ...banners,
           Expanded(
             child:
                 album.count == 0 &&
                     pages.total == 0 &&
                     (widget.captures?.value.isEmpty ?? true)
-                ? host(LibraryPickerEmpty(access: access, album: album)) ??
-                      _Message(text: labels.empty, tokens: tokens)
+                ? _state(
+                    context,
+                    LibraryPickerStatus.empty(
+                      access: access,
+                      album: album,
+                      banners: banners,
+                    ),
+                  )
                 : ViewerOriginScope(
                     key: _origins,
                     source: _gallery,
@@ -702,346 +730,70 @@ class LibraryPickerState extends State<LibraryPicker> {
     );
   }
 
-  // The system prompt; still denied after it, the app's settings, where
-  // access is granted.
-  Future<void> _askAccess() async {
-    await widget.library.requestAccess();
-    if (widget.library.access.value == LibraryAccess.denied) {
-      await widget.library.openSettings();
-    }
-  }
+  Widget _state(BuildContext context, LibraryPickerStatus status) =>
+      widget.statusBuilder?.call(context, status) ??
+      LibraryPickerStatusView(
+        status: status,
+        labels: widget.stateLabels,
+        notAllowedText: widget.notAllowedText,
+        policy: widget.policy,
+        tokens: widget.tokens,
+        press: widget.press,
+        controller: widget.controller,
+        physics: widget.physics,
+        chrome: widget.chromeOverGrid,
+      );
 
-  Future<void> _manage(BuildContext context) async {
-    final labels = widget.stateLabels;
-    final text = MpxTextRoot.styleOf(context);
-    final choice = await Navigator.of(context).push<int>(
-      PageRouteBuilder<int>(
-        opaque: false,
-        barrierDismissible: true,
-        barrierColor: const Color(0x55000000),
-        pageBuilder: (context, _, _) => MpxTextRoot.over(
-          text,
-          _ManageMenu(labels: labels, tokens: widget.tokens),
+  // Everything the items leave out, one under another; null for nothing.
+  Widget? _banners(BuildContext context, LibraryAccess access) {
+    final banners = <LibraryPickerBanner>[
+      if (access == LibraryAccess.limited)
+        LibraryPickerBanner.limited(
+          selectMore: _access.selectMore,
+          openSettings: _access.openSettings,
         ),
-      ),
-    );
-    switch (choice) {
-      case 0:
-        await widget.library.manageSelected();
-      case 1:
-        await widget.library.openSettings();
-    }
-  }
-}
-
-class _Loading extends StatefulWidget {
-  const _Loading({required this.tokens});
-
-  final LibraryGridTokens tokens;
-
-  @override
-  State<_Loading> createState() => _LoadingState();
-}
-
-class _LoadingState extends State<_Loading>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _spin = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _spin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: widget.tokens.background,
-    child: Center(
-      child: RotationTransition(
-        key: const ValueKey('mpx-picker-loading'),
-        turns: _spin,
-        child: CustomPaint(
-          size: const Size.square(28),
-          painter: _Arc(widget.tokens.accent),
-        ),
-      ),
-    ),
-  );
-}
-
-class _Arc extends CustomPainter {
-  const _Arc(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawArc(
-    Offset.zero & size,
-    0,
-    math.pi * 1.4,
-    false,
-    Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round,
-  );
-
-  @override
-  bool shouldRepaint(_Arc old) => old.color != color;
-}
-
-class _Message extends StatelessWidget {
-  const _Message({required this.text, required this.tokens});
-
-  final String text;
-  final LibraryGridTokens tokens;
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: tokens.background,
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          text,
-          style: tokens.secondaryText,
-          textAlign: TextAlign.center,
-        ),
-      ),
-    ),
-  );
-}
-
-class _Button extends StatelessWidget {
-  const _Button({
-    required this.label,
-    required this.tokens,
-    this.onTap,
-    super.key,
-  });
-
-  final String label;
-  final LibraryGridTokens tokens;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: label,
-    onTap: onTap,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: tokens.accent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(label, style: tokens.text),
-      ),
-    ),
-  );
-}
-
-class _Denied extends StatelessWidget {
-  const _Denied({
-    required this.ios,
-    required this.labels,
-    required this.tokens,
-    required this.onAccess,
-    this.onCamera,
-  });
-
-  final bool ios;
-  final LibraryPickerLabels labels;
-  final LibraryGridTokens tokens;
-  final Future<void> Function() onAccess;
-  final VoidCallback? onCamera;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Column(
+      if (access == LibraryAccess.partial)
+        LibraryPickerBanner.partial(selectMore: _access.selectMore),
+      if (widget.cameraDenied && !widget.policy.keepsDeniedCameraSlot)
+        LibraryPickerBanner.cameraDenied(openSettings: _access.openSettings),
+    ];
+    if (banners.isEmpty) return null;
+    return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          labels.deniedTitle,
-          style: tokens.title,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          labels.deniedText,
-          style: tokens.secondaryText,
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: 16),
+        for (final banner in banners)
+          widget.bannerBuilder?.call(context, banner) ??
+              LibraryPickerBannerView(
+                banner: banner,
+                labels: widget.stateLabels,
+                tokens: widget.tokens,
+                press: widget.press,
+                onManage: _manage,
+              ),
       ],
     );
-    if (ios) {
-      // A placeholder with Open Settings, beside a camera tile.
-      return ColoredBox(
-        color: tokens.background,
-        child: Column(
-          children: [
-            if (onCamera != null)
-              Align(
-                alignment: AlignmentDirectional.topStart,
-                child: GestureDetector(
-                  key: const ValueKey('mpx-denied-camera-tile'),
-                  onTap: onCamera,
-                  child: Container(
-                    width: 120,
-                    height: 120,
-                    margin: const EdgeInsets.all(1),
-                    color: tokens.cameraSlotBackground,
-                    alignment: Alignment.center,
-                    child: Text(labels.camera, style: tokens.text),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      text,
-                      _Button(
-                        key: const ValueKey('mpx-denied-settings'),
-                        label: labels.openSettings,
-                        tokens: tokens,
-                        onTap: () => unawaited(onAccess()),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return ColoredBox(
-      color: tokens.background,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              text,
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  if (onCamera != null)
-                    _Button(
-                      key: const ValueKey('mpx-denied-camera'),
-                      label: labels.camera,
-                      tokens: tokens,
-                      onTap: onCamera,
-                    ),
-                  _Button(
-                    key: const ValueKey('mpx-denied-access'),
-                    label: labels.allowAccess,
-                    tokens: tokens,
-                    onTap: () => unawaited(onAccess()),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
-}
 
-class _Banner extends StatelessWidget {
-  const _Banner({
-    required this.text,
-    required this.action,
-    required this.tokens,
-    required this.onTap,
-    super.key,
-  });
+  // One menu at a time: the banner stays under it.
+  void _manage(BuildContext context, LibraryPickerBanner$Limited banner) {
+    Future<void> manage() async {
+      final choice = await LibraryManageMenu.show(
+        context,
+        labels: widget.stateLabels,
+        tokens: widget.tokens,
+        press: widget.press,
+      );
+      switch (choice) {
+        case LibraryManageChoice.selectMore:
+          await banner.selectMore();
+        case LibraryManageChoice.changeSettings:
+          await banner.openSettings();
+        case null:
+          return;
+      }
+    }
 
-  final String text;
-  final String action;
-  final LibraryGridTokens tokens;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: '$text, $action',
-    onTap: onTap,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: ColoredBox(
-        color: tokens.bannerFill,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            children: [
-              Expanded(child: Text(text, style: tokens.secondaryText)),
-              const SizedBox(width: 12),
-              Text(
-                action.toUpperCase(),
-                style: tokens.text.copyWith(color: tokens.accent),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _ManageMenu extends StatelessWidget {
-  const _ManageMenu({required this.labels, required this.tokens});
-
-  final LibraryPickerLabels labels;
-  final LibraryGridTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget item(int value, String label) => GestureDetector(
-      key: ValueKey('mpx-manage-$value'),
-      behavior: HitTestBehavior.opaque,
-      onTap: () => Navigator.of(context).pop(value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        child: Text(label, style: tokens.text),
-      ),
-    );
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: SafeArea(
-        child: Container(
-          margin: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: tokens.menuFill,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              item(0, labels.selectMore),
-              item(1, labels.changeSettings),
-            ],
-          ),
-        ),
-      ),
-    );
+    unawaited(_menu.run(manage));
   }
 }

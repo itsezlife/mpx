@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mpx_library/mpx_library.dart';
 
 /// How a swipe across the grid selects cells.
 enum SwipeSelectRule {
@@ -25,6 +26,18 @@ enum CameraSlotPlacement {
   allMediaAlbumAtThreeColumns,
 }
 
+/// What a control that asks for library access does.
+enum LibraryAccessStep {
+  /// Shows the system's prompt.
+  prompt,
+
+  /// Opens the app's settings, where access is granted.
+  settings,
+
+  /// Nothing: there is nothing to ask for.
+  none,
+}
+
 /// The per-platform values of the library grid: columns, gaps, corners, the
 /// check, the selection motion, badges, swipe select and the camera slot.
 ///
@@ -39,6 +52,8 @@ enum CameraSlotPlacement {
 /// | Swipe select | long press, then drag | horizontal pan from x > 44 |
 /// | Camera slot | all-media album | all-media album at 3 columns |
 /// | Changes while the viewer is open | deferred | applied |
+/// | A denied access | is asked for again, then the settings | the settings |
+/// | Press feedback on a check | none | yes |
 @immutable
 final class LibraryGridPolicy {
   /// Creates a policy.
@@ -81,6 +96,8 @@ final class LibraryGridPolicy {
     this.videoPlayMark = false,
     this.viewerTapSelects = true,
     this.captureViewerEvery,
+    this.repeatsPrompt = true,
+    this.checkPress = false,
   });
 
   /// Android's values.
@@ -144,6 +161,8 @@ final class LibraryGridPolicy {
     viewerCheckSize: 29,
     viewerInfoLine: false,
     captureViewerEvery: 10,
+    repeatsPrompt: false,
+    checkPress: true,
   );
 
   /// [$IOS] on iOS and macOS, [$Android] elsewhere.
@@ -277,6 +296,49 @@ final class LibraryGridPolicy {
   /// Besides the first capture, every how many captures the viewer opens on
   /// the newest (the 10th, 20th, … on iOS); null for the first only.
   final int? captureViewerEvery;
+
+  /// Whether the system may prompt again for an access the user denied
+  /// (`$Android`: until the denial is for good); otherwise only the settings
+  /// change it.
+  final bool repeatsPrompt;
+
+  /// Whether a cell's check shows a press (`$IOS`); the pictures and the
+  /// camera slot never do.
+  final bool checkPress;
+
+  /// What asking for more access takes at [access].
+  ///
+  /// | Access | [$Android] | [$IOS] |
+  /// | --- | --- | --- |
+  /// | not determined | prompt | prompt |
+  /// | denied | prompt | settings |
+  /// | restricted | none | none |
+  /// | limited, partial, full | none | none |
+  LibraryAccessStep accessStep(LibraryAccess access) => switch (access) {
+    LibraryAccess.notDetermined => LibraryAccessStep.prompt,
+    LibraryAccess.denied when repeatsPrompt => LibraryAccessStep.prompt,
+    LibraryAccess.denied => LibraryAccessStep.settings,
+    LibraryAccess.restricted ||
+    LibraryAccess.limited ||
+    LibraryAccess.partial ||
+    LibraryAccess.full => LibraryAccessStep.none,
+  };
+
+  /// What follows a [LibraryAccessStep.prompt] that ended at [access]. The
+  /// settings, when still denied and the system never [prompted]: the user
+  /// tapped and saw nothing. After a prompt the user answered, nothing.
+  LibraryAccessStep accessStepAfterPrompt(
+    LibraryAccess access, {
+    required bool prompted,
+  }) => switch (access) {
+    LibraryAccess.denied when !prompted => LibraryAccessStep.settings,
+    LibraryAccess.denied ||
+    LibraryAccess.notDetermined ||
+    LibraryAccess.restricted ||
+    LibraryAccess.limited ||
+    LibraryAccess.partial ||
+    LibraryAccess.full => LibraryAccessStep.none,
+  };
 
   /// Whether the [count]th capture opens the viewer.
   bool opensViewerOnCapture(int count) {

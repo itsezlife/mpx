@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_ui/src/files/file_badge.dart';
-import 'package:mpx_ui/src/files/file_press.dart';
 import 'package:mpx_ui/src/files/file_row_style.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/text/middle_elided_text.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
@@ -72,7 +72,7 @@ class FileRow extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   /// Builds the press feedback; null for the stock highlight.
-  final FilePressBuilder? press;
+  final MpxPressBuilder? press;
 
   /// Measures and type.
   final FileRowStyle style;
@@ -120,9 +120,9 @@ class FileRow extends StatelessWidget {
       ],
     );
     if (pressable) {
-      row = (press ?? FilePress.highlight)(
+      row = (press ?? MpxPress.highlight)(
         context,
-        FilePress(
+        MpxPress(
           onTap: onTap,
           onLongPress: onLongPress,
           color: tokens.pressed,

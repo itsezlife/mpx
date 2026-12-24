@@ -1,20 +1,19 @@
 import 'package:flutter/widgets.dart';
 
-/// Builds the press feedback of a file browser's control, for a host that
-/// has an ink of its own: a widget that draws [FilePress.child], calls
-/// [FilePress.onTap] and [FilePress.onLongPress], and shows the press.
+/// Builds the press feedback of a control, for a host that
+/// has an ink of its own: a widget that draws [MpxPress.child], calls
+/// [MpxPress.onTap] and [MpxPress.onLongPress], and shows the press.
 ///
 /// The control names itself to assistive technology around what the builder
 /// returns, so the builder adds no semantics.
-typedef FilePressBuilder =
-    Widget Function(BuildContext context, FilePress press);
+typedef MpxPressBuilder = Widget Function(BuildContext context, MpxPress press);
 
-/// A control of the file browser (a row, a header button) as its
-/// [FilePressBuilder] gets it.
+/// A tappable control (a row, a header button, a banner's action) as its
+/// [MpxPressBuilder] gets it.
 @immutable
-final class FilePress {
+final class MpxPress {
   /// Describes a control.
-  const FilePress({
+  const MpxPress({
     required this.child,
     required this.color,
     this.radius = BorderRadius.zero,
@@ -43,14 +42,14 @@ final class FilePress {
 
   /// The stock feedback: [color] over the control while the finger is down,
   /// faded after.
-  static Widget highlight(BuildContext context, FilePress press) =>
+  static Widget highlight(BuildContext context, MpxPress press) =>
       _PressHighlight(press);
 }
 
 class _PressHighlight extends StatefulWidget {
   const _PressHighlight(this.press);
 
-  final FilePress press;
+  final MpxPress press;
 
   @override
   State<_PressHighlight> createState() => _PressHighlightState();
@@ -83,7 +82,7 @@ class _PressHighlightState extends State<_PressHighlight>
 
   @override
   Widget build(BuildContext context) {
-    final FilePress(:onTap, :onLongPress, :radius, :color, :child) =
+    final MpxPress(:onTap, :onLongPress, :radius, :color, :child) =
         widget.press;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -97,7 +96,7 @@ class _PressHighlightState extends State<_PressHighlight>
         children: [
           Positioned.fill(
             child: FadeTransition(
-              key: const ValueKey('mpx-file-press'),
+              key: const ValueKey('mpx-press'),
               opacity: _press,
               child: DecoratedBox(
                 decoration: BoxDecoration(color: color, borderRadius: radius),

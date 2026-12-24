@@ -7,6 +7,7 @@ import 'package:mpx_ui/src/library/library_grid_diagnostics.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 
 /// One cell of the library grid: the thumbnail through the asset cache, the
@@ -33,6 +34,7 @@ class LibraryGridCell extends StatelessWidget {
     this.originIndex,
     this.highQuality = false,
     this.tapSelects = false,
+    this.press,
     super.key,
   });
 
@@ -86,7 +88,28 @@ class LibraryGridCell extends StatelessWidget {
   /// reader says so.
   final bool tapSelects;
 
+  /// The press feedback of the check, where the policy shows one
+  /// ([LibraryGridPolicy.checkPress]); null for the stock highlight. The
+  /// picture shows none.
+  final MpxPressBuilder? press;
+
   bool get _selected => order != null;
+
+  Widget _pressable(BuildContext context, Widget check) => policy.checkPress
+      ? (press ?? MpxPress.highlight)(
+          context,
+          MpxPress(
+            onTap: onToggle,
+            color: tokens.pressed,
+            radius: BorderRadius.circular(policy.checkHitSize / 2),
+            child: check,
+          ),
+        )
+      : GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onToggle,
+          child: check,
+        );
 
   // The check and the marks fade out while the viewer shows this item, and
   // back once it leaves it: paged on, or the close landed in the cell.
@@ -176,10 +199,9 @@ class LibraryGridCell extends StatelessWidget {
             label: labels.select,
             value: order?.toString(),
             onTap: onToggle,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onToggle,
-              child: Align(
+            child: _pressable(
+              context,
+              Align(
                 alignment: AlignmentDirectional.topEnd,
                 child: Padding(
                   padding: EdgeInsets.all(

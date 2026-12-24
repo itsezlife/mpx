@@ -65,6 +65,7 @@ class FileBrowserTitle extends StatelessWidget {
         policy: controller.policy.grid,
         tokens: tokens,
         albumMenu: albumMenu,
+        press: skin.press,
         child: _name(context, level),
       ),
     _ => _name(context, level),

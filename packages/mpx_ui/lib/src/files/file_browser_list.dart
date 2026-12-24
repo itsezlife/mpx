@@ -21,7 +21,7 @@ import 'package:mpx_ui/src/files/file_placeholder_rows.dart';
 import 'package:mpx_ui/src/files/file_row.dart';
 import 'package:mpx_ui/src/files/file_scroll_view.dart';
 import 'package:mpx_ui/src/files/file_section_slivers.dart';
-import 'package:mpx_ui/src/files/file_tap_guard.dart';
+import 'package:mpx_ui/src/press/request_guard.dart';
 
 /// Builds the gallery level of a file browser (a `FileGalleryLevel`). It
 /// scrolls on a controller of its own, never on
@@ -146,8 +146,8 @@ class _FileBrowserListState extends State<FileBrowserList>
     vsync: this,
     value: 1,
   );
-  final FileTapGuard _hostActions = FileTapGuard();
-  final FileTapGuard _moved = FileTapGuard();
+  final RequestGuard _hostActions = RequestGuard();
+  final RequestGuard _moved = RequestGuard();
 
   FileBrowserController get _browser => widget.controller;
 
@@ -271,11 +271,11 @@ class _FilesView extends StatelessWidget {
   final bool shown;
 
   /// Guards what the host's own actions do.
-  final FileTapGuard hostActions;
+  final RequestGuard hostActions;
 
   /// Closed after a tap that took a row away: the next tap of a burst would
   /// act on the row that moved up into its place.
-  final FileTapGuard moved;
+  final RequestGuard moved;
 
   FileBrowserController get _browser => list.controller;
 

@@ -48,7 +48,7 @@
 /// `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField` draw
 /// the browser piece by piece, with the host's `FileBrowserSkin`: its
 /// `FileBrowserStyle`, `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
-/// press feedback (`FilePressBuilder`). A builder gives the gallery level:
+/// press feedback (`MpxPressBuilder`). A builder gives the gallery level:
 /// `FileGalleryLevel`, the library grid picking items as files.
 library;
 
@@ -79,7 +79,6 @@ export 'src/files/file_gallery_level.dart';
 export 'src/files/file_gallery_selection.dart';
 export 'src/files/file_level_transition.dart';
 export 'src/files/file_pick.dart';
-export 'src/files/file_press.dart';
 export 'src/files/file_row.dart';
 export 'src/files/file_row_style.dart';
 export 'src/files/file_size_labels.dart';
@@ -91,6 +90,7 @@ export 'src/gallery/gallery_pager.dart';
 export 'src/gallery/gallery_pager_physics.dart';
 export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
 export 'src/library/edge_auto_scroll.dart';
+export 'src/library/library_access_session.dart';
 export 'src/library/library_album_choice.dart';
 export 'src/library/library_album_menu.dart';
 export 'src/library/library_album_switcher.dart';
@@ -102,6 +102,7 @@ export 'src/library/library_grid_policy.dart';
 export 'src/library/library_grid_tokens.dart';
 export 'src/library/library_pages.dart';
 export 'src/library/library_picker.dart';
+export 'src/library/library_picker_banner.dart';
 export 'src/library/library_picker_status.dart';
 export 'src/library/library_player_sources.dart';
 export 'src/library/picker_captures.dart';
@@ -110,6 +111,8 @@ export 'src/library/picker_selection_preview.dart';
 export 'src/library/picker_strip_controller.dart';
 export 'src/library/picker_viewer.dart';
 export 'src/menu/presented_menu.dart';
+export 'src/press/mpx_press.dart';
+export 'src/press/request_guard.dart';
 export 'src/text/middle_elided_text.dart';
 export 'src/viewer/gallery_source.dart';
 export 'src/viewer/media_viewer.dart';

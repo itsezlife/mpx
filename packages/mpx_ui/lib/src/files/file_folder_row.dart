@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
-import 'package:mpx_ui/src/files/file_press.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// A root, a folder or a host's action as a row: a glyph, on a disc where
@@ -49,9 +49,9 @@ class FileFolderRow extends StatelessWidget {
         child: MpxTextRoot.wrap(
           context,
           Builder(
-            builder: (context) => (press ?? FilePress.highlight)(
+            builder: (context) => (press ?? MpxPress.highlight)(
               context,
-              FilePress(
+              MpxPress(
                 onTap: onTap,
                 color: tokens.row.pressed,
                 child: _content(tokens, subtitle),

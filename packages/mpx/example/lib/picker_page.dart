@@ -78,6 +78,8 @@ class _PickerPageState extends State<PickerPage> {
     cameraAlbum: 'Camera',
     favourites: 'Favourites',
     empty: 'No photos or videos yet',
+    failed: 'Your photos could not be read.',
+    retry: 'Try again',
     deniedTitle: 'Access to media',
     deniedText: 'Allow access to your photos and videos to pick them.',
     allowAccess: 'Allow access',

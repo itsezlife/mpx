@@ -5,9 +5,9 @@ import 'package:mpx_ui/src/files/file_browser_level.dart';
 import 'package:mpx_ui/src/files/file_browser_notice.dart';
 import 'package:mpx_ui/src/files/file_browser_policy.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
-import 'package:mpx_ui/src/files/file_press.dart';
 import 'package:mpx_ui/src/files/file_row_style.dart';
 import 'package:mpx_ui/src/files/file_size_labels.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 
 /// What a host gives a file browser's widgets to look and speak like its
 /// own: the list, the header and the search field take the same one.
@@ -38,7 +38,7 @@ final class FileBrowserSkin {
 
   /// The press feedback of the rows and buttons; null for the stock
   /// highlight.
-  final FilePressBuilder? press;
+  final MpxPressBuilder? press;
 
   /// The host's picture for a stock notice, in place of its glyph and above
   /// the same words: it fills the square of [FileNoticeStyle.glyphExtent],

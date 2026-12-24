@@ -9,7 +9,7 @@ import 'package:mpx_ui/src/files/file_browser_skin.dart';
 import 'package:mpx_ui/src/files/file_browser_style.dart';
 import 'package:mpx_ui/src/files/file_browser_title.dart';
 import 'package:mpx_ui/src/files/file_glyph_button.dart';
-import 'package:mpx_ui/src/files/file_tap_guard.dart';
+import 'package:mpx_ui/src/press/request_guard.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// The header of a file browser: back, the shown level's title, and the
@@ -50,7 +50,7 @@ class FileBrowserHeader extends StatefulWidget {
 }
 
 class _FileBrowserHeaderState extends State<FileBrowserHeader> {
-  final FileTapGuard _hostBack = FileTapGuard();
+  final RequestGuard _hostBack = RequestGuard();
 
   @override
   void dispose() {

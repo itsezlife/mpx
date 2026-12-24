@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/files/file_browser_glyph.dart';
 import 'package:mpx_ui/src/files/file_browser_skin.dart';
-import 'package:mpx_ui/src/files/file_press.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 
 /// A button of a file browser's header or search field: a glyph in a box,
 /// with round ends.
@@ -46,9 +46,9 @@ class FileGlyphButton extends StatelessWidget {
     label: label,
     onTap: onTap,
     child: ExcludeSemantics(
-      child: (skin.press ?? FilePress.highlight)(
+      child: (skin.press ?? MpxPress.highlight)(
         context,
-        FilePress(
+        MpxPress(
           onTap: onTap,
           color: skin.tokens.row.pressed,
           radius: BorderRadius.circular(size.shortestSide / 2),

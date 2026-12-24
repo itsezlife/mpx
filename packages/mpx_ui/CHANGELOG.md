@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- `LibraryPicker`: every state (waiting, denied, restricted, not allowed, an
+  empty album) scrolls on the grid's controller and stands between
+  `chromeOverGrid` and the bottom padding, so a sheet around it moves with a
+  drag on them and the host's bars cover nothing.
+- `LibraryPickerStatus` has three more cases, which a `switch` over it must
+  take: `LibraryPickerUndetermined`, `LibraryPickerLoading`, and
+  `LibraryPickerFailed` (`error`, `retry`) for albums that could not be read,
+  where the spinner turned for ever (`LibraryAlbumChoice.error`). Each has a
+  factory on the sealed type. `LibraryPickerEmpty.album` is null for a library
+  without albums, and `banners` is what the host places over its empty state.
+- `LibraryPicker.bannerBuilder` (and on `FileGalleryLevel` and
+  `FileBrowserGallery`): a host draws the limited, partial and camera-denied
+  banners, each a `LibraryPickerBanner` with what acting on it takes. The
+  banners scroll with the grid (`LibraryGrid.leading`).
+- `press` on `LibraryPicker`, `LibraryGrid`, `LibraryGridCell`,
+  `LibraryAlbumSwitcher`, `FileGalleryLevel` and `FileGalleryTitle`: the
+  host's press feedback on the switcher, the states' buttons, the banners and,
+  by `LibraryGridPolicy.checkPress`, the checks. Pictures and the camera slot
+  show none. Without it the stock highlight shows.
+- `LibraryAccessSession`: what the picker asks the system for, without
+  widgets, one request at a time. `LibraryGridPolicy.accessStep` and
+  `accessStepAfterPrompt` are its table: on Android a denied access is asked
+  for again, and the settings open only once the system no longer prompts.
+- `RequestGuard`: one of a burst of taps runs, none while it is under way. The
+  camera slot, the states' buttons, the banners and their menu are behind one.
+- `LibraryPickerLabels.failed` and `retry` (required);
+  `LibraryGridTokens.pressed` and `buttonText`.
 - `LibraryAlbumSwitcher`: its own album list takes the covers' cache from
   around the switcher; it broke where the app's navigator had none above it.
 - `FileBrowserList`: an empty, no-results or no-access state stands in the
@@ -10,7 +37,7 @@
   colour of its extension's family, the name cut in the middle, a subtitle,
   a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`
   and `$IOS` and the host's `FileRowTokens`.
-- `FileRow.press`, a `FilePressBuilder`: a host puts its own ink on the row in
+- `FileRow.press`, a `MpxPressBuilder`: a host puts its own ink on the row in
   place of the stock highlight.
 - `MiddleElidedText`: a text cut in the middle, by grapheme, at most a given
   number of lines. `FileSizeLabels`: a file size in the host's units.

@@ -18,7 +18,7 @@ void main() {
     WidgetTester tester, {
     bool hostBack = true,
     TextDirection direction = TextDirection.ltr,
-    FilePressBuilder? press,
+    MpxPressBuilder? press,
     Widget? Function(BuildContext, FileBrowserLevel)? title,
   }) async {
     final browser = BrowserPump(tester)

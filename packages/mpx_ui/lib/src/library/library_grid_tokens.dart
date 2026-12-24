@@ -34,6 +34,8 @@ final class LibraryGridTokens {
     this.accent = const Color(0xFF3390EC),
     this.bannerFill = const Color(0xFF1F1F1F),
     this.menuFill = const Color(0xFF2A2A2A),
+    this.pressed = const Color(0x1FFFFFFF),
+    this.buttonText,
   });
 
   /// Behind the cells.
@@ -93,6 +95,12 @@ final class LibraryGridTokens {
 
   /// Behind the album menu.
   final Color menuFill;
+
+  /// Over a control while it is pressed.
+  final Color pressed;
+
+  /// The words on a button filled with [accent]; [text] when null.
+  final TextStyle? buttonText;
 }
 
 /// The host's words for the library grid, read by screen readers and shown
@@ -172,6 +180,8 @@ final class LibraryPickerLabels {
     required this.cameraAlbum,
     required this.favourites,
     required this.empty,
+    required this.failed,
+    required this.retry,
     required this.deniedTitle,
     required this.deniedText,
     required this.allowAccess,
@@ -203,6 +213,12 @@ final class LibraryPickerLabels {
 
   /// An album with nothing in it.
   final String empty;
+
+  /// The state in which the library could not be read.
+  final String failed;
+
+  /// The button that reads it again.
+  final String retry;
 
   /// The denied state's title.
   final String deniedTitle;

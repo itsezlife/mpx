@@ -9,7 +9,9 @@ import 'package:mpx_ui/src/library/library_album_switcher.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_picker.dart';
+import 'package:mpx_ui/src/library/library_picker_banner.dart';
 import 'package:mpx_ui/src/library/library_picker_status.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// What a file browser shows its gallery root with. The grid's platform form
@@ -24,6 +26,7 @@ final class FileBrowserGallery {
     this.tokens = const LibraryGridTokens(),
     this.albumMenu,
     this.statusBuilder,
+    this.bannerBuilder,
   });
 
   /// The media library shown.
@@ -44,6 +47,10 @@ final class FileBrowserGallery {
 
   /// Draws the states without a grid; see [FileGalleryLevel.statusBuilder].
   final LibraryPickerStatusBuilder? statusBuilder;
+
+  /// Draws the banners over the grid's items; see
+  /// [FileGalleryLevel.bannerBuilder].
+  final LibraryPickerBannerBuilder? bannerBuilder;
 }
 
 /// The gallery level of a file browser (`FileBrowserLevel$Gallery`): the
@@ -76,6 +83,8 @@ class FileGalleryLevel extends StatefulWidget {
     this.physics,
     this.scrollController,
     this.statusBuilder,
+    this.bannerBuilder,
+    this.press,
     super.key,
   });
 
@@ -115,10 +124,18 @@ class FileGalleryLevel extends StatefulWidget {
   /// level's list holds: both are on screen while the level changes.
   final ScrollController? scrollController;
 
-  /// Draws a state without a grid (denied, restricted, an empty album) in
-  /// place of the picker's own; see [LibraryPicker.statusBuilder]. No grid
+  /// Draws a state without a grid (loading, failed, denied, restricted, an
+  /// empty album) in place of the picker's own; see [LibraryPicker.statusBuilder]. No grid
   /// holds [scrollController] then, so the host's state may scroll on it.
   final LibraryPickerStatusBuilder? statusBuilder;
+
+  /// Draws a banner (limited or partial access) in place of the picker's
+  /// own; see [LibraryPicker.bannerBuilder].
+  final LibraryPickerBannerBuilder? bannerBuilder;
+
+  /// The press feedback of the level's controls; null for the stock
+  /// highlight.
+  final MpxPressBuilder? press;
 
   @override
   State<FileGalleryLevel> createState() => _FileGalleryLevelState();
@@ -189,6 +206,8 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
       physics: widget.physics,
       controller: widget.scrollController,
       statusBuilder: widget.statusBuilder,
+      bannerBuilder: widget.bannerBuilder,
+      press: widget.press,
     ),
   );
 }
@@ -210,6 +229,7 @@ class FileGalleryTitle extends StatelessWidget {
     this.policy = LibraryGridPolicy.$Android,
     this.tokens = const LibraryGridTokens(),
     this.albumMenu,
+    this.press,
     super.key,
   });
 
@@ -229,6 +249,9 @@ class FileGalleryTitle extends StatelessWidget {
   /// when null.
   final LibraryAlbumMenuPresenter? albumMenu;
 
+  /// The switcher's press feedback; null for the stock highlight.
+  final MpxPressBuilder? press;
+
   /// The title without an album.
   final Widget child;
 
@@ -246,6 +269,7 @@ class FileGalleryTitle extends StatelessWidget {
           policy: policy,
           tokens: tokens,
           presentMenu: albumMenu,
+          press: press,
         ),
         _ => child,
       },

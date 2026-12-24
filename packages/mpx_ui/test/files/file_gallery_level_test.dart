@@ -553,6 +553,8 @@ void main() {
             LibraryPickerRestricted() => 'host restricted',
             LibraryPickerEmpty() => 'host empty',
             LibraryPickerNotAllowed() => 'host not allowed',
+            LibraryPickerUndetermined() || LibraryPickerLoading() => '',
+            LibraryPickerFailed() => 'host failed',
           });
         },
       );

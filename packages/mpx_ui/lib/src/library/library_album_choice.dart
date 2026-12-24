@@ -23,9 +23,11 @@ final class LibraryAlbumChoice extends ChangeNotifier {
 
   List<LibraryAlbum>? _albums;
   LibraryAlbum? _selected;
+  Object? _error;
   // What the listeners were told last.
   List<LibraryAlbum>? _toldAlbums;
   LibraryAlbum? _toldSelected;
+  Object? _toldError;
   int _reading = 0;
   bool _disposed = false;
 
@@ -36,6 +38,11 @@ final class LibraryAlbumChoice extends ChangeNotifier {
 
   /// The album shown; null exactly when [albums] is, or is empty.
   LibraryAlbum? get selected => library.access.value.canRead ? _selected : null;
+
+  /// What the last [reload] failed with, while no albums are held from
+  /// before it; null once another one starts, and while the library may not
+  /// be read.
+  Object? get error => library.access.value.canRead ? _error : null;
 
   /// Shows [album]; nothing for one that is not among [albums].
   void choose(LibraryAlbum album) {
@@ -51,9 +58,29 @@ final class LibraryAlbumChoice extends ChangeNotifier {
   /// Reads the albums again. The album shown stays while the library still
   /// has it, else the first one takes its place. Of readings that overlap
   /// the last one counts.
+  ///
+  /// A reading that fails is reported and leaves the albums as they were;
+  /// with none it is the [error]. The returned future never fails.
   Future<void> reload() async {
     final reading = ++_reading;
-    final read = await library.albums();
+    _error = null;
+    _tell();
+    final List<LibraryAlbum> read;
+    try {
+      read = await library.albums();
+    } on Object catch (error, stackTrace) {
+      if (_disposed || reading != _reading) return;
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'mpx_ui',
+          context: ErrorDescription('while reading the library albums'),
+        ),
+      );
+      if (_albums == null) _error = error;
+      return _tell();
+    }
     if (_disposed || reading != _reading) return;
     final shown = _selected?.id;
     _albums = List.unmodifiable(read);
@@ -68,13 +95,19 @@ final class LibraryAlbumChoice extends ChangeNotifier {
     _reading++;
     _albums = null;
     _selected = null;
+    _error = null;
     _tell();
   }
 
   void _tell() {
-    if (listEquals(albums, _toldAlbums) && selected == _toldSelected) return;
+    if (listEquals(albums, _toldAlbums) &&
+        selected == _toldSelected &&
+        error == _toldError) {
+      return;
+    }
     _toldAlbums = albums;
     _toldSelected = selected;
+    _toldError = error;
     notifyListeners();
   }
 

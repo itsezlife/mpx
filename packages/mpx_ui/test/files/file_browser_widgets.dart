@@ -64,7 +64,7 @@ final class BrowserPump {
 
   List<FileBrowserAction> actions = const [];
   FileBrowserLevelBuilder? gallery;
-  FilePressBuilder? press;
+  MpxPressBuilder? press;
   Widget? Function(BuildContext, FileBrowserNotice)? noticePicture;
   TextDirection direction = TextDirection.ltr;
   bool disableAnimations = false;

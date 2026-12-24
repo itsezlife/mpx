@@ -56,7 +56,7 @@ void main() {
     bool enabled = true,
     Widget? trailing,
     bool tappable = true,
-    FilePressBuilder? press,
+    MpxPressBuilder? press,
   }) => FileRow(
     name: name,
     subtitle: subtitle,
@@ -75,7 +75,7 @@ void main() {
   final badge = find.byType(FileBadge);
   final check = find.byKey(const ValueKey('mpx-file-check'));
   final tile = find.byKey(const ValueKey('mpx-file-tile'));
-  final press = find.byKey(const ValueKey('mpx-file-press'));
+  final press = find.byKey(const ValueKey('mpx-press'));
 
   double pressOf(WidgetTester tester) =>
       tester.widget<FadeTransition>(press).opacity.value;
@@ -248,7 +248,7 @@ void main() {
   testWidgets('a host\'s press builder takes the place of the highlight', (
     tester,
   ) async {
-    late FilePress given;
+    late MpxPress given;
     await pump(
       tester,
       row(

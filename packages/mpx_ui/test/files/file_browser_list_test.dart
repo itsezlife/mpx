@@ -693,7 +693,7 @@ void main() {
       };
     await browser.show();
     expect(built, greaterThanOrEqualTo(4));
-    expect(find.byKey(const ValueKey('mpx-file-press')), findsNothing);
+    expect(find.byKey(const ValueKey('mpx-press')), findsNothing);
     await browser.tap('Card');
     expect(find.text('Docs'), findsOneWidget);
   });
