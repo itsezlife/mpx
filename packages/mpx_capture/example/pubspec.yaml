@@ -26,6 +26,9 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # Reads single frames of what was exported.
+  mpx_player:
+    path: ../../mpx_player
 
 flutter:
   uses-material-design: true

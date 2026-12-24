@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.os.Build
+import dev.mpx.core.LayerProgram
 import java.io.File
 
 /**
@@ -31,6 +32,9 @@ internal object OverlayImage {
         }
         return straight(bitmap).also { bitmap.recycle() }
     }
+
+    /** The image at [path] at its own size, as [LayerProgram] blends it. */
+    fun loadPremultiplied(path: String): Bitmap = decode(path, premultiplied = true)
 
     /**
      * The sizes to scale an image through to reach [toWidth] by [toHeight]:

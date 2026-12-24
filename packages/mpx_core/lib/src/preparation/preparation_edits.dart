@@ -134,13 +134,13 @@ final class PreparationEdits {
       other.recipe == recipe &&
       other.settings == settings &&
       other.overlay == overlay &&
-      other.motion == motion &&
       other.still == still &&
+      other.motion == motion &&
       other.directory == directory;
 
   @override
   int get hashCode =>
-      Object.hash(recipe, settings, overlay, motion, still, directory);
+      Object.hash(recipe, settings, overlay, still, motion, directory);
 
   @override
   String toString() =>

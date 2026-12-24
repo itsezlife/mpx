@@ -83,14 +83,18 @@ final job = preparer.prepare(
 - The step is `edits.settings.videoStep`, then the intent's preset, then the
   source's own size and bitrate.
 - Applied: trim, mute, crop, free angle, quarter turns, mirror, colour changes
-  (`VideoTone.support` names the tools), the overlay.
+  (`VideoTone.support` names the tools), the overlay, what moves
+  (`edits.motion`).
   The result is SDR, at no more than 59 frames a second.
 - When only the end is trimmed or the sound removed and the H.264 source fits
   the step, its samples are copied. A trimmed start is always encoded: a copy
   would keep the cut frames in the file, hidden but readable.
 - Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
   never sent without them: any on Windows, Linux and the web; a colour
-  tool for stills, a cutout and moving content everywhere.
+  tool for stills and a cutout everywhere. A file of theirs that is gone or
+  damaged fails with `missingFile` or `damagedFile`.
+- A photo whose `edits.motion` has a `picture` becomes a short video without
+  sound, with `PreparationIntent.photo()` too: look at the result's `kind`.
 - The recipe's cover is a still of its own and is left to the host.
 
 A host that hands preparation to a user such as a publish job passes
@@ -319,6 +323,8 @@ cd example
 flutter test integration_test/transcoder_test.dart -d macos
 flutter test integration_test/capture_cache_test.dart -d macos
 flutter test integration_test/pixel_encoder_test.dart -d macos
+flutter test integration_test/video_edit_test.dart -d macos
+flutter test integration_test/moving_overlay_test.dart -d macos
 flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
 ```

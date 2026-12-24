@@ -14,35 +14,30 @@ import java.nio.ByteOrder
  * is on the thread of one context, the one it was made on.
  */
 class ToneProgram(context: Context) {
-    private val program: Int
+    private val program = GlesProgram(context, "tone")
+    private val place = program.attribute("aPlace")
     private val table: Int
-    private val place: Int
-    private val locations = HashMap<String, Int>()
     private val corners = floats(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
     private var uploaded: ByteArray? = null
 
     init {
-        fun text(name: String) =
-            context.assets.open("mpx/$name").bufferedReader().use { it.readText() }
-        program = link(text("tone.vert"), text("tone.frag"))
-        place = GLES20.glGetAttribLocation(program, "aPlace")
         val names = IntArray(1)
         GLES20.glGenTextures(1, names, 0)
         table = names[0]
         // A sampler needs a texture with pixels, also one that is not read.
         upload(null)
-        check("prepare")
+        program.check("prepare")
     }
 
     /** Draws the 2D [texture], a whole frame, over the whole of the bound framebuffer. */
     fun draw(texture: Int, tone: VideoTone) {
-        GLES20.glUseProgram(program)
+        program.use()
         tone.table?.let { if (!it.contentEquals(uploaded)) upload(it) }
-        sample(0, "uPicture", texture)
-        sample(1, "uCurveTable", table)
+        program.sample(0, "uPicture", texture)
+        program.sample(1, "uCurveTable", table)
         tone.forEachUniform { name, numbers ->
-            // -1 for grain, which no video has; OpenGL ignores it.
-            val location = location(name)
+            // None for grain, which no video has.
+            val location = program.uniform(name)
             when (numbers.size) {
                 1 -> GLES20.glUniform1fv(location, 1, numbers, 0)
                 else -> GLES20.glUniform4fv(location, 1, numbers, 0)
@@ -54,27 +49,13 @@ class ToneProgram(context: Context) {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         // Left on, the next program in the context would read these corners.
         GLES20.glDisableVertexAttribArray(place)
-        check("draw")
+        program.check("draw")
     }
 
     /** Frees what it holds in the context. */
     fun release() {
-        GLES20.glDeleteProgram(program)
+        program.release()
         GLES20.glDeleteTextures(1, intArrayOf(table), 0)
-    }
-
-    private fun location(name: String) =
-        locations.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
-
-    // Every texture's sampling is set here: one straight from its making
-    // reads as black until it is.
-    private fun sample(unit: Int, name: String, texture: Int) {
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + unit)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-        for ((key, value) in SAMPLING) {
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, key, value)
-        }
-        GLES20.glUniform1i(location(name), unit)
     }
 
     // Again only when the curves are others: a slider beside them moves far
@@ -100,43 +81,7 @@ class ToneProgram(context: Context) {
         uploaded = pixels
     }
 
-    private fun link(vertex: String, fragment: String): Int {
-        val program = GLES20.glCreateProgram()
-        val shaders = listOf(
-            GLES20.GL_VERTEX_SHADER to vertex,
-            GLES20.GL_FRAGMENT_SHADER to fragment,
-        ).map { (kind, text) ->
-            val shader = GLES20.glCreateShader(kind)
-            GLES20.glShaderSource(shader, text)
-            GLES20.glCompileShader(shader)
-            val done = IntArray(1)
-            GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, done, 0)
-            check(done[0] != 0) { "tone shader: ${GLES20.glGetShaderInfoLog(shader)}" }
-            GLES20.glAttachShader(program, shader)
-            shader
-        }
-        GLES20.glLinkProgram(program)
-        // They go with the program.
-        shaders.forEach(GLES20::glDeleteShader)
-        val done = IntArray(1)
-        GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, done, 0)
-        check(done[0] != 0) { "tone program: ${GLES20.glGetProgramInfoLog(program)}" }
-        return program
-    }
-
-    private fun check(what: String) {
-        val error = GLES20.glGetError()
-        check(error == GLES20.GL_NO_ERROR) { "tone $what: OpenGL error 0x${error.toString(16)}" }
-    }
-
     private companion object {
-        val SAMPLING = listOf(
-            GLES20.GL_TEXTURE_MIN_FILTER to GLES20.GL_LINEAR,
-            GLES20.GL_TEXTURE_MAG_FILTER to GLES20.GL_LINEAR,
-            GLES20.GL_TEXTURE_WRAP_S to GLES20.GL_CLAMP_TO_EDGE,
-            GLES20.GL_TEXTURE_WRAP_T to GLES20.GL_CLAMP_TO_EDGE,
-        )
-
         fun floats(vararg values: Float) =
             ByteBuffer.allocateDirect(values.size * 4)
                 .order(ByteOrder.nativeOrder())

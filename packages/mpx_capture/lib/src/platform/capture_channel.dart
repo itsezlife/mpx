@@ -14,7 +14,7 @@ import 'package:mpx_core/mpx_core.dart';
 /// | --- | --- |
 /// | `progress` | `bytes`, `positionUs`, `fraction` |
 /// | `done` | `path`, `size`, `durationUs`, `width`, `height`, `headerRewritten`, `reencoded` |
-/// | `error` | `code` (`failed`, `permission`), `message` |
+/// | `error` | `code` (`failed`, `permission`, `missingFile`, `damagedFile`), `message` |
 ///
 /// A camera session's events come on the same stream under its session id
 /// (from the same counter), to the listener [listen] registered:
@@ -107,6 +107,10 @@ final class CaptureChannel {
   static CaptureException exceptionOf(String code, String message) =>
       switch (code) {
         'permission' => CapturePermissionDenied(message),
+        // Of a file the edits name; every other code says no more than that
+        // it failed.
+        PreparationFailed.missingFile ||
+        PreparationFailed.damagedFile => CaptureFailed(message, code: code),
         _ => CaptureFailed(message),
       };
 

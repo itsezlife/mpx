@@ -27,8 +27,8 @@ picker's viewer).
    settings and the output spec travel beside it, not in it.
 2. **Staged pipeline.** Flutter draws stills and every preview. Video export
    and playback use native effect chains (Media3; a custom video compositor
-   on Apple). Paint and static entities reach a video as one overlay image
-   Flutter renders. Paused, Flutter draws the adjusted frame.
+   on Apple). Paint and static entities reach a video as overlay images
+   Flutter renders, below and above what moves (ADR 0007). Paused, Flutter draws the adjusted frame.
 3. **Six layers**, dependencies pointing down only: values (`mpx_core`),
    engines, render, session, shell, skin (`mpx_editor`). Engines are headless
    and know one recipe part.
@@ -411,8 +411,6 @@ asset of an animated entity (held, below).
 ## Consequences
 
 - Two new packages, `mpx_editor` and `mpx_segmentation` (ADR 0001).
-- The tool set differs between photo and video until colour and animated
-  entities reach the native chains.
 - Three shader wrappers of one formula set (Flutter, OpenGL ES, Metal) must
   be kept in parity by tests.
 - A recipe is device-local and short-lived; it is not a wire format.

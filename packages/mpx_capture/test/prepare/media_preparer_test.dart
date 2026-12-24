@@ -412,6 +412,54 @@ void main() {
       expect(transcoder.plans.single.overlayPath, path('over.png'));
     });
 
+    test('a photo that something moves over becomes a video', () async {
+      final input = PreparationInput(
+        path('photo.jpg'),
+        edits: PreparationEdits(
+          recipe: EditRecipe(source: const RecipeSource(size)),
+          motion: EditMotion(
+            overlays: [
+              MovingOverlay(
+                loop: RecipeAssetId('duck.mpxf'),
+                period: const Duration(seconds: 3),
+                frameRate: 30,
+                center: SourcePoint(100, 100),
+                size: SourceSize(100, 100),
+              ),
+            ],
+            picture: MotionPicture(
+              file: RecipeAssetId('painted.jpg'),
+              size: size,
+              duration: const Duration(seconds: 3),
+            ),
+          ),
+          directory: directory.path,
+        ),
+      );
+      PreparationJob prepare() => preparer.prepare(
+        input,
+        const PreparationIntent.photo(),
+        PreparationPolicy.$IOS,
+      );
+      await expectLater(
+        prepare().result,
+        failsWith(PreparationFailed.missingFile),
+      );
+
+      File(path('duck.mpxf')).writeAsBytesSync([1]);
+      File(path('painted.jpg')).writeAsBytesSync([1]);
+      final prepared = await prepare().result;
+      expect(prepared.kind, PreparedKind.video);
+      expect(prepared.mimeType, 'video/mp4');
+      expect(prepared.isOriginal, isFalse);
+      expect(prepared.duration, const Duration(seconds: 3));
+      expect(prepared.dimensions, const MediaDimensions(854, 480));
+      expect(prepared.hasAudio, isFalse);
+      expect(prepared.animated, isTrue);
+      expect(codec.posters.single.$1, prepared.path);
+      expect(transcoder.plans.single.picturePath, path('painted.jpg'));
+    });
+
     test('is refused as a photo or a file', () async {
       for (final intent in const [
         PreparationIntent.photo(),

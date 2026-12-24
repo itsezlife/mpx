@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import dev.mpx.core.FrameLoopException
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -415,6 +416,19 @@ class CaptureException(val code: String, override val message: String) : Excepti
 
     companion object {
         fun failed(message: String) = CaptureException("failed", message)
+        fun missingFile() = CaptureException("missingFile", "a file of the edits is gone")
         fun permission(message: String) = CaptureException("permission", message)
+
+        /** What [error] is to Dart: its own code when one of ours is behind it. */
+        fun of(error: Throwable): CaptureException {
+            // Media3 wraps what stopped an effect more than once.
+            for (cause in generateSequence(error) { it.cause }.take(8)) {
+                if (cause is CaptureException) return cause
+                if (cause is FrameLoopException) {
+                    return CaptureException("damagedFile", cause.message!!)
+                }
+            }
+            return failed(error.message ?: "$error")
+        }
     }
 }

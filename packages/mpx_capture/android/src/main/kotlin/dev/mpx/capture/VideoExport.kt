@@ -29,6 +29,18 @@ internal sealed interface VideoStep {
     /** Cut, turned and scaled to the output, all at once. */
     class Frame(val map: VideoFrameMap) : VideoStep
 
+    /**
+     * Pictures over the frame [map] made, in one pass: [moving], the last in
+     * front, then the image at [above] over all of the source's frame.
+     */
+    class Layers(
+        val moving: List<VideoEdit.Moving>,
+        /** How long those have played at the output's time 0. */
+        val offsetUs: Long,
+        val above: String?,
+        val map: VideoFrameMap,
+    ) : VideoStep
+
     /** Scaled to the output, whole. */
     data class Fit(val width: Int, val height: Int) : VideoStep
 }
@@ -39,6 +51,8 @@ internal sealed interface VideoStep {
  * values, so that the rules can be checked without a device.
  */
 internal class VideoExport private constructor(
+    /** The photo that is every frame, or null for the frames of the source. */
+    val picture: String?,
     /** Start and end of what is read, in microseconds; null for all of the source. */
     val clip: VideoEdit.Range?,
     /** How much sound is dropped at the start of [clip]. */
@@ -49,7 +63,10 @@ internal class VideoExport private constructor(
      * device can, and writes H.265 for it whatever codec was asked for.
      */
     val toneMap: Boolean,
-    /** The frame rate to thin frames out to, or null to keep them all. */
+    /**
+     * The frame rate to thin frames out to, or null to keep them all; the one
+     * to make them at of a [picture].
+     */
     val maxFrameRate: Int?,
     /** In the order they are applied. Empty when samples are copied. */
     val steps: List<VideoStep>,
@@ -61,6 +78,7 @@ internal class VideoExport private constructor(
             if (request.passthrough) {
                 // Tone mapping or any step would make Media3 encode.
                 return VideoExport(
+                    picture = null,
                     clip = edit?.range,
                     soundLeadUs = 0,
                     removeAudio = edit?.muted == true,
@@ -71,6 +89,7 @@ internal class VideoExport private constructor(
             }
             if (edit == null) {
                 return VideoExport(
+                    picture = null,
                     clip = null,
                     soundLeadUs = 0,
                     removeAudio = false,
@@ -86,15 +105,25 @@ internal class VideoExport private constructor(
             // is read too, and its lead taken off both tracks again.
             val lead = edit.range?.let { maxOf(0L, it.startUs - source.firstFrameUs) } ?: 0L
             val limit = edit.frameRate
+            val map = VideoFrameMap(
+                source.width,
+                source.height,
+                edit.geometry ?: VideoEdit.Geometry.full(source.width, source.height),
+                request.width,
+                request.height,
+            )
             return VideoExport(
+                picture = edit.picture,
                 clip = edit.range?.let { VideoEdit.Range(it.startUs - lead, it.endUs) },
                 soundLeadUs = if (edit.muted) 0 else lead,
                 removeAudio = edit.muted,
-                toneMap = true,
+                toneMap = edit.picture == null,
                 // Thinning measures against an even beat, so it would also
                 // drop frames of an uneven source that has none too many.
                 maxFrameRate = limit
-                    ?.takeIf { source.frameRate == null || source.frameRate > it }
+                    ?.takeIf {
+                        edit.picture != null || source.frameRate == null || source.frameRate > it
+                    }
                     ?.let { maxOf(1, it.toInt()) },
                 steps = buildList {
                     if (lead > 0) add(VideoStep.Lead(lead))
@@ -102,18 +131,12 @@ internal class VideoExport private constructor(
                     // before the cut, which a vignette is not measured by.
                     edit.tone?.let { add(VideoStep.Tone(it)) }
                     edit.overlay?.let { add(VideoStep.Overlay(it, source.width, source.height)) }
-                    add(
-                        VideoStep.Frame(
-                            VideoFrameMap(
-                                source.width,
-                                source.height,
-                                edit.geometry
-                                    ?: VideoEdit.Geometry.full(source.width, source.height),
-                                request.width,
-                                request.height,
-                            ),
-                        ),
-                    )
+                    add(VideoStep.Frame(map))
+                    // On the frame already cut and scaled: each picture is
+                    // sampled once, and no more pixels are drawn than kept.
+                    if (edit.moving.isNotEmpty() || edit.overlayAbove != null) {
+                        add(VideoStep.Layers(edit.moving, edit.movingOffsetUs, edit.overlayAbove, map))
+                    }
                 },
             )
         }
@@ -135,6 +158,17 @@ internal class VideoExport private constructor(
                 }
             }
             return shown ?: atUs
+        }
+
+        /**
+         * How long Media3 has to show a photo for a frame at each step of
+         * [frameRate] that begins within [durationUs]. It rounds the number
+         * of frames, and the last one may be shown for less: the muxer ends
+         * the file at [durationUs].
+         */
+        fun pictureDurationUs(durationUs: Long, frameRate: Int): Long {
+            val frames = (durationUs - 1) * frameRate / 1_000_000 + 1
+            return (frames * 1_000_000 + frameRate - 1) / frameRate
         }
 
         /**

@@ -145,6 +145,9 @@ final class CompressionJob {
   private var writer: AVAssetWriter?
   private var export: AVAssetExportSession?
   private var timer: DispatchSourceTimer?
+  /// Of an edited video: it knows what stopped a frame, which the reader
+  /// tells of in its own words only.
+  private var drawing: MpxVideoDrawing?
   private var cancelled = false
   private var finished = false
   private var position = CMTime.zero
@@ -154,6 +157,17 @@ final class CompressionJob {
   }
 
   func start() {
+    if let edit = request.edit, let picture = edit.picture {
+      queue.async {
+        do {
+          try FileManager.default.removeItemIfExists(self.request.output)
+          try self.startPicture(picture, edit)
+        } catch {
+          self.fail(error)
+        }
+      }
+      return
+    }
     Task {
       do {
         let asset = CaptureTranscoder.asset(request.source.path)
@@ -214,19 +228,7 @@ final class CompressionJob {
     if let range { reader.timeRange = range }
 
     let fps = request.edit?.frameRate(of: track) ?? (track.frameRate > 0 ? track.frameRate : 30)
-    let compression: [String: Any] = [
-      AVVideoAverageBitRateKey: request.videoBitrate,
-      AVVideoMaxKeyFrameIntervalDurationKey: 1.0,
-      AVVideoMaxKeyFrameIntervalKey: max(1, Int(fps.rounded())),
-      AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-      AVVideoExpectedSourceFrameRateKey: fps,
-      AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC,
-    ]
-    var settings: [String: Any] = [
-      AVVideoCodecKey: AVVideoCodecType.h264,
-      AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
-      AVVideoCompressionPropertiesKey: compression,
-    ]
+    var settings = videoSettings(frameRate: fps)
     let videoOutput: AVAssetReaderOutput
     if let edit = request.edit {
       // Every frame is drawn upright at the output's size, so the encoder
@@ -236,8 +238,10 @@ final class CompressionJob {
         videoSettings: [
           kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
         ])
-      composed.videoComposition = try edit.composition(
-        over: track, width: request.width, height: request.height)
+      let output = CGSize(width: request.width, height: request.height)
+      let drawing = try edit.drawing(on: track, output: output)
+      self.drawing = drawing
+      composed.videoComposition = try edit.composition(over: track, drawing, output: output)
       videoOutput = composed
       settings[AVVideoWidthKey] = request.width
       settings[AVVideoHeightKey] = request.height
@@ -311,7 +315,105 @@ final class CompressionJob {
     if let (output, input) = audioPair {
       pump(output, into: input, group: group, tracksPosition: false)
     }
-    group.notify(queue: queue) { [weak self] in self?.finishWriting() }
+    group.notify(queue: queue) { [weak self] in
+      // The end of the range cuts the tail of the last frame and of the last
+      // sound packet.
+      self?.finishWriting(at: range?.end)
+    }
+  }
+
+  private func videoSettings(frameRate: Float) -> [String: Any] {
+    let compression: [String: Any] = [
+      AVVideoAverageBitRateKey: request.videoBitrate,
+      AVVideoMaxKeyFrameIntervalDurationKey: 1.0,
+      AVVideoMaxKeyFrameIntervalKey: max(1, Int(frameRate.rounded())),
+      AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+      AVVideoExpectedSourceFrameRateKey: frameRate,
+      AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC,
+    ]
+    return [
+      AVVideoCodecKey: AVVideoCodecType.h264,
+      AVVideoScalingModeKey: AVVideoScalingModeResizeAspectFill,
+      AVVideoCompressionPropertiesKey: compression,
+    ]
+  }
+
+  // MARK: - A photo
+
+  /// Writes the photo at `path` as a video without sound: a frame at each step
+  /// of the rate that begins within the length.
+  private func startPicture(_ path: String, _ edit: VideoEdit) throws {
+    if cancelled { return }
+    guard let rate = edit.maxFrameRate, rate > 0, request.durationUs > 0 else {
+      throw CaptureError.failed("compress: a picture needs frameRate and durationUs")
+    }
+    guard FileManager.default.fileExists(atPath: path) else { throw CaptureError.missingFile }
+    let still = try MpxVideoStill(path: path)
+    let drawing = try edit.drawing(
+      on: still.track, output: CGSize(width: request.width, height: request.height))
+    let writer = try AVAssetWriter(outputURL: request.output, fileType: .mp4)
+    writer.shouldOptimizeForNetworkUse = true
+    self.writer = writer
+    var settings = videoSettings(frameRate: rate)
+    settings[AVVideoWidthKey] = request.width
+    settings[AVVideoHeightKey] = request.height
+    settings[AVVideoColorPropertiesKey] = VideoEdit.outputColor
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
+    input.expectsMediaDataInRealTime = false
+    guard writer.canAdd(input) else { throw CaptureError.failed("cannot write video") }
+    writer.add(input)
+    let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+      assetWriterInput: input,
+      sourcePixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey as String: request.width,
+        kCVPixelBufferHeightKey as String: request.height,
+        kCVPixelBufferMetalCompatibilityKey as String: true,
+        kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+      ])
+    guard writer.startWriting() else {
+      throw CaptureError.failed(writer.error?.localizedDescription ?? "cannot start writing")
+    }
+    writer.startSession(atSourceTime: .zero)
+    startTimer()
+
+    let perSecond = Int64((rate * 1000).rounded())
+    let end = CMTime(value: request.durationUs, timescale: 1_000_000)
+    // The rule of a loop's frames: one for each step begun within the length.
+    let count = (request.durationUs - 1) * perSecond / 1_000_000_000 + 1
+    var index: Int64 = 0
+    input.requestMediaDataWhenReady(on: queue) { [weak self] in
+      guard let self, !self.finished else { return }
+      // One frame a call, and it is called again while there is room: a still
+      // keeps the encoder waiting, so a loop here would hold the queue, and a
+      // cancel with it, to the last frame.
+      guard input.isReadyForMoreMediaData else { return }
+      guard index < count else {
+        input.markAsFinished()
+        return self.finishWriting(at: end)
+      }
+      let time = CMTime(value: index * 1000, timescale: CMTimeScale(perSecond))
+      do {
+        // Else what a frame leaves behind stays until the queue rests.
+        try autoreleasepool {
+          var buffer: CVPixelBuffer?
+          if let pool = adaptor.pixelBufferPool {
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+          }
+          guard let buffer else { throw CaptureError.failed("no memory for a frame") }
+          try still.draw(drawing, at: time, into: buffer)
+          guard adaptor.append(buffer, withPresentationTime: time) else {
+            throw CaptureError.failed(writer.error?.localizedDescription ?? "cannot encode")
+          }
+        }
+      } catch {
+        input.markAsFinished()
+        writer.cancelWriting()
+        return self.fail(error)
+      }
+      self.position = time
+      index += 1
+    }
   }
 
   private func pump(
@@ -351,17 +453,17 @@ final class CompressionJob {
     }
   }
 
-  private func finishWriting() {
-    guard !cancelled, let writer, let reader else { return }
-    if reader.status == .failed || writer.status == .failed {
+  private func finishWriting(at end: CMTime?) {
+    guard !cancelled, let writer else { return }
+    if reader?.status == .failed || writer.status == .failed {
       writer.cancelWriting()
       fail(
-        CaptureError.failed(
-          (reader.error ?? writer.error)?.localizedDescription ?? "transcode failed"))
+        drawing?.failure
+          ?? CaptureError.failed(
+            (reader?.error ?? writer.error)?.localizedDescription ?? "transcode failed"))
       return
     }
-    // Cuts the tail of the last frame and of the last sound packet.
-    if let end = request.edit?.timeRange?.end { writer.endSession(atSourceTime: end) }
+    if let end { writer.endSession(atSourceTime: end) }
     writer.finishWriting { [weak self] in
       guard let self else { return }
       self.queue.async {

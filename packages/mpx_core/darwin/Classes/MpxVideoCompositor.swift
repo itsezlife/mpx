@@ -63,9 +63,11 @@ public struct MpxVideoFrameMap {
   fileprivate let outputToUpright: CGAffineTransform
   /// A fraction of the upright source to one of the stored frame.
   fileprivate let uprightToFrame: CGAffineTransform
+  /// A pixel of the upright source to one of the output.
+  let sourceToOutput: CGAffineTransform
+  let uprightSize: CGSize
   /// Source pixels under one output pixel.
   fileprivate let pixelStep: CGFloat
-  fileprivate let uprightWidth: CGFloat
 
   /// The map of `track`'s frames for an output whose pixels lie at
   /// `outputToUpright` in the upright frame's, `pixelStep` of them under each.
@@ -83,8 +85,9 @@ public struct MpxVideoFrameMap {
       .concatenating(
         CGAffineTransform(
           scaleX: 1 / track.naturalSize.width, y: 1 / track.naturalSize.height))
+    sourceToOutput = outputToUpright.inverted()
+    uprightSize = upright
     self.pixelStep = pixelStep
-    uprightWidth = upright.width
   }
 }
 
@@ -131,6 +134,11 @@ public final class MpxVideoDrawing {
   fileprivate let map: MpxVideoFrameMap
   /// Premultiplied, over the whole upright frame.
   fileprivate let overlay: MTLTexture?
+  fileprivate let moving: [MpxVideoMovingOverlay]
+  /// As `overlay`, in front of what moves.
+  fileprivate let above: MTLTexture?
+  /// Where in the source what moves begins.
+  private let start: CMTime
 
   private let lock = NSLock()
   private var current: MpxVideoTone?
@@ -150,12 +158,61 @@ public final class MpxVideoDrawing {
     }
   }
 
+  private var broken: Error?
+
+  /// What stopped a frame from being drawn, for whoever runs the video:
+  /// AVFoundation tells of its own error only.
+  public var failure: Error? {
+    lock.lock()
+    defer { lock.unlock() }
+    return broken
+  }
+
+  fileprivate func fail(_ error: Error) {
+    lock.lock()
+    defer { lock.unlock() }
+    if broken == nil { broken = error }
+  }
+
   /// `overlay` is the path of an image that covers the upright frame, laid
-  /// over the changed colours.
-  public init(map: MpxVideoFrameMap, tone: MpxVideoTone? = nil, overlay: String? = nil) throws {
+  /// over the changed colours. `moving` lie over it, the last in front, and
+  /// `above`, an image as `overlay` is, over them. What moves
+  /// begins at `start` in the source.
+  public init(
+    map: MpxVideoFrameMap, tone: MpxVideoTone? = nil, overlay: String? = nil,
+    moving: [MpxVideoMovingOverlay] = [], above: String? = nil, start: CMTime = .zero
+  ) throws {
     self.map = map
-    self.overlay = try overlay.map { try MpxVideoRenderer.shared.get().overlayTexture(path: $0) }
+    self.overlay = try overlay.map { try MpxVideoRenderer.shared.get().image(at: $0) }
+    self.moving = moving
+    self.above = try above.map { try MpxVideoRenderer.shared.get().image(at: $0) }
+    self.start = start
     current = tone
+  }
+
+  /// What lies over the frame at `time` of the source after `overlay`, back
+  /// to front.
+  fileprivate func layers(at time: CMTime) throws -> [MpxVideoLayer] {
+    guard !moving.isEmpty || above != nil else { return [] }
+    let played = CMTimeConvertScale(
+      time - start, timescale: 1_000_000, method: .roundHalfAwayFromZero)
+    var layers = try moving.map { overlay in
+      let frame = try overlay.frames.frame(at: max(0, played.value))
+      return MpxVideoLayer(
+        texture: frame.metal, owner: frame,
+        place: MpxVideoLayerPlace(
+          overlay.placement, over: map,
+          pixels: CGSize(width: frame.metal.width, height: frame.metal.height)))
+    }
+    if let above {
+      layers.append(
+        MpxVideoLayer(
+          texture: above, owner: nil,
+          place: MpxVideoLayerPlace(
+            .whole(of: map.uprightSize), over: map,
+            pixels: CGSize(width: above.width, height: above.height))))
+    }
+    return layers
   }
 }
 
@@ -244,8 +301,9 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
     do {
       let frame = try standard(frame)
       name(output)
-      try MpxVideoRenderer.shared.get().draw(frame, into: output, instruction.drawing) {
-        error in
+      try MpxVideoRenderer.shared.get().draw(
+        frame, into: output, instruction.drawing, at: request.compositionTime
+      ) { error in
         if let error {
           request.finish(with: error)
         } else {
@@ -253,6 +311,7 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
         }
       }
     } catch {
+      instruction.drawing.fail(error)
       request.finish(with: error)
     }
   }
@@ -354,6 +413,7 @@ final class MpxVideoRenderer {
   private let device: MTLDevice
   private let queue: MTLCommandQueue
   private let pipeline: MTLRenderPipelineState
+  private let layerPipeline: MTLRenderPipelineState
   private let sampler: MTLSamplerState
   private let textures: CVMetalTextureCache
   // Bound where there is no overlay or no curves.
@@ -362,7 +422,7 @@ final class MpxVideoRenderer {
   private static let noTone = [Float](repeating: 0, count: MpxVideoTone.count)
 
   // The largest side every supported GPU takes.
-  private static let maxOverlaySide = 8192
+  static let maxImageSide = 8192
   // Samples across one output pixel at most; past it a deep reduction
   // skips source pixels.
   private static let maxTaps: CGFloat = 16
@@ -379,6 +439,17 @@ final class MpxVideoRenderer {
     descriptor.vertexFunction = library.makeFunction(name: "mpx_core_video_vertex")
     descriptor.fragmentFunction = library.makeFunction(name: "mpx_core_video_fragment")
     descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+    let layer = MTLRenderPipelineDescriptor()
+    layer.vertexFunction = library.makeFunction(name: "mpx_core_video_layer_vertex")
+    layer.fragmentFunction = library.makeFunction(name: "mpx_core_video_layer_fragment")
+    let target = layer.colorAttachments[0]!
+    target.pixelFormat = .bgra8Unorm
+    // The pictures are premultiplied.
+    target.isBlendingEnabled = true
+    target.sourceRGBBlendFactor = .one
+    target.sourceAlphaBlendFactor = .one
+    target.destinationRGBBlendFactor = .oneMinusSourceAlpha
+    target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
     let linear = MTLSamplerDescriptor()
     linear.minFilter = .linear
     linear.magFilter = .linear
@@ -392,13 +463,14 @@ final class MpxVideoRenderer {
     self.device = device
     self.queue = queue
     self.pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+    self.layerPipeline = try device.makeRenderPipelineState(descriptor: layer)
     self.sampler = sampler
     self.textures = cache
     self.nothing = nothing
   }
 
   /// An empty RGBA texture.
-  fileprivate func texture(width: Int, height: Int) throws -> MTLTexture {
+  func texture(width: Int, height: Int) throws -> MTLTexture {
     guard
       let texture = device.makeTexture(
         descriptor: .texture2DDescriptor(
@@ -407,13 +479,14 @@ final class MpxVideoRenderer {
     return texture
   }
 
-  /// The image at `path` as a premultiplied sRGB texture.
-  fileprivate func overlayTexture(path: String) throws -> MTLTexture {
+  /// The image at `path` as a premultiplied sRGB texture, smaller than it is
+  /// when no GPU would take it whole.
+  func image(at path: String) throws -> MTLTexture {
     guard
       let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
       let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-    else { throw MpxVideoError("cannot read the overlay") }
-    let scale = min(1, Double(Self.maxOverlaySide) / Double(max(image.width, image.height)))
+    else { throw MpxVideoError("cannot read an image to draw") }
+    let scale = min(1, Double(Self.maxImageSide) / Double(max(image.width, image.height)))
     let width = max(1, Int(Double(image.width) * scale))
     let height = max(1, Int(Double(image.height) * scale))
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -421,7 +494,7 @@ final class MpxVideoRenderer {
         data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
         space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
       let pixels = context.data
-    else { throw MpxVideoError("cannot decode the overlay") }
+    else { throw MpxVideoError("cannot decode an image to draw") }
     context.setBlendMode(.copy)
     context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
     let texture = try texture(width: width, height: height)
@@ -431,12 +504,23 @@ final class MpxVideoRenderer {
     return texture
   }
 
-  /// Draws `frame` into `output`; `done` is called on a Metal thread.
+  /// Draws `frame`, the source's at `time`, into `output`; `done` is called on
+  /// a Metal thread.
   func draw(
     _ frame: CVPixelBuffer, into output: CVPixelBuffer, _ drawing: MpxVideoDrawing,
-    done: @escaping (Error?) -> Void
+    at time: CMTime, done: @escaping (Error?) -> Void
   ) throws {
     let source = try texture(over: frame)
+    try draw(source.metal, owner: source.owner, into: output, drawing, at: time, done: done)
+  }
+
+  /// The same over a picture that is a texture already; `owner` lives until
+  /// the pass has ended.
+  func draw(
+    _ picture: MTLTexture, owner: AnyObject?, into output: CVPixelBuffer,
+    _ drawing: MpxVideoDrawing, at time: CMTime, done: @escaping (Error?) -> Void
+  ) throws {
+    let layers = try drawing.layers(at: time)
     let target = try texture(over: output)
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = target.metal
@@ -449,7 +533,7 @@ final class MpxVideoRenderer {
     let map = drawing.map
     let tone = drawing.tone
     let overlayStep =
-      map.pixelStep * CGFloat(drawing.overlay?.width ?? 0) / map.uprightWidth
+      map.pixelStep * CGFloat(drawing.overlay?.width ?? 0) / map.uprightSize.width
     var values =
       Self.rows(map.outputToUpright) + Self.rows(map.uprightToFrame)
       + [
@@ -459,11 +543,29 @@ final class MpxVideoRenderer {
     encoder.setRenderPipelineState(pipeline)
     encoder.setFragmentBytes(
       &values, length: values.count * MemoryLayout<Float>.stride, index: 0)
-    encoder.setFragmentTexture(source.metal, index: 0)
+    encoder.setFragmentTexture(picture, index: 0)
     encoder.setFragmentTexture(drawing.overlay ?? nothing, index: 1)
     encoder.setFragmentTexture(tone?.curves ?? nothing, index: 2)
     encoder.setFragmentSamplerState(sampler, index: 0)
     encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    if !layers.isEmpty { encoder.setRenderPipelineState(layerPipeline) }
+    let size = CGSize(
+      width: CVPixelBufferGetWidth(output), height: CVPixelBufferGetHeight(output))
+    for layer in layers {
+      var corners = layer.place.corners(on: size)
+      var numbers = [
+        Float(layer.place.size.width), Float(layer.place.size.height),
+        Self.taps(layer.place.reduction), 0,
+        Float(layer.place.step.a), Float(layer.place.step.b),
+        Float(layer.place.step.c), Float(layer.place.step.d),
+      ]
+      encoder.setVertexBytes(
+        &corners, length: corners.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
+      encoder.setFragmentBytes(
+        &numbers, length: numbers.count * MemoryLayout<Float>.stride, index: 0)
+      encoder.setFragmentTexture(layer.texture, index: 0)
+      encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+    }
     encoder.endEncoding()
 
     for (key, value) in [
@@ -474,7 +576,7 @@ final class MpxVideoRenderer {
 
     commands.addCompletedHandler { commands in
       // The textures must outlive the pass.
-      withExtendedLifetime((source, target)) {
+      withExtendedLifetime((owner, target, layers)) {
         done(
           commands.status == .completed
             ? nil
@@ -500,7 +602,7 @@ final class MpxVideoRenderer {
 
   // How many samples across an output pixel that covers `step` pixels: one
   // for each, so a reduction averages instead of skipping.
-  private static func taps(_ step: CGFloat) -> Float {
+  static func taps(_ step: CGFloat) -> Float {
     Float(min(maxTaps, max(1, (step - 0.01).rounded(.up))))
   }
 
@@ -680,6 +782,45 @@ final class MpxVideoRenderer {
         color = over.rgb + color * (1.0 - over.a);  // premultiplied
       }
       return float4(color, 1.0);
+    }
+
+    // A premultiplied picture under any turn and scale, blended over the frame
+    // (`MpxVideoLayerPlace`).
+    struct Layer {
+      float2 size;  // as drawn, in output pixels
+      float taps;
+      float unused;
+      float4 step;  // over one output pixel, right (xy) and down (zw)
+    };
+
+    struct LayerPoint {
+      float4 position [[position]];
+      float2 place;
+    };
+
+    vertex LayerPoint mpx_core_video_layer_vertex(
+        uint id [[vertex_id]], constant float4 *corners [[buffer(0)]]) {
+      return { float4(corners[id].xy, 0.0, 1.0), corners[id].zw };
+    }
+
+    fragment float4 mpx_core_video_layer_fragment(
+        LayerPoint in [[stage_in]],
+        constant Layer &layer [[buffer(0)]],
+        texture2d<float> picture [[texture(0)]],
+        sampler linear [[sampler(0)]]) {
+      int taps = int(layer.taps);
+      float4 sum = float4(0.0);
+      for (int row = 0; row < taps; row++) {
+        for (int column = 0; column < taps; column++) {
+          float2 at = sampled(float2(0.0), column, row, taps);
+          sum += picture.sample(
+              linear, in.place + at.x * layer.step.xy + at.y * layer.step.zw);
+        }
+      }
+      // The part of the pixel the picture covers, so a turned edge is smooth.
+      float2 inside = min(in.place, 1.0 - in.place) * layer.size;
+      float2 covered = saturate(inside + 0.5);
+      return sum / float(taps * taps) * covered.x * covered.y;
     }
     """
 }

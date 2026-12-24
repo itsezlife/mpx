@@ -1,6 +1,7 @@
 package dev.mpx.capture
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
@@ -132,15 +133,15 @@ class CaptureTranscoder(
         try {
             start()
         } catch (error: Exception) {
-            fail(current, error.message ?: "$error")
+            fail(current, error)
         } catch (_: OutOfMemoryError) {
-            fail(current, "no memory for the overlay")
+            fail(current, CaptureException.failed("no memory for the overlay"))
         }
     }
 
-    private fun fail(current: Running, message: String) = finish(current) {
+    private fun fail(current: Running, error: Throwable) = finish(current) {
         File(current.request.output).delete()
-        emit(CaptureException.failed(message).event(current.request.job))
+        emit(CaptureException.of(error).event(current.request.job))
     }
 
     private fun launch(current: Running, composition: Composition) {
@@ -164,7 +165,7 @@ class CaptureTranscoder(
                     composition: Composition,
                     exportResult: ExportResult,
                     exportException: ExportException,
-                ) = fail(current, exportException.message ?: "export failed")
+                ) = fail(current, exportException)
             })
             .build()
         current.transformer = transformer
@@ -175,7 +176,18 @@ class CaptureTranscoder(
     /** What Transformer is asked to do. Reads the edit's overlay. */
     private fun item(request: CompressionRequest, source: VideoSource?): Composition {
         val export = VideoExport.of(request, source)
-        val media = MediaItem.Builder().setUri(Uri.fromFile(File(request.source)))
+        val media = MediaItem.Builder()
+            .setUri(Uri.fromFile(File(export.picture ?: request.source)))
+        val pictureUs = export.picture?.let {
+            val rate = export.maxFrameRate
+                ?: throw CaptureException.failed("compress: a picture needs frameRate")
+            VideoExport.pictureDurationUs(request.durationUs, rate)
+        }
+        if (pictureUs != null) {
+            // Named, as the file may have any extension.
+            media.setMimeType(imageBounds(export.picture).outMimeType)
+            media.setImageDurationMs((pictureUs + 999) / 1000)
+        }
         export.clip?.let {
             media.setClippingConfiguration(
                 MediaItem.ClippingConfiguration.Builder()
@@ -197,6 +209,7 @@ class CaptureTranscoder(
             .setRemoveAudio(export.removeAudio)
             .setEffects(Effects(audio, VideoStepEffects.of(export.steps)))
         export.maxFrameRate?.let(item::setFrameRate)
+        pictureUs?.let(item::setDurationUs)
         // Deprecated for builders that name the tracks and would add a silent
         // one to a video without sound; Transformer's own start(EditedMediaItem)
         // builds this too.
@@ -214,6 +227,10 @@ class CaptureTranscoder(
     }
 
     private fun readSource(request: CompressionRequest): VideoSource {
+        request.edit?.files?.firstOrNull { !File(it).exists() }?.let {
+            throw CaptureException.missingFile()
+        }
+        request.edit?.picture?.let { return pictureSource(it, request.edit.frameRate) }
         val probed = probe(request.source)
         val startUs = request.edit?.range?.startUs ?: 0L
         return VideoSource(
@@ -222,6 +239,25 @@ class CaptureTranscoder(
             frameRate = probed["frameRate"] as Double?,
             firstFrameUs = if (startUs > 0) shownAt(startUs, request.source) else 0L,
         )
+    }
+
+    private fun pictureSource(path: String, frameRate: Double?): VideoSource {
+        val bounds = imageBounds(path)
+        return VideoSource(
+            width = bounds.outWidth,
+            height = bounds.outHeight,
+            frameRate = frameRate,
+            firstFrameUs = 0L,
+        )
+    }
+
+    private fun imageBounds(path: String): BitmapFactory.Options {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw CaptureException.failed("cannot read the photo")
+        }
+        return bounds
     }
 
     // Media3's own reader, not the platform's: the two round frame times and

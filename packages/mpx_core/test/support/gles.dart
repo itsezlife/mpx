@@ -228,6 +228,128 @@ final class Gles {
     );
   });
 
+  /// [picture] with [layers] blended over it, the last in front, by the
+  /// program of [vertex] and [fragment], as `LayerProgram` runs it on Android.
+  PixelImage lay({
+    required String vertex,
+    required String fragment,
+    required PixelImage picture,
+    required List<GlesLayer> layers,
+  }) => using((arena) {
+    final MediaDimensions(:width, :height) = picture.size;
+    final program = _program(vertex, fragment, arena);
+    _call1('glUseProgram', program);
+    // The rows of a frame in a chain go up.
+    final frame = _texture(_flipped(picture), linear: true, arena);
+    final target = _texture(
+      PixelImage(size: picture.size, rgba: Uint8List(width * height * 4)),
+      linear: false,
+      arena,
+    );
+    final ids = arena<Uint32>();
+    _names('glGenFramebuffers', ids);
+    _call2('glBindFramebuffer', _framebuffer, ids.value);
+    _gl.lookupFunction<
+      Void Function(Uint32, Uint32, Uint32, Uint32, Int32),
+      void Function(int, int, int, int, int)
+    >('glFramebufferTexture2D')(_framebuffer, 0x8CE0, _texture2d, target, 0);
+    _gl.lookupFunction<
+      Void Function(Int32, Int32, Int32, Int32),
+      void Function(int, int, int, int)
+    >('glViewport')(0, 0, width, height);
+
+    void draw(int texture, GlesLayer layer) {
+      _call1('glActiveTexture', 0x84C0);
+      _call2('glBindTexture', _texture2d, texture);
+      for (final MapEntry(key: name, :value) in {
+        'uSize': [layer.width, layer.height],
+        'uStep': layer.step,
+        'uTaps': [layer.taps],
+      }.entries) {
+        final place = _gl
+            .lookupFunction<
+              Int32 Function(Uint32, Pointer<Utf8>),
+              int Function(int, Pointer<Utf8>)
+            >('glGetUniformLocation');
+        _gl.lookupFunction<
+          Void Function(Int32, Int32, Pointer<Float>),
+          void Function(int, int, Pointer<Float>)
+        >('glUniform${value.length}fv')(
+          place(program, name.toNativeUtf8(allocator: arena)),
+          1,
+          arena.floats(value),
+        );
+      }
+      final corner = _gl
+          .lookupFunction<
+            Int32 Function(Uint32, Pointer<Utf8>),
+            int Function(int, Pointer<Utf8>)
+          >(
+            'glGetAttribLocation',
+          )(program, 'aCorner'.toNativeUtf8(allocator: arena));
+      _gl.lookupFunction<
+        Void Function(Uint32, Int32, Uint32, Uint8, Int32, Pointer<Float>),
+        void Function(int, int, int, int, int, Pointer<Float>)
+      >('glVertexAttribPointer')(
+        corner,
+        4,
+        0x1406,
+        0,
+        0,
+        arena.floats(layer.corners),
+      );
+      _call1('glEnableVertexAttribArray', corner);
+      _gl.lookupFunction<
+        Void Function(Uint32, Int32, Int32),
+        void Function(int, int, int)
+      >('glDrawArrays')(5, 0, 4);
+    }
+
+    draw(
+      frame,
+      GlesLayer(
+        picture: picture,
+        corners: const [-1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1],
+        width: width.toDouble(),
+        height: height.toDouble(),
+        step: const [0, 0, 0, 0],
+        taps: 1,
+      ),
+    );
+    _call1('glEnable', 0x0BE2);
+    _call2('glBlendFunc', 1, 0x0303);
+    for (final layer in layers) {
+      draw(_texture(layer.picture, linear: true, arena), layer);
+    }
+    _call1('glDisable', 0x0BE2);
+
+    final read = arena<Uint8>(width * height * 4);
+    _gl.lookupFunction<
+      Void Function(Int32, Int32, Int32, Int32, Uint32, Uint32, Pointer<Uint8>),
+      void Function(int, int, int, int, int, int, Pointer<Uint8>)
+    >('glReadPixels')(0, 0, width, height, _rgba, _bytes, read);
+    final code = _gl.lookupFunction<Uint32 Function(), int Function()>(
+      'glGetError',
+    )();
+    if (code != 0) throw StateError('OpenGL error 0x${code.toRadixString(16)}');
+    return _flipped(
+      PixelImage(
+        size: picture.size,
+        rgba: Uint8List.fromList(read.asTypedList(width * height * 4)),
+      ),
+    );
+  });
+
+  static PixelImage _flipped(PixelImage image) {
+    final row = image.size.width * 4;
+    final rgba = Uint8List(image.rgba.length);
+    for (var y = 0; y < image.size.height; y++) {
+      final from = (image.size.height - 1 - y) * row;
+      rgba.setRange(y * row, (y + 1) * row, image.rgba, from);
+    }
+    return PixelImage(size: image.size, rgba: rgba);
+  }
+
   /// Lets the context go.
   void close() {
     _makeCurrent(nullptr, nullptr);
@@ -348,6 +470,11 @@ final class Gles {
         argument,
       );
 
+  void _call2(String function, int first, int second) => _gl
+      .lookupFunction<Void Function(Uint32, Uint32), void Function(int, int)>(
+        function,
+      )(first, second);
+
   static const String _editor =
       '/Applications/Visual Studio Code.app/Contents/Frameworks';
   static const int _none = 0x3038;
@@ -355,6 +482,39 @@ final class Gles {
   static const int _framebuffer = 0x8D40;
   static const int _rgba = 0x1908;
   static const int _bytes = 0x1401;
+}
+
+/// A picture for [Gles.lay] and the numbers of its place, as `LayerProgram`
+/// takes them.
+final class GlesLayer {
+  /// Creates the layer.
+  const GlesLayer({
+    required this.picture,
+    required this.corners,
+    required this.width,
+    required this.height,
+    required this.step,
+    required this.taps,
+  });
+
+  /// Premultiplied, its first row on top.
+  final PixelImage picture;
+
+  /// Of a triangle strip: the place from -1 to 1, y up, then the one in the
+  /// picture.
+  final List<double> corners;
+
+  /// The picture as drawn, in output pixels.
+  final double width;
+
+  /// See [width].
+  final double height;
+
+  /// The place in the picture over an output pixel, right then down.
+  final List<double> step;
+
+  /// Samples across an output pixel.
+  final double taps;
 }
 
 typedef _Handle = Pointer<Void>;
