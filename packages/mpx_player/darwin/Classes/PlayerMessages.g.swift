@@ -772,6 +772,114 @@ struct NativeStill: Hashable, CustomStringConvertible {
   }
 }
 
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct NativeFrameRequest: Hashable, CustomStringConvertible {
+  var readerId: Int64
+  var positionUs: Int64
+  var exact: Bool
+  var maxSide: Int64? = nil
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> NativeFrameRequest? {
+    let readerId = pigeonVar_list[0] as! Int64
+    let positionUs = pigeonVar_list[1] as! Int64
+    let exact = pigeonVar_list[2] as! Bool
+    let maxSide: Int64? = nilOrValue(pigeonVar_list[3])
+
+    return NativeFrameRequest(
+      readerId: readerId,
+      positionUs: positionUs,
+      exact: exact,
+      maxSide: maxSide
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      readerId,
+      positionUs,
+      exact,
+      maxSide,
+    ]
+  }
+  static func == (lhs: NativeFrameRequest, rhs: NativeFrameRequest) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.readerId, rhs.readerId) && PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.exact, rhs.exact) && PlayerMessagesPigeonInternal.deepEquals(lhs.maxSide, rhs.maxSide)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("NativeFrameRequest")
+    PlayerMessagesPigeonInternal.deepHash(value: readerId, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: positionUs, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: exact, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: maxSide, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "NativeFrameRequest(readerId: \(String(describing: readerId)), positionUs: \(String(describing: positionUs)), exact: \(String(describing: exact)), maxSide: \(String(describing: maxSide)))"
+  }
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct NativeFrame: Hashable, CustomStringConvertible {
+  var positionUs: Int64
+  var width: Int64
+  var height: Int64
+  var rgba: FlutterStandardTypedData
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> NativeFrame? {
+    let positionUs = pigeonVar_list[0] as! Int64
+    let width = pigeonVar_list[1] as! Int64
+    let height = pigeonVar_list[2] as! Int64
+    let rgba = pigeonVar_list[3] as! FlutterStandardTypedData
+
+    return NativeFrame(
+      positionUs: positionUs,
+      width: width,
+      height: height,
+      rgba: rgba
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      positionUs,
+      width,
+      height,
+      rgba,
+    ]
+  }
+  static func == (lhs: NativeFrame, rhs: NativeFrame) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.width, rhs.width) && PlayerMessagesPigeonInternal.deepEquals(lhs.height, rhs.height) && PlayerMessagesPigeonInternal.deepEquals(lhs.rgba, rhs.rgba)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("NativeFrame")
+    PlayerMessagesPigeonInternal.deepHash(value: positionUs, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: width, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: height, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: rgba, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "NativeFrame(positionUs: \(String(describing: positionUs)), width: \(String(describing: width)), height: \(String(describing: height)), rgba: \(String(describing: rgba)))"
+  }
+}
+
 private class PlayerMessagesPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -809,6 +917,10 @@ private class PlayerMessagesPigeonCodecReader: FlutterStandardReader {
       return NativeStillRequest.fromList(self.readValue() as! [Any?])
     case 139:
       return NativeStill.fromList(self.readValue() as! [Any?])
+    case 140:
+      return NativeFrameRequest.fromList(self.readValue() as! [Any?])
+    case 141:
+      return NativeFrame.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -850,6 +962,12 @@ private class PlayerMessagesPigeonCodecWriter: FlutterStandardWriter {
     } else if let value = value as? NativeStill {
       super.writeByte(139)
       super.writeValue(value.toList())
+    } else if let value = value as? NativeFrameRequest {
+      super.writeByte(140)
+      super.writeValue(value.toList())
+    } else if let value = value as? NativeFrame {
+      super.writeByte(141)
+      super.writeValue(value.toList())
     } else {
       super.writeValue(value)
     }
@@ -873,7 +991,8 @@ class PlayerMessagesPigeonCodec: FlutterStandardMessageCodec, @unchecked Sendabl
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol PlayerHostApi {
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   func reset() throws
   /// Creates a player, starts preparing it and returns its id.
   func create(source: NativePlayerSource, settings: NativePlayerSettings) throws -> Int64
@@ -903,7 +1022,8 @@ class PlayerHostApiSetup {
   /// Sets up an instance of `PlayerHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: PlayerHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
-    /// Disposes every player a previous Dart isolate left (hot restart).
+    /// Disposes every player and frame reader a previous Dart isolate left
+    /// (hot restart).
     let resetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.reset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       resetChannel.setMessageHandler { _, reply in
@@ -1203,6 +1323,98 @@ class PlayerStillHostApiSetup {
       }
     } else {
       cancelStillChannel.setMessageHandler(nil)
+    }
+  }
+}
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+///
+/// Generated protocol from Pigeon that represents a handler of messages from Flutter.
+protocol PlayerFrameHostApi {
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  func openFrames(source: NativePlayerSource) throws -> Int64
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  func readFrame(request: NativeFrameRequest, completion: @escaping (Result<NativeFrame?, Error>) -> Void)
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  func cancelFrame(readerId: Int64) throws
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  func closeFrames(readerId: Int64) throws
+}
+
+/// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
+class PlayerFrameHostApiSetup {
+  static var codec: FlutterStandardMessageCodec { PlayerMessagesPigeonCodec.shared }
+  /// Sets up an instance of `PlayerFrameHostApi` to handle messages through the `binaryMessenger`.
+  static func setUp(binaryMessenger: FlutterBinaryMessenger, api: PlayerFrameHostApi?, messageChannelSuffix: String = "") {
+    let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// Opens a reader of [source], which is no HLS stream, and returns its id.
+    let openFramesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.openFrames\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      openFramesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let sourceArg = args[0] as! NativePlayerSource
+        do {
+          let result = try api.openFrames(source: sourceArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      openFramesChannel.setMessageHandler(nil)
+    }
+    /// Reads a frame, off the main thread; null once cancelled or closed.
+    /// Fails with the code `unreadable` when the platform cannot.
+    let readFrameChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.readFrame\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      readFrameChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let requestArg = args[0] as! NativeFrameRequest
+        api.readFrame(request: requestArg) { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      readFrameChannel.setMessageHandler(nil)
+    }
+    /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+    let cancelFrameChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.cancelFrame\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      cancelFrameChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let readerIdArg = args[0] as! Int64
+        do {
+          try api.cancelFrame(readerId: readerIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      cancelFrameChannel.setMessageHandler(nil)
+    }
+    /// Cancels what reader [readerId] reads and lets go of its source.
+    let closeFramesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.closeFrames\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      closeFramesChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let readerIdArg = args[0] as! Int64
+        do {
+          try api.closeFrames(readerId: readerIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      closeFramesChannel.setMessageHandler(nil)
     }
   }
 }

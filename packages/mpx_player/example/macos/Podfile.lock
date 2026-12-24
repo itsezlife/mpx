@@ -1,29 +1,60 @@
 PODS:
+  - device_info_plus (0.0.1):
+    - FlutterMacOS
+  - file_selector_macos (0.0.1):
+    - FlutterMacOS
   - FlutterMacOS (1.0.0)
+  - irondash_engine_context (0.0.1):
+    - FlutterMacOS
   - mpx_core (0.0.1):
+    - Flutter
+    - FlutterMacOS
+  - mpx_library (0.0.1):
     - Flutter
     - FlutterMacOS
   - mpx_player (0.0.1):
     - Flutter
     - FlutterMacOS
+  - super_native_extensions (0.0.1):
+    - FlutterMacOS
 
 DEPENDENCIES:
+  - device_info_plus (from `Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos`)
+  - file_selector_macos (from `Flutter/ephemeral/.symlinks/plugins/file_selector_macos/macos`)
   - FlutterMacOS (from `Flutter/ephemeral`)
+  - irondash_engine_context (from `Flutter/ephemeral/.symlinks/plugins/irondash_engine_context/macos`)
   - mpx_core (from `Flutter/ephemeral/.symlinks/plugins/mpx_core/darwin`)
+  - mpx_library (from `Flutter/ephemeral/.symlinks/plugins/mpx_library/darwin`)
   - mpx_player (from `Flutter/ephemeral/.symlinks/plugins/mpx_player/darwin`)
+  - super_native_extensions (from `Flutter/ephemeral/.symlinks/plugins/super_native_extensions/macos`)
 
 EXTERNAL SOURCES:
+  device_info_plus:
+    :path: Flutter/ephemeral/.symlinks/plugins/device_info_plus/macos
+  file_selector_macos:
+    :path: Flutter/ephemeral/.symlinks/plugins/file_selector_macos/macos
   FlutterMacOS:
     :path: Flutter/ephemeral
+  irondash_engine_context:
+    :path: Flutter/ephemeral/.symlinks/plugins/irondash_engine_context/macos
   mpx_core:
     :path: Flutter/ephemeral/.symlinks/plugins/mpx_core/darwin
+  mpx_library:
+    :path: Flutter/ephemeral/.symlinks/plugins/mpx_library/darwin
   mpx_player:
     :path: Flutter/ephemeral/.symlinks/plugins/mpx_player/darwin
+  super_native_extensions:
+    :path: Flutter/ephemeral/.symlinks/plugins/super_native_extensions/macos
 
 SPEC CHECKSUMS:
+  device_info_plus: 4fb280989f669696856f8b129e4a5e3cd6c48f76
+  file_selector_macos: 9e9e068e90ebee155097d00e89ae91edb2374db7
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
+  irondash_engine_context: 893c7d96d20ce361d7e996f39d360c4c2f9869ba
   mpx_core: 9ae8d0a68d78b47367b4bb8dd47d555532abb832
+  mpx_library: d6b1109c3e147aa0656bc9b1e40f3b016a287935
   mpx_player: ac175bf85c8d8d97bcfdff9479c3056f8a06184a
+  super_native_extensions: c2795d6d9aedf4a79fae25cb6160b71b50549189
 
 PODFILE CHECKSUM: 43a2f10921de2f868c5c2551cd688e5b14a6b9c4
 

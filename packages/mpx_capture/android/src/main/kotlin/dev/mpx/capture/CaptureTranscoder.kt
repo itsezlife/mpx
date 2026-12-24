@@ -14,11 +14,12 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.effect.Presentation
+import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.transformer.AudioEncoderSettings
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -28,6 +29,7 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import io.flutter.plugin.common.MethodCall
 import java.io.File
+import java.util.concurrent.Executor
 
 /** One compression as the Dart side planned it. */
 class CompressionRequest(
@@ -42,6 +44,7 @@ class CompressionRequest(
     val audioChannels: Int,
     val passthrough: Boolean,
     val durationUs: Long,
+    val edit: VideoEdit? = null,
 ) {
     companion object {
         fun from(call: MethodCall): CompressionRequest {
@@ -58,6 +61,7 @@ class CompressionRequest(
                 audioChannels = need("audioChannels"),
                 passthrough = call.argument<Boolean>("passthrough") ?: false,
                 durationUs = call.argument<Number>("durationUs")?.toLong() ?: 0L,
+                edit = (call.arguments as? Map<*, *>)?.let(VideoEdit::from),
             )
         }
     }
@@ -66,18 +70,22 @@ class CompressionRequest(
 /**
  * Runs compressions through Media3 Transformer, one at a time in the order
  * they were asked for. Transformer wants one application thread, so every
- * call here runs on the main looper.
+ * call here runs on the main looper. What an edit has to read first (its
+ * overlay, the source's frame times) is read on [reader].
  */
 @OptIn(UnstableApi::class)
 class CaptureTranscoder(
     private val context: Context,
+    private val reader: Executor,
     private val emit: (Map<String, Any?>) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val pending = ArrayDeque<CompressionRequest>()
     private var running: Running? = null
 
-    private class Running(val request: CompressionRequest, val transformer: Transformer) {
+    private class Running(val request: CompressionRequest) {
+        /** Null until the edit is read. */
+        var transformer: Transformer? = null
         var finished = false
     }
 
@@ -91,7 +99,7 @@ class CaptureTranscoder(
         val current = running ?: return
         if (current.request.job != job) return
         current.finished = true
-        current.transformer.cancel()
+        current.transformer?.cancel()
         File(current.request.output).delete()
         running = null
         startNext()
@@ -104,19 +112,39 @@ class CaptureTranscoder(
 
     private fun startNext() {
         if (running != null) return
-        val request = pending.removeFirstOrNull() ?: return
-        try {
-            start(request)
-        } catch (error: Exception) {
-            File(request.output).delete()
-            emit(CaptureException.failed(error.message ?: "$error").event(request.job))
-            startNext()
+        val current = Running(pending.removeFirstOrNull() ?: return)
+        running = current
+        val request = current.request
+        File(request.output).delete()
+        if (request.edit == null || request.passthrough) {
+            return attempt(current) { launch(current, item(request, source = null)) }
+        }
+        reader.execute {
+            val read = runCatching { item(request, readSource(request)) }
+            main.post {
+                // A cancel may have come first.
+                if (!current.finished) attempt(current) { launch(current, read.getOrThrow()) }
+            }
         }
     }
 
-    private fun start(request: CompressionRequest) {
-        File(request.output).delete()
-        lateinit var current: Running
+    private fun attempt(current: Running, start: () -> Unit) {
+        try {
+            start()
+        } catch (error: Exception) {
+            fail(current, error.message ?: "$error")
+        } catch (_: OutOfMemoryError) {
+            fail(current, "no memory for the overlay")
+        }
+    }
+
+    private fun fail(current: Running, message: String) = finish(current) {
+        File(current.request.output).delete()
+        emit(CaptureException.failed(message).event(current.request.job))
+    }
+
+    private fun launch(current: Running, composition: Composition) {
+        val request = current.request
         val builder = Transformer.Builder(context).setMuxerFactory(muxerFor(request))
         // Requested encoder settings make Transformer re-encode, so a
         // passthrough keeps the defaults and the source's formats.
@@ -129,58 +157,95 @@ class CaptureTranscoder(
         val transformer = builder
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    finish(current) { done(current.request, exportResult) }
+                    finish(current) { done(request, exportResult) }
                 }
 
                 override fun onError(
                     composition: Composition,
                     exportResult: ExportResult,
                     exportException: ExportException,
-                ) {
-                    finish(current) {
-                        File(current.request.output).delete()
-                        emit(
-                            CaptureException.failed(
-                                exportException.message ?: "export failed",
-                            ).event(current.request.job),
-                        )
-                    }
-                }
+                ) = fail(current, exportException.message ?: "export failed")
             })
             .build()
-        current = Running(request, transformer)
-        running = current
+        current.transformer = transformer
+        transformer.start(composition, request.output)
+        poll(current, transformer)
+    }
 
-        val media = MediaItem.fromUri(Uri.fromFile(File(request.source)))
-        // A passthrough carries no effect, so Transformer transmuxes.
-        val item = if (request.passthrough) {
-            EditedMediaItem.Builder(media).build()
-        } else {
-            val audio = mutableListOf<AudioProcessor>()
-            if (request.audioChannels == 1) {
-                audio += ChannelMixingAudioProcessor().apply {
-                    for (input in 1..2) {
-                        putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(input, 1))
-                    }
+    /** What Transformer is asked to do. Reads the edit's overlay. */
+    private fun item(request: CompressionRequest, source: VideoSource?): Composition {
+        val export = VideoExport.of(request, source)
+        val media = MediaItem.Builder().setUri(Uri.fromFile(File(request.source)))
+        export.clip?.let {
+            media.setClippingConfiguration(
+                MediaItem.ClippingConfiguration.Builder()
+                    .setStartPositionUs(it.startUs)
+                    .setEndPositionUs(it.endUs)
+                    .build(),
+            )
+        }
+        val audio = mutableListOf<AudioProcessor>()
+        if (export.soundLeadUs > 0) audio += SoundLead(export.soundLeadUs)
+        if (request.audioChannels == 1 && !request.passthrough) {
+            audio += ChannelMixingAudioProcessor().apply {
+                for (input in 1..2) {
+                    putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(input, 1))
                 }
             }
-            EditedMediaItem.Builder(media)
-                .setEffects(
-                    Effects(
-                        audio,
-                        listOf(
-                            Presentation.createForWidthAndHeight(
-                                request.width,
-                                request.height,
-                                Presentation.LAYOUT_SCALE_TO_FIT,
-                            ),
-                        ),
-                    ),
-                )
-                .build()
         }
-        transformer.start(item, request.output)
-        poll(current)
+        val item = EditedMediaItem.Builder(media.build())
+            .setRemoveAudio(export.removeAudio)
+            .setEffects(Effects(audio, VideoStepEffects.of(export.steps)))
+        export.maxFrameRate?.let(item::setFrameRate)
+        // Deprecated for builders that name the tracks and would add a silent
+        // one to a video without sound; Transformer's own start(EditedMediaItem)
+        // builds this too.
+        @Suppress("DEPRECATION")
+        val sequence = EditedMediaItemSequence.Builder(item.build()).build()
+        return Composition.Builder(sequence)
+            .setHdrMode(
+                if (export.toneMap) {
+                    Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
+                } else {
+                    Composition.HDR_MODE_KEEP_HDR
+                },
+            )
+            .build()
+    }
+
+    private fun readSource(request: CompressionRequest): VideoSource {
+        val probed = probe(request.source)
+        val startUs = request.edit?.range?.startUs ?: 0L
+        return VideoSource(
+            width = probed["width"] as Int,
+            height = probed["height"] as Int,
+            frameRate = probed["frameRate"] as Double?,
+            firstFrameUs = if (startUs > 0) shownAt(startUs, request.source) else 0L,
+        )
+    }
+
+    // Media3's own reader, not the platform's: the two round frame times and
+    // read edit lists differently, and a start a microsecond past the frame
+    // would lose it.
+    private fun shownAt(startUs: Long, path: String): Long {
+        val extractor = MediaExtractorCompat(context)
+        try {
+            extractor.setDataSource(Uri.fromFile(File(path)), 0)
+            val video = (0 until extractor.trackCount).first {
+                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)
+                    ?.startsWith("video/") == true
+            }
+            extractor.selectTrack(video)
+            extractor.seekTo(startUs, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
+            return VideoExport.shownAt(
+                startUs,
+                generateSequence(extractor.sampleTime.takeIf { it >= 0 }) {
+                    if (extractor.advance()) extractor.sampleTime else null
+                },
+            )
+        } finally {
+            extractor.release()
+        }
     }
 
     private fun encodersFor(request: CompressionRequest) = DefaultEncoderFactory.Builder(context)
@@ -216,15 +281,25 @@ class CaptureTranscoder(
     private fun done(request: CompressionRequest, result: ExportResult) {
         val file = File(request.output)
         val reencoded = result.videoConversionProcess != ExportResult.CONVERSION_PROCESS_TRANSMUXED
+        val (width, height) = VideoExport.displayedSize(
+            planned = request.width to request.height,
+            encoded = result.width to result.height,
+        )
         emit(
             mapOf(
                 "job" to request.job,
                 "type" to "done",
                 "path" to request.output,
                 "size" to file.length(),
-                "durationUs" to if (result.durationMs > 0) result.durationMs * 1000 else request.durationUs,
-                "width" to request.width,
-                "height" to request.height,
+                // The muxer ends an edited video at the plan's length; what
+                // Media3 tells is an approximation.
+                "durationUs" to if (request.edit == null && result.approximateDurationMs > 0) {
+                    result.approximateDurationMs * 1000
+                } else {
+                    request.durationUs
+                },
+                "width" to width,
+                "height" to height,
                 // The muxer patches the media box size at the head once the
                 // samples are written: the head of the file changes at the end.
                 "headerRewritten" to true,
@@ -233,12 +308,12 @@ class CaptureTranscoder(
         )
     }
 
-    private fun poll(current: Running) {
+    private fun poll(current: Running, transformer: Transformer) {
         val holder = ProgressHolder()
         val tick = object : Runnable {
             override fun run() {
                 if (current.finished) return
-                val state = current.transformer.getProgress(holder)
+                val state = transformer.getProgress(holder)
                 val fraction = if (state == Transformer.PROGRESS_STATE_AVAILABLE) holder.progress / 100.0 else 0.0
                 emit(
                     mapOf(
@@ -258,7 +333,7 @@ class CaptureTranscoder(
     }
 
     companion object {
-        /** What the Dart `SourceVideo` reads: display size, duration, codec, video bitrate, audio. */
+        /** What the Dart `SourceVideo` reads: display size, duration, codec, bitrate, frame rate, audio. */
         fun probe(path: String): Map<String, Any?> {
             if (!File(path).canRead()) throw CaptureException.failed("cannot read $path")
             val extractor = MediaExtractor()
@@ -286,12 +361,13 @@ class CaptureTranscoder(
                     val width = format.getInteger(MediaFormat.KEY_WIDTH)
                     val height = format.getInteger(MediaFormat.KEY_HEIGHT)
                     val quarterTurn = rotation % 180 != 0
-                    val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
-                        format.getLong(MediaFormat.KEY_DURATION)
-                    } else {
-                        (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    // The longest track's, as a player counts: sound may go
+                    // on after the last frame.
+                    val durationUs = listOfNotNull(format, audio)
+                        .filter { it.containsKey(MediaFormat.KEY_DURATION) }
+                        .maxOfOrNull { it.getLong(MediaFormat.KEY_DURATION) }
+                        ?: (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                             ?.toLongOrNull() ?: 0L) * 1000
-                    }
                     val codec = when (format.getString(MediaFormat.KEY_MIME)) {
                         MimeTypes.VIDEO_H264 -> "h264"
                         MimeTypes.VIDEO_H265 -> "hevc"
@@ -303,6 +379,7 @@ class CaptureTranscoder(
                         "durationUs" to durationUs,
                         "codec" to codec,
                         "videoBitrate" to videoBitrate(format, audio, retriever),
+                        "frameRate" to frameRate(format),
                         "hasAudio" to (audio != null),
                     )
                 } finally {
@@ -311,6 +388,17 @@ class CaptureTranscoder(
             } finally {
                 extractor.release()
             }
+        }
+
+        // An integer from the platform's own extractors, a float elsewhere.
+        private fun frameRate(video: MediaFormat): Double? {
+            if (!video.containsKey(MediaFormat.KEY_FRAME_RATE)) return null
+            val rate = try {
+                video.getInteger(MediaFormat.KEY_FRAME_RATE).toDouble()
+            } catch (_: ClassCastException) {
+                video.getFloat(MediaFormat.KEY_FRAME_RATE).toDouble()
+            }
+            return rate.takeIf { it > 0 }
         }
 
         // The track's own bitrate when the container states it; else the
