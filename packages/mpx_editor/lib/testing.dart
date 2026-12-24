@@ -1,0 +1,7 @@
+/// Fakes, contract suites and checks for `mpx_editor`.
+///
+/// Opt-in: production entry points never export these, and production code
+/// never imports them.
+library;
+
+export 'src/testing/editor_text_check.dart';
