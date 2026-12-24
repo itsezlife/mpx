@@ -327,6 +327,10 @@ void main() {
           'a colour tool for stills (${tool.name})': _edits(
             adjust: AdjustPart(values: {AdjustTool.exposure: 0.4, tool: 0.4}),
           ),
+      // By name, whatever the support says: it must not be lost unseen.
+      'a colour tool for stills (enhance alone)': _edits(
+        adjust: AdjustPart(values: const {AdjustTool.enhance: 0.4}),
+      ),
       'a colour tool for stills (blur)': _edits(
         adjust: AdjustPart(
           blur: RegionalBlur(
