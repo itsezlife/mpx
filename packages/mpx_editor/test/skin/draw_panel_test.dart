@@ -477,7 +477,7 @@ void main() {
     testWidgets('at the pointer it has the look of a text in groups', (
       tester,
     ) async {
-      const at = Offset(120, 400);
+      const at = Offset(90, 400);
       final driver = await select(
         tester,
         EditPlatform.desktop,

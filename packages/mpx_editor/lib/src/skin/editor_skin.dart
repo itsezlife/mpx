@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
-import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/colour_panel.dart';
@@ -17,11 +16,12 @@ import 'package:mpx_editor/src/skin/editor_notice.dart';
 import 'package:mpx_editor/src/skin/editor_prompt.dart';
 import 'package:mpx_editor/src/skin/video/video_controls.dart';
 import 'package:mpx_editor/src/skin/video_panel.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The preset look of the edit surface, in the host's [look].
 ///
 /// A host changes a part by extending it: [panelOf] for one mode's controls,
-/// a `build` method for a bar.
+/// a `build` method for a bar. One value is changed with [EditorLook.copyWith].
 class EditorSkin extends EditSkin {
   /// Creates the skin.
   const EditorSkin([this.look = const EditorLook()]);
@@ -33,29 +33,43 @@ class EditorSkin extends EditSkin {
   Color get background => look.tokens.background;
 
   @override
-  EditSwitchTiming get timing => EditSwitchTiming(
-    bars: look.motion.bars,
-    picture: look.motion.picture,
-    curve: look.motion.curve,
-  );
+  EditSwitchTiming get timing => look.motion.switching;
+
+  @override
+  Duration get opening => look.motion.opening;
+
+  @override
+  Duration get noticeFade => look.motion.notice;
+
+  @override
+  Duration get popupFade => look.motion.popup;
+
+  @override
+  double get noticeMargin => look.tokens.noticeMargin;
+
+  @override
+  EditorPressTokens get press => look.press;
 
   @override
   double get barExtent => look.tokens.barExtent;
 
-  /// Whether [surface] is in a window where the controls stand beside the
-  /// picture: by its width alone, on every platform.
-  static bool isWide(EditSurfaceController surface) =>
-      surface.policy.environment.width == EditWidthClass.wide;
-
   @override
-  EditSurfaceLayout layoutFor(EditWidthClass width) => switch (width) {
-    EditWidthClass.narrow => const EditSurfaceLayout$Narrow(),
-    EditWidthClass.wide => EditSurfaceLayout$Wide(
+  EditSurfaceLayout layoutOf(EditSurfaceController surface) => switch (look
+      .formOf(surface)) {
+    EditorForm.phone || EditorForm.window => const EditSurfaceLayout$Narrow(),
+    EditorForm.column => EditSurfaceLayout$Wide(
       column: look.tokens.column.width,
       margin: look.tokens.column.margin,
       plate: look.tokens.column.plate,
     ),
   };
+
+  // A host puts it on a page of its own, where no surface gives the look.
+  Widget _outside(Widget child) =>
+      EditorPressScope(tokens: look.press, child: child);
+
+  bool _isColumn(EditSurfaceController surface) =>
+      look.formOf(surface) == EditorForm.column;
 
   // One file per panel.
   @override
@@ -73,7 +87,7 @@ class EditorSkin extends EditSkin {
       for (final mode in EditMode.values)
         if (panelOf(mode).isOffered(surface)) mode,
     ];
-    if (isWide(surface)) {
+    if (_isColumn(surface)) {
       return EditorColumnTools(surface: surface, look: look, modes: modes);
     }
     final isCropHome = surface.home != null && surface.canvas != null;
@@ -95,14 +109,14 @@ class EditorSkin extends EditSkin {
 
   @override
   Widget buildEntryRow(BuildContext context, EditEntryRow row) =>
-      EditorEntryRow(row: row, look: look);
+      _outside(EditorEntryRow(row: row, look: look));
 
   @override
   double get videoExtent => EditorVideoControls.extentOf(look);
 
   @override
   Widget buildVideoControls(BuildContext context, EditVideoControls controls) =>
-      EditorVideoControls(controls: controls, look: look);
+      _outside(EditorVideoControls(controls: controls, look: look));
 
   @override
   Widget buildModeBar(
@@ -110,7 +124,7 @@ class EditorSkin extends EditSkin {
     EditSurfaceController surface,
     Widget? actions,
   ) {
-    if (!isWide(surface)) {
+    if (!_isColumn(surface)) {
       return EditorModeBar(surface: surface, look: look, actions: actions);
     }
     return EditorModeBar(
@@ -129,7 +143,7 @@ class EditorSkin extends EditSkin {
 
   @override
   Widget? buildEnds(BuildContext context, EditSurfaceController surface) =>
-      isWide(surface) && (!surface.slots.hasOwnEnd || surface.offersUndo)
+      _isColumn(surface) && (!surface.slots.hasOwnEnd || surface.offersUndo)
       ? EditorColumnEnds(surface: surface, look: look)
       : null;
 

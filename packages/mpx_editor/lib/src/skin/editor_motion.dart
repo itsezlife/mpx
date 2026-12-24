@@ -1,37 +1,48 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mpx_editor/src/shell/shell.dart';
 
 /// The durations and curves of the editor's look.
-///
-/// Entering a tool is two movements, one after the other: the host's bars
-/// leave ([bars]), then the picture moves into the tool's frame ([picture]).
-/// Leaving is the same in reverse. A tool cannot be switched while either
-/// runs.
 @immutable
 final class EditorMotion {
   /// Creates the motion; the defaults are the preset look.
   const EditorMotion({
-    this.bars = const Duration(milliseconds: 200),
-    this.picture = const Duration(milliseconds: 200),
-    this.curve = Curves.easeInOutSine,
+    this.opening = const Duration(milliseconds: 200),
+    this.switching = const EditSwitchTiming(),
+    this.overlay = const Duration(milliseconds: 200),
+    this.notice = const Duration(milliseconds: 200),
+    this.popup = const Duration(milliseconds: 150),
     this.reset = const Duration(milliseconds: 150),
     this.resetCurve = Curves.ease,
     this.readout = const Duration(milliseconds: 250),
     this.readoutCurve = Curves.decelerate,
     this.choice = const Duration(milliseconds: 200),
+    this.choiceCurve = Curves.easeInOutSine,
     this.videoStage = const Duration(milliseconds: 200),
     this.loopTurn = const Duration(milliseconds: 200),
     this.stripFrame = const Duration(milliseconds: 350),
   });
 
-  /// How long the bars take to come or go.
-  final Duration bars;
+  /// The motion in a window.
+  static const EditorMotion $Desktop = EditorMotion(
+    switching: EditSwitchTiming.$Desktop,
+  );
 
-  /// How long the picture takes to reach its new frame.
-  final Duration picture;
+  /// How long a route with the editor takes to come and to go.
+  final Duration opening;
 
-  /// The curve of both.
-  final Curve curve;
+  /// From one tool to another.
+  final EditSwitchTiming switching;
+
+  /// How long what a colour tool has over the picture takes to give way to a
+  /// finger, and to be back.
+  final Duration overlay;
+
+  /// How long a notice takes to come and to go.
+  final Duration notice;
+
+  /// How long a popup that is closed takes to go.
+  final Duration popup;
 
   /// How long the button that resets a tool takes to come or go.
   final Duration reset;
@@ -49,6 +60,9 @@ final class EditorMotion {
   /// How long a round choice takes to fill or to empty.
   final Duration choice;
 
+  /// The curve of [choice].
+  final Curve choiceCurve;
+
   /// How long a video's timeline takes to go, and then what takes its place to
   /// come: the quality steps, the choice of a cover.
   final Duration videoStage;
@@ -60,6 +74,36 @@ final class EditorMotion {
   /// How long a frame of a video's strip takes to fade in.
   final Duration stripFrame;
 
-  /// The whole of entering or leaving a tool.
-  Duration get modeSwitch => bars + picture;
+  /// This motion with the given fields replaced.
+  EditorMotion copyWith({
+    Duration? opening,
+    EditSwitchTiming? switching,
+    Duration? overlay,
+    Duration? notice,
+    Duration? popup,
+    Duration? reset,
+    Curve? resetCurve,
+    Duration? readout,
+    Curve? readoutCurve,
+    Duration? choice,
+    Curve? choiceCurve,
+    Duration? videoStage,
+    Duration? loopTurn,
+    Duration? stripFrame,
+  }) => EditorMotion(
+    opening: opening ?? this.opening,
+    switching: switching ?? this.switching,
+    overlay: overlay ?? this.overlay,
+    notice: notice ?? this.notice,
+    popup: popup ?? this.popup,
+    reset: reset ?? this.reset,
+    resetCurve: resetCurve ?? this.resetCurve,
+    readout: readout ?? this.readout,
+    readoutCurve: readoutCurve ?? this.readoutCurve,
+    choice: choice ?? this.choice,
+    choiceCurve: choiceCurve ?? this.choiceCurve,
+    videoStage: videoStage ?? this.videoStage,
+    loopTurn: loopTurn ?? this.loopTurn,
+    stripFrame: stripFrame ?? this.stripFrame,
+  );
 }

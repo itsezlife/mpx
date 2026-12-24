@@ -23,6 +23,8 @@ class EditorMenu extends StatefulWidget {
     this.form = EditorMenuForm.column,
     this.side = EditorPopoverSide.above,
     this.rowExtent = 48,
+    this.check = EditorMenuCheck.end,
+    this.opensBeside = false,
     this.tokens = const EditorPopoverTokens(),
     this.padding = EdgeInsets.zero,
     this.isOpen = true,
@@ -58,7 +60,10 @@ class EditorMenu extends StatefulWidget {
           anchor: anchor,
           label: label,
           back: back,
+          side: policy.buttonSide,
           rowExtent: policy.rowExtent,
+          check: policy.check,
+          opensBeside: policy.opensBeside,
           tokens: tokens,
           padding: paddingOf(context),
           onClose: close,
@@ -98,7 +103,7 @@ class EditorMenu extends StatefulWidget {
   /// What screen readers call it.
   final String label;
 
-  /// What they call the way out of a group.
+  /// What they call the way out of a group that took the place of the entries.
   final String back;
 
   /// Asks to take the menu away; called once.
@@ -112,6 +117,13 @@ class EditorMenu extends StatefulWidget {
 
   /// The least height of an entry.
   final double rowExtent;
+
+  /// Where an entry that is on has its mark, in a column.
+  final EditorMenuCheck check;
+
+  /// Whether a group opens in a menu beside this one; else it takes the place
+  /// of the entries.
+  final bool opensBeside;
 
   /// The look.
   final EditorPopoverTokens tokens;
@@ -133,6 +145,8 @@ class EditorMenu extends StatefulWidget {
 class _EditorMenuState extends State<EditorMenu> {
   // The place of the open group in the entries.
   int? _group;
+  // Its line, for a menu beside this one.
+  Rect _groupAnchor = Rect.zero;
   bool _isOver = false;
 
   @override
@@ -159,54 +173,108 @@ class _EditorMenuState extends State<EditorMenu> {
     widget.onClose();
   }
 
-  void _choose(EditorMenuEntry entry, int index) {
+  void _choose(EditorMenuEntry$Item entry) {
     if (_isOver) return;
-    switch (entry) {
-      case EditorMenuEntry$Group():
-        setState(() => _group = index);
-      case EditorMenuEntry$Item(:final onChosen, keepsOpen: true):
-        onChosen();
-      case EditorMenuEntry$Item(:final onChosen):
-        _close();
-        onChosen();
+    if (!entry.keepsOpen) _close();
+    entry.onChosen();
+  }
+
+  // [line] is the one that was chosen.
+  void _openGroup(int index, BuildContext line) {
+    if (_isOver || _group == index) return;
+    if (widget.opensBeside) {
+      final box = line.findRenderObject()! as RenderBox;
+      final place = MatrixUtils.transformRect(
+        box.getTransformTo(context.findRenderObject()),
+        Offset.zero & box.size,
+      );
+      // The first line of the group stands beside its own.
+      final top = place.top - widget.tokens.listPadding;
+      _groupAnchor = Rect.fromLTRB(place.left, top, place.right, top);
     }
+    setState(() => _group = index);
+  }
+
+  void _closeGroup() {
+    if (_group != null) setState(() => _group = null);
   }
 
   @override
   Widget build(BuildContext context) {
     final group = _open;
-    final entries = group?.entries ?? widget.entries;
-    final isRow = widget.form == EditorMenuForm.row && group == null;
+    if (!widget.opensBeside) {
+      return _buildPopover(
+        entries: group?.entries ?? widget.entries,
+        label: group?.label ?? widget.label,
+        isRow: widget.form == EditorMenuForm.row && group == null,
+        way: group,
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _buildPopover(
+          entries: widget.entries,
+          label: widget.label,
+          isRow: widget.form == EditorMenuForm.row,
+        ),
+        if (group != null)
+          KeyedSubtree(
+            key: ValueKey(_group),
+            child: _buildPopover(
+              entries: group.entries,
+              label: group.label,
+              isRow: false,
+              isBeside: true,
+            ),
+          ),
+      ],
+    );
+  }
+
+  // [way] is the group whose entries these are in place of the menu's own.
+  Widget _buildPopover({
+    required List<EditorMenuEntry> entries,
+    required String label,
+    required bool isRow,
+    EditorMenuEntry$Group? way,
+    bool isBeside = false,
+  }) {
     final tokens = widget.tokens;
+    final side = isBeside ? EditorPopoverSide.corner : widget.side;
+    List<Widget> lines(Animation<double> share) => _lines(
+      entries,
+      share,
+      isRow: isRow,
+      isBeside: isBeside,
+      shift: side == EditorPopoverSide.corner ? -tokens.shift : tokens.shift,
+    );
     return EditorPopover(
-      anchor: widget.anchor,
-      side: widget.side,
-      label: group?.label ?? widget.label,
+      anchor: isBeside ? _groupAnchor : widget.anchor,
+      side: side,
+      label: label,
       tokens: tokens,
       padding: widget.padding,
       maxWidth: isRow ? double.infinity : tokens.maxWidth,
       entries: entries.length,
       isOpen: widget.isOpen,
-      onOutdated: widget.closesOnResize ? _close : null,
+      onOutdated: widget.closesOnResize && !isBeside ? _close : null,
       builder: (context, share) => SingleChildScrollView(
-        key: ValueKey(_group),
+        key: ValueKey(way == null ? null : _group),
         scrollDirection: isRow ? Axis.horizontal : Axis.vertical,
         padding: isRow
-            ? const EdgeInsets.symmetric(horizontal: 2)
-            : const EdgeInsets.symmetric(vertical: 8),
+            ? EdgeInsets.symmetric(horizontal: tokens.wordsPadding)
+            : EdgeInsets.symmetric(vertical: tokens.listPadding),
         child: isRow
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: _lines(entries, share, isRow: true),
-              )
+            ? Row(mainAxisSize: MainAxisSize.min, children: lines(share))
             : IntrinsicWidth(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (group != null)
+                    if (way != null)
                       _Line(
-                        label: group.label,
+                        label: way.label,
                         semantics: widget.back,
                         leading: const EditorGlyph.icon(
                           Icons.arrow_back_rounded,
@@ -214,9 +282,9 @@ class _EditorMenuState extends State<EditorMenu> {
                         tokens: tokens,
                         extent: widget.rowExtent,
                         isDimmed: true,
-                        onPressed: () => setState(() => _group = null),
+                        onPressed: _closeGroup,
                       ),
-                    ..._lines(entries, share, isRow: false),
+                    ...lines(share),
                   ],
                 ),
               ),
@@ -228,58 +296,123 @@ class _EditorMenuState extends State<EditorMenu> {
     List<EditorMenuEntry> entries,
     Animation<double> share, {
     required bool isRow,
+    required bool isBeside,
+    required double shift,
   }) {
+    final tokens = widget.tokens;
+    final checksAtStart = widget.check == EditorMenuCheck.start;
+    bool canBeOn(EditorMenuEntry entry) =>
+        entry is EditorMenuEntry$Item && entry.isChecked != null;
     // Where one has a glyph or a check, the words of all stand in line.
-    final hasLeading = !isRow && entries.any((entry) => entry.glyph != null);
-    final hasTrailing =
+    final hasLeading =
         !isRow &&
         entries.any(
           (entry) => switch (entry) {
-            EditorMenuEntry$Group() => true,
-            EditorMenuEntry$Item(:final isChecked) => isChecked != null,
+            EditorMenuEntry$Item(glyph: _?) ||
+            EditorMenuEntry$Group(glyph: _?) => true,
+            _ => checksAtStart && canBeOn(entry),
           },
         );
+    // At the start only a menu that has room for it there keeps some.
+    final keepsRoom = hasLeading && checksAtStart;
+    final hasTrailing =
+        !isRow &&
+        entries.any(
+          (entry) =>
+              entry is EditorMenuEntry$Group ||
+              !checksAtStart && canBeOn(entry),
+        );
+    // The pointer on another line puts the group beside the menu away.
+    Widget hovers(int index, Widget child, {required bool isGroup}) =>
+        !widget.opensBeside || isBeside
+        ? child
+        : Builder(
+            builder: (line) => MouseRegion(
+              opaque: false,
+              onEnter: (_) => isGroup ? _openGroup(index, line) : _closeGroup(),
+              child: child,
+            ),
+          );
+    const check = EditorGlyph.icon(Icons.check_rounded);
+    Widget build(EditorMenuEntry entry, int index) => switch (entry) {
+      EditorMenuEntry$Item(:final label, :final glyph, :final isChecked) =>
+        _Line(
+          label: label,
+          leading: switch (hasLeading) {
+            false => null,
+            true when checksAtStart && (isChecked ?? false) => check,
+            true => glyph,
+          },
+          keepsRoom: keepsRoom,
+          trailing: hasTrailing && !checksAtStart && (isChecked ?? false)
+              ? check
+              : null,
+          hasTrailing: hasTrailing,
+          shortcut: isRow ? null : entry.shortcut,
+          isChecked: isChecked,
+          style: entry.style,
+          tokens: tokens,
+          extent: widget.rowExtent,
+          isWord: isRow,
+          onPressed: () => _choose(entry),
+          onHeld: switch (entry.onHeld) {
+            final onHeld? => () {
+              if (!_isOver) onHeld();
+            },
+            null => null,
+          },
+        ),
+      EditorMenuEntry$Group(:final label, :final glyph) => Builder(
+        builder: (line) => _Line(
+          label: label,
+          leading: hasLeading ? glyph : null,
+          keepsRoom: keepsRoom,
+          trailing: hasTrailing
+              ? const EditorGlyph.icon(Icons.chevron_right_rounded)
+              : null,
+          hasTrailing: hasTrailing,
+          isTrailingDimmed: true,
+          tokens: tokens,
+          extent: widget.rowExtent,
+          isWord: isRow,
+          onPressed: () => _openGroup(index, line),
+        ),
+      ),
+      EditorMenuEntry$Separator() =>
+        isRow
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: EdgeInsets.symmetric(vertical: tokens.separatorMargin),
+                child: ColoredBox(
+                  color: tokens.separator,
+                  child: SizedBox(height: tokens.separatorWidth),
+                ),
+              ),
+      EditorMenuEntry$Text(:final text) => Padding(
+        padding: tokens.entryPadding.add(
+          EdgeInsets.symmetric(vertical: tokens.separatorMargin),
+        ),
+        child: Text(
+          text,
+          style: DefaultTextStyle.of(
+            context,
+          ).style.merge(tokens.text).copyWith(color: tokens.dimmed),
+        ),
+      ),
+      EditorMenuEntry$Custom(:final builder) => Builder(
+        builder: (context) => builder(context, _close),
+      ),
+    };
     return [
       for (final (index, entry) in entries.indexed)
         _Arriving(
           share: share,
-          from: index / entries.length * 0.6,
-          shift: widget.side == EditorPopoverSide.above
-              ? widget.tokens.shift
-              : -widget.tokens.shift,
-          child: _Line(
-            label: entry.label,
-            leading: hasLeading ? entry.glyph : null,
-            trailing: switch (entry) {
-              _ when !hasTrailing => null,
-              EditorMenuEntry$Group() => const EditorGlyph.icon(
-                Icons.chevron_right_rounded,
-              ),
-              EditorMenuEntry$Item(isChecked: true) => const EditorGlyph.icon(
-                Icons.check_rounded,
-              ),
-              EditorMenuEntry$Item() => null,
-            },
-            hasTrailing: hasTrailing,
-            isTrailingDimmed: entry is EditorMenuEntry$Group,
-            isChecked: switch (entry) {
-              EditorMenuEntry$Item(:final isChecked) => isChecked,
-              EditorMenuEntry$Group() => null,
-            },
-            style: switch (entry) {
-              EditorMenuEntry$Item(:final style) => style,
-              EditorMenuEntry$Group() => null,
-            },
-            tokens: widget.tokens,
-            extent: widget.rowExtent,
-            isWord: isRow,
-            onPressed: () => _choose(entry, index),
-            onHeld: switch (entry) {
-              EditorMenuEntry$Item(:final onHeld?) => () {
-                if (!_isOver) onHeld();
-              },
-              _ => null,
-            },
+          from: index / entries.length * tokens.stagger,
+          shift: shift,
+          child: hovers(
+            index,
+            build(entry, index),
+            isGroup: entry is EditorMenuEntry$Group,
           ),
         ),
     ];
@@ -329,7 +462,9 @@ class _Line extends StatelessWidget {
     required this.onPressed,
     this.semantics,
     this.leading,
+    this.keepsRoom = false,
     this.trailing,
+    this.shortcut,
     this.hasTrailing = false,
     this.isTrailingDimmed = false,
     this.isDimmed = false,
@@ -339,12 +474,13 @@ class _Line extends StatelessWidget {
     this.onHeld,
   });
 
-  static const double _glyph = 24;
-
   final String label;
   final String? semantics;
   final EditorGlyph? leading;
+  // For a sign the entry has not, beside others that have one.
+  final bool keepsRoom;
   final EditorGlyph? trailing;
+  final String? shortcut;
   final bool hasTrailing;
   final bool isTrailingDimmed;
   final bool isDimmed;
@@ -358,6 +494,7 @@ class _Line extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final EditorPopoverTokens(:glyph, entryGap: gap) = tokens;
     final color = isDimmed ? tokens.dimmed : tokens.foreground;
     final word = Text(
       label,
@@ -378,26 +515,38 @@ class _Line extends StatelessWidget {
         constraints: BoxConstraints(minHeight: extent),
         child: isWord
             ? Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(horizontal: tokens.wordPadding),
                 child: Center(widthFactor: 1, heightFactor: 1, child: word),
               )
             : Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: tokens.entryPadding,
                 child: Row(
                   children: [
                     if (leading case final leading?) ...[
-                      EditorGlyphView(leading, color: color),
-                      const SizedBox(width: 16),
-                    ],
+                      EditorGlyphView(leading, color: color, size: glyph),
+                      SizedBox(width: gap),
+                    ] else if (keepsRoom)
+                      SizedBox(width: glyph + gap),
                     Expanded(child: word),
+                    if (shortcut case final shortcut?) ...[
+                      SizedBox(width: gap),
+                      Text(
+                        shortcut,
+                        maxLines: 1,
+                        style: DefaultTextStyle.of(context).style
+                            .merge(tokens.shortcut)
+                            .copyWith(color: tokens.dimmed),
+                      ),
+                    ],
                     if (hasTrailing) ...[
-                      const SizedBox(width: 16),
+                      SizedBox(width: gap),
                       SizedBox.square(
-                        dimension: _glyph,
+                        dimension: glyph,
                         child: trailing == null
                             ? null
                             : EditorGlyphView(
                                 trailing!,
+                                size: glyph,
                                 color: isTrailingDimmed
                                     ? tokens.dimmed
                                     : tokens.foreground,

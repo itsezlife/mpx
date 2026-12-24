@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_scenario.dart';
+import 'package:mpx_editor/src/shell/edit_shortcut.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// Where the user is offered undo and redo. The history is one either way.
@@ -15,13 +18,16 @@ enum EditUndoScope {
 }
 
 /// How the full editor behaves: where undo shows, when it asks before
-/// dropping changes, and the tools a host turned on or off.
+/// dropping changes, what it rests in, which keys it hears, and the tools a
+/// host turned on or off.
 ///
 /// | | [$Android] | [$IOS] | [$Desktop] | [$Web] |
 /// | --- | --- | --- | --- | --- |
 /// | Undo and redo | in paint | in paint | in paint | everywhere |
 /// | Asks when a changed tool is cancelled | colour, paint, text, stickers | no | no | no |
 /// | Asks when a changed editor is closed | no | yes | no | yes |
+/// | A photo rests in the crop | no | no | no | no |
+/// | Keys | standard | standard | desktop | standard |
 ///
 /// Only behaviour differs between them: the look is one, and the layout
 /// follows the window's width on each. An engine's own rules (gestures,
@@ -35,6 +41,10 @@ final class EditPolicy {
     required this.undo,
     required this.asksOnToolCancel,
     required this.asksOnClose,
+    this.restsInCrop = false,
+    this.shortcuts = EditShortcut.standard,
+    this.colours = ColorPalette.standardPresets,
+    this.recentColours = ColorPalette.standardRecents,
     this.turnedOn = const {},
     this.turnedOff = const {},
   });
@@ -81,6 +91,7 @@ final class EditPolicy {
     undo: EditUndoScope.paint,
     asksOnToolCancel: {},
     asksOnClose: false,
+    shortcuts: EditShortcut.desktop,
   );
 
   /// A browser's behaviour, on a phone or a computer: which of the two it is
@@ -118,6 +129,24 @@ final class EditPolicy {
   /// Whether closing the editor asks first when the recipe differs from the
   /// one it opened with.
   final bool asksOnClose;
+
+  /// Whether a photo rests in the crop, with its frame on the picture and the
+  /// bars around it, when no other tool is open. One whose frame is fixed does
+  /// on every platform.
+  ///
+  /// It is read once, when the item is open.
+  final bool restsInCrop;
+
+  /// The keys that are heard, and what they ask for.
+  final Map<EditShortcut, List<EditKeys>> shortcuts;
+
+  /// The colours that are always one tap away. Like [recentColours] they are
+  /// read once, when the item is opened.
+  final List<EditColor> colours;
+
+  /// What the last colours the user made begin as, and how many are kept; with
+  /// none there are only [colours].
+  final List<EditColor> recentColours;
 
   /// The tools the host turns on beside the defaults.
   final Set<EditTool> turnedOn;
@@ -169,6 +198,10 @@ final class EditPolicy {
     EditUndoScope? undo,
     Set<EditTool>? asksOnToolCancel,
     bool? asksOnClose,
+    bool? restsInCrop,
+    Map<EditShortcut, List<EditKeys>>? shortcuts,
+    List<EditColor>? colours,
+    List<EditColor>? recentColours,
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
   }) => EditPolicy(
@@ -176,9 +209,20 @@ final class EditPolicy {
     undo: undo ?? this.undo,
     asksOnToolCancel: asksOnToolCancel ?? this.asksOnToolCancel,
     asksOnClose: asksOnClose ?? this.asksOnClose,
+    restsInCrop: restsInCrop ?? this.restsInCrop,
+    shortcuts: shortcuts ?? this.shortcuts,
+    colours: colours ?? this.colours,
+    recentColours: recentColours ?? this.recentColours,
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
   );
+
+  static bool _sameKeys(
+    Map<EditShortcut, List<EditKeys>> one,
+    Map<EditShortcut, List<EditKeys>> other,
+  ) =>
+      one.length == other.length &&
+      one.entries.every((entry) => listEquals(other[entry.key], entry.value));
 
   @override
   bool operator ==(Object other) =>
@@ -187,6 +231,10 @@ final class EditPolicy {
       other.undo == undo &&
       setEquals(other.asksOnToolCancel, asksOnToolCancel) &&
       other.asksOnClose == asksOnClose &&
+      other.restsInCrop == restsInCrop &&
+      _sameKeys(other.shortcuts, shortcuts) &&
+      listEquals(other.colours, colours) &&
+      listEquals(other.recentColours, recentColours) &&
       setEquals(other.turnedOn, turnedOn) &&
       setEquals(other.turnedOff, turnedOff);
 
@@ -196,6 +244,10 @@ final class EditPolicy {
     undo,
     Object.hashAllUnordered(asksOnToolCancel),
     asksOnClose,
+    restsInCrop,
+    Object.hashAllUnordered(shortcuts.keys),
+    Object.hashAll(colours),
+    Object.hashAll(recentColours),
     Object.hashAllUnordered(turnedOn),
     Object.hashAllUnordered(turnedOff),
   );

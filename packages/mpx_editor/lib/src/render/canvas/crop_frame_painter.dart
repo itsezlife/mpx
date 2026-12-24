@@ -17,6 +17,14 @@ final class CropFrameTokens {
     this.gridShadow = const Color(0x1A000000),
   });
 
+  /// The look in a window.
+  static const CropFrameTokens $Desktop = CropFrameTokens(
+    outline: Color(0x7FFFFFFF),
+    handleWidth: 4,
+    handleLength: 20,
+    grid: Color(0x7FFFFFFF),
+  );
+
   /// Over what the crop leaves out.
   final Color dim;
 
@@ -40,6 +48,27 @@ final class CropFrameTokens {
 
   /// The soft edge of the grid's lines, for a light picture.
   final Color gridShadow;
+
+  /// These tokens with the given fields replaced.
+  CropFrameTokens copyWith({
+    Color? dim,
+    Color? outline,
+    double? outlineWidth,
+    Color? handle,
+    double? handleWidth,
+    double? handleLength,
+    Color? grid,
+    Color? gridShadow,
+  }) => CropFrameTokens(
+    dim: dim ?? this.dim,
+    outline: outline ?? this.outline,
+    outlineWidth: outlineWidth ?? this.outlineWidth,
+    handle: handle ?? this.handle,
+    handleWidth: handleWidth ?? this.handleWidth,
+    handleLength: handleLength ?? this.handleLength,
+    grid: grid ?? this.grid,
+    gridShadow: gridShadow ?? this.gridShadow,
+  );
 
   @override
   bool operator ==(Object other) =>

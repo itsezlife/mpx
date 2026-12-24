@@ -20,6 +20,13 @@ final class EditorDrawLook {
     this.menu,
   });
 
+  /// The look in a window.
+  static const EditorDrawLook $Desktop = EditorDrawLook(
+    tokens: EditorDrawTokens.$Desktop,
+    marks: CanvasMarkTokens.$Desktop,
+    popover: EditorPopoverTokens.$Desktop,
+  );
+
   /// The colours, the measures and the movements of the controls.
   final EditorDrawTokens tokens;
 
@@ -37,6 +44,23 @@ final class EditorDrawLook {
 
   /// How the menus behave; null for the platform's preset.
   final EditorMenuPolicy? menu;
+
+  /// This look with the given fields replaced.
+  EditorDrawLook copyWith({
+    EditorDrawTokens? tokens,
+    EditorDrawLabels? labels,
+    EditorDrawGlyphs? glyphs,
+    CanvasMarkTokens? marks,
+    EditorPopoverTokens? popover,
+    EditorMenuPolicy? Function()? menu,
+  }) => EditorDrawLook(
+    tokens: tokens ?? this.tokens,
+    labels: labels ?? this.labels,
+    glyphs: glyphs ?? this.glyphs,
+    marks: marks ?? this.marks,
+    popover: popover ?? this.popover,
+    menu: menu == null ? this.menu : menu(),
+  );
 }
 
 /// The colours, the measures and the movements of the drawing controls.
@@ -64,7 +88,24 @@ final class EditorDrawTokens {
     this.sizeShare = 0.3,
     this.sizeWidth = 32,
     this.sizeOpens = const Duration(milliseconds: 200),
+    this.sizeLeast = 72,
+    this.sizeRest = 3,
+    this.sizeTop = 16,
+    this.sizeBottom = 3,
+    this.sizeRestKnob = 12,
+    this.sizeLeastKnob = 4.5,
+    this.fades = const Duration(milliseconds: 150),
   });
+
+  /// The look in a window.
+  static const EditorDrawTokens $Desktop = EditorDrawTokens(
+    chosen: Color(0x59FFFFFF),
+    chooses: Duration(milliseconds: 120),
+    curve: Curves.easeOutCirc,
+    sizeTop: 12.5,
+    sizeBottom: 2,
+    fades: Duration(milliseconds: 140),
+  );
 
   /// The fill of the pill the controls are in.
   final Color pill;
@@ -126,6 +167,150 @@ final class EditorDrawTokens {
 
   /// How long it takes to open under a finger.
   final Duration sizeOpens;
+
+  /// Lower than this it is no use, and is not there.
+  final double sizeLeast;
+
+  /// Half the width of the line at rest.
+  final double sizeRest;
+
+  /// Half its width when it is open, at the top.
+  final double sizeTop;
+
+  /// And at the bottom.
+  final double sizeBottom;
+
+  /// The radius of the knob at rest.
+  final double sizeRestKnob;
+
+  /// Its radius at the least size when the line is open; at the largest it is
+  /// [sizeTop].
+  final double sizeLeastKnob;
+
+  /// How long a colour takes to change, and what can be used or not to show
+  /// that.
+  final Duration fades;
+
+  /// These tokens with the given fields replaced.
+  EditorDrawTokens copyWith({
+    Color? pill,
+    double? pillExtent,
+    double? pillRadius,
+    double? margin,
+    double? maxWidth,
+    Color? foreground,
+    Color? chosen,
+    double? glyph,
+    TextStyle? word,
+    Color? topShade,
+    double? dimmed,
+    Duration? chooses,
+    Duration? changes,
+    Curve? curve,
+    Color? sizeTrack,
+    Color? sizeKnob,
+    Color? sizeShadow,
+    double? sizeShare,
+    double? sizeWidth,
+    Duration? sizeOpens,
+    double? sizeLeast,
+    double? sizeRest,
+    double? sizeTop,
+    double? sizeBottom,
+    double? sizeRestKnob,
+    double? sizeLeastKnob,
+    Duration? fades,
+  }) => EditorDrawTokens(
+    pill: pill ?? this.pill,
+    pillExtent: pillExtent ?? this.pillExtent,
+    pillRadius: pillRadius ?? this.pillRadius,
+    margin: margin ?? this.margin,
+    maxWidth: maxWidth ?? this.maxWidth,
+    foreground: foreground ?? this.foreground,
+    chosen: chosen ?? this.chosen,
+    glyph: glyph ?? this.glyph,
+    word: word ?? this.word,
+    topShade: topShade ?? this.topShade,
+    dimmed: dimmed ?? this.dimmed,
+    chooses: chooses ?? this.chooses,
+    changes: changes ?? this.changes,
+    curve: curve ?? this.curve,
+    sizeTrack: sizeTrack ?? this.sizeTrack,
+    sizeKnob: sizeKnob ?? this.sizeKnob,
+    sizeShadow: sizeShadow ?? this.sizeShadow,
+    sizeShare: sizeShare ?? this.sizeShare,
+    sizeWidth: sizeWidth ?? this.sizeWidth,
+    sizeOpens: sizeOpens ?? this.sizeOpens,
+    sizeLeast: sizeLeast ?? this.sizeLeast,
+    sizeRest: sizeRest ?? this.sizeRest,
+    sizeTop: sizeTop ?? this.sizeTop,
+    sizeBottom: sizeBottom ?? this.sizeBottom,
+    sizeRestKnob: sizeRestKnob ?? this.sizeRestKnob,
+    sizeLeastKnob: sizeLeastKnob ?? this.sizeLeastKnob,
+    fades: fades ?? this.fades,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorDrawTokens &&
+      other.pill == pill &&
+      other.pillExtent == pillExtent &&
+      other.pillRadius == pillRadius &&
+      other.margin == margin &&
+      other.maxWidth == maxWidth &&
+      other.foreground == foreground &&
+      other.chosen == chosen &&
+      other.glyph == glyph &&
+      other.word == word &&
+      other.topShade == topShade &&
+      other.dimmed == dimmed &&
+      other.chooses == chooses &&
+      other.changes == changes &&
+      other.curve == curve &&
+      other.sizeTrack == sizeTrack &&
+      other.sizeKnob == sizeKnob &&
+      other.sizeShadow == sizeShadow &&
+      other.sizeShare == sizeShare &&
+      other.sizeWidth == sizeWidth &&
+      other.sizeOpens == sizeOpens &&
+      other.sizeLeast == sizeLeast &&
+      other.sizeRest == sizeRest &&
+      other.sizeTop == sizeTop &&
+      other.sizeBottom == sizeBottom &&
+      other.sizeRestKnob == sizeRestKnob &&
+      other.sizeLeastKnob == sizeLeastKnob &&
+      other.fades == fades;
+
+  @override
+  int get hashCode => Object.hashAll([
+    pill,
+    pillExtent,
+    pillRadius,
+    margin,
+    maxWidth,
+    foreground,
+    chosen,
+    glyph,
+    word,
+    topShade,
+    dimmed,
+    chooses,
+    changes,
+    curve,
+    sizeTrack,
+    sizeKnob,
+    sizeShadow,
+    sizeShare,
+    sizeWidth,
+    sizeOpens,
+    sizeLeast,
+    sizeRest,
+    sizeTop,
+    sizeBottom,
+    sizeRestKnob,
+    sizeLeastKnob,
+    fades,
+  ]);
 }
 
 /// The words of drawing, texts and stickers, shown and read by screen
@@ -363,6 +548,91 @@ final class EditorDrawLabels {
     EntityCommand.typeface => typeface,
     EntityCommand.align => align,
   };
+
+  /// These words with the given fields replaced.
+  EditorDrawLabels copyWith({
+    String? pen,
+    String? marker,
+    String? neon,
+    String? arrowBrush,
+    String? eraser,
+    String? blur,
+    String? size,
+    String? colour,
+    String? clear,
+    String? addShape,
+    String? rectangle,
+    String? ellipse,
+    String? star,
+    String? bubble,
+    String? arrow,
+    String? filled,
+    String? addText,
+    String? emoji,
+    String? keyboard,
+    String? textHint,
+    String? style,
+    String? styleFilled,
+    String? styleSemi,
+    String? styleFramed,
+    String? stylePlain,
+    String? typeface,
+    Map<TypefaceKey, String>? typefaces,
+    String? align,
+    String? alignStart,
+    String? alignCenter,
+    String? alignEnd,
+    String? sticker,
+    String? photo,
+    String? menu,
+    String? back,
+    String? delete,
+    String? edit,
+    String? flip,
+    String? bringForward,
+    String? duplicate,
+  }) => EditorDrawLabels(
+    pen: pen ?? this.pen,
+    marker: marker ?? this.marker,
+    neon: neon ?? this.neon,
+    arrowBrush: arrowBrush ?? this.arrowBrush,
+    eraser: eraser ?? this.eraser,
+    blur: blur ?? this.blur,
+    size: size ?? this.size,
+    colour: colour ?? this.colour,
+    clear: clear ?? this.clear,
+    addShape: addShape ?? this.addShape,
+    rectangle: rectangle ?? this.rectangle,
+    ellipse: ellipse ?? this.ellipse,
+    star: star ?? this.star,
+    bubble: bubble ?? this.bubble,
+    arrow: arrow ?? this.arrow,
+    filled: filled ?? this.filled,
+    addText: addText ?? this.addText,
+    emoji: emoji ?? this.emoji,
+    keyboard: keyboard ?? this.keyboard,
+    textHint: textHint ?? this.textHint,
+    style: style ?? this.style,
+    styleFilled: styleFilled ?? this.styleFilled,
+    styleSemi: styleSemi ?? this.styleSemi,
+    styleFramed: styleFramed ?? this.styleFramed,
+    stylePlain: stylePlain ?? this.stylePlain,
+    typeface: typeface ?? this.typeface,
+    typefaces: typefaces ?? this.typefaces,
+    align: align ?? this.align,
+    alignStart: alignStart ?? this.alignStart,
+    alignCenter: alignCenter ?? this.alignCenter,
+    alignEnd: alignEnd ?? this.alignEnd,
+    sticker: sticker ?? this.sticker,
+    photo: photo ?? this.photo,
+    menu: menu ?? this.menu,
+    back: back ?? this.back,
+    delete: delete ?? this.delete,
+    edit: edit ?? this.edit,
+    flip: flip ?? this.flip,
+    bringForward: bringForward ?? this.bringForward,
+    duplicate: duplicate ?? this.duplicate,
+  );
 }
 
 /// The signs of drawing, texts and stickers; a host replaces the ones it has
@@ -528,6 +798,69 @@ final class EditorDrawGlyphs {
         (EntityTextAlign.end, TextDirection.ltr) ||
         (EntityTextAlign.start, TextDirection.rtl) => alignRight,
       };
+
+  /// These signs with the given fields replaced.
+  EditorDrawGlyphs copyWith({
+    EditorGlyph? pen,
+    EditorGlyph? marker,
+    EditorGlyph? neon,
+    EditorGlyph? arrowBrush,
+    EditorGlyph? eraser,
+    EditorGlyph? blur,
+    EditorGlyph? add,
+    EditorGlyph? rectangle,
+    EditorGlyph? rectangleFilled,
+    EditorGlyph? ellipse,
+    EditorGlyph? ellipseFilled,
+    EditorGlyph? star,
+    EditorGlyph? starFilled,
+    EditorGlyph? bubble,
+    EditorGlyph? bubbleFilled,
+    EditorGlyph? arrow,
+    EditorGlyph? filled,
+    EditorGlyph? delete,
+    EditorGlyph? duplicate,
+    EditorGlyph? alignLeft,
+    EditorGlyph? alignCenter,
+    EditorGlyph? alignRight,
+    EditorGlyph? styleFilled,
+    EditorGlyph? styleSemi,
+    EditorGlyph? styleFramed,
+    EditorGlyph? stylePlain,
+    EditorGlyph? typefaces,
+    EditorGlyph? emoji,
+    EditorGlyph? keyboard,
+  }) => EditorDrawGlyphs(
+    pen: pen ?? this.pen,
+    marker: marker ?? this.marker,
+    neon: neon ?? this.neon,
+    arrowBrush: arrowBrush ?? this.arrowBrush,
+    eraser: eraser ?? this.eraser,
+    blur: blur ?? this.blur,
+    add: add ?? this.add,
+    rectangle: rectangle ?? this.rectangle,
+    rectangleFilled: rectangleFilled ?? this.rectangleFilled,
+    ellipse: ellipse ?? this.ellipse,
+    ellipseFilled: ellipseFilled ?? this.ellipseFilled,
+    star: star ?? this.star,
+    starFilled: starFilled ?? this.starFilled,
+    bubble: bubble ?? this.bubble,
+    bubbleFilled: bubbleFilled ?? this.bubbleFilled,
+    arrow: arrow ?? this.arrow,
+    filled: filled ?? this.filled,
+    delete: delete ?? this.delete,
+    duplicate: duplicate ?? this.duplicate,
+    alignLeft: alignLeft ?? this.alignLeft,
+    alignCenter: alignCenter ?? this.alignCenter,
+    alignRight: alignRight ?? this.alignRight,
+    styleFilled: styleFilled ?? this.styleFilled,
+    styleSemi: styleSemi ?? this.styleSemi,
+    styleFramed: styleFramed ?? this.styleFramed,
+    stylePlain: stylePlain ?? this.stylePlain,
+    typefaces: typefaces ?? this.typefaces,
+    emoji: emoji ?? this.emoji,
+    keyboard: keyboard ?? this.keyboard,
+  );
 }
 
 abstract final class _Paths {

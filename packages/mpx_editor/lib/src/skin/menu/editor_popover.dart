@@ -7,9 +7,43 @@ enum EditorPopoverSide {
   /// Above it, over its middle; under it where there is more room.
   above,
 
+  /// Above it, up and back from the end of its upper side; under it where
+  /// there is more room.
+  aboveEnd,
+
   /// Down and forward from its corner, turned where there is no room: a menu
   /// at the pointer.
   corner,
+}
+
+/// How a part of a popover grows while that comes: from [from] of its whole,
+/// which it has once [until] of the time has gone.
+@immutable
+final class EditorPopoverGrowth {
+  /// Creates the growth.
+  const EditorPopoverGrowth({this.from = 0, this.until = 1});
+
+  /// It is whole from the start.
+  static const EditorPopoverGrowth none = EditorPopoverGrowth(from: 1);
+
+  /// The share it begins with.
+  final double from;
+
+  /// The share of the time after which it is whole; more than 0.
+  final double until;
+
+  /// How much of it is there after [time], a share of the whole time.
+  double at(double time, {Curve curve = Curves.linear}) =>
+      from + (1 - from) * curve.transform((time / until).clamp(0, 1));
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorPopoverGrowth &&
+      other.from == from &&
+      other.until == until;
+
+  @override
+  int get hashCode => Object.hash(from, until);
 }
 
 /// The look and the motion of the menus and the other popovers.
@@ -31,7 +65,44 @@ final class EditorPopoverTokens {
     this.comesPerEntry = const Duration(milliseconds: 16),
     this.goes = const Duration(milliseconds: 150),
     this.shift = 6,
+    this.stagger = 0.6,
+    this.width = EditorPopoverGrowth.none,
+    this.height = const EditorPopoverGrowth(),
+    this.opacity = const EditorPopoverGrowth(until: 0.4),
+    this.curve = Curves.easeOut,
+    this.listPadding = 8,
+    this.entryPadding = const EdgeInsetsDirectional.symmetric(horizontal: 16),
+    this.entryGap = 16,
+    this.wordsPadding = 2,
+    this.wordPadding = 14,
+    this.glyph = 24,
+    this.shortcut = const TextStyle(fontSize: 14, height: 1.3),
+    this.text = const TextStyle(fontSize: 13, height: 1.3),
+    this.separator = const Color(0x24FFFFFF),
+    this.separatorWidth = 1,
+    this.separatorMargin = 5,
   });
+
+  /// The look in a window: narrow lines, and a plate that grows both ways.
+  static const EditorPopoverTokens $Desktop = EditorPopoverTokens(
+    fill: Color(0xFF292D33),
+    dimmed: Color(0xFF91979E),
+    gap: 0,
+    entry: TextStyle(fontSize: 13, height: 1.3),
+    comes: Duration(milliseconds: 200),
+    comesPerEntry: Duration.zero,
+    shift: 0,
+    stagger: 0,
+    width: EditorPopoverGrowth(from: 0.5, until: 0.6),
+    height: EditorPopoverGrowth(from: 0.3, until: 0.9),
+    opacity: EditorPopoverGrowth(from: 0.2, until: 0.3),
+    curve: Curves.linear,
+    entryPadding: EdgeInsetsDirectional.only(start: 15, end: 17),
+    entryGap: 15,
+    shortcut: TextStyle(fontSize: 13, height: 1.3),
+    text: TextStyle(fontSize: 11, height: 1.3),
+    separator: Color(0xFF343940),
+  );
 
   /// Behind the content.
   final Color fill;
@@ -39,7 +110,7 @@ final class EditorPopoverTokens {
   /// The words and the glyphs.
   final Color foreground;
 
-  /// What is less important: the way on and back.
+  /// What is less important: the way on and back, the shortcuts, a text.
   final Color dimmed;
 
   /// Around it, on a light picture and a dark one.
@@ -74,6 +145,189 @@ final class EditorPopoverTokens {
 
   /// How far an entry moves as it comes.
   final double shift;
+
+  /// The share of the time over which the entries begin to come one after the
+  /// other; with 0 they come together.
+  final double stagger;
+
+  /// How wide the plate is as it comes. What is in it is cut to a plate that
+  /// is not as wide.
+  final EditorPopoverGrowth width;
+
+  /// How high it is.
+  final EditorPopoverGrowth height;
+
+  /// How much of all of it is seen.
+  final EditorPopoverGrowth opacity;
+
+  /// The curve of [width] and [height].
+  final Curve curve;
+
+  /// Above the first entry of a column and under the last.
+  final double listPadding;
+
+  /// Around what is in an entry of a column.
+  final EdgeInsetsDirectional entryPadding;
+
+  /// Between its sign, its words and what is at its end.
+  final double entryGap;
+
+  /// Before the first word of a row and after the last.
+  final double wordsPadding;
+
+  /// Beside a word of a row.
+  final double wordPadding;
+
+  /// The side of a sign.
+  final double glyph;
+
+  /// The keys at the end of an entry, in [dimmed].
+  final TextStyle shortcut;
+
+  /// A text between the entries, in [dimmed].
+  final TextStyle text;
+
+  /// The line between entries.
+  final Color separator;
+
+  /// How thick it is.
+  final double separatorWidth;
+
+  /// Above and under it.
+  final double separatorMargin;
+
+  /// These tokens with the given fields replaced.
+  EditorPopoverTokens copyWith({
+    Color? fill,
+    Color? foreground,
+    Color? dimmed,
+    Color? shadow,
+    double? radius,
+    double? margin,
+    double? gap,
+    double? maxWidth,
+    TextStyle? word,
+    TextStyle? entry,
+    Duration? comes,
+    Duration? comesPerEntry,
+    Duration? goes,
+    double? shift,
+    double? stagger,
+    EditorPopoverGrowth? width,
+    EditorPopoverGrowth? height,
+    EditorPopoverGrowth? opacity,
+    Curve? curve,
+    double? listPadding,
+    EdgeInsetsDirectional? entryPadding,
+    double? entryGap,
+    double? wordsPadding,
+    double? wordPadding,
+    double? glyph,
+    TextStyle? shortcut,
+    TextStyle? text,
+    Color? separator,
+    double? separatorWidth,
+    double? separatorMargin,
+  }) => EditorPopoverTokens(
+    fill: fill ?? this.fill,
+    foreground: foreground ?? this.foreground,
+    dimmed: dimmed ?? this.dimmed,
+    shadow: shadow ?? this.shadow,
+    radius: radius ?? this.radius,
+    margin: margin ?? this.margin,
+    gap: gap ?? this.gap,
+    maxWidth: maxWidth ?? this.maxWidth,
+    word: word ?? this.word,
+    entry: entry ?? this.entry,
+    comes: comes ?? this.comes,
+    comesPerEntry: comesPerEntry ?? this.comesPerEntry,
+    goes: goes ?? this.goes,
+    shift: shift ?? this.shift,
+    stagger: stagger ?? this.stagger,
+    width: width ?? this.width,
+    height: height ?? this.height,
+    opacity: opacity ?? this.opacity,
+    curve: curve ?? this.curve,
+    listPadding: listPadding ?? this.listPadding,
+    entryPadding: entryPadding ?? this.entryPadding,
+    entryGap: entryGap ?? this.entryGap,
+    wordsPadding: wordsPadding ?? this.wordsPadding,
+    wordPadding: wordPadding ?? this.wordPadding,
+    glyph: glyph ?? this.glyph,
+    shortcut: shortcut ?? this.shortcut,
+    text: text ?? this.text,
+    separator: separator ?? this.separator,
+    separatorWidth: separatorWidth ?? this.separatorWidth,
+    separatorMargin: separatorMargin ?? this.separatorMargin,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorPopoverTokens &&
+      other.fill == fill &&
+      other.foreground == foreground &&
+      other.dimmed == dimmed &&
+      other.shadow == shadow &&
+      other.radius == radius &&
+      other.margin == margin &&
+      other.gap == gap &&
+      other.maxWidth == maxWidth &&
+      other.word == word &&
+      other.entry == entry &&
+      other.comes == comes &&
+      other.comesPerEntry == comesPerEntry &&
+      other.goes == goes &&
+      other.shift == shift &&
+      other.stagger == stagger &&
+      other.width == width &&
+      other.height == height &&
+      other.opacity == opacity &&
+      other.curve == curve &&
+      other.listPadding == listPadding &&
+      other.entryPadding == entryPadding &&
+      other.entryGap == entryGap &&
+      other.wordsPadding == wordsPadding &&
+      other.wordPadding == wordPadding &&
+      other.glyph == glyph &&
+      other.shortcut == shortcut &&
+      other.text == text &&
+      other.separator == separator &&
+      other.separatorWidth == separatorWidth &&
+      other.separatorMargin == separatorMargin;
+
+  @override
+  int get hashCode => Object.hashAll([
+    fill,
+    foreground,
+    dimmed,
+    shadow,
+    radius,
+    margin,
+    gap,
+    maxWidth,
+    word,
+    entry,
+    comes,
+    comesPerEntry,
+    goes,
+    shift,
+    stagger,
+    width,
+    height,
+    opacity,
+    curve,
+    listPadding,
+    entryPadding,
+    entryGap,
+    wordsPadding,
+    wordPadding,
+    glyph,
+    shortcut,
+    text,
+    separator,
+    separatorWidth,
+    separatorMargin,
+  ]);
 }
 
 /// Something small over the surface, beside what it belongs to: a menu, the
@@ -135,10 +389,6 @@ class EditorPopover extends StatefulWidget {
 class _EditorPopoverState extends State<EditorPopover>
     with SingleTickerProviderStateMixin {
   late final AnimationController _share = AnimationController(vsync: this);
-  late final CurvedAnimation _eased = CurvedAnimation(
-    parent: _share,
-    curve: Curves.easeOut,
-  );
   Size? _surface;
 
   @override
@@ -155,7 +405,6 @@ class _EditorPopoverState extends State<EditorPopover>
 
   @override
   void dispose() {
-    _eased.dispose();
     _share.dispose();
     super.dispose();
   }
@@ -186,7 +435,19 @@ class _EditorPopoverState extends State<EditorPopover>
   @override
   Widget build(BuildContext context) {
     final EditorPopover(:tokens) = widget;
-    final isOnTop = widget.side == EditorPopoverSide.above;
+    final isOnTop = widget.side != EditorPopoverSide.corner;
+    final plate = _Plate(
+      _share,
+      tokens,
+      growsUp: isOnTop,
+      // From where it is held: the start of the side it stands on, or its end.
+      hold: switch (widget.side) {
+        EditorPopoverSide.above => 0.5,
+        EditorPopoverSide.corner => 0,
+        EditorPopoverSide.aboveEnd => 1,
+      },
+      direction: Directionality.of(context),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         _measure(constraints.biggest);
@@ -211,10 +472,14 @@ class _EditorPopoverState extends State<EditorPopover>
                 child: _Fading(
                   share: _share,
                   isOpen: widget.isOpen,
+                  opacity: tokens.opacity,
                   child: CustomPaint(
-                    painter: _PlatePainter(_eased, tokens, growsUp: isOnTop),
+                    painter: _PlatePainter(plate),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(tokens.radius),
+                      clipper: tokens.width == EditorPopoverGrowth.none
+                          ? null
+                          : _PlateClipper(plate),
                       child: widget.builder(
                         context,
                         widget.isOpen ? _share : kAlwaysCompleteAnimation,
@@ -236,53 +501,105 @@ class _Fading extends StatelessWidget {
   const _Fading({
     required this.share,
     required this.isOpen,
+    required this.opacity,
     required this.child,
   });
 
   final Animation<double> share;
   final bool isOpen;
+  final EditorPopoverGrowth opacity;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-    opacity: isOpen
-        ? CurveTween(curve: const Interval(0, 0.4)).animate(share)
-        : share,
+    opacity: isOpen ? share.drive(Animatable.fromCallback(opacity.at)) : share,
     child: child,
   );
 }
 
-class _PlatePainter extends CustomPainter {
-  _PlatePainter(this.share, this.tokens, {required this.growsUp})
-    : super(repaint: share);
+/// How much of the plate is there.
+@immutable
+class _Plate {
+  const _Plate(
+    this.share,
+    this.tokens, {
+    required this.growsUp,
+    required this.hold,
+    required this.direction,
+  });
 
   final Animation<double> share;
   final EditorPopoverTokens tokens;
   final bool growsUp;
+  final double hold;
+  final TextDirection direction;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final least = math.min(size.height, 2 * tokens.radius);
-    final height = least + (size.height - least) * share.value;
-    final plate = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, growsUp ? size.height - height : 0, size.width, height),
+  RRect of(Size size) {
+    double grown(double whole, EditorPopoverGrowth growth) {
+      final least = math.min(whole, 2 * tokens.radius);
+      return least +
+          (whole - least) * growth.at(share.value, curve: tokens.curve);
+    }
+
+    final height = grown(size.height, tokens.height);
+    final width = grown(size.width, tokens.width);
+    final hold = direction == TextDirection.ltr ? this.hold : 1 - this.hold;
+    return RRect.fromRectAndRadius(
+      Rect.fromLTWH(
+        (size.width - width) * hold,
+        growsUp ? size.height - height : 0,
+        width,
+        height,
+      ),
       Radius.circular(tokens.radius),
     );
-    canvas
-      ..drawRRect(
-        plate.shift(const Offset(0, 1)),
-        Paint()
-          ..color = tokens.shadow
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-      )
-      ..drawRRect(plate, Paint()..color = tokens.fill);
   }
 
   @override
-  bool shouldRepaint(_PlatePainter oldDelegate) =>
-      oldDelegate.share != share ||
-      oldDelegate.tokens != tokens ||
-      oldDelegate.growsUp != growsUp;
+  bool operator ==(Object other) =>
+      other is _Plate &&
+      other.share == share &&
+      other.tokens == tokens &&
+      other.growsUp == growsUp &&
+      other.hold == hold &&
+      other.direction == direction;
+
+  @override
+  int get hashCode => Object.hash(share, tokens, growsUp, hold, direction);
+}
+
+class _PlatePainter extends CustomPainter {
+  _PlatePainter(this.plate) : super(repaint: plate.share);
+
+  final _Plate plate;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = plate.of(size);
+    canvas
+      ..drawRRect(
+        shape.shift(const Offset(0, 1)),
+        Paint()
+          ..color = plate.tokens.shadow
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      )
+      ..drawRRect(shape, Paint()..color = plate.tokens.fill);
+  }
+
+  @override
+  bool shouldRepaint(_PlatePainter oldDelegate) => oldDelegate.plate != plate;
+}
+
+class _PlateClipper extends CustomClipper<RRect> {
+  _PlateClipper(this.plate) : super(reclip: plate.share);
+
+  final _Plate plate;
+
+  @override
+  RRect getClip(Size size) => plate.of(size);
+
+  @override
+  bool shouldReclip(_PlateClipper oldClipper) => oldClipper.plate != plate;
 }
 
 class _Place extends SingleChildLayoutDelegate {
@@ -324,7 +641,7 @@ class _Place extends SingleChildLayoutDelegate {
     );
     return BoxConstraints(
       maxWidth: math.min(maxWidth, room.width),
-      maxHeight: side == EditorPopoverSide.above && beside >= _least
+      maxHeight: side != EditorPopoverSide.corner && beside >= _least
           ? math.min(beside, room.height)
           : room.height,
     );
@@ -337,8 +654,13 @@ class _Place extends SingleChildLayoutDelegate {
     final double x;
     final double y;
     switch (side) {
-      case EditorPopoverSide.above:
-        x = anchor.center.dx - width / 2;
+      case EditorPopoverSide.above || EditorPopoverSide.aboveEnd:
+        x = switch (direction) {
+          _ when side == EditorPopoverSide.above =>
+            anchor.center.dx - width / 2,
+          TextDirection.ltr => anchor.right - width,
+          TextDirection.rtl => anchor.left,
+        };
         final above = anchor.top - gap - height;
         final below = anchor.bottom + gap;
         y = above >= room.top || below + height > room.bottom ? above : below;

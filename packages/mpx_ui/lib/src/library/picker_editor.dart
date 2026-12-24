@@ -854,7 +854,8 @@ final class PickerEditor {
     final surface = visit.surface = EditSurfaceController(
       session: session,
       slots: slots,
-      policy: visit.policy,
+      // The page is what the edit rests in: with no tool it ends.
+      policy: visit.policy.copyWith(restsInCrop: false),
       timing: timing,
       memory: memory,
     );

@@ -374,9 +374,22 @@ asset of an animated entity (held, below).
   too. A popup closes the keyboard, except one that changes the text being
   typed (`keepsKeyboard`).
 - **One menu for the editor** (`EditorMenu`): entries are data, the form and the
-  place are policy. A group opens inside of the menu, on every platform: a
-  second menu beside the first has no room on a phone. The entity's menu is
-  open as long as the engine says, not a popup.
+  place are policy. A group opens inside of the menu, a second menu beside the
+  first has no room on a phone; on a desktop it opens beside
+  (`EditorMenuPolicy.opensBeside`). The entity's menu is open as long as the
+  engine says, not a popup.
+- **What differs on a desktop is a value, not a widget.** The form is a value of
+  the look (`EditorLook.form`) and not a method to override: the panels hold the
+  look alone, and an override in the skin would not reach them. Without one the
+  live width decides, on desktops too until the window form has parts.
+- **The two legs of a switch have lengths of their own**, for the bars, the
+  controls and the picture each. A part without a length is there as its leg
+  begins, so a desktop's bars can change over a picture that stands.
+- **Where the surface rests is asked once**, as the item opens: a session that
+  changed its home on the way would leave a tool open. A page that is itself
+  what an edit rests in (the picker's viewer) turns it off.
+- **Keys are a map in the policy**, and the menus read their names from it: a
+  key a host takes away is in no menu either.
 - **A new cut starts the mask over.** The recipe draws strokes over the base
   mask, so a cut made after strokes drops them, in one step that undo takes
   back. So whatever lies over a cut was made after it, and undo reaches the

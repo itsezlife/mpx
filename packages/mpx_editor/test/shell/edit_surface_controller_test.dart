@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/animation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -71,6 +72,44 @@ void main() {
       expect(at(surface), '0.0 1.0 frame');
     });
 
+    test('each way has its own lengths, for each part', () async {
+      const ms = Duration(milliseconds: 1);
+      final SurfaceDriver(:surface) = await SurfaceDriver.open();
+      String now() => '${at(surface)} ${surface.picture.value}';
+      surface
+        ..timing = EditSwitchTiming(
+          leaving: EditSwitchLeg(
+            bars: ms * 100,
+            controls: ms * 50,
+            picture: Duration.zero,
+            curve: Curves.linear,
+          ),
+          arriving: EditSwitchLeg(
+            bars: ms * 40,
+            controls: ms * 200,
+            picture: Duration.zero,
+            curve: Curves.linear,
+          ),
+        )
+        ..enter(EditTool.brush)
+        ..advance(ms * 50);
+      expect(now(), '0.5 0.0 - 0.0');
+      surface.advance(ms * 50);
+      // The picture takes no time: it is in the frame of the tool at once.
+      expect(now(), '0.0 0.0 brush 1.0');
+      surface.advance(ms * 100);
+      expect(now(), '0.0 0.5 brush 1.0');
+      surface.advance(ms * 100);
+      expect(surface.value.isResting, isTrue);
+      surface.accept();
+      expect(now(), '0.0 1.0 brush 0.0');
+      surface.advance(ms * 50);
+      expect(now(), '0.0 0.0 - 0.0');
+      surface.advance(ms * 40);
+      expect(now(), '1.0 0.0 - 0.0');
+      expect(surface.value.isResting, isTrue);
+    });
+
     test('without motion it is there at once', () async {
       final SurfaceDriver(:surface) = await SurfaceDriver.open();
       surface
@@ -134,6 +173,91 @@ void main() {
         }
       },
     );
+  });
+
+  group('where the policy rests in the crop', () {
+    final policy = EditPolicy.$Android.copyWith(restsInCrop: true);
+
+    test('a photo does, whatever its frame', () async {
+      final driver = await SurfaceDriver.open(policy: policy);
+      final SurfaceDriver(:surface) = driver;
+      expect(surface.value.isHome, isTrue);
+      expect((surface.bars.value, surface.picture.value), (1, 1));
+      driver.goInto(EditTool.brush);
+      surface.accept();
+      driver.settle();
+      expect(surface.value.isHome, isTrue);
+      // It is no tool to accept: Done finishes the edit.
+      expect(surface.accept(), isFalse);
+    });
+
+    test('one without the crop does not', () async {
+      final SurfaceDriver(:surface) = await SurfaceDriver.open(
+        brief: const EditBrief(tools: {EditTool.brush}),
+        policy: policy,
+      );
+      expect(surface.home, isNull);
+    });
+
+    test('it is asked once, and no preset does', () async {
+      final SurfaceDriver(:surface) = await SurfaceDriver.open(policy: policy);
+      surface.policy = EditPolicy.$Android;
+      expect(surface.home, EditTool.frame);
+      for (final preset in [
+        EditPolicy.$Android,
+        EditPolicy.$IOS,
+        EditPolicy.$Desktop,
+        EditPolicy.$Web,
+      ]) {
+        expect(preset.restsInCrop, isFalse);
+      }
+    });
+  });
+
+  test("the policy's colours are the palette's", () async {
+    final SurfaceDriver(:surface) = await SurfaceDriver.open(
+      policy: EditPolicy.$Android.copyWith(
+        colours: ColorPalette.desktopPresets,
+        recentColours: const [],
+      ),
+    );
+    expect(surface.palette.value.colors, ColorPalette.desktopPresets);
+  });
+
+  group('delete, duplicate and flip', () {
+    test('are for what is selected, in the drawing', () async {
+      final driver = await SurfaceDriver.open();
+      final SurfaceDriver(:surface) = driver;
+      final entities = surface.session.entities;
+      expect(surface.delete(), isFalse);
+      driver.goInto(EditTool.stickers);
+      expect(surface.delete(), isFalse);
+      driver.session.addSticker();
+      await pumpEventQueue();
+      expect(entities.selected, isNotNull);
+      expect(surface.flip(), isTrue);
+      expect(surface.duplicate(), isTrue);
+      expect(entities.value.part!.entities, hasLength(2));
+      expect(surface.delete(), isTrue);
+      expect(entities.value.part!.entities, hasLength(1));
+      // Not on the way out.
+      entities.select(entities.value.part!.entities.single.id);
+      surface.accept();
+      expect(surface.delete(), isFalse);
+    });
+
+    test('not while a text is typed', () async {
+      final driver = await SurfaceDriver.open()
+        ..goInto(EditTool.text);
+      final SurfaceDriver(:surface) = driver;
+      surface.session.entities.addText();
+      expect(
+        surface.session.entities.value.phase,
+        isA<EntitiesPhase$Editing>(),
+      );
+      expect(surface.delete(), isFalse);
+      expect(surface.duplicate(), isFalse);
+    });
   });
 
   group('the face detector', () {

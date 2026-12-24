@@ -16,7 +16,8 @@ import 'package:mpx_editor/src/shell/edit_shortcut.dart';
 import 'package:mpx_editor/src/shell/edit_skin.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
-import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 import 'package:mpx_editor/src/text/text.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
@@ -95,15 +96,18 @@ class _EditSurfaceState extends State<EditSurface> {
       context,
       Material(
         type: MaterialType.transparency,
-        child: _Surface(
-          surface: widget.controller,
-          skin: widget.skin,
-          policy: widget.policy,
-          padding: widget.padding,
-          background: widget.background ?? widget.skin.background,
-          toolRow: widget.toolRow,
-          coverDelay: widget.coverDelay,
-          qualityPreview: widget.qualityPreview,
+        child: EditorPressScope(
+          tokens: widget.skin.press,
+          child: _Surface(
+            surface: widget.controller,
+            skin: widget.skin,
+            policy: widget.policy,
+            padding: widget.padding,
+            background: widget.background,
+            toolRow: widget.toolRow,
+            coverDelay: widget.coverDelay,
+            qualityPreview: widget.qualityPreview,
+          ),
         ),
       ),
     ),
@@ -126,7 +130,7 @@ class _Surface extends StatefulWidget {
   final EditSkin skin;
   final EditPolicy Function(EditPolicy preset)? policy;
   final EdgeInsets padding;
-  final Color background;
+  final Color? background;
   final Widget? toolRow;
   final Duration coverDelay;
   final ValueListenable<QualityPreviewPhase>? qualityPreview;
@@ -236,6 +240,12 @@ class _SurfaceState extends State<_Surface>
     }
   }
 
+  static bool get _isOnButton => switch (FocusManager.instance.primaryFocus) {
+    FocusNode(:final context?) =>
+      Actions.maybeFind<ActivateIntent>(context) != null,
+    _ => false,
+  };
+
   static bool get _isInText =>
       FocusManager.instance.primaryFocus?.context
           ?.findAncestorWidgetOfExactType<EditableText>() !=
@@ -278,25 +288,27 @@ class _SurfaceState extends State<_Surface>
     final shortcut = EditShortcut.of(
       event,
       held: HardwareKeyboard.instance.logicalKeysPressed,
-      isApple: switch (defaultTargetPlatform) {
-        TargetPlatform.macOS || TargetPlatform.iOS => true,
-        _ => false,
-      },
+      isApple: EditShortcut.isOnApple,
+      shortcuts: _surface.policy.shortcuts,
     );
-    switch (shortcut) {
-      case EditShortcut.back:
-        _surface.back();
-      // In a text they are the text's own.
-      case EditShortcut.undo when !_isInText && _surface.offersUndo:
-        _surface.undo();
-      case EditShortcut.redo when !_isInText && _surface.offersUndo:
-        _surface.redo();
-      case _ when event.logicalKey == LogicalKeyboardKey.escape:
-        break;
-      case _:
-        return KeyEventResult.ignored;
-    }
-    return KeyEventResult.handled;
+    // In a text they are the text's own.
+    final isTaken = switch (shortcut) {
+      EditShortcut.back => _surface.back() || true,
+      null => false,
+      _ when _isInText => false,
+      EditShortcut.undo => _surface.offersUndo && (_surface.undo() || true),
+      EditShortcut.redo => _surface.offersUndo && (_surface.redo() || true),
+      // A button that was gone to with the keyboard is pressed with Enter.
+      EditShortcut.done when _isOnButton => false,
+      EditShortcut.done => _surface.accept() || _surface.done(),
+      EditShortcut.delete => _surface.delete(),
+      EditShortcut.duplicate => _surface.duplicate(),
+      EditShortcut.flip => _surface.flip(),
+    };
+    final isEscape = event.logicalKey == LogicalKeyboardKey.escape;
+    return isTaken || isEscape
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
   }
 
   Widget _buildEditor(BuildContext context) => ListenableBuilder(
@@ -327,84 +339,86 @@ class _SurfaceState extends State<_Surface>
             resting: widget.padding,
           );
       final metrics = metricsOf(panel?.layoutOf(context, _surface));
-      final layout = skin.layoutFor(_surface.policy.environment.width);
+      final layout = skin.layoutOf(_surface);
+      final background = widget.background ?? skin.background;
       final isEditing = _surface.session.value is EditSessionState$Editing;
       final isOpen = panel != null && !state.isHome;
 
-      return ColoredBox(
-        color: widget.background,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // The bars stay in reach while the item opens, to close it; the
-            // tools refuse.
-            layout.build(
-              context,
-              metrics,
-              EditSurfaceRegions(
-                bars: _surface.bars,
-                open: _surface.panel,
-                canvas: AbsorbPointer(
-                  key: _canvasKey,
-                  absorbing: !state.isResting || !isEditing,
-                  child: _Picture(
-                    surface: _surface,
-                    background: widget.background,
-                    padding: layout.paddingOf(metrics),
-                    resting: _surface.isBetweenTools
-                        ? layout.betweenOf(metricsOf(null))
-                        : layout.paddingOf(metricsOf(null)),
-                    overlay: panel?.buildOverlay(context, _surface),
-                    qualityPreview: widget.qualityPreview,
-                    skin: skin,
-                  ),
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (widget.background case final background?)
+            ColoredBox(color: background)
+          else
+            skin.buildBackdrop(context),
+          // The bars stay in reach while the item opens, to close it; the
+          // tools refuse.
+          layout.build(
+            context,
+            metrics,
+            EditSurfaceRegions(
+              bars: _surface.bars,
+              open: _surface.panel,
+              canvas: AbsorbPointer(
+                key: _canvasKey,
+                absorbing: !state.isResting || !isEditing,
+                child: _Picture(
+                  surface: _surface,
+                  background: background,
+                  padding: layout.paddingOf(metrics),
+                  resting: _surface.isBetweenTools
+                      ? layout.betweenOf(metricsOf(null))
+                      : layout.paddingOf(metricsOf(null)),
+                  overlay: panel?.buildOverlay(context, _surface),
+                  qualityPreview: widget.qualityPreview,
+                  skin: skin,
                 ),
-                top: slots.top == null
-                    ? null
-                    : Focus(
-                        key: _topKey,
-                        focusNode: _slots,
-                        child: slots.top!.builder(context, _surface),
-                      ),
-                bottom: slots.bottom == null
-                    ? null
-                    : Focus(
-                        key: _bottomKey,
-                        focusNode: _bottomSlot,
-                        child: slots.bottom!.builder(context, _surface),
-                      ),
-                toolRow: skin.buildToolRow(context, _surface),
-                pageRow: widget.toolRow,
-                modeBar: isOpen
-                    ? skin.buildModeBar(
-                        context,
-                        _surface,
-                        panel.buildActions(context, _surface),
-                      )
-                    : null,
-                controls: panel?.buildControls(context, _surface),
-                ends: widget.toolRow == null
-                    ? skin.buildEnds(context, _surface)
-                    : null,
               ),
+              top: slots.top == null
+                  ? null
+                  : Focus(
+                      key: _topKey,
+                      focusNode: _slots,
+                      child: slots.top!.builder(context, _surface),
+                    ),
+              bottom: slots.bottom == null
+                  ? null
+                  : Focus(
+                      key: _bottomKey,
+                      focusNode: _bottomSlot,
+                      child: slots.bottom!.builder(context, _surface),
+                    ),
+              toolRow: skin.buildToolRow(context, _surface),
+              pageRow: widget.toolRow,
+              modeBar: isOpen
+                  ? skin.buildModeBar(
+                      context,
+                      _surface,
+                      panel.buildActions(context, _surface),
+                    )
+                  : null,
+              controls: panel?.buildControls(context, _surface),
+              ends: widget.toolRow == null
+                  ? skin.buildEnds(context, _surface)
+                  : null,
             ),
-            if (slots.textPanel case final textPanel?)
-              Builder(builder: textPanel.build),
-            if (!isEditing)
-              switch (skin.buildCover(context, _surface)) {
-                final cover
-                    when widget.coverDelay > Duration.zero &&
-                        _surface.session.value is EditSessionState$Finishing =>
-                  _LateCover(delay: widget.coverDelay, cover: cover),
-                final cover => cover,
-              },
-            _NoticeHost(
-              surface: _surface,
-              skin: skin,
-              padding: layout.noticeOf(metrics),
-            ),
-          ],
-        ),
+          ),
+          if (slots.textPanel case final textPanel?)
+            Builder(builder: textPanel.build),
+          if (!isEditing)
+            switch (skin.buildCover(context, _surface)) {
+              final cover
+                  when widget.coverDelay > Duration.zero &&
+                      _surface.session.value is EditSessionState$Finishing =>
+                _LateCover(delay: widget.coverDelay, cover: cover),
+              final cover => cover,
+            },
+          _NoticeHost(
+            surface: _surface,
+            skin: skin,
+            padding: layout.noticeOf(metrics),
+          ),
+        ],
       );
     },
   );
@@ -475,7 +489,7 @@ class _Picture extends StatelessWidget {
     final canvas = surface.canvas;
     final preview = surface.session.preview;
     if (canvas == null || preview == null) return const SizedBox.expand();
-    final EditSurfaceController(:panel, :session) = surface;
+    final EditSurfaceController(:picture, :session) = surface;
     final isCrop = surface.value.mode == EditMode.crop;
     // The edges a cut leaves transparent are seen while nothing is worked on.
     final clip = surface.value.tool == null
@@ -486,7 +500,10 @@ class _Picture extends StatelessWidget {
       builder: (context, constraints) {
         final size = constraints.biggest;
         return ListenableBuilder(
-          listenable: Listenable.merge([panel, if (isCrop) session.crop.scene]),
+          listenable: Listenable.merge([
+            picture,
+            if (isCrop) session.crop.scene,
+          ]),
           child: ValueListenableBuilder(
             valueListenable: qualityPreview ?? _noPreview,
             builder: (context, quality, overlay) => EditCanvas(
@@ -501,7 +518,7 @@ class _Picture extends StatelessWidget {
               valueListenable: surface.samples,
               builder: (context, samples, _) => samples == null
                   ? ValueListenableBuilder(
-                      valueListenable: panel,
+                      valueListenable: picture,
                       child: overlay ?? const SizedBox.expand(),
                       builder: (context, share, child) => IgnorePointer(
                         ignoring: overlay == null,
@@ -519,7 +536,7 @@ class _Picture extends StatelessWidget {
             ),
           ),
           builder: (context, child) {
-            final share = surface.value.tool == null ? 1.0 : panel.value;
+            final share = surface.value.tool == null ? 1.0 : picture.value;
             final from = _placeIn(resting.deflateRect(Offset.zero & size));
             final to =
                 (isCrop ? session.crop.scene.value?.frame : null) ??
@@ -606,8 +623,6 @@ class _NoticeHost extends StatelessWidget {
     required this.padding,
   });
 
-  static const double _margin = 16;
-
   final EditSurfaceController surface;
   final EditSkin skin;
   final EdgeInsets padding;
@@ -616,11 +631,11 @@ class _NoticeHost extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: surface.notice,
     builder: (context, notice, _) => Positioned(
-      left: padding.left + _margin,
-      right: padding.right + _margin,
-      bottom: padding.bottom + _margin,
+      left: padding.left + skin.noticeMargin,
+      right: padding.right + skin.noticeMargin,
+      bottom: padding.bottom + skin.noticeMargin,
       child: AnimatedSwitcher(
-        duration: skin.timing.bars,
+        duration: skin.noticeFade,
         child: notice == null
             ? const SizedBox.shrink()
             : Semantics(
@@ -638,8 +653,6 @@ class _NoticeHost extends StatelessWidget {
 class _PopupHost extends StatelessWidget {
   const _PopupHost({required this.popup, required this.skin});
 
-  static const Duration _goes = Duration(milliseconds: 150);
-
   final EditPopup? popup;
   final EditSkin skin;
 
@@ -648,7 +661,7 @@ class _PopupHost extends StatelessWidget {
     duration: Duration.zero,
     reverseDuration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : _goes,
+        : skin.popupFade,
     layoutBuilder: (current, previous) => Stack(
       fit: StackFit.expand,
       children: [

@@ -184,11 +184,15 @@ class _BrushRow extends StatelessWidget {
               EditorMenuEntry$Item(
                 label: labels.duplicate,
                 glyph: glyphs.duplicate,
+                shortcut: EditShortcut.duplicate.nameIn(
+                  surface.policy.shortcuts,
+                ),
                 onChosen: paint.duplicateShape,
               ),
             EditorMenuEntry$Item(
               label: labels.delete,
               glyph: glyphs.delete,
+              shortcut: EditShortcut.delete.nameIn(surface.policy.shortcuts),
               onChosen: paint.removeShape,
             ),
           ],
@@ -292,12 +296,13 @@ class _GlyphCell extends StatelessWidget {
         child: AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 150),
+              : tokens.fades,
           child: EditorGlyphView(
             glyph,
             key: ValueKey(glyph),
             color: tokens.foreground,
             size: tokens.glyph,
+            isOn: isChosen ?? false,
           ),
         ),
       ),

@@ -21,7 +21,18 @@ final class ColorTokens {
     this.selectorOnLight = const Color(0xFF000000),
     this.brightFrom = 0.721,
     this.swatchOutline = const Color(0x33FFFFFF),
+    this.swatch = 44,
+    this.swatchMargin = 4,
+    this.ring = 2,
+    this.ringGap = 3,
+    this.changes = const Duration(milliseconds: 150),
   });
+
+  /// The look in a window: the picker is a box.
+  static const ColorTokens $Desktop = ColorTokens(
+    sheet: EditorSheetTokens.$Desktop,
+    changes: Duration(milliseconds: 140),
+  );
 
   /// The picker's sheet.
   final EditorSheetTokens sheet;
@@ -64,4 +75,108 @@ final class ColorTokens {
 
   /// Around a colour in the line, so that one like the background is seen.
   final Color swatchOutline;
+
+  /// The side of a colour's place in the line, less where there is no room.
+  final double swatch;
+
+  /// Around a colour in its place.
+  final double swatchMargin;
+
+  /// How thick the ring around the chosen one is.
+  final double ring;
+
+  /// Between that and the colour.
+  final double ringGap;
+
+  /// How long the ring takes to come and to go.
+  final Duration changes;
+
+  /// These tokens with the given fields replaced.
+  ColorTokens copyWith({
+    EditorSheetTokens? sheet,
+    Color? foreground,
+    Color? dimmed,
+    Color? field,
+    Color? tabs,
+    Color? tab,
+    TextStyle? label,
+    TextStyle? number,
+    Color? checkerLight,
+    Color? checkerDark,
+    Color? selectorOnDark,
+    Color? selectorOnLight,
+    double? brightFrom,
+    Color? swatchOutline,
+    double? swatch,
+    double? swatchMargin,
+    double? ring,
+    double? ringGap,
+    Duration? changes,
+  }) => ColorTokens(
+    sheet: sheet ?? this.sheet,
+    foreground: foreground ?? this.foreground,
+    dimmed: dimmed ?? this.dimmed,
+    field: field ?? this.field,
+    tabs: tabs ?? this.tabs,
+    tab: tab ?? this.tab,
+    label: label ?? this.label,
+    number: number ?? this.number,
+    checkerLight: checkerLight ?? this.checkerLight,
+    checkerDark: checkerDark ?? this.checkerDark,
+    selectorOnDark: selectorOnDark ?? this.selectorOnDark,
+    selectorOnLight: selectorOnLight ?? this.selectorOnLight,
+    brightFrom: brightFrom ?? this.brightFrom,
+    swatchOutline: swatchOutline ?? this.swatchOutline,
+    swatch: swatch ?? this.swatch,
+    swatchMargin: swatchMargin ?? this.swatchMargin,
+    ring: ring ?? this.ring,
+    ringGap: ringGap ?? this.ringGap,
+    changes: changes ?? this.changes,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ColorTokens &&
+      other.sheet == sheet &&
+      other.foreground == foreground &&
+      other.dimmed == dimmed &&
+      other.field == field &&
+      other.tabs == tabs &&
+      other.tab == tab &&
+      other.label == label &&
+      other.number == number &&
+      other.checkerLight == checkerLight &&
+      other.checkerDark == checkerDark &&
+      other.selectorOnDark == selectorOnDark &&
+      other.selectorOnLight == selectorOnLight &&
+      other.brightFrom == brightFrom &&
+      other.swatchOutline == swatchOutline &&
+      other.swatch == swatch &&
+      other.swatchMargin == swatchMargin &&
+      other.ring == ring &&
+      other.ringGap == ringGap &&
+      other.changes == changes;
+
+  @override
+  int get hashCode => Object.hash(
+    sheet,
+    foreground,
+    dimmed,
+    field,
+    tabs,
+    tab,
+    label,
+    number,
+    checkerLight,
+    checkerDark,
+    selectorOnDark,
+    selectorOnLight,
+    brightFrom,
+    swatchOutline,
+    swatch,
+    swatchMargin,
+    ring,
+    ringGap,
+    changes,
+  );
 }

@@ -1,4 +1,16 @@
 import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
+
+/// Builds a sign that moves: in [color], [size] high and wide, on a button
+/// that is [isOn] or not and has a pointer over it or not.
+typedef EditorGlyphBuilder =
+    Widget Function(
+      BuildContext context, {
+      required Color color,
+      required double size,
+      required bool isOn,
+      required bool isHovered,
+    });
 
 /// A sign on a button, drawn in one colour.
 @immutable
@@ -17,6 +29,11 @@ sealed class EditorGlyph {
     ValueGetter<Path> build, {
     double? strokeWidth,
   }) = EditorGlyph$Path;
+
+  /// What [build] makes: a sign that moves under a pointer or when its button
+  /// is turned on.
+  const factory EditorGlyph.animated(EditorGlyphBuilder build) =
+      EditorGlyph$Animated;
 }
 
 /// See [EditorGlyph.icon].
@@ -59,14 +76,33 @@ final class EditorGlyph$Path extends EditorGlyph {
   int get hashCode => Object.hash(build, strokeWidth);
 }
 
+/// See [EditorGlyph.animated].
+final class EditorGlyph$Animated extends EditorGlyph {
+  /// Creates the glyph.
+  const EditorGlyph$Animated(this.build);
+
+  /// Builds the sign; a static function, so that glyphs can be compared.
+  final EditorGlyphBuilder build;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorGlyph$Animated && other.build == build;
+
+  @override
+  int get hashCode => build.hashCode;
+}
+
 /// Shows a [glyph]. Screen readers hear nothing of it: the button around it
-/// has the word.
+/// has the word. On an [EditorPress] it follows the pointer as the
+/// [EditorPressTokens] say.
 class EditorGlyphView extends StatelessWidget {
   /// Creates the view.
   const EditorGlyphView(
     this.glyph, {
     required this.color,
     this.size = 24,
+    this.isOn = false,
+    this.dims = true,
     super.key,
   });
 
@@ -79,16 +115,52 @@ class EditorGlyphView extends StatelessWidget {
   /// Its height and width, whatever the user's text size is.
   final double size;
 
-  @override
-  Widget build(BuildContext context) => switch (glyph) {
-    EditorGlyph$Icon(:final icon) => ExcludeSemantics(
-      child: Icon(icon, size: size, color: color, applyTextScaling: false),
-    ),
-    final EditorGlyph$Path glyph => CustomPaint(
-      size: Size.square(size),
-      painter: _GlyphPainter(glyph, color),
-    ),
+  /// Whether what the button is for is on.
+  final bool isOn;
+
+  /// Whether it is dimmed on a button that can do nothing; not where the whole
+  /// button is.
+  final bool dims;
+
+  /// [color] as something on the [EditorPress] around [context] has it now.
+  static Color colorOf(
+    BuildContext context,
+    Color color, {
+    bool isOn = false,
+    bool dims = true,
+  }) => switch (EditorPress.stateOf(context)) {
+    null => color,
+    (isEnabled: false, isHovered: _) when !dims => color,
+    (:final isEnabled, :final isHovered) => EditorPressScope.of(
+      context,
+    ).signOf(color, isOn: isOn, isEnabled: isEnabled, isHovered: isHovered),
   };
+
+  @override
+  Widget build(BuildContext context) {
+    final color = colorOf(context, this.color, isOn: isOn, dims: dims);
+    return switch (glyph) {
+      EditorGlyph$Icon(:final icon) => ExcludeSemantics(
+        child: Icon(icon, size: size, color: color, applyTextScaling: false),
+      ),
+      final EditorGlyph$Path glyph => CustomPaint(
+        size: Size.square(size),
+        painter: _GlyphPainter(glyph, color),
+      ),
+      EditorGlyph$Animated(:final build) => ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: size,
+          child: build(
+            context,
+            color: color,
+            size: size,
+            isOn: isOn,
+            isHovered: EditorPress.stateOf(context)?.isHovered ?? false,
+          ),
+        ),
+      ),
+    };
+  }
 }
 
 class _GlyphPainter extends CustomPainter {

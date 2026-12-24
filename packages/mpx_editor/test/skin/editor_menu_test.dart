@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_editor/mpx_editor.dart';
@@ -39,45 +40,212 @@ extension on WidgetTester {
 }
 
 void main() {
-  test('each platform has its form, its place and its way to fill', () {
-    EditorMenuPolicy of(EditPlatform platform, EditInputClass input) =>
+  test('each platform has its menus', () {
+    // Written out, so that a changed default shows here.
+    final web = EditorMenuPolicy.$Android.copyWith(
+      form: EditorMenuForm.column,
+      place: EditorMenuPlace.pointer,
+      rowExtent: 48,
+      holdsToFill: false,
+      check: EditorMenuCheck.end,
+      opensBeside: false,
+      buttonSide: EditorPopoverSide.above,
+    );
+    final desktop = EditorMenuPolicy.$Android.copyWith(
+      form: EditorMenuForm.column,
+      place: EditorMenuPlace.pointer,
+      rowExtent: 33,
+      holdsToFill: false,
+      check: EditorMenuCheck.start,
+      opensBeside: true,
+      buttonSide: EditorPopoverSide.aboveEnd,
+    );
+    for (final (platform, input, expected) in [
+      (
+        EditPlatform.android,
+        EditInputClass.touch,
+        web.copyWith(
+          form: EditorMenuForm.row,
+          place: EditorMenuPlace.middle,
+          holdsToFill: true,
+        ),
+      ),
+      (
+        EditPlatform.iOS,
+        EditInputClass.touch,
+        web.copyWith(form: EditorMenuForm.row, place: EditorMenuPlace.frame),
+      ),
+      (EditPlatform.macOS, EditInputClass.pointer, desktop),
+      (EditPlatform.desktop, EditInputClass.pointer, desktop),
+      (EditPlatform.web, EditInputClass.pointer, web),
+      (EditPlatform.web, EditInputClass.touch, web),
+    ]) {
+      expect(
         EditorMenuPolicy.forEnvironment(
           EditEnvironment(
             platform: platform,
             width: EditWidthClass.narrow,
             input: input,
           ),
-        );
-    const row = EditorMenuForm.row;
-    const column = EditorMenuForm.column;
-    const touch = EditInputClass.touch;
-    const pointer = EditInputClass.pointer;
-    for (final (platform, input, form, place, extent, holds) in [
-      (EditPlatform.android, touch, row, EditorMenuPlace.middle, 48, true),
-      (EditPlatform.iOS, touch, row, EditorMenuPlace.frame, 48, false),
-      (EditPlatform.macOS, pointer, column, EditorMenuPlace.pointer, 33, false),
-      (
-        EditPlatform.desktop,
-        pointer,
-        column,
-        EditorMenuPlace.pointer,
-        33,
-        false,
-      ),
-      (EditPlatform.web, pointer, column, EditorMenuPlace.pointer, 48, false),
-      (EditPlatform.web, touch, column, EditorMenuPlace.pointer, 48, false),
-    ]) {
-      expect(
-        of(platform, input),
-        EditorMenuPolicy(
-          form: form,
-          place: place,
-          rowExtent: extent.toDouble(),
-          holdsToFill: holds,
         ),
+        expected,
         reason: '$platform $input',
       );
     }
+  });
+
+  test('a part of the plate grows from its share, for its time', () {
+    const growth = EditorPopoverGrowth(from: 0.5, until: 0.6);
+    expect([0.0, 0.3, 0.6, 1.0].map(growth.at), [0.5, 0.75, 1, 1]);
+    expect(EditorPopoverGrowth.none.at(0), 1);
+  });
+
+  testWidgets('from the end of a button it goes up and back', (tester) async {
+    const button = Rect.fromLTWH(200, 300, 40, 40);
+    for (final (direction, corner) in [
+      (TextDirection.ltr, const Offset(240, 292)),
+      (TextDirection.rtl, const Offset(200, 292)),
+    ]) {
+      await tester.showMenu(
+        EditorMenu(
+          entries: [_item('One', [])],
+          anchor: button,
+          side: EditorPopoverSide.aboveEnd,
+          label: 'Menu',
+          back: 'Back',
+          onClose: () {},
+        ),
+        direction: direction,
+      );
+      expect(switch (direction) {
+        TextDirection.ltr => tester.plate.bottomRight,
+        TextDirection.rtl => tester.plate.bottomLeft,
+      }, corner);
+    }
+  });
+
+  testWidgets('a line, a text, a line of the host and keys', (tester) async {
+    var closed = 0;
+    final log = <String>[];
+    List<EditorMenuEntry> entries() => [
+      const EditorMenuEntry$Text('About'),
+      const EditorMenuEntry$Separator(),
+      EditorMenuEntry$Item(
+        label: 'Go',
+        shortcut: 'Ctrl+G',
+        onChosen: () => log.add('Go'),
+      ),
+      EditorMenuEntry$Custom(
+        (context, close) => EditorPress(
+          label: 'Own',
+          onPressed: close,
+          child: const Text('Own'),
+        ),
+      ),
+    ];
+    EditorMenu menu(EditorMenuForm form) => EditorMenu(
+      key: ValueKey(form),
+      entries: entries(),
+      anchor: const Rect.fromLTWH(100, 400, 40, 40),
+      form: form,
+      label: 'Menu',
+      back: 'Back',
+      onClose: () => closed++,
+    );
+    await tester.showMenu(menu(EditorMenuForm.row));
+    expect(find.text('Ctrl+G'), findsNothing);
+
+    await tester.showMenu(menu(EditorMenuForm.column));
+    expect(find.text('Ctrl+G'), findsOneWidget);
+    await tester.tap(find.text('About'), warnIfMissed: false);
+    expect(closed, 0);
+    await tester.tap(find.text('Own'));
+    await tester.tap(find.text('Go'));
+    expect(closed, 1);
+    expect(log, isEmpty);
+  });
+
+  testWidgets('what is on has its mark at the end, or in place of its sign', (
+    tester,
+  ) async {
+    for (final check in EditorMenuCheck.values) {
+      await tester.showMenu(
+        EditorMenu(
+          key: ValueKey(check),
+          entries: [
+            for (final isOn in [true, false])
+              EditorMenuEntry$Item(
+                label: isOn ? 'On' : 'Off',
+                glyph: const EditorGlyph.icon(Icons.star),
+                isChecked: isOn,
+                onChosen: () {},
+              ),
+          ],
+          anchor: const Rect.fromLTWH(100, 400, 40, 40),
+          check: check,
+          label: 'Menu',
+          back: 'Back',
+          onClose: () {},
+        ),
+      );
+      final mark = tester.getCenter(find.byIcon(Icons.check_rounded)).dx;
+      final word = tester.getRect(find.text('On'));
+      final isAtEnd = check == EditorMenuCheck.end;
+      expect(mark, isAtEnd ? greaterThan(word.right) : lessThan(word.left));
+      expect(find.byIcon(Icons.star), findsNWidgets(isAtEnd ? 2 : 1));
+      expect(tester.getTopLeft(find.text('Off')).dx, word.left);
+    }
+  });
+
+  testWidgets('a group beside the menu: by a press, by the pointer, turned at '
+      'the edge', (tester) async {
+    final log = <String>[];
+    Future<void> show(double x) => tester.showMenu(
+      EditorMenu(
+        key: ValueKey(x),
+        entries: [
+          _item('One', log),
+          EditorMenuEntry$Group(label: 'More', entries: [_item('Inside', log)]),
+        ],
+        anchor: Offset(x, 200) & Size.zero,
+        side: EditorPopoverSide.corner,
+        opensBeside: true,
+        label: 'Menu',
+        back: 'Back',
+        onClose: () => log.add('closed'),
+      ),
+    );
+    await show(10);
+    final menu = tester.plate;
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('One'), findsOneWidget);
+    final beside = tester.getRect(find.byType(SingleChildScrollView).last);
+    expect(beside.left, menu.right);
+    expect(
+      tester.getCenter(find.text('Inside')).dy,
+      tester.getCenter(find.text('More')).dy,
+    );
+    await tester.tap(find.text('Inside'));
+    expect(log, ['closed', 'Inside']);
+
+    await show(312);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(tester.getCenter(find.text('More')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.text('Inside')).dx,
+      lessThan(tester.getRect(find.text('More')).left),
+    );
+    // On its own entries it stays, on another line of the menu it goes.
+    await mouse.moveTo(tester.getCenter(find.text('Inside')));
+    await tester.pumpAndSettle();
+    expect(find.text('Inside'), findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.text('One')));
+    await tester.pumpAndSettle();
+    expect(find.text('Inside'), findsNothing);
   });
 
   group('it lies inside of the surface:', () {

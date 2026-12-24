@@ -187,8 +187,8 @@ class EditorCell extends StatelessWidget {
     final tokens = look.tokens;
     final column = tokens.column;
     final isOn = this.isOn ?? false;
-    final color = (isOn || isAccented ? tokens.accent : tokens.foreground)
-        .withValues(alpha: onPressed == null ? 0.4 : 1);
+    final hasMark = isOn || isAccented;
+    final color = hasMark ? tokens.accent : tokens.foreground;
     final text = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
     return ClipRRect(
       borderRadius: BorderRadius.circular(column.cellRadius),
@@ -207,13 +207,24 @@ class EditorCell extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (glyph case final glyph?) EditorGlyphView(glyph, color: color),
+              if (glyph case final glyph?)
+                EditorGlyphView(glyph, color: color, isOn: hasMark),
               if (glyph != null && hasName) const SizedBox(width: 8),
               if (hasName)
                 Flexible(
-                  child: EditorWord(
-                    label,
-                    style: tokens.option.merge(style).copyWith(color: color),
+                  child: Builder(
+                    builder: (context) => EditorWord(
+                      label,
+                      style: tokens.option
+                          .merge(style)
+                          .copyWith(
+                            color: EditorGlyphView.colorOf(
+                              context,
+                              color,
+                              isOn: hasMark,
+                            ),
+                          ),
+                    ),
                   ),
                 ),
             ],

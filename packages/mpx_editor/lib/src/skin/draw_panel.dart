@@ -5,7 +5,6 @@ import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
 import 'package:mpx_editor/src/skin/draw/draw_controls.dart';
 import 'package:mpx_editor/src/skin/draw/draw_overlay.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
-import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The controls of paint, texts and stickers: a pill with the brushes, the
@@ -23,7 +22,7 @@ class EditorDrawPanel extends EditModePanel {
     BuildContext context,
     EditSurfaceController surface,
   ) {
-    if (EditorSkin.isWide(surface)) {
+    if (look.formOf(surface) == EditorForm.column) {
       return const EditPanelLayout(fillsColumn: true);
     }
     final tokens = look.draw.tokens;
@@ -43,19 +42,19 @@ class EditorDrawPanel extends EditModePanel {
       EditorDrawOverlay(
         surface: surface,
         look: look,
-        hasControls: !EditorSkin.isWide(surface),
+        hasControls: look.formOf(surface) != EditorForm.column,
       );
 
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) =>
-      EditorSkin.isWide(surface)
+      look.formOf(surface) == EditorForm.column
       ? EditorDrawColumn(surface: surface, look: look)
       : EditorDrawControls(surface: surface, look: look);
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
     // The column has the tabs with the rest.
-    if (EditorSkin.isWide(surface)) return null;
+    if (look.formOf(surface) == EditorForm.column) return null;
     final actions = EditorDrawActions(surface);
     if (actions.sections.length < 2) return null;
     return ListenableBuilder(

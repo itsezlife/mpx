@@ -1,39 +1,191 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// What a key asks of the edit surface.
 ///
-/// | keys | |
-/// | --- | --- |
-/// | Escape | [back] |
-/// | Ctrl+Z, on a Mac Cmd+Z | [undo] |
-/// | Ctrl+Shift+Z, on a Mac Cmd+Shift+Z | [redo] |
-/// | Ctrl+Y, not on a Mac | [redo] |
+/// Which keys ask for it is a map: [standard], or [desktop] where the pointer
+/// and the keyboard are the way to work. A host changes it with
+/// `EditPolicy.copyWith(shortcuts:)`; one that is not in the map, or has no
+/// keys there, is not heard.
 ///
-/// The letters are where they are on a Latin keyboard when the user's own has
-/// others.
+/// | | [standard] | [desktop] |
+/// | --- | --- | --- |
+/// | [back] | Escape | Escape |
+/// | [undo] | Ctrl+Z | Ctrl+Z |
+/// | [redo] | Ctrl+Shift+Z, and Ctrl+Y but not on a Mac | the same |
+/// | [done] | | Enter |
+/// | [delete] | | Delete, Backspace |
+/// | [duplicate] | | Ctrl+D |
+/// | [flip] | | Ctrl+S |
+///
+/// Ctrl is Cmd on an Apple system. While a text is typed only [back] is heard:
+/// the rest are the text's own.
 enum EditShortcut {
   /// One level back.
   back,
 
   /// The last step back.
-  undo,
+  undo(repeats: true),
 
   /// The step that was taken back, again.
-  redo;
+  redo(repeats: true),
 
-  /// What [event] asks for with the keys [held] beside it; null for nothing.
-  /// A key that is held down asks for more steps, and once to go back.
+  /// Keeps what was done in the open tool; outside of the tools it finishes
+  /// the edit.
+  done,
+
+  /// Takes away what is selected.
+  delete,
+
+  /// Adds a copy of what is selected.
+  duplicate,
+
+  /// Mirrors what is selected.
+  flip;
+
+  const EditShortcut({this.repeats = false});
+
+  /// Whether a key that is held down asks again and again.
+  final bool repeats;
+
+  /// Whether the keyboard is an Apple system's, in a browser too.
+  static bool get isOnApple => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => true,
+    _ => false,
+  };
+
+  /// What its first keys in [shortcuts] are called on this system; null when
+  /// it has none.
+  String? nameIn(Map<EditShortcut, List<EditKeys>> shortcuts) {
+    for (final keys in shortcuts[this] ?? const <EditKeys>[]) {
+      if (!isOnApple || keys.onApple) return keys.nameFor(isApple: isOnApple);
+    }
+    return null;
+  }
+
+  /// The keys of every platform.
+  static const Map<EditShortcut, List<EditKeys>> standard = {
+    back: [EditKeys(LogicalKeyboardKey.escape)],
+    undo: [EditKeys.command(LogicalKeyboardKey.keyZ)],
+    redo: [
+      EditKeys.command(LogicalKeyboardKey.keyZ, shift: true),
+      EditKeys.command(LogicalKeyboardKey.keyY, onApple: false),
+    ],
+  };
+
+  /// The keys of macOS, Windows and Linux.
+  static const Map<EditShortcut, List<EditKeys>> desktop = {
+    ...standard,
+    done: [
+      EditKeys(LogicalKeyboardKey.enter),
+      EditKeys(LogicalKeyboardKey.numpadEnter),
+    ],
+    delete: [
+      EditKeys(LogicalKeyboardKey.delete),
+      EditKeys(LogicalKeyboardKey.backspace),
+    ],
+    duplicate: [EditKeys.command(LogicalKeyboardKey.keyD)],
+    flip: [EditKeys.command(LogicalKeyboardKey.keyS)],
+  };
+
+  /// What [event] asks for in [shortcuts], with the keys [held] beside it;
+  /// null for nothing.
   ///
   /// [isApple] is whether the keyboard is an Apple system's, in a browser too.
   static EditShortcut? of(
     KeyEvent event, {
     required Set<LogicalKeyboardKey> held,
     required bool isApple,
+    Map<EditShortcut, List<EditKeys>> shortcuts = standard,
   }) {
     if (event is KeyUpEvent) return null;
-    if (event.logicalKey == LogicalKeyboardKey.escape) {
-      return event is KeyDownEvent ? back : null;
+    for (final MapEntry(key: shortcut, value: keys) in shortcuts.entries) {
+      if (event is KeyRepeatEvent && !shortcut.repeats) continue;
+      if (keys.any((it) => it.accepts(event, held: held, isApple: isApple))) {
+        return shortcut;
+      }
     }
+    return null;
+  }
+}
+
+/// One way to press a shortcut.
+@immutable
+final class EditKeys {
+  /// [key] by itself, whatever is held beside it.
+  const EditKeys(this.key) : isCommand = false, shift = false, onApple = true;
+
+  /// [key] with Ctrl, on an Apple system Cmd, and with Shift or without it.
+  ///
+  /// Turn [onApple] off for keys an Apple system has no use for.
+  const EditKeys.command(this.key, {this.shift = false, this.onApple = true})
+    : isCommand = true;
+
+  /// The key. A letter is where it is on a Latin keyboard when the user's own
+  /// has others.
+  final LogicalKeyboardKey key;
+
+  /// Whether Ctrl or Cmd is held with it.
+  final bool isCommand;
+
+  /// Whether Shift is.
+  final bool shift;
+
+  /// Whether they count on an Apple system.
+  final bool onApple;
+
+  // Not a constant: these keys have an equality of their own.
+  static final Map<PhysicalKeyboardKey, LogicalKeyboardKey> _letters = {
+    PhysicalKeyboardKey.keyA: LogicalKeyboardKey.keyA,
+    PhysicalKeyboardKey.keyB: LogicalKeyboardKey.keyB,
+    PhysicalKeyboardKey.keyC: LogicalKeyboardKey.keyC,
+    PhysicalKeyboardKey.keyD: LogicalKeyboardKey.keyD,
+    PhysicalKeyboardKey.keyE: LogicalKeyboardKey.keyE,
+    PhysicalKeyboardKey.keyF: LogicalKeyboardKey.keyF,
+    PhysicalKeyboardKey.keyG: LogicalKeyboardKey.keyG,
+    PhysicalKeyboardKey.keyH: LogicalKeyboardKey.keyH,
+    PhysicalKeyboardKey.keyI: LogicalKeyboardKey.keyI,
+    PhysicalKeyboardKey.keyJ: LogicalKeyboardKey.keyJ,
+    PhysicalKeyboardKey.keyK: LogicalKeyboardKey.keyK,
+    PhysicalKeyboardKey.keyL: LogicalKeyboardKey.keyL,
+    PhysicalKeyboardKey.keyM: LogicalKeyboardKey.keyM,
+    PhysicalKeyboardKey.keyN: LogicalKeyboardKey.keyN,
+    PhysicalKeyboardKey.keyO: LogicalKeyboardKey.keyO,
+    PhysicalKeyboardKey.keyP: LogicalKeyboardKey.keyP,
+    PhysicalKeyboardKey.keyQ: LogicalKeyboardKey.keyQ,
+    PhysicalKeyboardKey.keyR: LogicalKeyboardKey.keyR,
+    PhysicalKeyboardKey.keyS: LogicalKeyboardKey.keyS,
+    PhysicalKeyboardKey.keyT: LogicalKeyboardKey.keyT,
+    PhysicalKeyboardKey.keyU: LogicalKeyboardKey.keyU,
+    PhysicalKeyboardKey.keyV: LogicalKeyboardKey.keyV,
+    PhysicalKeyboardKey.keyW: LogicalKeyboardKey.keyW,
+    PhysicalKeyboardKey.keyX: LogicalKeyboardKey.keyX,
+    PhysicalKeyboardKey.keyY: LogicalKeyboardKey.keyY,
+    PhysicalKeyboardKey.keyZ: LogicalKeyboardKey.keyZ,
+  };
+
+  /// What the keys are called beside a command in a menu: `⇧⌘Z` or
+  /// `Ctrl+Shift+Z`.
+  String nameFor({required bool isApple}) => isApple
+      ? '${shift ? '⇧' : ''}${isCommand ? '⌘' : ''}${key.keyLabel}'
+      : '${isCommand ? 'Ctrl+' : ''}${shift ? 'Shift+' : ''}${key.keyLabel}';
+
+  static bool _isLetter(LogicalKeyboardKey key) =>
+      key.keyId >= LogicalKeyboardKey.keyA.keyId &&
+      key.keyId <= LogicalKeyboardKey.keyZ.keyId;
+
+  /// Whether [event], with the keys [held] beside it, is these keys.
+  bool accepts(
+    KeyEvent event, {
+    required Set<LogicalKeyboardKey> held,
+    required bool isApple,
+  }) {
+    if (isApple && !onApple) return false;
+    final pressed = _isLetter(event.logicalKey)
+        ? event.logicalKey
+        : _letters[event.physicalKey] ?? event.logicalKey;
+    if (pressed != key) return false;
+    if (!isCommand) return true;
     bool has(LogicalKeyboardKey left, LogicalKeyboardKey right) =>
         held.contains(left) || held.contains(right);
     final hasControl = has(
@@ -44,33 +196,21 @@ enum EditShortcut {
       LogicalKeyboardKey.metaLeft,
       LogicalKeyboardKey.metaRight,
     );
-    final hasShift = has(
-      LogicalKeyboardKey.shiftLeft,
-      LogicalKeyboardKey.shiftRight,
-    );
-    final isAlone = isApple ? hasMeta && !hasControl : hasControl && !hasMeta;
-    // Alt with Control types a letter on many keyboards.
-    if (!isAlone ||
-        has(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight)) {
-      return null;
-    }
-    return switch (_letterOf(event)) {
-      LogicalKeyboardKey.keyZ => hasShift ? redo : undo,
-      LogicalKeyboardKey.keyY when !isApple && !hasShift => redo,
-      _ => null,
-    };
+    return (isApple ? hasMeta && !hasControl : hasControl && !hasMeta) &&
+        // Alt with Control types a letter on many keyboards.
+        !has(LogicalKeyboardKey.altLeft, LogicalKeyboardKey.altRight) &&
+        shift ==
+            has(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.shiftRight);
   }
 
-  static LogicalKeyboardKey? _letterOf(KeyEvent event) {
-    final key = event.logicalKey;
-    final isLatin =
-        key.keyId >= LogicalKeyboardKey.keyA.keyId &&
-        key.keyId <= LogicalKeyboardKey.keyZ.keyId;
-    if (isLatin) return key;
-    return switch (event.physicalKey) {
-      PhysicalKeyboardKey.keyZ => LogicalKeyboardKey.keyZ,
-      PhysicalKeyboardKey.keyY => LogicalKeyboardKey.keyY,
-      _ => null,
-    };
-  }
+  @override
+  bool operator ==(Object other) =>
+      other is EditKeys &&
+      other.key == key &&
+      other.isCommand == isCommand &&
+      other.shift == shift &&
+      other.onApple == onApple;
+
+  @override
+  int get hashCode => Object.hash(key, isCommand, shift, onApple);
 }

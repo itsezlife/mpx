@@ -37,8 +37,6 @@ class ColorLine extends StatelessWidget {
   /// The words.
   final ColorLabels labels;
 
-  static const double _cell = 44;
-
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: palette,
@@ -47,8 +45,8 @@ class ColorLine extends StatelessWidget {
       return LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.hasBoundedWidth
-              ? (constraints.maxWidth / columns).clamp(0.0, _cell)
-              : _cell;
+              ? (constraints.maxWidth / columns).clamp(0.0, tokens.swatch)
+              : tokens.swatch;
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -76,7 +74,7 @@ class ColorLine extends StatelessWidget {
     onPressed: () => onPicked(swatch),
     child: TweenAnimationBuilder(
       tween: Tween<double>(end: swatch == color ? 1 : 0),
-      duration: const Duration(milliseconds: 150),
+      duration: tokens.changes,
       builder: (context, ring, _) => CustomPaint(
         size: Size.infinite,
         painter: _SwatchPainter(color: swatch, ring: ring, tokens: tokens),
@@ -92,10 +90,6 @@ class _SwatchPainter extends CustomPainter {
     required this.tokens,
   });
 
-  static const double _padding = 4;
-  static const double _ringWidth = 2;
-  static const double _ringGap = 3;
-
   final EditColor color;
 
   /// How far the ring is there, 0 to 1.
@@ -105,14 +99,14 @@ class _SwatchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = size.shortestSide / 2 - _padding;
+    final radius = size.shortestSide / 2 - tokens.swatchMargin;
     if (ring > 0) {
       canvas.drawCircle(
         center,
-        radius - _ringWidth / 2,
+        radius - tokens.ring / 2,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = _ringWidth
+          ..strokeWidth = tokens.ring
           // Black on black is no mark.
           ..color = Color.lerp(
             const Color(0x00000000),
@@ -126,7 +120,7 @@ class _SwatchPainter extends CustomPainter {
     ColorPainting.swatch(
       canvas,
       center,
-      radius - (_ringWidth + _ringGap) * ring,
+      radius - (tokens.ring + tokens.ringGap) * ring,
       color,
       tokens,
     );

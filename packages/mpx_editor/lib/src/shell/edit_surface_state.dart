@@ -1,4 +1,3 @@
-import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
@@ -60,42 +59,4 @@ final class EditSurfaceState {
   @override
   String toString() =>
       'EditSurfaceState(${tool?.name}${isHome ? ', home' : ''}, ${phase.name})';
-}
-
-/// How long the surface takes from one tool to another: two movements, one
-/// after the other. Nothing can be entered or left while either runs.
-@immutable
-final class EditSwitchTiming {
-  /// Creates the timing.
-  const EditSwitchTiming({
-    this.bars = const Duration(milliseconds: 200),
-    this.picture = const Duration(milliseconds: 200),
-    this.curve = Curves.easeInOutSine,
-  });
-
-  /// No movement at all, for a user who asked for less motion.
-  static const EditSwitchTiming none = EditSwitchTiming(
-    bars: Duration.zero,
-    picture: Duration.zero,
-  );
-
-  /// The bars around the picture come or go.
-  final Duration bars;
-
-  /// The picture goes into a tool's frame or back, and the tool's controls
-  /// with it.
-  final Duration picture;
-
-  /// The curve of both.
-  final Curve curve;
-
-  @override
-  bool operator ==(Object other) =>
-      other is EditSwitchTiming &&
-      other.bars == bars &&
-      other.picture == picture &&
-      other.curve == curve;
-
-  @override
-  int get hashCode => Object.hash(bars, picture, curve);
 }

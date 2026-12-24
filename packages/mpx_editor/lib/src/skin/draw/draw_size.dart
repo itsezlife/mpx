@@ -24,8 +24,6 @@ class EditorDrawSize extends StatefulWidget {
 
 class _EditorDrawSizeState extends State<EditorDrawSize>
     with SingleTickerProviderStateMixin {
-  // Lower than this it is no use.
-  static const double _least = 72;
   static const double _step = 0.1;
 
   late final AnimationController _open;
@@ -109,7 +107,7 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
           view.size.height * tokens.sizeShare,
           view.area.height - 16,
         );
-        if (height < _least) return const SizedBox.shrink();
+        if (height < tokens.sizeLeast) return const SizedBox.shrink();
         return Stack(
           children: [
             if (actions.brushWidth case final width?)
@@ -180,13 +178,6 @@ class _SizePainter extends CustomPainter {
   _SizePainter(this.open, {required this.size, required this.tokens})
     : super(repaint: open);
 
-  // Half the line's width at rest, and open at its two ends.
-  static const double _rest = 3;
-  static const double _top = 16;
-  static const double _bottom = 3;
-  static const double _knob = 12;
-  static const double _leastKnob = 4.5;
-
   final Animation<double> open;
   final double size;
   final EditorDrawTokens tokens;
@@ -194,8 +185,15 @@ class _SizePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size box) {
     final share = open.value;
-    final top = _rest + (_top - _rest) * share;
-    final bottom = _rest + (_bottom - _rest) * share;
+    final EditorDrawTokens(
+      :sizeRest,
+      :sizeTop,
+      :sizeBottom,
+      :sizeRestKnob,
+      :sizeLeastKnob,
+    ) = tokens;
+    final top = sizeRest + (sizeTop - sizeRest) * share;
+    final bottom = sizeRest + (sizeBottom - sizeRest) * share;
     // At rest the middle of the line is a little beside the edge.
     final x = box.width / 2 + share * box.width;
     final track = Path()
@@ -208,8 +206,10 @@ class _SizePainter extends CustomPainter {
       )
       ..close();
     final knob =
-        _knob + (_leastKnob + (_top - _leastKnob) * size - _knob) * share;
-    final y = _top + (box.height - 2 * _top) * (1 - size);
+        sizeRestKnob +
+        (sizeLeastKnob + (sizeTop - sizeLeastKnob) * size - sizeRestKnob) *
+            share;
+    final y = sizeTop + (box.height - 2 * sizeTop) * (1 - size);
     canvas
       ..drawPath(
         track,

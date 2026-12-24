@@ -34,7 +34,7 @@ class EditorRadio extends StatelessWidget {
     duration: MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : look.motion.choice,
-    curve: look.motion.curve,
+    curve: look.motion.choiceCurve,
     builder: (context, share, _) => CustomPaint(
       size: Size.square(size),
       painter: _RadioPainter(share, color),
@@ -64,6 +64,7 @@ class EditorOption extends StatelessWidget {
          sign: EditorGlyphView(
            glyph,
            color: isOn ? look.tokens.accent : look.tokens.foreground,
+           isOn: isOn,
          ),
          key: key,
        );

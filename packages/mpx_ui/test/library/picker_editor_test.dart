@@ -96,6 +96,21 @@ void main() {
       expect(d.page.holds, 1);
     });
 
+    testWidgets('ends with no tool, also where the policy rests in the crop', (
+      tester,
+    ) async {
+      final d = PickerEditorDriver();
+      expect(
+        d.enter(policy: EditPolicy.$Android.copyWith(restsInCrop: true)),
+        isTrue,
+      );
+      await d.untilInTool(tester);
+      expect(d.surface.home, isNull);
+      d.surface.accept();
+      await d.untilIdle(tester);
+      expect(d.page.isHeld, isFalse);
+    });
+
     testWidgets('only photos have tools, and only those of the policy', (
       tester,
     ) async {

@@ -61,4 +61,33 @@ final class ColorLabels {
   String nameOf(EditColor color) =>
       '${this.color} #'
       '${color.argb.toRadixString(16).padLeft(8, '0').substring(2)}';
+
+  /// These words with the given fields replaced.
+  ColorLabels copyWith({
+    String? grid,
+    String? spectrum,
+    String? sliders,
+    String? red,
+    String? green,
+    String? blue,
+    String? opacity,
+    String? hex,
+    String? eyedropper,
+    String? done,
+    String? close,
+    String? color,
+  }) => ColorLabels(
+    grid: grid ?? this.grid,
+    spectrum: spectrum ?? this.spectrum,
+    sliders: sliders ?? this.sliders,
+    red: red ?? this.red,
+    green: green ?? this.green,
+    blue: blue ?? this.blue,
+    opacity: opacity ?? this.opacity,
+    hex: hex ?? this.hex,
+    eyedropper: eyedropper ?? this.eyedropper,
+    done: done ?? this.done,
+    close: close ?? this.close,
+    color: color ?? this.color,
+  );
 }

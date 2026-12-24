@@ -19,9 +19,6 @@ class EditorVideoQualitySteps extends StatelessWidget {
     super.key,
   });
 
-  // Beside the first and the last step.
-  static const double _side = 18;
-
   /// The engine.
   final VideoEditController video;
 
@@ -29,7 +26,7 @@ class EditorVideoQualitySteps extends StatelessWidget {
   final EditorLook look;
 
   void _choose(List<CompressionPreset> steps, double x, double width) {
-    final at = _Steps(steps.length, width).nearestTo(x);
+    final at = _Steps(look.tokens.video, steps.length, width).nearestTo(x);
     video.selectStep(steps[at]);
   }
 
@@ -86,9 +83,11 @@ class EditorVideoQualitySteps extends StatelessWidget {
               child: Align(
                 alignment: Alignment.topCenter,
                 child: SizedBox(
-                  height: _StepsPainter.wordExtent,
+                  height: tokens.video.stepWords,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: _side),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.video.stepSide,
+                    ),
                     child: Row(
                       children: [
                         for (final (word, alignment) in [
@@ -118,12 +117,14 @@ class EditorVideoQualitySteps extends StatelessWidget {
 /// Where the steps lie on a line of [width].
 @immutable
 final class _Steps {
-  const _Steps(this.count, this.width);
+  const _Steps(this.tokens, this.count, this.width);
+
+  final EditorVideoTokens tokens;
 
   final int count;
   final double width;
 
-  static const double _edge = EditorVideoQualitySteps._side + 4;
+  double get _edge => tokens.stepSide + tokens.stepDot;
 
   double xOf(int index) =>
       count < 2 ? width / 2 : _edge + (width - 2 * _edge) * index / (count - 1);
@@ -144,14 +145,6 @@ class _StepsPainter extends CustomPainter {
     required this.isRtl,
   });
 
-  /// The words over the line.
-  static const double wordExtent = 24;
-
-  static const double _dot = 4;
-  static const double _chosen = 6;
-  static const double _gap = 2;
-  static const double _line = 3;
-
   final int count;
   final int at;
   final EditorVideoTokens tokens;
@@ -164,8 +157,15 @@ class _StepsPainter extends CustomPainter {
         ..translate(size.width, 0)
         ..scale(-1, 1);
     }
-    final steps = _Steps(count, size.width);
-    final y = wordExtent + (size.height - wordExtent) / 2 - 2;
+    final steps = _Steps(tokens, count, size.width);
+    final EditorVideoTokens(
+      :stepWords,
+      :stepDot,
+      :stepChosen,
+      :stepGap,
+      :stepLine,
+    ) = tokens;
+    final y = stepWords + (size.height - stepWords) / 2 - 2;
     // One path to a colour: where the parts meet nothing gets denser.
     for (final (isActive, color) in [
       (false, tokens.stepRest),
@@ -177,17 +177,17 @@ class _StepsPainter extends CustomPainter {
           path.addOval(
             Rect.fromCircle(
               center: Offset(steps.xOf(i), y),
-              radius: i == at ? _chosen : _dot,
+              radius: i == at ? stepChosen : stepDot,
             ),
           );
         }
         if (i == count - 1 || (i < at) != isActive) continue;
         path.addRect(
           Rect.fromLTRB(
-            steps.xOf(i) + (i == at ? _chosen : _dot) + _gap,
-            y - _line / 2,
-            steps.xOf(i + 1) - (i + 1 == at ? _chosen : _dot) - _gap,
-            y + _line / 2,
+            steps.xOf(i) + (i == at ? stepChosen : stepDot) + stepGap,
+            y - stepLine / 2,
+            steps.xOf(i + 1) - (i + 1 == at ? stepChosen : stepDot) - stepGap,
+            y + stepLine / 2,
           ),
         );
       }

@@ -20,6 +20,7 @@ void main() {
     Set<LogicalKeyboardKey> held, {
     required bool isApple,
     bool isRepeat = false,
+    Map<EditShortcut, List<EditKeys>> shortcuts = EditShortcut.standard,
   }) => EditShortcut.of(
     isRepeat
         ? KeyRepeatEvent(
@@ -34,6 +35,7 @@ void main() {
           ),
     held: held,
     isApple: isApple,
+    shortcuts: shortcuts,
   );
 
   // What it is on an Apple system's keyboard, and on any other.
@@ -70,5 +72,78 @@ void main() {
       EditShortcut.undo,
     );
     expect(of(_escape, {}, isApple: false, isRepeat: true), isNull);
+  });
+
+  test('the keys of a desktop, which the others do not hear', () {
+    (LogicalKeyboardKey, PhysicalKeyboardKey) key(
+      LogicalKeyboardKey logical,
+      PhysicalKeyboardKey physical,
+    ) => (logical, physical);
+    final enter = key(LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter);
+    final delete = key(LogicalKeyboardKey.delete, PhysicalKeyboardKey.delete);
+    final backspace = key(
+      LogicalKeyboardKey.backspace,
+      PhysicalKeyboardKey.backspace,
+    );
+    final d = key(LogicalKeyboardKey.keyD, PhysicalKeyboardKey.keyD);
+    final s = key(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS);
+    for (final (pressed, held, expected) in [
+      (enter, <LogicalKeyboardKey>{}, EditShortcut.done),
+      (delete, <LogicalKeyboardKey>{}, EditShortcut.delete),
+      (backspace, <LogicalKeyboardKey>{}, EditShortcut.delete),
+      (d, {_control}, EditShortcut.duplicate),
+      (s, {_control}, EditShortcut.flip),
+      (d, <LogicalKeyboardKey>{}, null),
+      (_z, {_control}, EditShortcut.undo),
+    ]) {
+      expect(
+        of(
+          pressed,
+          held,
+          isApple: false,
+          shortcuts: EditPolicy.$Desktop.shortcuts,
+        ),
+        expected,
+      );
+      if (pressed == _z) continue;
+      for (final policy in [
+        EditPolicy.$Android,
+        EditPolicy.$IOS,
+        EditPolicy.$Web,
+      ]) {
+        expect(
+          of(pressed, held, isApple: false, shortcuts: policy.shortcuts),
+          isNull,
+        );
+      }
+    }
+  });
+
+  test('a host gives one other keys, and takes one away', () {
+    final policy = EditPolicy.$Desktop.copyWith(
+      shortcuts: {
+        ...EditShortcut.desktop,
+        EditShortcut.done: const [],
+        EditShortcut.duplicate: const [EditKeys(LogicalKeyboardKey.keyY)],
+      },
+    );
+    const enter = (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter);
+    EditShortcut? pressed((LogicalKeyboardKey, PhysicalKeyboardKey) key) =>
+        of(key, {}, isApple: false, shortcuts: policy.shortcuts);
+    expect(pressed(enter), isNull);
+    expect(pressed(_y), EditShortcut.duplicate);
+    expect(EditShortcut.done.nameIn(policy.shortcuts), isNull);
+    expect(EditShortcut.duplicate.nameIn(policy.shortcuts), 'Y');
+    expect(policy, isNot(EditPolicy.$Desktop));
+  });
+
+  test('a menu names the keys as the system does', () {
+    const keys = EditKeys.command(LogicalKeyboardKey.keyZ, shift: true);
+    expect(keys.nameFor(isApple: true), '⇧⌘Z');
+    expect(keys.nameFor(isApple: false), 'Ctrl+Shift+Z');
+    expect(
+      const EditKeys(LogicalKeyboardKey.delete).nameFor(isApple: false),
+      'Delete',
+    );
   });
 }

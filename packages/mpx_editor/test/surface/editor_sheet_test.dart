@@ -5,7 +5,9 @@ import 'package:mpx_editor/testing.dart';
 
 /// A host without a text style, with a field and a button that opens a sheet.
 class _Host extends StatelessWidget {
-  const _Host({required this.opened});
+  const _Host({required this.opened, this.tokens = const EditorSheetTokens()});
+
+  final EditorSheetTokens tokens;
 
   final List<Object?> opened;
 
@@ -22,6 +24,7 @@ class _Host extends StatelessWidget {
                 await EditorSheet.show<int>(
                   context,
                   barrierLabel: 'Close',
+                  tokens: tokens,
                   builder: (context) => SizedBox(
                     height: 200,
                     child: EditorPress(
@@ -65,6 +68,31 @@ void main() {
         matching: find.byType(EditorPress),
       ),
     );
+  });
+
+  testWidgets('as a box it stands in the middle, and fades there', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _Host(opened: closed, tokens: EditorSheetTokens.$Desktop),
+    );
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final content = find.byType(EditorPress);
+    final box = find
+        .ancestor(of: content, matching: find.byType(ConstrainedBox))
+        .last;
+    final early = tester.getCenter(content);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(content), early);
+    final place = tester.getRect(content);
+    expect((place.top - 16 + place.bottom) / 2, 300);
+    expect(tester.getCenter(box).dx, 400);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(content, findsNothing);
+    expect(closed, [null]);
   });
 
   testWidgets('returns what it is closed with, or nothing for a tap beside it '

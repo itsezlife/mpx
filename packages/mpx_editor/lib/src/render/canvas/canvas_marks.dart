@@ -31,6 +31,17 @@ final class CanvasMarkTokens {
     this.scaleFrom = 0.9,
   });
 
+  /// The look in a window: a thin frame that is there at once.
+  static const CanvasMarkTokens $Desktop = CanvasMarkTokens(
+    frameWidth: 1,
+    frameRadius: 0,
+    gripRadius: 4.5,
+    gripEdge: 1,
+    comes: Duration.zero,
+    yields: Duration.zero,
+    scaleFrom: 1,
+  );
+
   /// The frame, the edges of the handles, the guides.
   final Color line;
 
@@ -90,6 +101,51 @@ final class CanvasMarkTokens {
 
   /// How large the frame is as it comes and as it goes.
   final double scaleFrom;
+
+  /// These tokens with the given fields replaced.
+  CanvasMarkTokens copyWith({
+    Color? line,
+    Color? shadow,
+    double? frameWidth,
+    double? frameDash,
+    double? frameRadius,
+    Color? grip,
+    double? gripRadius,
+    double? gripEdge,
+    Color? handle,
+    Color? turnHandle,
+    double? handleRadius,
+    double? handleEdge,
+    double? axisWidth,
+    double? axisDash,
+    double? guideWidth,
+    double? brushWidth,
+    Duration? comes,
+    Duration? yields,
+    Curve? curve,
+    double? scaleFrom,
+  }) => CanvasMarkTokens(
+    line: line ?? this.line,
+    shadow: shadow ?? this.shadow,
+    frameWidth: frameWidth ?? this.frameWidth,
+    frameDash: frameDash ?? this.frameDash,
+    frameRadius: frameRadius ?? this.frameRadius,
+    grip: grip ?? this.grip,
+    gripRadius: gripRadius ?? this.gripRadius,
+    gripEdge: gripEdge ?? this.gripEdge,
+    handle: handle ?? this.handle,
+    turnHandle: turnHandle ?? this.turnHandle,
+    handleRadius: handleRadius ?? this.handleRadius,
+    handleEdge: handleEdge ?? this.handleEdge,
+    axisWidth: axisWidth ?? this.axisWidth,
+    axisDash: axisDash ?? this.axisDash,
+    guideWidth: guideWidth ?? this.guideWidth,
+    brushWidth: brushWidth ?? this.brushWidth,
+    comes: comes ?? this.comes,
+    yields: yields ?? this.yields,
+    curve: curve ?? this.curve,
+    scaleFrom: scaleFrom ?? this.scaleFrom,
+  );
 
   @override
   bool operator ==(Object other) =>

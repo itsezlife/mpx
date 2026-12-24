@@ -57,10 +57,16 @@ class EditorButton extends StatelessWidget {
         constraints: BoxConstraints(minWidth: 44, minHeight: tokens.barExtent),
         child: _Yielding(
           padding: padding,
-          child: EditorWord(
-            isCapital ? label.toUpperCase() : label,
-            style: tokens.barButton.copyWith(
-              color: onPressed == null ? color.withValues(alpha: 0.4) : color,
+          child: Builder(
+            builder: (context) => EditorWord(
+              isCapital ? label.toUpperCase() : label,
+              style: tokens.barButton.copyWith(
+                color: EditorGlyphView.colorOf(
+                  context,
+                  color,
+                  isOn: isAccented || (isOn ?? false),
+                ),
+              ),
             ),
           ),
         ),
@@ -162,7 +168,8 @@ class EditorGlyphButton extends StatelessWidget {
         child: Center(
           child: EditorGlyphView(
             glyph,
-            color: onPressed == null ? color.withValues(alpha: 0.4) : color,
+            color: color,
+            isOn: isAccented || (isOn ?? false),
           ),
         ),
       ),

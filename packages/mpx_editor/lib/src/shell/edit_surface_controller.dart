@@ -18,6 +18,7 @@ import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_slots.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
 import 'package:mpx_editor/src/shell/edit_video_controls.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
@@ -38,6 +39,7 @@ import 'package:mpx_editor/src/video/video.dart';
 /// | [accept] | | | yes (2) | | | | |
 /// | [cancel] | | | yes | | | | |
 /// | [undo], [redo] | | yes (2, 3) | yes (2, 3) | | | | |
+/// | [delete], [duplicate], [flip] | | | yes (2, 4) | | | | |
 /// | [done] | | yes (2) | | | | | |
 /// | [close] | yes | yes | | | | | yes |
 /// | [back] | yes | yes | yes | | yes | yes | yes |
@@ -46,6 +48,7 @@ import 'package:mpx_editor/src/video/video.dart';
 /// 2. Not while a gesture runs, something settles, or the host is asked for
 ///    content, which refuses [cancel] too.
 /// 3. Where the policy offers it ([offersUndo]).
+/// 4. With something selected that it is for, and no text typed.
 final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Creates the surface of [session], which stays its maker's.
   ///
@@ -59,11 +62,16 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     EditPolicy? policy,
     EditCanvasPolicy? canvasPolicy,
     EditorMemory? memory,
-  }) : palette = ColorPalette(memory: ColorMemory(memory)),
-       policy = policy ?? EditPolicy.forEnvironment(session.policy.environment),
+  }) : policy = policy ?? EditPolicy.forEnvironment(session.policy.environment),
        _canvasPolicy =
            canvasPolicy ??
            EditCanvasPolicy.forEnvironment(session.policy.environment) {
+    final EditPolicy(:colours, :recentColours) = this.policy;
+    palette = ColorPalette(
+      memory: ColorMemory(memory),
+      presets: colours,
+      recents: recentColours,
+    );
     session.addListener(_follow);
     if (slots.textPanel != null) popups.addListener(_onPopup);
     if (session.value is EditSessionState$Loading) {
@@ -106,13 +114,14 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   final EditPopups popups = EditPopups();
 
   /// The colours one tap away, the same for the paint and the texts.
-  final ColorPalette palette;
+  late final ColorPalette palette;
 
   final ValueNotifier<EditSurfaceState> _state = ValueNotifier(
     const EditSurfaceState(),
   );
   final ValueNotifier<double> _bars = ValueNotifier(1);
   final ValueNotifier<double> _panel = ValueNotifier(0);
+  final ValueNotifier<double> _picture = ValueNotifier(0);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final ValueNotifier<EditNotice?> _notice = ValueNotifier(null);
   final ValueNotifier<ColorSamples?> _samples = ValueNotifier(null);
@@ -125,6 +134,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // The way that is under way: where it goes, and for how long it has.
   EditTool? _next;
   bool _isBetweenTools = false;
+  // The policy's answer when the item was opened; null until then.
+  bool? _restsInCrop;
   Duration _elapsed = Duration.zero;
 
   // Between a command that asks and the user's answer, which a host may take
@@ -151,9 +162,13 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// of tools. 1 outside of the tools and in the [home], 0 inside of a tool.
   ValueListenable<double> get bars => _bars;
 
-  /// How much of the open tool is there: its controls, its overlay, and the
-  /// picture on its way into the tool's frame. 0 outside of the tools.
+  /// How much of the open tool's bar and controls is there. 0 outside of the
+  /// tools.
   ValueListenable<double> get panel => _panel;
+
+  /// How far the picture is on its way into the open tool's frame, and how
+  /// much is there of what the tool has over it. 0 outside of the tools.
+  ValueListenable<double> get picture => _picture;
 
   /// Whether the way that is under way, or was the last, goes from one tool to
   /// another.
@@ -178,13 +193,15 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   Future<EditResult?> get ended => _ended.future;
 
   /// The tool the surface rests in, its bars around it: the crop, when the
-  /// brief fixes the frame, which is then always on the picture. Null when it
+  /// brief fixes the frame, which is then always on the picture, and for a
+  /// photo where the policy says so ([EditPolicy.restsInCrop]). Null when it
   /// rests with no tool.
   EditTool? get home {
     final EditBrief(:frame, :tools) = session.brief;
-    return frame.isLocked && tools.contains(EditTool.frame)
-        ? EditTool.frame
-        : null;
+    final rests =
+        frame.isLocked ||
+        (_restsInCrop ?? policy.restsInCrop) && session.item is EditItem$Photo;
+    return rests && tools.contains(EditTool.frame) ? EditTool.frame : null;
   }
 
   /// The tools of [mode] the user has, in the order of [EditTool]; empty when
@@ -247,6 +264,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _state.dispose();
     _bars.dispose();
     _panel.dispose();
+    _picture.dispose();
     _needsFrames.dispose();
     _notice.dispose();
     _samples.dispose();
@@ -272,8 +290,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         when session.brief.tools.contains(EditTool.cutout)) {
       session.cutout.look(segmenter);
     }
+    _restsInCrop = policy.restsInCrop;
     if (home case final home? when session.enter(home)) {
       _panel.value = 1;
+      _picture.value = 1;
       _state.value = EditSurfaceState(tool: home, isHome: true);
     }
     _syncTool();
@@ -446,6 +466,48 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   /// Makes the last step that was taken back again, where undo is offered.
   bool redo() => _mayCommand && offersUndo && session.redo();
+
+  /// Takes the selected shape, text or content of the host's away. False when
+  /// nothing is selected.
+  bool delete() => _command(
+    shape: (paint) => paint.removeShape,
+    entity: EntityCommand.delete,
+    run: (entities) => entities.remove,
+  );
+
+  /// Adds a copy of what is selected. False when nothing is, or it cannot be
+  /// had twice.
+  bool duplicate() => _command(
+    shape: (paint) =>
+        paint.policy.duplicate == null ? null : paint.duplicateShape,
+    entity: EntityCommand.duplicate,
+    run: (entities) => entities.duplicate,
+  );
+
+  /// Mirrors the selected content of the host's. False when none is selected.
+  bool flip() => _command(
+    shape: (_) => null,
+    entity: EntityCommand.flip,
+    run: (entities) => entities.flip,
+  );
+
+  bool _command({
+    required VoidCallback? Function(PaintController paint) shape,
+    required EntityCommand entity,
+    required VoidCallback Function(EntitiesController entities) run,
+  }) {
+    if (!_mayCommand || value.mode != EditMode.draw || _isTypingText) {
+      return false;
+    }
+    final EditSession(:paint, :entities) = session;
+    final command = switch (entities.selected) {
+      final selected? when entity.isFor(selected) => run(entities),
+      null when paint.value.shape != null => shape(paint),
+      _ => null,
+    };
+    command?.call();
+    return command != null;
+  }
 
   /// Finishes the edit, from outside of the tools or from [home]. What comes
   /// of it is in [ended]; a failure is a [notice] and the edit goes on.
@@ -662,8 +724,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         maxZoom: _canvasPolicy.maxZoom,
         scrollStep: _canvasPolicy.scrollStep,
         overpull: _canvasPolicy.overpull,
-        settle: value.tool == null ? timing.bars : timing.picture,
-        settleCurve: timing.curve,
+        settle: _lengthOf(EditSurfacePhase.leaving),
+        settleCurve: timing.leaving.curve,
       )
       ..resetZoom();
     _move(EditSurfacePhase.leaving);
@@ -682,22 +744,30 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       phase: phase,
     );
     _needsFrames.value = phase != EditSurfacePhase.resting;
-    // Nothing to wait for: it is there already.
-    if (phase != EditSurfacePhase.resting && _length == Duration.zero) {
-      advance(Duration.zero);
-    }
+    // What takes no time is there already.
+    if (phase != EditSurfacePhase.resting) advance(Duration.zero);
   }
 
-  bool get _barsMove => switch (value.phase) {
+  EditSwitchLeg _legOf(EditSurfacePhase phase) => switch (phase) {
+    EditSurfacePhase.resting => EditSwitchLeg.none,
+    EditSurfacePhase.leaving => timing.leaving,
+    EditSurfacePhase.arriving => timing.arriving,
+  };
+
+  bool _barsMoveIn(EditSurfacePhase phase) => switch (phase) {
     EditSurfacePhase.resting => false,
     EditSurfacePhase.leaving => _bars.value > 0 && !_nextHasBars,
     EditSurfacePhase.arriving => _bars.value < 1 && _nextHasBars,
   };
 
-  Duration get _length {
-    final picture = value.tool == null ? Duration.zero : timing.picture;
-    final bars = _barsMove ? timing.bars : Duration.zero;
-    return picture > bars ? picture : bars;
+  Duration _lengthOf(EditSurfacePhase phase) {
+    final EditSwitchLeg(:bars, :controls, :picture) = _legOf(phase);
+    var length = _barsMoveIn(phase) ? bars : Duration.zero;
+    if (value.tool == null) return length;
+    for (final part in [controls, picture]) {
+      if (part > length) length = part;
+    }
+    return length;
   }
 
   /// Lets [elapsed] pass since the last call.
@@ -705,18 +775,22 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     if (_isDisposed || value.isResting) return;
     _elapsed += elapsed;
     final isLeaving = value.phase == EditSurfacePhase.leaving;
-    final isThere = _elapsed >= _length;
+    final leg = _legOf(value.phase);
+    final isThere = _elapsed >= _lengthOf(value.phase);
     double share(Duration length) {
       final passed = _elapsed >= length
           ? 1.0
-          : timing.curve.transform(
+          : leg.curve.transform(
               _elapsed.inMicroseconds / length.inMicroseconds,
             );
       return isLeaving ? 1 - passed : passed;
     }
 
-    if (_barsMove) _bars.value = share(timing.bars);
-    if (value.tool != null) _panel.value = share(timing.picture);
+    if (_barsMoveIn(value.phase)) _bars.value = share(leg.bars);
+    if (value.tool != null) {
+      _panel.value = share(leg.controls);
+      _picture.value = share(leg.picture);
+    }
     if (!isThere) return;
     if (!isLeaving) {
       _canvas?.policy = _canvasPolicy;

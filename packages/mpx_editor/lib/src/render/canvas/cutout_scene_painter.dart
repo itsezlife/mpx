@@ -193,4 +193,38 @@ final class CutoutSceneTokens {
 
   /// The brush, while its size is chosen.
   final Color brush;
+
+  /// These tokens with the given fields replaced.
+  CutoutSceneTokens copyWith({
+    Color? dim,
+    Color? contour,
+    double? contourWidth,
+    double? glow,
+    double? shade,
+    Duration? period,
+    Color? brush,
+  }) => CutoutSceneTokens(
+    dim: dim ?? this.dim,
+    contour: contour ?? this.contour,
+    contourWidth: contourWidth ?? this.contourWidth,
+    glow: glow ?? this.glow,
+    shade: shade ?? this.shade,
+    period: period ?? this.period,
+    brush: brush ?? this.brush,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is CutoutSceneTokens &&
+      other.dim == dim &&
+      other.contour == contour &&
+      other.contourWidth == contourWidth &&
+      other.glow == glow &&
+      other.shade == shade &&
+      other.period == period &&
+      other.brush == brush;
+
+  @override
+  int get hashCode =>
+      Object.hash(dim, contour, contourWidth, glow, shade, period, brush);
 }

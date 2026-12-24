@@ -6,8 +6,15 @@ import '../session/session_driver.dart';
 
 /// Plays a surface over a session, without a widget.
 final class SurfaceDriver {
-  SurfaceDriver(this.session, {EditSlots slots = const EditSlots()})
-    : surface = EditSurfaceController(session: session.session, slots: slots) {
+  SurfaceDriver(
+    this.session, {
+    EditSlots slots = const EditSlots(),
+    EditPolicy? policy,
+  }) : surface = EditSurfaceController(
+         session: session.session,
+         slots: slots,
+         policy: policy,
+       ) {
     addTearDown(surface.dispose);
   }
 
@@ -17,10 +24,12 @@ final class SurfaceDriver {
     EditPlatform platform = EditPlatform.android,
     EditSlots slots = const EditSlots(),
     PixelEncoder? encoder,
+    EditPolicy? policy,
   }) async {
     final driver = SurfaceDriver(
       SessionDriver(brief: brief, platform: platform, encoder: encoder),
       slots: slots,
+      policy: policy,
     );
     await driver.session.session.loaded;
     return driver;

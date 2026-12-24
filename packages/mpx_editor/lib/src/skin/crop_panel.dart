@@ -11,7 +11,6 @@ import 'package:mpx_editor/src/skin/crop_corners.dart';
 import 'package:mpx_editor/src/skin/crop_wheel.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
-import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
@@ -20,10 +19,6 @@ import 'package:mpx_editor/src/surface/surface.dart';
 class EditorCropPanel extends EditModePanel {
   /// Creates the panel.
   const EditorCropPanel(this.look);
-
-  // Around the frame, so that its corner marks and the touches on them have
-  // room.
-  static const double _margin = 16;
 
   /// The look.
   final EditorLook look;
@@ -39,7 +34,7 @@ class EditorCropPanel extends EditModePanel {
     EditSurfaceController surface,
   ) => EditPanelLayout(
     extent: _hasRow(surface) ? look.tokens.wheel.extent : 0,
-    margin: const EdgeInsets.all(_margin),
+    margin: EdgeInsets.all(look.tokens.cropMargin),
     fillsColumn: true,
   );
 
@@ -57,7 +52,7 @@ class EditorCropPanel extends EditModePanel {
 
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
-      EditorSkin.isWide(surface)
+      look.formOf(surface) == EditorForm.column
       ? _Column(
           surface: surface,
           look: look,
@@ -108,7 +103,7 @@ class EditorCropPanel extends EditModePanel {
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) =>
-      EditorSkin.isWide(surface)
+      look.formOf(surface) == EditorForm.column
       ? null
       : _Actions(surface: surface, look: look);
 
@@ -297,6 +292,7 @@ class _ActionsState extends State<_Actions> {
       final ratio = await EditorSheet.show<CropRatio>(
         context,
         barrierLabel: widget.look.labels.cancel,
+        tokens: widget.look.colourTokens.sheet,
         builder: (context) => _RatioList(crop: crop, look: widget.look),
       );
       // The sheet may outlive the tool; this button may be gone before it, in

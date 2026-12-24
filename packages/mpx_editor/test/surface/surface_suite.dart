@@ -4,8 +4,10 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'editor_press_test.dart' as editor_press_test;
 import 'editor_sheet_test.dart' as editor_sheet_test;
 
 void main() {
+  group('editor_press_test', editor_press_test.main);
   group('editor_sheet_test', editor_sheet_test.main);
 }

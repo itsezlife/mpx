@@ -71,11 +71,14 @@ class EditorColourButton extends StatelessWidget {
                     ? const Color(0x00000000)
                     : Color(colour.argb),
               ),
-              duration: const Duration(milliseconds: 150),
+              duration: tokens.fades,
               builder: (context, colour, _) => CustomPaint(
                 painter: _RingPainter(
                   colour!,
-                  opacity: actions.colour == null ? 0.4 : 1,
+                  tokens: look.colourTokens,
+                  opacity: actions.colour == null
+                      ? EditorPressScope.of(context).off
+                      : 1,
                 ),
               ),
             ),
@@ -122,6 +125,7 @@ class EditorAllColoursButton extends StatelessWidget {
       context,
       color: colour,
       hasEyedropper: surface.session.preview is EditPreview$Photo,
+      tokens: look.colourTokens,
       labels: look.colours,
       onChanged: (colour) {
         tried = colour;
@@ -183,6 +187,7 @@ class _Palette extends StatelessWidget {
             child: ColorLine(
               palette: actions.surface.palette,
               color: actions.colour ?? const EditColor(0xFFFFFFFF),
+              tokens: look.colourTokens,
               labels: look.colours,
               onPicked: (colour) {
                 actions.setColour(colour);
@@ -207,12 +212,14 @@ class _AllColours extends StatelessWidget {
   Widget build(BuildContext context) => EditorPress(
     label: look.labels.allColours,
     onPressed: onPressed,
-    child: const SizedBox.square(
+    child: SizedBox.square(
       dimension: 44,
       child: Center(
         child: SizedBox.square(
           dimension: 28,
-          child: CustomPaint(painter: _RingPainter(null)),
+          child: CustomPaint(
+            painter: _RingPainter(null, tokens: look.colourTokens),
+          ),
         ),
       ),
     ),
@@ -221,7 +228,7 @@ class _AllColours extends StatelessWidget {
 
 /// All hues in a ring around a colour, or in a full circle.
 class _RingPainter extends CustomPainter {
-  const _RingPainter(this.colour, {this.opacity = 1});
+  const _RingPainter(this.colour, {required this.tokens, this.opacity = 1});
 
   static const double _width = 2;
   static const SweepGradient _hues = SweepGradient(
@@ -238,6 +245,7 @@ class _RingPainter extends CustomPainter {
   );
 
   final Color? colour;
+  final ColorTokens tokens;
   final double opacity;
 
   @override
@@ -265,11 +273,13 @@ class _RingPainter extends CustomPainter {
       place.center,
       radius - 3,
       EditColor(colour.toARGB32()),
-      const ColorTokens(),
+      tokens,
     );
   }
 
   @override
   bool shouldRepaint(_RingPainter oldDelegate) =>
-      oldDelegate.colour != colour || oldDelegate.opacity != opacity;
+      oldDelegate.colour != colour ||
+      oldDelegate.tokens != tokens ||
+      oldDelegate.opacity != opacity;
 }

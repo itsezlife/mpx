@@ -17,5 +17,6 @@ export 'edit_surface_controller.dart';
 export 'edit_surface_layout.dart';
 export 'edit_surface_layout_wide.dart';
 export 'edit_surface_state.dart';
+export 'edit_switch_timing.dart';
 export 'edit_text_panel.dart';
 export 'edit_video_controls.dart';

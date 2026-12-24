@@ -44,7 +44,7 @@ class EditorColumnTools extends StatelessWidget {
               isAccented: surface.hasEditsOf(mode),
               isOpen: mode == open,
               width: double.infinity,
-              height: 44,
+              height: tokens.column.button,
               // Another tool of the open mode is its panel's to choose.
               onPressed: () {
                 if (surface.value.mode != mode) surface.enter(first);
@@ -56,7 +56,7 @@ class EditorColumnTools extends StatelessWidget {
         EditorToolRow.qualityOf(session, look),
     ];
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: tokens.column.edge),
       child: EditorToolPlate(tokens: tokens, items: items),
     );
   }
@@ -96,8 +96,6 @@ class EditorColumnEnds extends StatelessWidget {
     super.key,
   });
 
-  static const double _side = 8;
-
   /// The surface.
   final EditSurfaceController surface;
 
@@ -109,7 +107,7 @@ class EditorColumnEnds extends StatelessWidget {
     final EditorLook(:labels, :tokens) = look;
     final hasEnds = !surface.slots.hasOwnEnd;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: _side),
+      padding: EdgeInsets.symmetric(horizontal: tokens.column.edge),
       child: Row(
         mainAxisAlignment: hasEnds
             ? MainAxisAlignment.spaceBetween
@@ -117,7 +115,8 @@ class EditorColumnEnds extends StatelessWidget {
         children: [
           if (hasEnds)
             EditorRoundButton(
-              width: 44,
+              width: tokens.column.button,
+              height: tokens.column.button,
               look: look,
               label: labels.cancel,
               onPressed: surface.close,
@@ -129,7 +128,8 @@ class EditorColumnEnds extends StatelessWidget {
             ),
           if (hasEnds)
             EditorRoundButton(
-              width: 52,
+              width: tokens.column.mainButton,
+              height: tokens.column.button,
               look: look,
               label: labels.done,
               isMain: true,
@@ -172,16 +172,16 @@ class EditorUndo extends StatelessWidget {
               glyph: glyphs.undo,
               label: labels.undo,
               tokens: tokens,
-              width: 44,
-              height: 44,
+              width: tokens.column.button,
+              height: tokens.column.button,
               onPressed: canUndo ? surface.undo : null,
             ),
             EditorGlyphButton(
               glyph: glyphs.redo,
               label: labels.redo,
               tokens: tokens,
-              width: 44,
-              height: 44,
+              width: tokens.column.button,
+              height: tokens.column.button,
               onPressed: canRedo ? surface.redo : null,
             ),
           ],

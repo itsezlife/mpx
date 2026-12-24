@@ -61,6 +61,33 @@ final class AdjustSceneTokens {
   /// From the line the numbers stand on to the end of the picture.
   final double numberBottom;
 
+  /// These tokens with the given fields replaced.
+  AdjustSceneTokens copyWith({
+    Color? region,
+    double? bandWidth,
+    double? circleWidth,
+    double? center,
+    Color? grid,
+    double? gridWidth,
+    double? straightWidth,
+    double? curveWidth,
+    Map<CurveChannel, Color>? curves,
+    TextStyle? number,
+    double? numberBottom,
+  }) => AdjustSceneTokens(
+    region: region ?? this.region,
+    bandWidth: bandWidth ?? this.bandWidth,
+    circleWidth: circleWidth ?? this.circleWidth,
+    center: center ?? this.center,
+    grid: grid ?? this.grid,
+    gridWidth: gridWidth ?? this.gridWidth,
+    straightWidth: straightWidth ?? this.straightWidth,
+    curveWidth: curveWidth ?? this.curveWidth,
+    curves: curves ?? this.curves,
+    number: number ?? this.number,
+    numberBottom: numberBottom ?? this.numberBottom,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is AdjustSceneTokens &&

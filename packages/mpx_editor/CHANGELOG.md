@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- Every class of the look has `copyWith`, and `EditorLook.$Desktop` is a preset
+  for a window. Take a preset and change one value.
+- `EditorLook.form` (`EditorForm`): the parts lie as on a phone, in a column, or
+  as in a window. Without one the live width decides, as before.
+- New parts of the look: `EditorLook.press` (`EditorPressTokens`: the pointer
+  over a button, its ripple, its cursor), `EditorLook.colourTokens`,
+  `EditorGlyph.animated`, `EditorSheetForm.box`.
+- Menus: `EditorMenuEntry$Separator`, `$Text` and `$Custom`, the keys beside an
+  entry, `EditorPopoverSide.aboveEnd`, and in `EditorMenuPolicy` where the mark
+  of a choice stands and whether a group opens beside. On desktops a group now
+  does.
+- `EditPolicy.shortcuts`: a map of keys a host changes. Desktops hear Enter,
+  Delete, Ctrl+D and Ctrl+S too.
+- `EditPolicy.restsInCrop`, `EditPolicy.colours` and `recentColours`.
+- `EditSkin.buildBackdrop`, `isOpaque`, `opening`, `buildOpening`, `press`,
+  `noticeMargin`, `noticeFade` and `popupFade`.
+- `EditorColourButton`, `EditorAllColoursButton`, `EditorDrawSize`,
+  `EditorDrawOverlay` and `EditorEntityMenu` are public.
+- **Breaking:** `EditorSkin.isWide(surface)` is gone: ask
+  `look.formOf(surface) == EditorForm.column`.
+- **Breaking:** `EditSkin.layoutFor(width)` is `layoutOf(surface)`.
+- **Breaking:** `EditSwitchTiming` has two movements, `leaving` and `arriving`,
+  each an `EditSwitchLeg` with lengths for the bars, the controls and the
+  picture, and a curve.
+- **Breaking:** `EditorMotion.bars`, `picture`, `curve` and `modeSwitch` are
+  gone: `switching` is the way between tools, `opening` the route's, `overlay`,
+  `notice` and `popup` those of their names, `choiceCurve` the round choice's.
+- **Breaking:** `EditSurfaceController.panel` is the bar and the controls of a
+  tool; what lies over the picture follows `picture`.
+- **Breaking:** `EditorMenuEntry` has no `label` and `glyph` of its own any
+  more, its items and groups have.
 - The corners of a sticker are chosen on the desktop: `CropPolicy.cornerRadii`,
   `EditSession.setCornerRadius`, `EditorCropCorners`.
 - A video that cannot be encoded here is refused as it opens

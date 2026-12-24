@@ -21,6 +21,7 @@ final class _Host {
   EditScenario scenario = EditScenario.attach;
   EditResult? saved;
   EditPolicy Function(EditPolicy preset)? policy;
+  EditSkin? skin;
 
   Future<void> open() async {
     final image = RenderFixtures.quarters();
@@ -36,6 +37,7 @@ final class _Host {
         settings: saved?.settings ?? const ExportSettings(),
         slots: slots,
         policy: policy,
+        skin: skin,
       ),
     );
   }
@@ -225,6 +227,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(host.results, [null]);
     await tester.openEditor(host);
+  });
+
+  testWidgets('a skin that lets the page through keeps it in sight, and comes '
+      'as it says', (tester) async {
+    const colour = Color(0x80101010);
+    final host = await tester.host()
+      ..skin = const EditorSkin(
+        EditorLook(
+          tokens: EditorTokens(background: colour),
+          motion: EditorMotion(opening: Duration(milliseconds: 80)),
+        ),
+      );
+    await tester.openEditor(host);
+    final route = ModalRoute.of(tester.element(editor))!;
+    expect(route.opaque, isFalse);
+    expect(route.transitionDuration, const Duration(milliseconds: 80));
+    // The page is still built, under the editor.
+    expect(find.text('Edit'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: editor,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color == colour,
+        ),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets("the policy of the host's scope is applied once", (tester) async {

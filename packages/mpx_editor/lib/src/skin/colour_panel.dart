@@ -14,7 +14,6 @@ import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_choice.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
-import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
@@ -52,7 +51,7 @@ class EditorColourPanel extends EditModePanel {
         listenable: adjust,
         builder: (context, child) => AnimatedOpacity(
           opacity: adjust.value.overlaysHidden ? 0 : 1,
-          duration: look.motion.bars,
+          duration: look.motion.overlay,
           child: child,
         ),
         // The bars let what is behind them through: not under them.
@@ -74,7 +73,7 @@ class EditorColourPanel extends EditModePanel {
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
     // The column has the tabs with the rest.
-    if (EditorSkin.isWide(surface)) return null;
+    if (look.formOf(surface) == EditorForm.column) return null;
     final adjust = surface.session.adjust;
     final width = MediaQuery.sizeOf(context).width;
     return ListenableBuilder(
@@ -122,7 +121,7 @@ class EditorColourPanel extends EditModePanel {
       _Controls(
         adjust: surface.session.adjust,
         look: look,
-        isColumn: EditorSkin.isWide(surface),
+        isColumn: look.formOf(surface) == EditorForm.column,
         isWeb: surface.session.policy.environment.platform == EditPlatform.web,
       );
 }

@@ -13,7 +13,6 @@ import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_choice.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
-import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
 
 typedef _Option = ({
@@ -53,7 +52,8 @@ class EditorCutoutPanel extends EditModePanel {
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
     // At the foot of a column they are for every tool.
-    if (EditorSkin.isWide(surface) || !surface.offersUndo) return null;
+    if (look.formOf(surface) == EditorForm.column || !surface.offersUndo)
+      return null;
     final EditorLook(:labels, :tokens, :glyphs) = look;
     final (canUndo, canRedo) = switch (surface.session.value) {
       EditSessionState$Editing(:final canUndo, :final canRedo) => (
@@ -84,7 +84,7 @@ class EditorCutoutPanel extends EditModePanel {
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) {
     final cutout = surface.session.cutout;
-    if (EditorSkin.isWide(surface)) {
+    if (look.formOf(surface) == EditorForm.column) {
       return ListenableBuilder(
         listenable: cutout,
         builder: (context, _) => EditorColumn(

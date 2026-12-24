@@ -1,15 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
-import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_entry_row.dart';
 import 'package:mpx_editor/src/shell/edit_notice.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
-import 'package:mpx_editor/src/shell/edit_surface_state.dart';
+import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
 import 'package:mpx_editor/src/shell/edit_video_controls.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 
 /// What the edit surface looks like. The surface decides what there is, when
 /// it comes and what may be touched; a skin builds it.
@@ -22,8 +22,32 @@ abstract class EditSkin {
   /// For the skins.
   const EditSkin();
 
-  /// Behind the picture.
+  /// Behind the picture: what a part of it that is cut away ends in. It may
+  /// let what is behind it through ([buildBackdrop]).
   Color get background;
+
+  /// What lies behind the picture and the bars, as large as the surface: the
+  /// [background]. A page that shows the surface with a colour of its own has
+  /// that in its place.
+  Widget buildBackdrop(BuildContext context) => ColoredBox(color: background);
+
+  /// Whether nothing of what is under the surface is seen. A route with an
+  /// editor whose backdrop lets something through keeps the page below it.
+  bool get isOpaque => background.a == 1;
+
+  /// How long a route with the surface takes to come and to go.
+  Duration get opening => const Duration(milliseconds: 200);
+
+  /// How the route's [child] comes and goes: [share] is 1 when it is there.
+  /// It fades by default.
+  Widget buildOpening(
+    BuildContext context,
+    Animation<double> share,
+    Widget child,
+  ) => FadeTransition(opacity: share, child: child);
+
+  /// The look of everything that is tapped.
+  EditorPressTokens get press => const EditorPressTokens();
 
   /// How long the way between tools takes.
   EditSwitchTiming get timing;
@@ -31,10 +55,19 @@ abstract class EditSkin {
   /// The height of the row of tools, and of the bar of an open tool.
   double get barExtent;
 
-  /// Where the regions lie on a surface of [width]: the live class of the
-  /// window, whatever the platform. The panels and bars are built for the same
-  /// class, `surface.policy.environment.width`.
-  EditSurfaceLayout layoutFor(EditWidthClass width) =>
+  /// Kept free around a notice.
+  double get noticeMargin => 16;
+
+  /// How long a notice takes to come, and to go.
+  Duration get noticeFade => const Duration(milliseconds: 200);
+
+  /// How long a popup that is closed takes to go.
+  Duration get popupFade => const Duration(milliseconds: 150);
+
+  /// Where the regions lie on [surface]. It is asked for again when the live
+  /// environment changes, `surface.policy.environment`: build the panels and
+  /// the bars for the same answer.
+  EditSurfaceLayout layoutOf(EditSurfaceController surface) =>
       const EditSurfaceLayout$Narrow();
 
   /// The controls of [mode]: always the same object for the same mode.

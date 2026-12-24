@@ -314,9 +314,11 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   and asks before changes are dropped. `EditSlots` is the host's part.
   `EditSkin` with an `EditModePanel` per mode is what draws it, and
   `EditSurfaceLayout` puts the regions in place, per width: bars and panels
-  under the picture, or a column beside it above 800. `EditShortcut` has the
-  keys.
-- The look: `EditorSkin`, `EditorTokens`, `EditorLabels`, `EditorMotion`.
+  under the picture, or a column beside it above 800. The keys
+  (`EditShortcut`), the colours and whether a photo rests in the crop are values
+  of `EditPolicy`.
+- The look: `EditorSkin` over an `EditorLook` of const classes with `copyWith`.
+  `EditorLook.form` is the form, else the live width decides.
   `MediaEditor.open` is the route form. The drawing has one row of controls at
   a time (`EditorDrawActions` says which) and its own words, signs and tokens
   in `EditorDrawLook`. Every menu is an `EditorMenu` with an

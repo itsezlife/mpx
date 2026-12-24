@@ -287,7 +287,7 @@ class _Colours extends StatelessWidget {
         child: ExcludeSemantics(
           excluding: isOff,
           child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 150),
+            duration: look.draw.tokens.fades,
             opacity: isOff ? 0.3 : 1,
             child: EditorColumnPart(
               look: look,
@@ -297,6 +297,7 @@ class _Colours extends StatelessWidget {
                 child: ColorLine(
                   palette: actions.surface.palette,
                   color: colour ?? const EditColor(0x00000000),
+                  tokens: look.colourTokens,
                   labels: look.colours,
                   onPicked: actions.setColour,
                 ),

@@ -36,6 +36,20 @@ final class ColorPalette implements ValueListenable<ColorPaletteState> {
     EditColor(0xFFFFFFFF),
   ];
 
+  /// Ten colours for a window, black and white first.
+  static const List<EditColor> desktopPresets = [
+    EditColor(0xFF000000),
+    EditColor(0xFFFFFFFF),
+    EditColor(0xFFEA2739),
+    EditColor(0xFFFC964D),
+    EditColor(0xFFFCDE65),
+    EditColor(0xFF80C864),
+    EditColor(0xFF49C5ED),
+    EditColor(0xFF3051E3),
+    EditColor(0xFFDB3AD2),
+    EditColor(0xFFFF72A9),
+  ];
+
   /// What the recent colours are before the user made any.
   static const List<EditColor> standardRecents = [
     EditColor(0xFFD7A07C),

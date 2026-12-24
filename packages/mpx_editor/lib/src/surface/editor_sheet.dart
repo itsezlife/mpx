@@ -1,11 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:mpx_editor/src/surface/editor_press_tokens.dart';
 import 'package:mpx_editor/src/text/editor_text_root.dart';
+
+/// Where an [EditorSheet] stands and how it comes.
+enum EditorSheetForm {
+  /// It slides up from the bottom, and can be pulled down.
+  sheet,
+
+  /// It fades in, in the middle.
+  box,
+}
 
 /// The look and the motion of an [EditorSheet].
 @immutable
 final class EditorSheetTokens {
   /// Creates tokens; the defaults are the preset look.
   const EditorSheetTokens({
+    this.form = EditorSheetForm.sheet,
     this.fill = const Color(0xFF252525),
     this.handle = const Color(0xFF5B5B5B),
     this.barrier = const Color(0x4D000000),
@@ -14,6 +25,17 @@ final class EditorSheetTokens {
     this.duration = const Duration(milliseconds: 250),
     this.curve = Curves.easeOutCubic,
   });
+
+  /// The look in a window: a box that fades.
+  static const EditorSheetTokens $Desktop = EditorSheetTokens(
+    form: EditorSheetForm.box,
+    barrier: Color(0x7F000000),
+    duration: Duration(milliseconds: 200),
+    curve: Curves.linear,
+  );
+
+  /// Where it stands.
+  final EditorSheetForm form;
 
   /// Behind the content.
   final Color fill;
@@ -24,7 +46,7 @@ final class EditorSheetTokens {
   /// Over what is behind the sheet. Light: the picture is what is changed.
   final Color barrier;
 
-  /// The radius of the upper corners.
+  /// The radius of the upper corners, and of all of a box's.
   final double radius;
 
   /// The widest the sheet gets; it stands in the middle of a wider surface.
@@ -35,10 +57,56 @@ final class EditorSheetTokens {
 
   /// How it does.
   final Curve curve;
+
+  /// These tokens with the given fields replaced.
+  EditorSheetTokens copyWith({
+    EditorSheetForm? form,
+    Color? fill,
+    Color? handle,
+    Color? barrier,
+    double? radius,
+    double? maxWidth,
+    Duration? duration,
+    Curve? curve,
+  }) => EditorSheetTokens(
+    form: form ?? this.form,
+    fill: fill ?? this.fill,
+    handle: handle ?? this.handle,
+    barrier: barrier ?? this.barrier,
+    radius: radius ?? this.radius,
+    maxWidth: maxWidth ?? this.maxWidth,
+    duration: duration ?? this.duration,
+    curve: curve ?? this.curve,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorSheetTokens &&
+      other.form == form &&
+      other.fill == fill &&
+      other.handle == handle &&
+      other.barrier == barrier &&
+      other.radius == radius &&
+      other.maxWidth == maxWidth &&
+      other.duration == duration &&
+      other.curve == curve;
+
+  @override
+  int get hashCode => Object.hash(
+    form,
+    fill,
+    handle,
+    barrier,
+    radius,
+    maxWidth,
+    duration,
+    curve,
+  );
 }
 
 /// The one sheet of the editor: it comes up from the bottom, and goes when it
-/// is pulled down, when what is behind it is tapped, or on back.
+/// is pulled down, when what is behind it is tapped, or on back. As a box
+/// ([EditorSheetForm.box]) it fades in the middle.
 ///
 /// It keeps clear of the keyboard, and its text starts from the text root of
 /// who opened it. Opening it closes the keyboard; closing it does not bring
@@ -63,6 +131,8 @@ abstract final class EditorSheet {
       _SheetRoute<T>(
         builder: builder,
         tokens: tokens,
+        // The route is not under the opener's scope.
+        press: EditorPressScope.of(context),
         style: EditorTextRoot.styleOf(context),
         barrierLabel: barrierLabel,
         isStill: MediaQuery.maybeDisableAnimationsOf(context) ?? false,
@@ -75,6 +145,7 @@ final class _SheetRoute<T> extends PopupRoute<T> {
   _SheetRoute({
     required this.builder,
     required this.tokens,
+    required this.press,
     required this.style,
     required this.barrierLabel,
     required this.isStill,
@@ -82,6 +153,7 @@ final class _SheetRoute<T> extends PopupRoute<T> {
 
   final WidgetBuilder builder;
   final EditorSheetTokens tokens;
+  final EditorPressTokens press;
   final TextStyle style;
   final bool isStill;
   bool _isPulled = false;
@@ -112,7 +184,10 @@ final class _SheetRoute<T> extends PopupRoute<T> {
       onClosed: () {
         if (isCurrent) navigator!.pop();
       },
-      child: Builder(builder: builder),
+      child: EditorPressScope(
+        tokens: press,
+        child: Builder(builder: builder),
+      ),
     ),
   );
 
@@ -127,6 +202,11 @@ final class _SheetRoute<T> extends PopupRoute<T> {
     final position = _isPulled
         ? animation
         : animation.drive(CurveTween(curve: tokens.curve));
+    if (tokens.form == EditorSheetForm.box) {
+      return Center(
+        child: FadeTransition(opacity: position, child: child),
+      );
+    }
     return Align(
       alignment: Alignment.bottomCenter,
       child: SlideTransition(
@@ -196,6 +276,7 @@ class _SheetState extends State<_Sheet> {
   Widget build(BuildContext context) {
     final tokens = widget.tokens;
     final media = MediaQuery.of(context);
+    final isBox = tokens.form == EditorSheetForm.box;
     return Padding(
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: ConstrainedBox(
@@ -205,9 +286,9 @@ class _SheetState extends State<_Sheet> {
           color: tokens.fill,
           clipBehavior: Clip.antiAlias,
           textStyle: DefaultTextStyle.of(context).style,
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(tokens.radius),
-          ),
+          borderRadius: isBox
+              ? BorderRadius.circular(tokens.radius)
+              : BorderRadius.vertical(top: Radius.circular(tokens.radius)),
           child: SafeArea(
             top: false,
             child: SingleChildScrollView(
@@ -215,24 +296,27 @@ class _SheetState extends State<_Sheet> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragUpdate: _pull,
-                    onVerticalDragEnd: _letGo,
-                    child: SizedBox(
-                      height: 24,
-                      width: double.infinity,
-                      child: Center(
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            color: tokens.handle,
-                            shape: const StadiumBorder(),
+                  if (isBox)
+                    const SizedBox(height: 16)
+                  else
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: _pull,
+                      onVerticalDragEnd: _letGo,
+                      child: SizedBox(
+                        height: 24,
+                        width: double.infinity,
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: ShapeDecoration(
+                              color: tokens.handle,
+                              shape: const StadiumBorder(),
+                            ),
+                            child: const SizedBox(width: 36, height: 4),
                           ),
-                          child: const SizedBox(width: 36, height: 4),
                         ),
                       ),
                     ),
-                  ),
                   widget.child,
                 ],
               ),

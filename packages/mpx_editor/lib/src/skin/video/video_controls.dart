@@ -227,6 +227,7 @@ class _TimelineStage extends StatelessWidget {
                   isMuted ? glyphs.mute : glyphs.sound,
                   size: 20,
                   color: tokens.foreground,
+                  isOn: isMuted,
                 ),
               )
             : null,

@@ -101,6 +101,7 @@ class _Top extends StatelessWidget {
         return Align(
           alignment: Alignment.topCenter,
           child: _Shown(
+            tokens: tokens,
             isShown: !isTyping,
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -140,6 +141,7 @@ class _Top extends StatelessWidget {
                         child: Align(
                           alignment: AlignmentDirectional.centerEnd,
                           child: _Shown(
+                            tokens: tokens,
                             isShown: canClear,
                             child: EditorButton(
                               label: draw.labels.clear,
@@ -176,7 +178,7 @@ class _TopGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedOpacity(
-    duration: const Duration(milliseconds: 150),
+    duration: tokens.fades,
     opacity: onPressed == null ? tokens.dimmed : 1,
     child: EditorPress(
       label: label,
@@ -189,6 +191,8 @@ class _TopGlyph extends StatelessWidget {
             glyph,
             color: tokens.foreground,
             size: tokens.glyph,
+            // All of it is.
+            dims: false,
           ),
         ),
       ),
@@ -198,8 +202,13 @@ class _TopGlyph extends StatelessWidget {
 
 /// Fades what is not there now, and takes it from fingers and readers.
 class _Shown extends StatelessWidget {
-  const _Shown({required this.isShown, required this.child});
+  const _Shown({
+    required this.tokens,
+    required this.isShown,
+    required this.child,
+  });
 
+  final EditorDrawTokens tokens;
   final bool isShown;
   final Widget child;
 
@@ -211,7 +220,7 @@ class _Shown extends StatelessWidget {
       child: ExcludeFocus(
         excluding: !isShown,
         child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 150),
+          duration: tokens.fades,
           opacity: isShown ? 1 : 0,
           child: child,
         ),
@@ -342,6 +351,12 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
       ),
       _ => EditorMenuEntry$Item(
         label: label,
+        shortcut: switch (command) {
+          EntityCommand.delete => EditShortcut.delete,
+          EntityCommand.duplicate => EditShortcut.duplicate,
+          EntityCommand.flip => EditShortcut.flip,
+          _ => null,
+        }?.nameIn(widget.surface.policy.shortcuts),
         onChosen: () => _entities.run(command),
       ),
     };
@@ -366,6 +381,8 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
         form: policy.form,
         side: isAtPointer ? EditorPopoverSide.corner : EditorPopoverSide.above,
         rowExtent: policy.rowExtent,
+        check: policy.check,
+        opensBeside: policy.opensBeside,
         tokens: widget.look.popover,
         // Only where the bars leave room for the picture.
         padding: EdgeInsets.fromLTRB(

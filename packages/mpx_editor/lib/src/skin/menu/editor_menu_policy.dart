@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
+import 'package:mpx_editor/src/skin/menu/editor_popover.dart';
 
 /// How the entries of a menu lie.
 enum EditorMenuForm {
@@ -22,6 +23,15 @@ enum EditorMenuPlace {
   pointer,
 }
 
+/// Where a column marks the entry that is on.
+enum EditorMenuCheck {
+  /// At its end.
+  end,
+
+  /// In the place of its sign.
+  start,
+}
+
 /// How the menus of the editor behave on a platform.
 @immutable
 final class EditorMenuPolicy {
@@ -31,6 +41,9 @@ final class EditorMenuPolicy {
     this.place = EditorMenuPlace.middle,
     this.rowExtent = 48,
     this.holdsToFill = true,
+    this.check = EditorMenuCheck.end,
+    this.opensBeside = false,
+    this.buttonSide = EditorPopoverSide.above,
   });
 
   /// Android: a row of words over what is selected.
@@ -42,12 +55,15 @@ final class EditorMenuPolicy {
     holdsToFill: false,
   );
 
-  /// Desktop: a list at the pointer.
+  /// Desktop: a list at the pointer, its groups beside it.
   static const EditorMenuPolicy $Desktop = EditorMenuPolicy(
     form: EditorMenuForm.column,
     place: EditorMenuPlace.pointer,
     rowExtent: 33,
     holdsToFill: false,
+    check: EditorMenuCheck.start,
+    opensBeside: true,
+    buttonSide: EditorPopoverSide.aboveEnd,
   );
 
   /// The browser: a list at the pointer or the finger, high enough for
@@ -82,14 +98,54 @@ final class EditorMenuPolicy {
   /// empties them. Else the list has an entry for it.
   final bool holdsToFill;
 
+  /// Where an entry that is on has its mark.
+  final EditorMenuCheck check;
+
+  /// Whether a group opens in a menu beside this one, under a pointer too;
+  /// else it takes the place of the entries.
+  final bool opensBeside;
+
+  /// Where the menu of a button opens.
+  final EditorPopoverSide buttonSide;
+
+  /// This policy with the given fields replaced.
+  EditorMenuPolicy copyWith({
+    EditorMenuForm? form,
+    EditorMenuPlace? place,
+    double? rowExtent,
+    bool? holdsToFill,
+    EditorMenuCheck? check,
+    bool? opensBeside,
+    EditorPopoverSide? buttonSide,
+  }) => EditorMenuPolicy(
+    form: form ?? this.form,
+    place: place ?? this.place,
+    rowExtent: rowExtent ?? this.rowExtent,
+    holdsToFill: holdsToFill ?? this.holdsToFill,
+    check: check ?? this.check,
+    opensBeside: opensBeside ?? this.opensBeside,
+    buttonSide: buttonSide ?? this.buttonSide,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is EditorMenuPolicy &&
       other.form == form &&
       other.place == place &&
       other.rowExtent == rowExtent &&
-      other.holdsToFill == holdsToFill;
+      other.holdsToFill == holdsToFill &&
+      other.check == check &&
+      other.opensBeside == opensBeside &&
+      other.buttonSide == buttonSide;
 
   @override
-  int get hashCode => Object.hash(form, place, rowExtent, holdsToFill);
+  int get hashCode => Object.hash(
+    form,
+    place,
+    rowExtent,
+    holdsToFill,
+    check,
+    opensBeside,
+    buttonSide,
+  );
 }

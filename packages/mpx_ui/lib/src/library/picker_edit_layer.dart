@@ -60,9 +60,9 @@ class PickerEditLayer extends StatelessWidget {
         },
         if (editor.notice.value case final notice?)
           Positioned(
-            left: 16,
-            right: 16,
-            bottom: bottom.value + 16,
+            left: editor.skin.noticeMargin,
+            right: editor.skin.noticeMargin,
+            bottom: bottom.value + editor.skin.noticeMargin,
             child: EditorTextRoot.wrap(
               context,
               Semantics(

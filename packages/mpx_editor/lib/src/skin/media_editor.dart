@@ -86,19 +86,20 @@ abstract final class MediaEditor {
       policy: opened,
       memory: memory,
     );
+    final shown = skin ?? EditorSkin(look);
     final mark = _open[navigator] = surface;
     unawaited(
       navigator.push(
         _EditorRoute(
           surface: surface,
           style: EditorTextRoot.styleOf(context),
-          skin: skin ?? EditorSkin(look),
+          skin: shown,
           scope: scope,
           policy: policy,
           qualityPreview: qualityPreview?.call(surface.session),
           duration: MediaQuery.maybeDisableAnimationsOf(context) ?? false
               ? Duration.zero
-              : look.motion.picture,
+              : shown.opening,
           onGone: () {
             if (_open[navigator] == mark) _open[navigator] = null;
           },
@@ -135,6 +136,9 @@ class _EditorRoute extends PageRoute<void> {
 
   @override
   String? get barrierLabel => null;
+
+  @override
+  bool get opaque => skin.isOpaque;
 
   @override
   bool get maintainState => true;
@@ -207,5 +211,5 @@ class _EditorRoute extends PageRoute<void> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => FadeTransition(opacity: animation, child: child);
+  ) => skin.buildOpening(context, animation, child);
 }

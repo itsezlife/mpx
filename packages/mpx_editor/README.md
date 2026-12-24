@@ -57,6 +57,35 @@ In a window wider than 800 the tools stand in a column beside the picture. The
 layout follows the window's width, not the platform, and a window may be resized
 in the middle of an edit. Escape goes one level back; where the platform shows
 undo for the whole edit, Ctrl+Z (Cmd+Z on Apple systems) and its redo work too.
+On a desktop Enter keeps what a tool did, and Delete, Ctrl+D and Ctrl+S work on
+what is selected.
+
+Everything that is seen is a value. Take a preset and change what you need:
+
+```dart
+import 'package:flutter/services.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+// The colour of the page shows through; buttons do nothing under a pointer.
+const look = EditorLook();
+final skin = EditorSkin(
+  look.copyWith(
+    tokens: look.tokens.copyWith(background: const Color(0xCC101010)),
+    press: look.press.copyWith(hoverFill: const Color(0x00000000)),
+  ),
+);
+
+// Enter does nothing, and Ctrl+E mirrors.
+EditPolicy change(EditPolicy preset) => preset.copyWith(
+  shortcuts: {
+    ...preset.shortcuts,
+    EditShortcut.done: const [],
+    EditShortcut.flip: const [EditKeys.command(LogicalKeyboardKey.keyE)],
+  },
+);
+```
+
+`EditorLook.form` holds the parts in one form whatever the width is.
 
 A scenario says what an edit is for. It is const data, so a host makes its
 own, or changes a shipped one:
@@ -402,7 +431,7 @@ store.
   and notices, and a guarded way between tools; `EditSkin` is what draws it
 - `EditEntryRow`: the row of tools for a page of the host's that shows a photo
   with no edit open
-- `EditorTokens`, `EditorLabels`, `EditorGlyphs` and `EditorMotion` for the look;
+- `EditorLook` with its tokens, words, signs and motion, presets and `copyWith`;
   the signs are of the Material icon font, so an app has
   `uses-material-design: true`
 
