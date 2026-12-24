@@ -41,6 +41,17 @@ class EditorToolRow extends StatelessWidget {
   /// wide as its place.
   final List<Widget> homeActions;
 
+  /// The photo's quality in the settings of [session], among the tools.
+  static Widget qualityOf(EditSession session, EditorLook look) =>
+      ValueListenableBuilder(
+        valueListenable: session.settings,
+        builder: (context, settings, _) => EditorPhotoQuality(
+          photoHd: settings.photoHd,
+          look: look,
+          onPressed: () => session.setPhotoHd(photoHd: !settings.photoHd),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final EditorLook(:tokens, :labels, :glyphs) = look;
@@ -61,14 +72,7 @@ class EditorToolRow extends StatelessWidget {
           ),
       if (session.brief.hdOutput != null &&
           session.brief.tools.contains(EditTool.quality))
-        ValueListenableBuilder(
-          valueListenable: session.settings,
-          builder: (context, settings, _) => EditorPhotoQuality(
-            photoHd: settings.photoHd,
-            look: look,
-            onPressed: () => session.setPhotoHd(photoHd: !settings.photoHd),
-          ),
-        ),
+        qualityOf(session, look),
     ];
     return EditorRowShade(
       tokens: tokens,
@@ -77,7 +81,7 @@ class EditorToolRow extends StatelessWidget {
         child: Row(
           children: [
             if (hasEnds)
-              _RoundButton(
+              EditorRoundButton(
                 width: _close,
                 height: _plate,
                 look: look,
@@ -91,7 +95,7 @@ class EditorToolRow extends StatelessWidget {
               ),
             ),
             if (hasEnds)
-              _RoundButton(
+              EditorRoundButton(
                 width: _done,
                 height: _plate,
                 look: look,
@@ -178,21 +182,34 @@ class EditorToolPlate extends StatelessWidget {
 }
 
 /// Closes or finishes the edit, on a plate of its own.
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
+class EditorRoundButton extends StatelessWidget {
+  /// Creates the button.
+  const EditorRoundButton({
     required this.width,
-    required this.height,
     required this.look,
     required this.label,
     required this.onPressed,
+    this.height = 44,
     this.isMain = false,
+    super.key,
   });
 
+  /// How wide it is.
   final double width;
+
+  /// How high it is.
   final double height;
+
+  /// The look.
   final EditorLook look;
+
+  /// What screen readers say.
   final String label;
+
+  /// What it does.
   final VoidCallback onPressed;
+
+  /// Whether it finishes: a check mark on the accent, else a cross.
   final bool isMain;
 
   @override
@@ -297,6 +314,7 @@ class EditorModeBar extends StatelessWidget {
     required this.surface,
     required this.look,
     this.actions,
+    this.fill,
     super.key,
   });
 
@@ -316,11 +334,14 @@ class EditorModeBar extends StatelessWidget {
   /// Between the two.
   final Widget? actions;
 
+  /// Behind it; the tokens' when null.
+  final Color? fill;
+
   @override
   Widget build(BuildContext context) {
     final EditorLook(:tokens, :labels) = look;
     return Material(
-      color: tokens.barFill,
+      color: fill ?? tokens.barFill,
       child: SafeArea(
         top: false,
         child: MediaQuery.withClampedTextScaling(

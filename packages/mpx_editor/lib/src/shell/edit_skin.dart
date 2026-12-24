@@ -31,7 +31,9 @@ abstract class EditSkin {
   /// The height of the row of tools, and of the bar of an open tool.
   double get barExtent;
 
-  /// Where the regions lie on a surface of [width].
+  /// Where the regions lie on a surface of [width]: the live class of the
+  /// window, whatever the platform. The panels and bars are built for the same
+  /// class, `surface.policy.environment.width`.
   EditSurfaceLayout layoutFor(EditWidthClass width) =>
       const EditSurfaceLayout$Narrow();
 
@@ -41,6 +43,11 @@ abstract class EditSkin {
   /// What enters the tools, and closes and finishes the edit where
   /// `EditSlots.hasOwnEnd` does not say that the host's bars do.
   Widget buildToolRow(BuildContext context, EditSurfaceController surface);
+
+  /// What closes and finishes the edit, for a layout that has a place for it
+  /// apart from the row of tools; null when that row has it.
+  Widget? buildEnds(BuildContext context, EditSurfaceController surface) =>
+      null;
 
   /// What enters the tools from a page of the host's that shows the item while
   /// no edit is open. Nothing by default.
@@ -126,7 +133,11 @@ abstract class EditModePanel {
 @immutable
 final class EditPanelLayout {
   /// Creates the room.
-  const EditPanelLayout({this.extent = 0, this.margin = EdgeInsets.zero});
+  const EditPanelLayout({
+    this.extent = 0,
+    this.margin = EdgeInsets.zero,
+    this.fillsColumn = false,
+  });
 
   /// The height of the controls.
   final double extent;
@@ -134,12 +145,17 @@ final class EditPanelLayout {
   /// Kept free around the picture, beside what bars and controls cover.
   final EdgeInsets margin;
 
+  /// Whether the controls are made for a column, and take all the height
+  /// there is in one. Others stand at its top, [extent] high.
+  final bool fillsColumn;
+
   @override
   bool operator ==(Object other) =>
       other is EditPanelLayout &&
+      other.fillsColumn == fillsColumn &&
       other.extent == extent &&
       other.margin == margin;
 
   @override
-  int get hashCode => Object.hash(extent, margin);
+  int get hashCode => Object.hash(extent, margin, fillsColumn);
 }

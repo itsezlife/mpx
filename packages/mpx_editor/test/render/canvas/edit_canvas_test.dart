@@ -229,6 +229,33 @@ void main() {
       expect(canvas.view.value!.zoom, moreOrLessEquals(2));
     });
 
+    testWidgets('a trackpad zooms in a browser, where its pinch comes as '
+        'signals', (tester) async {
+      final list = ScrollController();
+      addTearDown(list.dispose);
+      await show(
+        tester,
+        host: (canvas) => ListView(
+          controller: list,
+          children: [
+            SizedBox(height: 390, child: canvas),
+            const SizedBox(height: 900),
+          ],
+        ),
+      );
+      final position = tester.at(200, 200);
+      for (var i = 0; i < 2; i++) {
+        await tester.sendEventToBinding(
+          PointerScaleEvent(position: position, scale: 1.5),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(canvas.view.value!.zoom, moreOrLessEquals(2.25));
+      await tester.pumpAndSettle();
+      expect(canvas.view.value!.zoom, moreOrLessEquals(2.25));
+      expect(list.offset, 0);
+    });
+
     testWidgets('the tool chooses the cursor', (tester) async {
       await show(tester, tool: FakeTool(cursor: SystemMouseCursors.precise));
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

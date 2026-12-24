@@ -396,6 +396,37 @@ void main() {
       expect(video.value.part, isNull, reason: 'the tool was cancelled');
     });
 
+    testWidgets('a window that gets another layout under a finger: the handle '
+        'stays where it was let go, and the next view works', (tester) async {
+      final driver = await open(tester);
+      final video = driver.surface.session.video!;
+      await tester.goInto(driver, EditTool.trim);
+      for (final (from, size) in const [
+        (390.0, Size(1000, 780)),
+        (1000.0, Size(390, 780)),
+      ]) {
+        final track = tester.getRect(find.byType(EditorVideoControls));
+        expect(track.width, from == 390 ? 390 : 360);
+        final before = video.value.range.end;
+        final finger = await tester.startGesture(
+          Offset(
+            track.left + video.xOf(video.value.range.end)! + 4,
+            track.top + 65,
+          ),
+        );
+        await finger.moveBy(const Offset(-40, 0));
+        final end = video.value.range.end;
+        expect(end, lessThan(before));
+        tester.view.physicalSize = size;
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(video.value.phase, const VideoEditPhase$Idle());
+        await finger.up();
+        expect(video.value.range.end, end);
+        expect(video.xOf(end), isNotNull);
+      }
+    });
+
     testWidgets('a video that would be too large is not finished, and the '
         'surface says so', (tester) async {
       final driver = await open(

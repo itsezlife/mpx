@@ -105,8 +105,13 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
 
   EditorVideoTrackSource get _source => widget.source;
 
+  // Which view each source has its place from. A window that gets another
+  // layout builds the next view before the last one goes.
+  static final Expando<_EditorVideoTrackViewState> _views = Expando();
+
   // The place the source has, or will have after the frame.
   Size? _size;
+  int? _held;
   double _pixelRatio = 1;
   bool _isTelling = false;
 
@@ -158,9 +163,31 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
     super.dispose();
   }
 
-  // The source calls listeners that may build.
-  static void _letGo(EditorVideoTrackSource source) => SchedulerBinding.instance
-      .addPostFrameCallback((_) => source.layout(null, pixelRatio: 1));
+  // Taken away under a finger, the handle stays where it is. After the frame:
+  // the source calls listeners that may build.
+  void _letGo(EditorVideoTrackSource source) {
+    final held = _held;
+    _held = null;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (held != null) source.pointerUp(held);
+      if (_views[source.strip] != this) return;
+      _views[source.strip] = null;
+      source.layout(null, pixelRatio: 1);
+    });
+  }
+
+  bool _down(PointerDownEvent event) {
+    if (!_source.pointerDown(event.pointer, event.localPosition.dx)) {
+      return false;
+    }
+    _held = event.pointer;
+    return true;
+  }
+
+  void _up(int pointer) {
+    _held = null;
+    _source.pointerUp(pointer);
+  }
 
   void _tell() {
     if (_isTelling) return;
@@ -171,6 +198,7 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
       if (!mounted || size == null) return;
       final EditorVideoTokens(:side, :handle, :top, :strip) =
           widget.look.tokens.video;
+      _views[_source.strip] = this;
       _source.layout(
         Rect.fromLTRB(
           side + handle,
@@ -219,13 +247,10 @@ class _EditorVideoTrackViewState extends State<EditorVideoTrackView>
               GestureRecognizerFactoryWithHandlers<EditorHoldRecognizer>(
                 EditorHoldRecognizer.new,
                 (recognizer) => recognizer
-                  ..onDown = ((event) => _source.pointerDown(
-                    event.pointer,
-                    event.localPosition.dx,
-                  ))
+                  ..onDown = _down
                   ..onMove = _source.pointerMove
-                  ..onUp = _source.pointerUp
-                  ..onCancel = _source.pointerUp,
+                  ..onUp = _up
+                  ..onCancel = _up,
               ),
         },
         child: RepaintBoundary(

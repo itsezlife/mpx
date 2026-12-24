@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/column/draw_column.dart';
 import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
 import 'package:mpx_editor/src/skin/draw/draw_controls.dart';
 import 'package:mpx_editor/src/skin/draw/draw_overlay.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_skin.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The controls of paint, texts and stickers: a pill with the brushes, the
@@ -21,6 +23,9 @@ class EditorDrawPanel extends EditModePanel {
     BuildContext context,
     EditSurfaceController surface,
   ) {
+    if (EditorSkin.isWide(surface)) {
+      return const EditPanelLayout(fillsColumn: true);
+    }
     final tokens = look.draw.tokens;
     return EditPanelLayout(
       extent: tokens.pillExtent + 2 * tokens.margin,
@@ -35,14 +40,22 @@ class EditorDrawPanel extends EditModePanel {
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>
-      EditorDrawOverlay(surface: surface, look: look);
+      EditorDrawOverlay(
+        surface: surface,
+        look: look,
+        hasControls: !EditorSkin.isWide(surface),
+      );
 
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) =>
-      EditorDrawControls(surface: surface, look: look);
+      EditorSkin.isWide(surface)
+      ? EditorDrawColumn(surface: surface, look: look)
+      : EditorDrawControls(surface: surface, look: look);
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
+    // The column has the tabs with the rest.
+    if (EditorSkin.isWide(surface)) return null;
     final actions = EditorDrawActions(surface);
     if (actions.sections.length < 2) return null;
     return ListenableBuilder(

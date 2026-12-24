@@ -112,6 +112,7 @@ class EditorGlyphButton extends StatelessWidget {
     required this.onPressed,
     this.isAccented = false,
     this.isOn,
+    this.isOpen,
     this.width = 48,
     this.height,
     super.key,
@@ -135,6 +136,10 @@ class EditorGlyphButton extends StatelessWidget {
   /// Whether what it chooses is chosen; null for a button that only acts.
   final bool? isOn;
 
+  /// Whether what it opens is open, for screen readers; what is seen of it is
+  /// around the button.
+  final bool? isOpen;
+
   /// How wide it is.
   final double width;
 
@@ -148,7 +153,7 @@ class EditorGlyphButton extends StatelessWidget {
         : tokens.foreground;
     return EditorPress(
       label: label,
-      isSelected: isOn,
+      isSelected: isOn ?? isOpen,
       onPressed: onPressed,
       radius: 20,
       child: SizedBox(

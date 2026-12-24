@@ -94,6 +94,9 @@ final class CutoutController
 
   late final ValueNotifier<CutoutState> _state;
   final ValueNotifier<CutoutScene?> _scene = ValueNotifier(null);
+  final ValueNotifier<Rect?> _brushMark = ValueNotifier(null);
+  // Where the mouse is; null for a finger, which covers what it is on.
+  Offset? _mouse;
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final ObserverList<ValueChanged<CutoutEvent>> _listeners = ObserverList();
   bool _isDisposed = false;
@@ -129,6 +132,10 @@ final class CutoutController
     return view == null || _brush == null ? null : _width * view.scale;
   }
 
+  /// Where the brush would work under the mouse, on the canvas, and how large;
+  /// null without a mouse over the canvas or without a brush.
+  ValueListenable<Rect?> get brushMark => _brushMark;
+
   /// The middle of the place the picture lies in on the canvas; null without
   /// a canvas.
   Offset? get canvasCenter => _view?.area.center;
@@ -156,6 +163,7 @@ final class CutoutController
     _dropCut();
     _state.dispose();
     _scene.dispose();
+    _brushMark.dispose();
     _needsFrames.dispose();
   }
 
@@ -373,19 +381,29 @@ final class CutoutController
   @override
   void viewChanged(CanvasView? view) {
     if (!listEquals(view?.matrix, _view?.matrix)) {
+      // What was made so far stays, and the finger does nothing more: it has
+      // another place of the picture under it now.
+      if (_stroke case final stroke? when view != null) {
+        _part = _withStroke(stroke);
+        _report();
+      }
       _dropStroke();
       _pointers.clear();
       _contours = null;
     }
     _view = view;
     // Nobody sees the rest go.
-    if (view == null) _endFade();
+    if (view == null) {
+      _endFade();
+      _mouse = null;
+    }
     _publish();
   }
 
   @override
   bool pointerDown(CanvasPointer pointer) {
     final view = _view;
+    _follow(pointer);
     if (view == null || !pointer.position.isFinite || pointer.isSecondary) {
       return false;
     }
@@ -425,6 +443,7 @@ final class CutoutController
   @override
   void pointerMove(CanvasPointer pointer) {
     final view = _view;
+    _follow(pointer);
     final stroke = _stroke;
     if (stroke == null ||
         view == null ||
@@ -462,9 +481,24 @@ final class CutoutController
 
   @override
   MouseCursor hover(CanvasPointer? pointer) {
+    _follow(pointer);
     if (pointer == null || _cut != null) return MouseCursor.defer;
     if (_pick != null) return SystemMouseCursors.click;
     return _brush == null ? MouseCursor.defer : SystemMouseCursors.precise;
+  }
+
+  void _follow(CanvasPointer? pointer) {
+    _mouse = pointer?.kind == PointerDeviceKind.mouse
+        ? pointer!.position
+        : null;
+    _updateBrushMark();
+  }
+
+  void _updateBrushMark() {
+    final (mouse, width) = (_mouse, brushWidth);
+    _brushMark.value = mouse == null || width == null || _cut != null
+        ? null
+        : Rect.fromCircle(center: mouse, radius: width / 2);
   }
 
   // The brush's width in source pixels: the same on screen at every zoom.
@@ -619,6 +653,7 @@ final class CutoutController
   void _publish() {
     if (_isDisposed) return;
     _publishScene();
+    _updateBrushMark();
     _needsFrames.value =
         _pick != null || _cut != null && !_cut!.fade.isCompleted;
     _state.value = _buildState();

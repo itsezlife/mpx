@@ -203,6 +203,9 @@ final class SimulatedPlayer {
     report();
   }
 
+  /// The frame its picture stands on, in the next reports.
+  int? standingAtUs;
+
   void play() {
     playing = true;
     if (phase == NativePlayerPhase.ended) {
@@ -244,6 +247,7 @@ final class SimulatedPlayer {
         textureId: failed ? null : 100 + id,
         error: error,
         failedCodec: failedCodec,
+        standingAtUs: standingAtUs,
       ),
     );
   }

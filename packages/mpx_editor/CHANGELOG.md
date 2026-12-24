@@ -13,6 +13,9 @@
   and `CropView`, which shows it and takes the gestures.
 - `EditCanvas` shows the result, zooms it, and gives the gestures to the active
   tool, which meets `CanvasTool`.
+- `EditPreview.video` shows a recipe over a `VideoSurface`, and `EditCanvas` puts
+  the moving picture under it. Paused, the frame is drawn like a photo, so the
+  colour tools answer at once; `EditSession` opens a video with it.
 - An example app with the crop on its own.
 - The video tools without their view: `VideoEditController` trims, mutes,
   picks a quality step, a cover and the still of an avatar on a
@@ -78,3 +81,14 @@
   every word, `EditorTokens` every size and colour. An app needs
   `uses-material-design: true` for the signs. `EditorSlider`, `EditorOption`,
   `EditorGlyphButton` and `EditorPill` are there for panels of your own.
+- The layout of a wide window (`EditSurfaceLayout$Wide`): the picture beside a
+  column with the tools, their controls, undo, Cancel and Done. A panel of your
+  own fills the column with `EditPanelLayout.fillsColumn`; `EditSkin.buildEnds`
+  draws what closes the edit there.
+- Keys for undo and redo beside Escape (`EditShortcut`). They leave a text that
+  is being typed alone.
+- The brush shows under a mouse as large as it draws
+  (`PaintController.brushMark`, `CutoutController.brushMark`), and a trackpad's
+  pinch in a browser zooms.
+- A stroke, a slider or a crop under way is kept when the window is resized.
+- Fixed: in a browser the picture went away after its first frame.

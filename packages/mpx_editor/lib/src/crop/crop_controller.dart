@@ -235,6 +235,7 @@ final class CropController
   /// Releases the controller.
   void dispose() {
     _isDisposed = true;
+    _wheelDrag = null;
     _state.dispose();
     _scene.dispose();
     _placementOnCanvas.dispose();

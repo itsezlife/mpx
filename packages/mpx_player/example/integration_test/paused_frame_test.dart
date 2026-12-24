@@ -281,6 +281,7 @@ final class _Watch {
     final expected = <(int, AdjustPart?), PixelImage>{};
     var (worst, sum) = (0.0, 0.0);
     AdjustPart? older;
+    var (startedAt, start) = (-1, 0);
     var (isSeen, changedAt, lag, late) = (true, 0, 0, 0);
     final wrong = <String>[];
     final log = <String>[];
@@ -315,11 +316,18 @@ final class _Watch {
       } else {
         wrong.add('$index: ${difference.toStringAsFixed(2)} off');
       }
+      final previous = index == 0 ? null : taken[index - 1].number;
+      if (shot.note.contains('play')) startedAt = shot.at;
+      if (shot.note.contains('pause')) startedAt = -1;
+      if (startedAt >= 0 && number != previous) {
+        if (shot.at - startedAt > start) start = shot.at - startedAt;
+        startedAt = -1;
+      }
       if (difference > worst) worst = difference;
       sum += difference;
-      final before = index == 0 ? null : taken[index - 1].number;
-      final isBack = before != null && number < before && before - number < 60;
-      if (isBack && !isSought) wrong.add('$index: from $before to $number');
+      final isBack =
+          previous != null && number < previous && previous - number < 60;
+      if (isBack && !isSought) wrong.add('$index: from $previous to $number');
       log.add(
         '$index ${shot.at} #$number ${difference.toStringAsFixed(2)} '
         '${shot.note}',
@@ -329,7 +337,8 @@ final class _Watch {
       'PAUSED_FRAME $name: ${taken.length} pictures, colours off by '
       '${(sum / taken.length).toStringAsFixed(2)} in the mean, '
       '${worst.toStringAsFixed(2)} at worst; $late late with a change, by '
-      '$lag ms at most; ${wrong.length} wrong',
+      '$lag ms at most; $start ms from a play to its first other frame; '
+      '${wrong.length} wrong',
     );
     if (wrong.isNotEmpty) log.forEach(debugPrint);
     // A slider over a paused video answers in the picture of its move.

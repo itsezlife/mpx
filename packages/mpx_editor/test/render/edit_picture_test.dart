@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
@@ -279,5 +280,44 @@ void main() {
     await pumpEventQueue();
     expect(middle.disposed, isTrue);
     expect(changes, 0);
+  });
+
+  test('a picture reduced without its smaller copies looks as a texture '
+      'does', () async {
+    const size = MediaDimensions(80, 60);
+    ui.Image stripes() => RenderFixtures.draw(size, (canvas) {
+      for (var x = 0; x < 80; x += 2) {
+        canvas.drawRect(
+          ui.Rect.fromLTWH(x.toDouble(), 0, 1, 60),
+          ui.Paint()..color = const ui.Color(0xFFFFFFFF),
+        );
+      }
+    });
+    // A third of the size, where a sample falls on one stripe or another.
+    const to = ui.Rect.fromLTWH(0, 0, 27, 20);
+    Future<PixelImage> drawn(void Function(ui.Canvas canvas) draw) =>
+        PixelImage.read(
+          RenderFixtures.draw(const MediaDimensions(27, 20), draw),
+        );
+    Future<PixelImage> sampled(ui.FilterQuality sampling) {
+      final picture = EditPicture(
+        LoadedSource(image: stripes(), size: size),
+        sampling: sampling,
+      )..show(EditRecipe(source: const RecipeSource(size)));
+      addTearDown(picture.dispose);
+      return drawn((canvas) => picture.paintResult(canvas, to.size));
+    }
+
+    final texture = await drawn(
+      (canvas) => canvas.drawImageRect(
+        stripes(),
+        const ui.Rect.fromLTWH(0, 0, 80, 60),
+        to,
+        ui.Paint()..filterQuality = ui.FilterQuality.low,
+      ),
+    );
+    double off(PixelImage image) => VideoToneParity.difference(image, texture);
+    expect(off(await sampled(ui.FilterQuality.low)), lessThan(1));
+    expect(off(await sampled(ui.FilterQuality.medium)), greaterThan(10));
   });
 }

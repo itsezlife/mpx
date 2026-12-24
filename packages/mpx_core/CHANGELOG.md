@@ -19,6 +19,8 @@
   `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
   live colour changes, with `AdjustSupport` saying which it can draw.
   `SubjectSegmenter` finds the subjects of a still.
+- `VideoSurface.standingAt` tells the frame the picture stands still on, until
+  it has another. A surface of a host's own gains it.
 - `VideoTone` holds the colour changes of a video as the platform sides read
   them, and `VideoTone.support` the tools a video can have. On Android the
   package brings `VideoTone` and `ToneProgram` (Kotlin), the OpenGL ES program

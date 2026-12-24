@@ -24,6 +24,7 @@ final class EditPicture {
     LoadedSource source, {
     MediaDimensions? pixels,
     RenderContent content = const RenderContent(),
+    ui.FilterQuality sampling = ui.FilterQuality.medium,
     PaintRaster? paintRaster,
     List<RenderStep<Object>>? steps,
     this.onChanged,
@@ -36,6 +37,7 @@ final class EditPicture {
          pixels:
              pixels ?? MediaDimensions(source.image.width, source.image.height),
          content: content,
+         sampling: sampling,
          paintRaster: paintRaster,
        );
 

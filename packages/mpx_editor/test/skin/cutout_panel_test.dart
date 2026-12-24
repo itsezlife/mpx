@@ -4,6 +4,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
@@ -79,6 +80,40 @@ FakeSubjectSegmenter _segmenter() => FakeSubjectSegmenter(
 );
 
 void main() {
+  testWidgets('in a wide window its choices are cells in the column', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1000, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final (surface, _) = await tester.openCutout(segmenter: _segmenter());
+    final cutout = surface.session.cutout;
+    expect(find.byType(EditorColumn), findsOneWidget);
+    expect(findPress('Undo'), findsOneWidget);
+    await tester.tap(findPress('Erase'));
+    await tester.pump();
+    expect(cutout.value.brush, MaskMode.erase);
+    // A size has no sign.
+    expect(find.text('50'), findsOneWidget);
+    final box = tester.getRect(find.byType(EditorSlider));
+    final mouse = await tester.startGesture(
+      Offset(box.left + 120, box.center.dy),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(60, 0));
+    await tester.pump();
+    final size = cutout.value.size;
+    tester.view.physicalSize = const Size(600, 700);
+    await tester.pump();
+    await tester.pump();
+    await mouse.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(EditorColumn), findsNothing);
+    expect(cutout.value.size, size);
+    expect(cutout.value.isSizing, isFalse);
+  });
+
   /// Where the point ([x], [y]) of the picture is on the screen.
   Offset at(EditSurfaceController surface, double x, double y) =>
       surface.canvas!.view.value!.toCanvas(Offset(x, y));

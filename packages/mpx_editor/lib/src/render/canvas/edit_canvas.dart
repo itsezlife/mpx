@@ -190,11 +190,18 @@ class _EditCanvasState extends State<EditCanvas>
   }
 
   void _onSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
-    GestureBinding.instance.pointerSignalResolver.register(event, (event) {
-      event as PointerScrollEvent;
-      _canvas.scroll(event.localPosition, event.scrollDelta);
-    });
+    if (event is! PointerScrollEvent && event is! PointerScaleEvent) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (event) => switch (event) {
+        PointerScrollEvent(:final localPosition, :final scrollDelta) =>
+          _canvas.scroll(localPosition, scrollDelta),
+        // A trackpad's pinch, in a browser.
+        PointerScaleEvent(:final localPosition, :final scale) =>
+          _canvas.scaleBy(localPosition, scale),
+        _ => false,
+      },
+    );
   }
 
   @override

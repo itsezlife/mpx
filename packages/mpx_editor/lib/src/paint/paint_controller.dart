@@ -164,6 +164,7 @@ final class PaintController
   final List<PaintEvent> _pending = [];
   final ValueNotifier<List<PaintGuideLine>> _guides = ValueNotifier(const []);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  final ValueNotifier<Rect?> _brushMark = ValueNotifier(null);
   bool _isDisposed = false;
   // The user set something: what is remembered comes too late.
   bool _isSet = false;
@@ -187,6 +188,8 @@ final class PaintController
   CanvasView? _view;
   final Map<int, Offset> _pointers = {};
   _Gesture? _gesture;
+  // Where the mouse is; null for a finger, which covers what it is on.
+  Offset? _mouse;
 
   // --- What it is -------------------------------------------------------------
 
@@ -199,6 +202,11 @@ final class PaintController
   /// The lines that show what holds the selected shape while it is moved;
   /// empty when nothing does.
   ValueListenable<List<PaintGuideLine>> get guides => _guides;
+
+  /// The dot a click would leave where the mouse is, on the canvas: how large
+  /// the brush is. Null without a mouse over the canvas, and while a shape is
+  /// what is worked on.
+  ValueListenable<Rect?> get brushMark => _brushMark;
 
   /// How the paint answers. Another policy ends what is going on; one that
   /// was set stays, whatever the user points with.
@@ -239,6 +247,7 @@ final class PaintController
     _state.dispose();
     _handles.dispose();
     _guides.dispose();
+    _brushMark.dispose();
     _needsFrames.dispose();
   }
 
@@ -445,7 +454,12 @@ final class PaintController
   @override
   void viewChanged(CanvasView? view) {
     // A stroke goes on when only the bars around the picture move.
-    if (!listEquals(view?.matrix, _view?.matrix)) _endNow();
+    if (view == null) {
+      _endNow();
+      _mouse = null;
+    } else if (!listEquals(view.matrix, _view?.matrix)) {
+      _keepNow();
+    }
     _view = view;
     _publish();
   }
@@ -469,6 +483,7 @@ final class PaintController
     }
     if (_pointers.isNotEmpty) return _joinedBy(pointer, view);
     _pointWith(pointer);
+    _follows(pointer);
     _pointers[pointer.id] = pointer.position;
     final at = view.toSource(pointer.position);
     if (_armed case final kind?) {
@@ -531,6 +546,7 @@ final class PaintController
       return;
     }
     _pointers[pointer.id] = pointer.position;
+    _follows(pointer);
     switch (_gesture) {
       case final _Stroke gesture:
         _moveStroke(gesture, pointer, view);
@@ -584,8 +600,10 @@ final class PaintController
   @override
   MouseCursor hover(CanvasPointer? pointer) {
     final view = _view;
+    if (pointer != null) _pointWith(pointer);
+    _follows(pointer);
+    _updateBrushMark();
     if (pointer == null || view == null) return MouseCursor.defer;
-    _pointWith(pointer);
     if (_selected case final selected?) {
       if (_handleAt(pointer.position) != null) return SystemMouseCursors.grab;
       return _holds(selected, pointer.position, view)
@@ -1303,6 +1321,23 @@ final class PaintController
         (view?.scale ?? 1);
   }
 
+  void _follows(CanvasPointer? pointer) => _mouse =
+      pointer?.kind == PointerDeviceKind.mouse ? pointer!.position : null;
+
+  void _updateBrushMark() {
+    final (view, mouse) = (_view, _mouse);
+    final isBrush =
+        _selected == null &&
+        _armed == null &&
+        (_gesture == null || _gesture is _Stroke);
+    _brushMark.value = view == null || mouse == null || !isBrush
+        ? null
+        : Rect.fromCircle(
+            center: mouse,
+            radius: _width(_brush) * view.scale / 2,
+          );
+  }
+
   // Ends the gesture as if it had not been.
   void _giveUp() {
     if (_gesture case _Reshape(:final before)) _items = before;
@@ -1316,6 +1351,28 @@ final class PaintController
   void _endNow() {
     if (_gesture case _Finish(:final item)) _commit(item);
     _giveUp();
+  }
+
+  // The picture moved under the finger, as a window that is resized does it:
+  // what was made so far stays, and the finger does nothing more. Going on
+  // would draw a line to the other place the finger is on now.
+  void _keepNow() {
+    final view = _view;
+    if (view == null) return _endNow();
+    switch (_gesture) {
+      case final _Stroke gesture when _live.isNotEmpty:
+        _finishStroke(gesture, view);
+      case final _Draft gesture when gesture.shape != null:
+        _finishDraft(gesture, view);
+      case _Reshape():
+        _settle();
+        _gesture = null;
+        _report();
+      case _:
+        break;
+    }
+    _endNow();
+    if (_pointers.isNotEmpty) _gesture = const _Swallowed();
   }
 
   PaintPart? get _published {
@@ -1361,6 +1418,7 @@ final class PaintController
     };
     if (!mapEquals(handles, _handles.value)) _handles.value = handles;
     _needsFrames.value = _waits;
+    _updateBrushMark();
     _state.value = state;
     if (_pending.isEmpty) return;
     final events = [..._pending];

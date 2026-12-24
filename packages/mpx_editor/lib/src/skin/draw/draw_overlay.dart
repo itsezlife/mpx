@@ -23,6 +23,7 @@ class EditorDrawOverlay extends StatelessWidget {
   const EditorDrawOverlay({
     required this.surface,
     required this.look,
+    this.hasControls = true,
     super.key,
   });
 
@@ -34,6 +35,10 @@ class EditorDrawOverlay extends StatelessWidget {
 
   /// The look.
   final EditorLook look;
+
+  /// Whether the size and undo lie over the picture; when not they are beside
+  /// it.
+  final bool hasControls;
 
   @override
   Widget build(BuildContext context) {
@@ -57,8 +62,10 @@ class EditorDrawOverlay extends StatelessWidget {
           ),
           hint: draw.labels.textHint,
         ),
-        EditorDrawSize(actions: EditorDrawActions(surface), look: draw),
-        if (surface.offersUndo) _Top(surface: surface, look: look),
+        if (hasControls)
+          EditorDrawSize(actions: EditorDrawActions(surface), look: draw),
+        if (hasControls && surface.offersUndo)
+          _Top(surface: surface, look: look),
         EditorEntityMenu(surface: surface, look: draw),
       ],
     );

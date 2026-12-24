@@ -3,8 +3,7 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos, on narrow layouts. A wide layout and
-> the video tools' timeline follow.
+> Early: the whole editor opens for photos. The video tools' timeline follows.
 
 ## Install
 
@@ -54,6 +53,11 @@ EditSurface(controller: surface, skin: const EditorSkin());
 `surface.back()` goes one level back and `surface.ended` tells that the edit is
 over. Dispose the surface first, then the session. A look of your own is an
 `EditSkin`, with one `EditModePanel` per mode; override `panelOf` to change one.
+
+In a window wider than 800 the tools stand in a column beside the picture. The
+layout follows the window's width, not the platform, and a window may be resized
+in the middle of an edit. Escape goes one level back; where the platform shows
+undo for the whole edit, Ctrl+Z (Cmd+Z on Apple systems) and its redo work too.
 
 A scenario says what an edit is for. It is const data, so a host makes its
 own, or changes a shipped one:
@@ -223,6 +227,18 @@ final refusal = video.value.refusal; // null when it can be finished
 
 A timeline calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
+
+`EditCanvas` shows the video under the paint, cropped and with its colours. A
+session does this by itself; on a screen of your own:
+
+```dart
+// A surface with an effect chain, or colours do not show.
+final surface = PlayerVideoSurface(pool: pool, key: key, effects: true);
+final preview = EditPreview.video(surface, recipe: recipe, maxSide: 2560);
+
+EditCanvas(controller: canvas, preview: preview);
+surface.play(); // or pause, or seek: the preview follows
+```
 
 An object is cut out with a tap, or by hand where the device has no model:
 

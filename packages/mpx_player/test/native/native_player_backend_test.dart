@@ -147,6 +147,29 @@ void main() {
         engine.dispose();
       });
 
+      test('tells the frame the picture stands on', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        final engine = await ready(
+          backend.create(clip, withEffects: true)..prepare(),
+        );
+        final player = host.live.single;
+        expect(engine.state.value.standingAt, isNull);
+
+        player
+          ..standingAtUs = 33334
+          ..report();
+        expect(
+          engine.state.value.standingAt,
+          const Duration(microseconds: 33334),
+        );
+
+        player
+          ..standingAtUs = null
+          ..play();
+        expect(engine.state.value.standingAt, isNull);
+        engine.dispose();
+      });
+
       test('starts with its values and takes new ones, each once', () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
         final engine = await ready(

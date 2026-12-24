@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -29,6 +30,7 @@ class EditorSlider extends StatefulWidget {
     this.isSigned = false,
     this.grip = AdjustGrip.thumb,
     this.hasReadout = true,
+    this.hasSign = true,
     this.isReadout = false,
     this.onDoubleTap,
     this.onStep,
@@ -73,6 +75,9 @@ class EditorSlider extends StatefulWidget {
   /// not, both are always there.
   final bool hasReadout;
 
+  /// Whether a number above 0 has a plus before it.
+  final bool hasSign;
+
   /// Whether the number stands in place of the name now.
   final bool isReadout;
 
@@ -105,15 +110,25 @@ class _EditorSliderState extends State<EditorSlider> {
 
   late AdjustTrack _track;
   bool _isDragged = false;
+  int? _held;
 
   // Where the finger does not say by its place alone that it wants the slider.
   bool _takesAtOnce(PointerDownEvent event) =>
       widget.grip == AdjustGrip.thumb || event.kind == PointerDeviceKind.mouse;
 
-  bool _down(PointerDownEvent event) =>
-      !_isDragged &&
-      _takesAtOnce(event) &&
-      widget.onDown(event.pointer, event.localPosition.dx, _track);
+  bool _down(PointerDownEvent event) {
+    if (_isDragged || !_takesAtOnce(event)) return false;
+    if (!widget.onDown(event.pointer, event.localPosition.dx, _track)) {
+      return false;
+    }
+    _held = event.pointer;
+    return true;
+  }
+
+  void _letGo(int pointer, ValueChanged<int> end) {
+    _held = null;
+    end(pointer);
+  }
 
   void _start(double position) =>
       _isDragged = widget.onDown(_drag, position, _track);
@@ -122,6 +137,15 @@ class _EditorSliderState extends State<EditorSlider> {
     if (!_isDragged) return;
     _isDragged = false;
     end(_drag);
+  }
+
+  // Taken away under a finger, as by a window that gets another layout, it
+  // lets go where it is. Not at once: what listens may not be built now.
+  @override
+  void dispose() {
+    final pointer = _isDragged ? _drag : _held;
+    if (pointer != null) scheduleMicrotask(() => widget.onUp(pointer));
+    super.dispose();
   }
 
   String? _afterStep(int direction) {
@@ -138,8 +162,8 @@ class _EditorSliderState extends State<EditorSlider> {
           (recognizer) => recognizer
             ..onDown = _down
             ..onMove = ((pointer, position) => widget.onMove(pointer, position))
-            ..onUp = ((pointer) => widget.onUp(pointer))
-            ..onCancel = ((pointer) => widget.onCancel(pointer)),
+            ..onUp = ((pointer) => _letGo(pointer, widget.onUp))
+            ..onCancel = ((pointer) => _letGo(pointer, widget.onCancel)),
         ),
     if (widget.grip != AdjustGrip.thumb)
       HorizontalDragGestureRecognizer:
@@ -309,7 +333,7 @@ class _Number extends StatelessWidget {
       child: Directionality(
         textDirection: TextDirection.ltr,
         child: EditorWord(
-          number > 0 ? '+$number' : '$number',
+          number > 0 && slider.hasSign ? '+$number' : '$number',
           alignment: Alignment.center,
           style: slider.look.tokens.small.copyWith(
             color: color,

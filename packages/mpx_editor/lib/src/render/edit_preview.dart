@@ -270,6 +270,8 @@ final class EditPreview$Video extends EditPreview {
         at: request.at,
         picture: EditPicture(
           LoadedSource(image: frame.image, size: sourceSize),
+          // As a texture is drawn, or a pause would sharpen or soften it.
+          sampling: ui.FilterQuality.low,
           onChanged: notifyListeners,
         )..show(_coloured),
       );
