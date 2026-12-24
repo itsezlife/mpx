@@ -12,6 +12,9 @@
   newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
   what the user chose about the file, `OutputSpec` what the host wants of an
   exported still.
+- `CancellationToken.onCancel` returns a function that takes the callback back.
+  Call it when the work has ended: a token that serves many pieces of work held
+  each one's data for its whole life.
 - `AnimationEncoder.encodeAnimation`: the seam through which rendered frames
   become an animated file with transparency (WebM), held to a limit of bytes.
   Optional: `isAvailable` says whether there is an encoder.

@@ -10,6 +10,8 @@ final class CancellationToken {
   final _CancelSignal _listeners = _CancelSignal();
   bool _cancelled = false;
 
+  static void _nothing() {}
+
   /// Whether [cancel] was called.
   bool get isCancelled => _cancelled;
 
@@ -25,10 +27,20 @@ final class CancellationToken {
   }
 
   /// Runs [callback] when the token is cancelled, at once if it already is.
-  void onCancel(VoidCallback callback) {
+  ///
+  /// The returned function takes the callback back; call it when the work it
+  /// stops has ended. Until then the token holds [callback] and all it
+  /// captured, which for a token that serves many pieces of work is its whole
+  /// life. Calling it again, or after the cancel, does nothing.
+  VoidCallback onCancel(VoidCallback callback) {
     if (!_cancelled) {
       _listeners.addListener(callback);
-      return;
+      var isHeld = true;
+      return () {
+        if (!isHeld) return;
+        isHeld = false;
+        _listeners.removeListener(callback);
+      };
     }
     try {
       callback();
@@ -44,6 +56,7 @@ final class CancellationToken {
         ),
       );
     }
+    return _nothing;
   }
 }
 

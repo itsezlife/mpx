@@ -66,9 +66,11 @@ final class NativeFrameReader implements PlayerFrameReader {
       return request.answer;
     }
     _waiting.add(request);
-    cancellation?.onCancel(() => _cancel(request));
+    final forget = cancellation?.onCancel(() => _cancel(request));
     if (_running == null) unawaited(_drain());
-    return request.answer;
+    return forget == null
+        ? request.answer
+        : request.answer.whenComplete(forget);
   }
 
   void _cancel(_FrameRequest request) {
