@@ -32,6 +32,7 @@ import 'round/fake_round_video_recorder_contract_test.dart'
 import 'round/round_video_preview_test.dart' as round_video_preview_test;
 import 'transcode/fake_transcoder_contract_test.dart'
     as fake_transcoder_contract_test;
+import 'transcode/frame_map_cases_test.dart' as frame_map_cases_test;
 import 'transcode/platform_transcoder_test.dart' as platform_transcoder_test;
 import 'transcode/transcode_plan_encoder_test.dart'
     as transcode_plan_encoder_test;
@@ -71,6 +72,7 @@ void main() {
   );
   group('round_video_preview_test', round_video_preview_test.main);
   group('fake_transcoder_contract_test', fake_transcoder_contract_test.main);
+  group('frame_map_cases_test', frame_map_cases_test.main);
   group('platform_transcoder_test', platform_transcoder_test.main);
   group('transcode_plan_encoder_test', transcode_plan_encoder_test.main);
   group('transcode_plan_test', transcode_plan_test.main);
