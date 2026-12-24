@@ -84,10 +84,9 @@ final job = preparer.prepare(
   source's own size and bitrate.
 - Applied: trim, mute, crop, free angle, quarter turns, mirror, the overlay.
   The result is SDR, at no more than 59 frames a second.
-- When only the trim or the sound changes and the H.264 source fits the step,
-  its samples are copied. A copied trim keeps the frames from the key frame
-  before its start, hidden by the file's edit list: they are not shown, but
-  they are in the file.
+- When only the end is trimmed or the sound removed and the H.264 source fits
+  the step, its samples are copied. A trimmed start is always encoded: a copy
+  would keep the cut frames in the file, hidden but readable.
 - Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
   never sent without them: any on Android, Windows, Linux and the web; colour
   changes, a cutout and moving content everywhere.

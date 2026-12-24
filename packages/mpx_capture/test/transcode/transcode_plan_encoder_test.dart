@@ -33,10 +33,7 @@ void main() {
         recipe: EditRecipe(
           source: const RecipeSource(MediaDimensions(1920, 1080)),
           video: VideoPart(
-            trim: VideoTrim(
-              const Duration(seconds: 1),
-              const Duration(seconds: 4),
-            ),
+            trim: VideoTrim(Duration.zero, const Duration(seconds: 4)),
             muted: true,
           ),
         ),
@@ -50,9 +47,9 @@ void main() {
       'audioBitrate': 64000,
       'audioChannels': 2,
       'passthrough': true,
-      'durationUs': 3000000,
+      'durationUs': 4000000,
       'edited': true,
-      'startUs': 1000000,
+      'startUs': 0,
       'endUs': 4000000,
       'muted': true,
     });

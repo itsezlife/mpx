@@ -46,6 +46,7 @@ PreparationEdits _edits({
 GeometryPart get _full => GeometryPart.full(_size);
 VideoTrim get _trim =>
     VideoTrim(const Duration(seconds: 2), const Duration(seconds: 5));
+final _endTrim = VideoTrim(Duration.zero, const Duration(seconds: 4));
 
 void main() {
   test('without edits the plan is the preset applied to the source', () {
@@ -59,12 +60,29 @@ void main() {
     }
   });
 
-  group('samples are copied only when no pixel changes', () {
+  group('samples are copied when no pixel changes and no start is cut', () {
     final fits = _source();
     const top = CompressionPreset.veryHigh;
     final rows =
         <String, (SourceVideo, CompressionPreset?, PreparationEdits, bool)>{
-          'trim': (fits, top, _edits(video: VideoPart(trim: _trim)), true),
+          'trim of the end': (
+            fits,
+            top,
+            _edits(video: VideoPart(trim: _endTrim)),
+            true,
+          ),
+          'trim of the start': (
+            fits,
+            top,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
+          'trim of the start, no step': (
+            fits,
+            null,
+            _edits(video: VideoPart(trim: _trim)),
+            false,
+          ),
           'mute': (
             fits,
             top,
@@ -74,37 +92,37 @@ void main() {
           'trim, no step': (
             fits,
             null,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             true,
           ),
           'trim, no step, unknown bitrate': (
             _source(bitrate: null),
             null,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             true,
           ),
           'trim, unknown bitrate': (
             _source(bitrate: null),
             top,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             false,
           ),
           'trim, too heavy for the step': (
             _source(bitrate: 9000000),
             top,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             false,
           ),
           'trim, too large for the step': (
             fits,
             CompressionPreset.high,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             false,
           ),
           'trim, another codec': (
             _source(codec: SourceCodec.hevc),
             null,
-            _edits(video: VideoPart(trim: _trim)),
+            _edits(video: VideoPart(trim: _endTrim)),
             false,
           ),
           'mirror': (

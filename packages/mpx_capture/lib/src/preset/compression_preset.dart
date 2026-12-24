@@ -112,9 +112,9 @@ final class CompressionPlan {
   /// ([CompressionPresetPlan.planFor]); with no [step], as large and as heavy
   /// as the source.
   ///
-  /// [redrawn] says that the frames are not the source's own ([source] then
-  /// has the size they are drawn from), so they are encoded whatever else
-  /// holds. With no step an H.264 source is otherwise passed through, and
+  /// [redrawn] says that the source's samples cannot be sent as they are: its
+  /// frames are drawn anew ([source] then has the size they are drawn from),
+  /// or its start is cut off. They are encoded whatever else holds. With no step an H.264 source is otherwise passed through, and
   /// anything else encoded at the source's size.
   factory CompressionPlan.of(
     SourceVideo source, {

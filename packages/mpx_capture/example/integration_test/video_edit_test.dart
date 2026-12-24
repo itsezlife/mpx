@@ -434,24 +434,23 @@ void main() {
       );
     });
 
-    test('a trim alone copies the samples', () async {
-      final output = await export('pattern.mp4', video: VideoPart(trim: trim));
+    test('a trim of the end alone copies the samples', () async {
+      final end = VideoTrim(Duration.zero, trim.end);
+      final output = await export('pattern.mp4', video: VideoPart(trim: end));
       final probed = await transcoder.probe(output.path);
       expect(output.reencoded, isFalse);
       expect(probed.hasAudio, isTrue);
       expect(output.dimensions, frame);
-      // It may start at the key frame before, 0.7 s earlier here; players
-      // that read edit lists start on the frame.
-      expect(probed.duration, greaterThanOrEqualTo(trim.duration * 0.95));
-      expect(probed.duration, lessThan(const Duration(milliseconds: 1600)));
       expect(
-        (output.duration - probed.duration).inMilliseconds.abs(),
-        lessThan(40),
+        (probed.duration - end.duration).inMilliseconds.abs(),
+        lessThan(100),
       );
-      debugPrint(
-        'VIDEO_EDIT ${output.path.split('/').last} copied $trim as '
-        '${probed.duration}',
-      );
+    });
+
+    test('a trim of the start is encoded: the cut frames are gone', () async {
+      final output = await export('pattern.mp4', video: VideoPart(trim: trim));
+      expect(output.reencoded, isTrue);
+      expect(output.dimensions, frame);
     });
 
     test('a mute alone copies the samples without the sound', () async {

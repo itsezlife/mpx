@@ -37,7 +37,7 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 /// ## What a transcoder does with it
 ///
 /// With `passthrough` only the range and `muted` can be set: the samples of
-/// that range are copied, from the sync frame at or before `startUs`.
+/// that range are copied. `startUs` is then 0: a cut start is encoded.
 ///
 /// Otherwise each output frame is made from a source frame in this order:
 ///

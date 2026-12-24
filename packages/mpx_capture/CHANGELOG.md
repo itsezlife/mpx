@@ -5,8 +5,8 @@
 - Edited videos on iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
   quarter turns, mirror and the overlay image are applied, HDR is reduced to
-  SDR, and the thumbnail is of the result. When no pixel changes the samples
-  are copied. Elsewhere, and for colour changes, a cutout or moving content,
+  SDR, and the thumbnail is of the result. When no pixel changes and the start
+  is kept the samples are copied. Elsewhere, and for colour changes, a cutout or moving content,
   the item fails with `unsupportedEdits`; with `missingFile` when a file of
   the edits is gone.
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the

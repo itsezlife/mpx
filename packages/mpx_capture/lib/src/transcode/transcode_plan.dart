@@ -29,7 +29,11 @@ final class TranscodePlan {
   ///
   /// Samples are copied ([CompressionPlan.passthrough]) when nothing changes
   /// a pixel: no geometry, no overlay, and a source that already fits the
-  /// step. A trim or a mute alone does not end that.
+  /// step. A mute or a trim of the end alone does not end that.
+  ///
+  /// A trim of the start does. A copy cannot begin between two sync frames,
+  /// so it would carry the frames back to the one before, hidden from a
+  /// viewer but there to be read: what the user cut out must not be sent.
   ///
   /// The recipe's cover and avatar still are not read: they are stills of
   /// their own, not part of the video.
@@ -71,10 +75,11 @@ final class TranscodePlan {
     };
 
     final redrawn = geometry != null || overlayPath != null;
+    final cutsStart = trim != null && trim.start > Duration.zero;
     final compression = CompressionPlan.of(
       source.withDimensions(_cut(geometry, source.dimensions)),
       step: step,
-      redrawn: redrawn,
+      redrawn: redrawn || cutsStart,
     );
     final changed = redrawn || trim != null || muted;
     return TranscodePlan._(
@@ -104,8 +109,8 @@ final class TranscodePlan {
 
   /// The range of the source that plays, or null for all of it.
   ///
-  /// Encoded samples start exactly there. Copied ones may start at the sync
-  /// frame before it: nothing earlier can be decoded without.
+  /// Encoded samples start exactly there; copied ones always start with the
+  /// source.
   final VideoTrim? trim;
 
   /// Whether the source's sound is left out; false when it has none.

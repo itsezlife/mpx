@@ -171,8 +171,9 @@ native AAC, which stays LGPL.
   content) are refused while the plan is built, and `PlatformTranscoder`
   refuses every edit on a platform whose native side does not read them.
 - Samples are copied when nothing changes a pixel and the source is H.264 at
-  or under the step. On Apple a copied trim starts on its exact frame through
-  an edit list; the frames back to the key frame before stay in the file.
+  or under the step. A trim of the start ends that: a copied one would play
+  from its exact frame through an edit list while the frames back to the key
+  frame before stayed in the file, so content the user cut could be read.
 - Apple draws edited frames with one compositor and one Metal pass
   (`VideoEditCompositor`), compiled from source at first use because a
   statically linked pod has no Metal library. iOS refuses GPU work in the
