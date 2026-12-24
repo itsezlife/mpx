@@ -130,6 +130,7 @@ export 'src/transfer/tracked_transfers.dart';
 export 'src/video/video_effect_chain.dart';
 export 'src/video/video_frame_reader.dart';
 export 'src/video/video_surface.dart';
+export 'src/video/video_tone.dart';
 export 'src/widget/asset_cache_provider.dart';
 export 'src/widget/asset_load_state.dart';
 export 'src/widget/asset_status_overlay.dart';

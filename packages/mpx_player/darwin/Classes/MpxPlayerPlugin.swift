@@ -106,6 +106,8 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
 
   func setVolume(playerId: Int64, volume: Double) throws { players[playerId]?.setVolume(volume) }
 
+  func setTone(playerId: Int64, tone: NativeTone?) throws { players[playerId]?.setTone(tone) }
+
   func dispose(playerId: Int64) throws {
     pictureInPicture.playerDisposed(playerId)
     players.removeValue(forKey: playerId)?.dispose()

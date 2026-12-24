@@ -82,14 +82,15 @@ final job = preparer.prepare(
 
 - The step is `edits.settings.videoStep`, then the intent's preset, then the
   source's own size and bitrate.
-- Applied: trim, mute, crop, free angle, quarter turns, mirror, the overlay.
+- Applied: trim, mute, crop, free angle, quarter turns, mirror, colour changes
+  (`VideoTone.support` names the tools), the overlay.
   The result is SDR, at no more than 59 frames a second.
 - When only the end is trimmed or the sound removed and the H.264 source fits
   the step, its samples are copied. A trimmed start is always encoded: a copy
   would keep the cut frames in the file, hidden but readable.
 - Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
-  never sent without them: any on Windows, Linux and the web; colour changes, a
-  cutout and moving content everywhere.
+  never sent without them: any on Windows, Linux and the web; a colour
+  tool for stills, a cutout and moving content everywhere.
 - The recipe's cover is a still of its own and is left to the host.
 
 A host that hands preparation to a user such as a publish job passes

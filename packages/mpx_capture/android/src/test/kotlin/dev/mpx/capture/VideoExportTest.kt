@@ -1,5 +1,6 @@
 package dev.mpx.capture
 
+import dev.mpx.core.VideoTone
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -66,6 +67,26 @@ class VideoExportTest {
         assertEquals(VideoStep.Overlay("/over.png", 640, 360), export.steps[1])
         val map = (export.steps[2] as VideoStep.Frame).map
         assertEquals(432 to 242, map.outputWidth to map.outputHeight)
+    }
+
+    // Under the overlay, which keeps its colours, and over the whole frame,
+    // which a vignette is measured by.
+    @Test
+    fun theColoursChangeBeforeTheOverlayAndTheGeometry() {
+        val tone = VideoTone(DoubleArray(17) { 1.0 })
+        val geometry = VideoEdit.Geometry(250.0, 170.0, 320.0, 240.0)
+        val export = export(
+            VideoEdit(
+                range = VideoEdit.Range(715_000, 1_500_000),
+                tone = tone,
+                overlay = "/over.png",
+                geometry = geometry,
+            ),
+            firstFrameUs = 700_000,
+        )
+        assertEquals(listOf("Lead", "Tone", "Overlay", "Frame"), export.stepNames())
+        assertEquals(VideoStep.Tone(tone), export.steps[1])
+        assertEquals(listOf("Tone", "Frame"), export(VideoEdit(tone = tone)).stepNames())
     }
 
     @Test

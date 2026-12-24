@@ -1,8 +1,8 @@
 Pod::Spec.new do |s|
   s.name             = 'mpx_core'
   s.version          = '0.0.1'
-  s.summary          = 'Native side of mpx_core: the frame texture host.'
-  s.description      = 'The iOS and macOS frame texture host of mpx_core: a FlutterTexture per texture over a ring of IOSurface-backed CVPixelBuffers, with the C lock and post entry points render workers call through FFI.'
+  s.summary          = 'Native side of mpx_core: the frame texture host and the video compositor.'
+  s.description      = 'The iOS and macOS frame texture host of mpx_core: a FlutterTexture per texture over a ring of IOSurface-backed CVPixelBuffers, with the C lock and post entry points render workers call through FFI; and the compositor mpx_capture and mpx_player draw the frames of a video with.'
   s.homepage         = 'https://github.com/itsezlife/mpx'
   s.license          = { :file => '../LICENSE' }
   s.author           = { 'mpx' => 'noreply@example.com' }
@@ -14,8 +14,9 @@ Pod::Spec.new do |s|
   # iOS 15 and macOS 12 are the set's floor (spec, minimum versions).
   s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '12.0'
-  s.frameworks = 'CoreVideo'
+  s.frameworks = 'AVFoundation', 'CoreVideo', 'ImageIO', 'Metal', 'VideoToolbox'
   s.requires_arc = true
+  s.swift_version = '5.0'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',

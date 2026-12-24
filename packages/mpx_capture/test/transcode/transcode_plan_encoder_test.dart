@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
@@ -93,5 +95,40 @@ void main() {
       'mirrored': true,
       'frameRate': 30.0,
     });
+  });
+
+  test('a plan with colour changes names the numbers and the curves', () {
+    final adjust = AdjustPart(values: const {AdjustTool.vignette: 0.5});
+    Map<String, Object?> wire(AdjustPart adjust) =>
+        const TranscodePlanEncoder().convert(
+          TranscodePlan.of(
+            source,
+            edits: PreparationEdits(
+              recipe: EditRecipe(
+                source: const RecipeSource(MediaDimensions(1920, 1080)),
+                adjust: adjust,
+              ),
+              directory: '/edits',
+            ),
+          ),
+        );
+
+    final plain = wire(adjust);
+    expect(plain['edited'], isTrue);
+    expect(plain['passthrough'], isFalse);
+    expect(plain['tone'], isA<Float64List>());
+    expect(plain['tone'], [
+      1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, //
+    ]);
+    expect(plain, isNot(contains('toneCurves')));
+    expect(plain, isNot(contains('cropWidth')));
+
+    final curved = wire(
+      adjust.withCurves(
+        ToneCurves(all: ToneCurve(const [0.1, 0.25, 0.5, 0.75, 1])),
+      ),
+    );
+    expect(curved['toneCurves'], isA<Uint8List>());
+    expect(curved['toneCurves'], hasLength(2048));
   });
 }

@@ -1,5 +1,6 @@
 package dev.mpx.capture
 
+import dev.mpx.core.VideoTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -52,6 +53,27 @@ class VideoEditTest {
             ),
             VideoEdit.from(drawn),
         )
+    }
+
+    // The channel sends doubles as a DoubleArray and bytes as a ByteArray.
+    @Test
+    fun readsColourChanges() {
+        val numbers = DoubleArray(17) { it / 10.0 }
+        val curves = ByteArray(256 * 2 * 4) { it.toByte() }
+        val tone = mapOf("edited" to true, "tone" to numbers)
+        assertEquals(VideoEdit(tone = VideoTone(numbers)), VideoEdit.from(tone))
+        assertEquals(
+            VideoEdit(tone = VideoTone(numbers, curves)),
+            VideoEdit.from(tone + ("toneCurves" to curves)),
+        )
+        val malformed = listOf(
+            tone + ("tone" to DoubleArray(3)),
+            tone + ("tone" to listOf(1.0)),
+            tone + ("toneCurves" to ByteArray(4)),
+        )
+        for (broken in malformed) {
+            assertThrows(CaptureException::class.java) { VideoEdit.from(broken) }
+        }
     }
 
     // An export with half an edit would look like the edit was wrong.

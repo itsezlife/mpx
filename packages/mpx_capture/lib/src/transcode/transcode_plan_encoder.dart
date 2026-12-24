@@ -23,6 +23,8 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 /// | --- | --- | --- |
 /// | `startUs`, `endUs` | int | the range of the source that plays, together |
 /// | `muted` | bool | true: leave the sound out |
+/// | `tone` | Float64List | the 17 colour numbers, `VideoTone.values` |
+/// | `toneCurves` | Uint8List | the table of the curves, `VideoTone.curves`; only beside `tone` |
 /// | `overlay` | String | path of the image to lay over the frame |
 /// | `cropCenterX`, `cropCenterY` | double | centre of the kept rectangle |
 /// | `cropWidth`, `cropHeight` | double | its size |
@@ -43,13 +45,17 @@ import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 ///
 /// 1. upright: the track's own rotation applied;
 /// 2. SDR BT.709, an HDR source tone-mapped down;
-/// 3. the overlay over it, scaled to the whole upright frame, whatever its
-///    own resolution; it is a PNG with straight alpha;
-/// 4. turned by `cropAngle` about the kept rectangle's centre;
-/// 5. cut to that rectangle;
-/// 6. `mirrored`;
-/// 7. turned by `quarterTurns`;
-/// 8. scaled to `width` by `height`.
+/// 3. its colours changed by `tone` and `toneCurves`, as `VideoTone`
+///    (`mpx_core`) says; a vignette is measured over the whole upright frame,
+///    not over what is kept of it;
+/// 4. the overlay over it, its own colours unchanged, scaled to the whole
+///    upright frame, whatever its own resolution; it is a PNG with straight
+///    alpha;
+/// 5. turned by `cropAngle` about the kept rectangle's centre;
+/// 6. cut to that rectangle;
+/// 7. `mirrored`;
+/// 8. turned by `quarterTurns`;
+/// 9. scaled to `width` by `height`.
 ///
 /// The first frame is the one shown at `startUs`, at time 0. Frames keep the
 /// source's timing while it has no more than `frameRate` a second.
@@ -79,6 +85,8 @@ final class TranscodePlanEncoder
         _Key.endUs: trim.end.inMicroseconds,
       },
       if (input.muted) _Key.muted: true,
+      _Key.tone: ?input.tone?.values,
+      _Key.toneCurves: ?input.tone?.curves,
       _Key.overlay: ?input.overlayPath,
       if (input.geometry case final geometry?) ...{
         _Key.cropCenterX: geometry.center.x,
@@ -106,6 +114,8 @@ abstract final class _Key {
   static const String startUs = 'startUs';
   static const String endUs = 'endUs';
   static const String muted = 'muted';
+  static const String tone = 'tone';
+  static const String toneCurves = 'toneCurves';
   static const String overlay = 'overlay';
   static const String cropCenterX = 'cropCenterX';
   static const String cropCenterY = 'cropCenterY';

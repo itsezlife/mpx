@@ -14,6 +14,11 @@ import 'package:mpx_player/mpx_player.dart';
 /// the app's sound owner: a surface that plays with sound takes it from the
 /// video that had it, and pauses when it is no longer shown.
 ///
+/// With `effects` the player gets an effect chain where the platform has one,
+/// and [effects] changes the colours of the moving picture. A player already
+/// open without one is started anew, from where it is: the viewer behind shows
+/// its stand-in for a moment. On [release] the picture is untouched again.
+///
 /// A range loops by a timer aimed at its end, so a frame or two past the end
 /// can show before the playhead is back at the start; [position] never tells
 /// of it. The whole video loops in the player itself.
@@ -21,9 +26,16 @@ import 'package:mpx_player/mpx_player.dart';
 /// Whoever makes it calls [release].
 final class PlayerVideoSurface implements VideoSurface {
   /// Leases [key]'s player of [pool] and starts to open it.
-  PlayerVideoSurface({required PlayerPool pool, required MediaKey key})
-    : _lease = pool.lease(key),
-      frames = pool.openFrames(key) {
+  ///
+  /// [effects] asks for an effect chain: for an editor that changes colours.
+  /// A player with one draws every frame once more, also while nothing is
+  /// changed.
+  PlayerVideoSurface({
+    required PlayerPool pool,
+    required MediaKey key,
+    bool effects = false,
+  }) : _lease = pool.lease(key, effects: effects),
+       frames = pool.openFrames(key) {
     final PlayerState(:volume, :looping) = _lease.state.value;
     _foundVolume = volume;
     _foundLooping = looping;
@@ -82,9 +94,9 @@ final class PlayerVideoSurface implements VideoSurface {
     };
   }
 
-  /// Null: the player draws no colour changes yet.
+  /// Null unless it was asked for and the platform's player has one.
   @override
-  VideoEffectChain? get effects => null;
+  VideoEffectChain? get effects => _lease.effects;
 
   @override
   void play() {
