@@ -471,7 +471,7 @@ void main() {
     _Host stopped() {
       late final _Host host;
       var isStopped = false;
-      host = _Host({
+      return host = _Host({
         'duck': FakeMovingContent(
           paint: (_, _, _) {
             if (isStopped) return;
@@ -480,7 +480,6 @@ void main() {
           },
         ),
       });
-      return host;
     }
 
     test('it leaves nothing, and the user is where they were', () async {

@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -95,14 +95,18 @@ void main() {
   test(
     'a store that fails or holds nonsense is told, and stops nothing',
     () async {
-      final reported = <FlutterErrorDetails>[];
-      final before = FlutterError.onError;
-      FlutterError.onError = reported.add;
-      addTearDown(() => FlutterError.onError = before);
+      final recorder = RecordingDiagnostics.install();
 
       final paint = open(FakeEditorMemory({'paint.tools': '{"brush": 3}'}));
       await pumpEventQueue();
-      expect(reported.single.exception, isFormatException);
+      expect(
+        recorder.events.single,
+        isMpxEvent(
+          op: EditOp.memoryFailed,
+          fields: {'what': 'brushes'},
+          error: isFormatException,
+        ),
+      );
       expect(paint.value.brush, PaintBrush.pen);
       paint.setBrush(PaintBrush.neon);
       expect(paint.value.brush, PaintBrush.neon);

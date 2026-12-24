@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
 import '../session/session_driver.dart';
@@ -175,15 +175,19 @@ void main() {
     });
 
     test('one that fails is reported and costs only the skin', () async {
-      final errors = <Object>[];
-      final driver = await _reporting(errors, () async {
-        final driver = await SurfaceDriver.open(
-          slots: EditSlots(hasFace: (_) async => throw StateError('no model')),
-        );
-        await pumpEventQueue();
-        return driver;
-      });
-      expect(errors.single, isA<StateError>());
+      final recorder = RecordingDiagnostics.install();
+      final driver = await SurfaceDriver.open(
+        slots: EditSlots(hasFace: (_) async => throw StateError('no model')),
+      );
+      await pumpEventQueue();
+      expect(
+        recorder.events.single,
+        isMpxEvent(
+          op: EditOp.hostFailed,
+          fields: {'what': 'face'},
+          error: isStateError,
+        ),
+      );
       expect(driver.surface.enter(EditTool.adjust), isTrue);
     });
 
@@ -306,14 +310,4 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(surface.notice.value, isNull);
   });
-}
-
-Future<T> _reporting<T>(List<Object> errors, Future<T> Function() body) async {
-  final old = FlutterError.onError;
-  FlutterError.onError = (details) => errors.add(details.exception);
-  try {
-    return await body();
-  } finally {
-    FlutterError.onError = old;
-  }
 }

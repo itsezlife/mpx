@@ -32,7 +32,15 @@ void main() {
     test('a run that fails is as no subject', () async {
       final driver = CutoutDriver();
       driver.segmenter.failure = const SegmentationFailed('memory');
+      final recorder = RecordingDiagnostics.install();
       await driver.look();
+      expect(
+        recorder.events.last,
+        isMpxEvent(
+          op: EditOp.subjectsNotSought,
+          error: driver.segmenter.failure,
+        ),
+      );
       expect(driver.cutout.value.offer, const CutoutOffer$None());
     });
 

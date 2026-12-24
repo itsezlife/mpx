@@ -390,12 +390,20 @@ void main() {
   testWidgets('a frame that fails leaves it standing, told once', (
     tester,
   ) async {
+    final recorder = RecordingDiagnostics.install();
     final shown = await _Shown.open(tester);
     await shown.pass(_ms * 200);
     final last = await shown.frame();
     shown.duck.failure = StateError('no frame');
     await shown.pass(_ms * 400);
-    expect(tester.takeException(), isStateError);
+    expect(
+      recorder.events.single,
+      isMpxEvent(
+        op: EditOp.hostFailed,
+        fields: {'what': 'frame'},
+        error: isStateError,
+      ),
+    );
     expect(shown.asksForFrames, isFalse);
     expect(await shown.frame(), closeTo(last, 1));
   });

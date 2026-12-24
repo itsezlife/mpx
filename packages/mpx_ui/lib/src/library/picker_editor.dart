@@ -525,8 +525,11 @@ final class PickerEditor {
         );
         if (result != null) _take(visit, result);
       }
-    } on Object catch (error) {
-      if (!visit.isOver) tell(EditNotice$NotOpened(error));
+    } on Object catch (error, stackTrace) {
+      if (!visit.isOver) {
+        EditOp.notOpened.report(error, stackTrace, what: 'item');
+        tell(EditNotice$NotOpened(error));
+      }
     }
     _end(visit);
     return _isDisposed ? null : _results.value[key];
@@ -787,8 +790,9 @@ final class PickerEditor {
     try {
       session = await _load(visit);
       await visit.page?.whenAtRest();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (!visit.isOver) {
+        EditOp.notOpened.report(error, stackTrace, what: 'item');
         tell(EditNotice$NotOpened(error));
         _end(visit);
       }
@@ -914,8 +918,11 @@ final class PickerEditor {
         }
         _take(visit, result);
       }
-    } on Object catch (error) {
-      if (!visit.isOver) tell(EditNotice$NotFinished(error));
+    } on Object catch (error, stackTrace) {
+      if (!visit.isOver) {
+        EditOp.notFinished.report(error, stackTrace, what: 'photo');
+        tell(EditNotice$NotFinished(error));
+      }
     }
     _end(visit);
   }
@@ -977,14 +984,7 @@ final class PickerEditor {
     if (names.isEmpty) return;
     unawaited(
       files.delete(names).onError<Object>((error, stackTrace) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'mpx_ui',
-            context: ErrorDescription('while deleting the files of an edit'),
-          ),
-        );
+        EditOp.fileNotDeleted.report(error, stackTrace);
       }),
     );
   }

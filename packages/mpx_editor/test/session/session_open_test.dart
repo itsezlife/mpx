@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -28,6 +29,7 @@ void main() {
   });
 
   test('a source nothing can read fails for good', () async {
+    final recorder = RecordingDiagnostics.install();
     final driver = SessionDriver(
       item: EditItem.photo(EditSource.bytes(Uint8List.fromList([1, 2, 3]))),
     );
@@ -41,6 +43,10 @@ void main() {
       ),
     );
     expect(await driver.session.result, isNull);
+    expect(
+      recorder.errors.single,
+      isMpxEvent(op: EditOp.notOpened, fields: {'what': 'session'}),
+    );
   });
 
   test('a load that ends after the session was closed is ignored', () async {

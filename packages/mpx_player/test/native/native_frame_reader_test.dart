@@ -184,10 +184,19 @@ void main() {
   });
 
   test('a source found later is tried again', () async {
+    final recorder = RecordingDiagnostics.install();
     final reader = backend.openFrames(const MediaKey.remote('late'));
     await expectLater(
       reader.frameAt(Duration.zero),
       throwsA(isA<VideoFrameFailed>()),
+    );
+    expect(
+      recorder.events.single,
+      isMpxEvent(
+        op: PlayerOp.frameNotRead,
+        level: MpxEventLevel.warning,
+        fields: {'milliseconds': 0, 'exact': true},
+      ),
     );
 
     sources[const MediaKey.remote('late')] = [_sourceOf('late')];

@@ -1233,11 +1233,13 @@ final class PaintController
 
   // --- Memory -----------------------------------------------------------------
 
+  static const String _remembered = 'brushes';
+
   Future<void> _recall({
     required PaintBrush? brush,
     required Map<PaintBrush, PaintTool> tools,
     required bool? fillsShapes,
-  }) => _guarded('read the brushes\' settings', () async {
+  }) => EditOp.memoryFailed.guard(what: _remembered, () async {
     final kept = await memory!.read(_memoryKey);
     if (kept == null || _isDisposed || _isSet) return;
     final settings = const PaintSettingsCodec().decode(kept);
@@ -1261,33 +1263,14 @@ final class PaintController
       fillsShapes: _fillsShapes,
     );
     unawaited(
-      _guarded(
-        'keep the brushes\' settings',
+      EditOp.memoryFailed.guard(
+        what: _remembered,
         () => memory.write(
           _memoryKey,
           const PaintSettingsCodec().encode(settings),
         ),
       ),
     );
-  }
-
-  // A preference that cannot be read or kept must not stop an edit.
-  static Future<void> _guarded(
-    String what,
-    Future<void> Function() call,
-  ) async {
-    try {
-      await call();
-    } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while trying to $what'),
-        ),
-      );
-    }
   }
 
   // --- Inside -----------------------------------------------------------------

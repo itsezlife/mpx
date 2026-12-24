@@ -142,6 +142,10 @@ final class EditSession implements ValueListenable<EditSessionState> {
   bool _isApplying = false;
   // The finishing that counts; one that was taken back has another token.
   CancellationToken? _finishing;
+  // What the last Done writes. One taken back before may end later, and must
+  // leave alone what both write under one name: the user's own pictures.
+  Set<RecipeAssetId> _writing = const {};
+  Future<void> _dropped = Future.value();
 
   // --- What it is -------------------------------------------------------------
 
@@ -249,8 +253,9 @@ final class EditSession implements ValueListenable<EditSessionState> {
         textLook: textLook,
         suggestedAngle: suggestedAngle,
       );
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (!_isLoading) return;
+      EditOp.notOpened.report(error, stackTrace, what: 'session');
       _state.value = EditSessionState$Failed(error);
       _complete(null);
     }
@@ -666,7 +671,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
   Future<void> _finish(CancellationToken token) async {
     bool isCurrent() => !_isDisposed && identical(_finishing, token);
     _state.value = const EditSessionState$Finishing();
-    final written = <RecipeAssetId>{};
+    final written = _writing = {};
     try {
       final result = await _make(
         written,
@@ -680,16 +685,23 @@ final class EditSession implements ValueListenable<EditSessionState> {
       if (isCurrent()) {
         _close(result);
       } else {
-        await _drop(written);
+        await _dropFinish(written);
       }
-    } on Object catch (error) {
-      await _drop(written);
+    } on Object catch (error, stackTrace) {
+      await _dropFinish(written);
       if (!isCurrent()) return;
+      EditOp.notFinished.report(error, stackTrace, what: 'session');
       _finishing = null;
       _failure = error;
       _editAgain();
     }
   }
+
+  Future<void> _dropFinish(Set<RecipeAssetId> written) =>
+      _dropped = _drop(switch (_writing) {
+        final own when identical(own, written) => written,
+        final next => written.difference(next),
+      });
 
   // Makes the files of the result. Each name goes into [written] before the
   // file is begun, so a half-written one is known too. The loops it has go
@@ -715,16 +727,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     try {
       await files.delete(written);
     } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription(
-            'while deleting the files of an edit that was not finished',
-          ),
-        ),
-      );
+      EditOp.fileNotDeleted.report(error, stackTrace);
     }
   }
 }
@@ -927,6 +930,7 @@ final class _ResultMaking {
           : _session._assets[name];
       if (bytes == null || cancellation.isCancelled) continue;
       written.add(name);
+      await _session._dropped;
       await _files.write(name, bytes);
     }
   }
@@ -1096,14 +1100,7 @@ final class _ResultMaking {
       if (cancellation.isCancelled) rethrow;
       // Too much for the limit is an answer; anything else is worth a look.
       if (error.code != AnimationEncodeFailed.tooLarge) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stackTrace,
-            library: 'mpx_editor',
-            context: ErrorDescription('while encoding an animation'),
-          ),
-        );
+        EditOp.animationNotEncoded.report(error, stackTrace);
       }
       return null;
     } finally {

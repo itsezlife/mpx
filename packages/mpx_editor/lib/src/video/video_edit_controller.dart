@@ -4,7 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_editor/src/policy/editor_memory.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/video/video_cover_picker.dart';
 import 'package:mpx_editor/src/video/video_edit_policy.dart';
 import 'package:mpx_editor/src/video/video_edit_state.dart';
@@ -656,12 +656,14 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     );
   }
 
+  static const String _remembering = 'quality';
+
   Future<void> _recall() async {
     final memory = this.memory;
     if (memory == null) return;
     final offered = _offered.length;
     CompressionPreset? found;
-    await _guarded('read the last video quality', () async {
+    await EditOp.memoryFailed.guard<void>(what: _remembering, () async {
       for (final key in policy.ladder.memoryKeys(offered)) {
         final name = await memory.read(key);
         found = CompressionPreset.values.asNameMap()[name];
@@ -676,32 +678,13 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   Future<void> _remember(CompressionPreset step) async {
     final memory = this.memory;
     if (memory == null) return;
-    await _guarded(
-      'keep the last video quality',
+    await EditOp.memoryFailed.guard<void>(
+      what: _remembering,
       () => memory.write(
         policy.ladder.memoryKeys(_offered.length).first,
         step.name,
       ),
     );
-  }
-
-  // A preference that cannot be read or kept must not stop an edit.
-  static Future<void> _guarded(
-    String what,
-    Future<void> Function() call,
-  ) async {
-    try {
-      await call();
-    } on Object catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while trying to $what'),
-        ),
-      );
-    }
   }
 
   // --- The part and the state -------------------------------------------------

@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -117,16 +117,19 @@ void main() {
     });
 
     test('a memory that fails is reported and changes nothing', () async {
-      final reported = <FlutterErrorDetails>[];
-      final handler = FlutterError.onError;
-      FlutterError.onError = reported.add;
-      addTearDown(() => FlutterError.onError = handler);
+      final recorder = RecordingDiagnostics.install();
       final driver = VideoDriver(
         memory: FakeEditorMemory()..failure = Exception('full'),
       );
       driver.tools.selectStep(CompressionPreset.side480);
       await pumpEventQueue();
-      expect(reported, hasLength(2));
+      expect(recorder.events, hasLength(2));
+      expect(
+        recorder.events,
+        everyElement(
+          isMpxEvent(op: EditOp.memoryFailed, fields: {'what': 'quality'}),
+        ),
+      );
       expect(driver.value.quality.step, CompressionPreset.side480);
     });
   });

@@ -250,11 +250,14 @@ final class PickerVideoDesk extends ChangeNotifier {
           Error.throwWithStackTrace(error, StackTrace.current);
         }
       }
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       session?.dispose();
       session = null;
       _hasFailed = true;
-      if (!_cancellation.isCancelled) onNotice(EditNotice$NotOpened(error));
+      if (!_cancellation.isCancelled) {
+        EditOp.notOpened.report(error, stackTrace, what: 'video');
+        onNotice(EditNotice$NotOpened(error));
+      }
     }
     if (session == null || _cancellation.isCancelled) {
       session?.dispose();
@@ -420,8 +423,11 @@ final class PickerVideoDesk extends ChangeNotifier {
       _savedStep = step;
       onSaved(result);
       return true;
-    } on Object catch (error) {
-      if (!_cancellation.isCancelled) onNotice(EditNotice$NotFinished(error));
+    } on Object catch (error, stackTrace) {
+      if (!_cancellation.isCancelled) {
+        EditOp.notFinished.report(error, stackTrace, what: 'video');
+        onNotice(EditNotice$NotFinished(error));
+      }
       return false;
     }
   }

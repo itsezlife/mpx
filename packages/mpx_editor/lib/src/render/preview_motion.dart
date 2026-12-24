@@ -283,14 +283,7 @@ final class MovingPicture {
       _isWaiting = false;
       _hasFailed = true;
       // It goes on standing still. The export asks again, and fails with it.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'mpx_editor',
-          context: ErrorDescription('while drawing a frame of host content'),
-        ),
-      );
+      EditOp.hostFailed.report(error, stackTrace, what: 'frame');
       if (!_isDisposed) _onChanged();
     } finally {
       if (_isDisposed) _release();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- An animation that could not be encoded is a diagnostics event,
+  `VideoDecodeOp.animationNotEncoded`.
 - `SoftwareAnimationEncoder`: short animations with transparency as WebM (VP9
   with alpha), held to a limit of bytes. An optional library of about 1 MB,
   bundled only with `animation_encoder: true` among the package's user defines;

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_video_decoder/src/animation/animation_encoding_vm.dart'
     if (dart.library.js_interop) 'package:mpx_video_decoder/src/animation/animation_encoding_js.dart';
+import 'package:mpx_video_decoder/src/diagnostics/video_decode_op.dart';
 
 /// [AnimationEncoder] over the package's own VP9 encoder: WebM with
 /// transparency, up to 2048 pixels a side and 1000 frames.
@@ -48,12 +49,28 @@ final class SoftwareAnimationEncoder implements AnimationEncoder {
     if (cancellation?.isCancelled ?? false) {
       throw const AnimationEncodeFailed(AnimationEncodeFailed.cancelled);
     }
-    return $encodeAnimation(
-      loopPath,
-      spec: spec,
-      outputPath: outputPath,
-      onProgress: onProgress,
-      cancellation: cancellation,
-    );
+    try {
+      return await $encodeAnimation(
+        loopPath,
+        spec: spec,
+        outputPath: outputPath,
+        onProgress: onProgress,
+        cancellation: cancellation,
+      );
+    } on AnimationEncodeFailed catch (error, stackTrace) {
+      switch (error.code) {
+        case AnimationEncodeFailed.cancelled || AnimationEncodeFailed.tooLarge:
+          break;
+        case final code:
+          MpxDiagnostics.current.emit(
+            MpxEventLevel.warning,
+            VideoDecodeOp.animationNotEncoded,
+            fields: () => {'code': code, 'frames': spec.length},
+            error: error,
+            stackTrace: stackTrace,
+          );
+      }
+      rethrow;
+    }
   }
 }

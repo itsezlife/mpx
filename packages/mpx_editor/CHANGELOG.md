@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Colour and curves on videos are offered: `EditReach` has reached them. The
+  enhance slider stays with photos.
+- What goes wrong in an edit is a diagnostics event, `EditOp`, also where the
+  edit goes on without it. It was a `FlutterError` before, or nothing.
+- **Breaking:** `EditReach.movingStickers` is gone: `MotionPolicy.isSupported`
+  says whether content moves in a result.
+- Done, taken back and tapped again at once: the first attempt no longer deletes
+  the user's own pictures in the second one's result.
 - **Breaking:** `EntityPicture` answers with a `HostPicture`: wrap an image in
   `HostPicture.still`. `HostPicture.animated` (a duration, a frame rate and a
   picture at a time) plays in the editor.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A frame that could not be read is a diagnostics event, `PlayerOp.frameNotRead`.
 - A player can change the colours of its video live, for an editor's preview:
   take its lease with `PlayerPool.lease(key, effects: true)` and set the values
   on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says

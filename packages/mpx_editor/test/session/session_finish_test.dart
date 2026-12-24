@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -267,10 +268,38 @@ void main() {
     });
   });
 
+  test('done again at once: the first one, late, leaves the pictures of the '
+      'second one alone', () async {
+    final driver = await SessionDriver.open();
+    final photo = driver.session.addAsset(await _png());
+    driver.session.entities.add(
+      EntityPick.photo(asset: photo, size: SourceSize(80, 60)),
+    );
+    final files = driver.fakeFiles;
+    // The still's bytes, then the picture's, for each.
+    files.hold = true;
+    driver.session.done();
+    await SessionDriver.until(() => files.held.length == 1);
+    files.held[0].complete();
+    await SessionDriver.until(() => files.held.length == 2);
+    driver.session.cancelDone();
+    expect(driver.session.done(), isTrue);
+    await SessionDriver.until(() => files.held.length == 3);
+    files.held[2].complete();
+    await SessionDriver.until(() => files.held.length == 4);
+    files.held[3].complete();
+    final closed = await driver.settled() as EditSessionState$Closed;
+    files.held[1].complete();
+    await SessionDriver.pump();
+    expect(driver.fakeFiles.files.keys.toSet(), closed.result!.files);
+    expect(closed.result!.files, contains(photo));
+  });
+
   group('a render that fails', () {
     test(
       'returns to editing with the reason, and can be tried again',
       () async {
+        final recorder = RecordingDiagnostics.install();
         final driver = await SessionDriver.open();
         driver.session.enter(EditTool.shapes);
         driver.addShape();
@@ -280,6 +309,14 @@ void main() {
 
         expect(await driver.settled(), isA<EditSessionState$Editing>());
         expect(driver.editing.failure, failure);
+        expect(
+          recorder.errors.single,
+          isMpxEvent(
+            op: EditOp.notFinished,
+            fields: {'what': 'session'},
+            error: failure,
+          ),
+        );
         expect(driver.editing.tool, EditTool.shapes);
         expect(driver.items, 1);
         expect(driver.fakeFiles.files, isEmpty);
