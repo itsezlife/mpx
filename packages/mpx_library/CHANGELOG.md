@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- `FileSource`: the files a user can browse inside the app. It offers
+  `FileRoot`s, each with a `FileReach` (walked, system picker, media
+  library) and a `FileRootAccess`, and lists a walked root's levels by page:
+  folders first, files by `FileSort`, hidden entries left out.
+  `PlatformFileSource.create(appFolder:)` gives Android's storage, app folder
+  and gallery, and iOS's gallery and system picker; `DirectoryFileSource`
+  offers a folder of the host's, `CombinedFileSource` joins sources.
+  `FakeFileSource` and `FileSourceContract` are in `testing.dart`. Events
+  under category `files` (`FilesOp`). The plugin declares no new permission.
 - `LibraryAsset.name`: the original's file name, read with the page. On
   iOS each asset also carries `byteSize` and `mimeType` now, from the
   resource `original` lends (the full-size render of an edit, named after

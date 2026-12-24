@@ -5,7 +5,9 @@
       READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_VISUAL_USER_SELECTED
       and READ_EXTERNAL_STORAGE (maxSdkVersion 32) itself; a host that saves
       to the gallery or Downloads on Android 9 and below declares
-      WRITE_EXTERNAL_STORAGE (maxSdkVersion 28); see the README.
+      WRITE_EXTERNAL_STORAGE (maxSdkVersion 28); a host whose file source
+      walks the storage declares READ_EXTERNAL_STORAGE (Android 10 and below)
+      or MANAGE_EXTERNAL_STORAGE (11 and above); see the README.
     -->
     <application>
         <!--
