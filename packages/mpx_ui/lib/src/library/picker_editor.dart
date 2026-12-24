@@ -9,6 +9,7 @@ import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/library/edited_keys.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_edit_state.dart';
+import 'package:mpx_ui/src/library/picker_video_desk.dart';
 
 /// The untouched original of an item, held while it is edited.
 @immutable
@@ -44,17 +45,25 @@ final class EditedPicture {
     required this.key,
     required this.descriptor,
     required this.size,
+    this.duration,
   });
 
-  /// The picture of [result]; null when the photo is as it was.
+  /// The picture of [result]; null when the item is as it was, and for a video
+  /// no picture could be read of.
   static EditedPicture? of(EditResult result) {
     final file = result.stillFile;
     if (file == null || result.recipe.isEmpty) return null;
     final key = EditedKeys.keyOf(file);
     final size = EditFrame.of(result.recipe).size;
+    final part = result.recipe.video;
     return EditedPicture(
       key: key,
       size: size,
+      duration: switch ((result.recipe.source.duration, part?.trim)) {
+        (null, _) => null,
+        (_, VideoTrim(:final duration)) => duration,
+        (final whole, null) => whole,
+      },
       descriptor: MediaDescriptor(
         key: key,
         kind: MediaKind.still,
@@ -75,6 +84,10 @@ final class EditedPicture {
   /// Its size in the original's pixels: exact, so it lies where the editor
   /// had it.
   final Size size;
+
+  /// How long an edited video is; null for a photo. The picture is then the
+  /// one that stands for the video, which stays a video wherever it shows.
+  final Duration? duration;
 }
 
 /// The page an edit is entered from: the picker's viewer.
@@ -113,6 +126,15 @@ abstract interface class PickerEditPage {
 /// So the page shows real files outside of the tools, and nothing has to be
 /// finished before the item is sent; wait for [settled] first.
 ///
+/// ## Videos
+///
+/// With [videoOf] videos are edited too. The page has their quick controls
+/// (the trim, the sound, the quality, the cover) at hand, so a video is open
+/// for as long as the page shows it ([show]): that is its [desk], one session
+/// the tools enter as well. What is changed counts at once, and its files
+/// follow; leaving the page loses none of it. A video that would be too large
+/// to send says so there, and [maySend] once more.
+///
 /// | | idle | opening | open | busy |
 /// | --- | --- | --- | --- | --- |
 /// | [enter] | yes (1) | | | |
@@ -148,6 +170,7 @@ final class PickerEditor {
     required this.sourceOf,
     required this.files,
     required this.encoder,
+    this.videoOf,
     this.scenario = EditScenario.attach,
     this.skin = const EditorSkin(),
     this.policy,
@@ -173,6 +196,14 @@ final class PickerEditor {
     CancellationToken cancellation,
   )
   sourceOf;
+
+  /// Gives a video with a surface for it ([PickerEditVideo.ofLibrary] for a
+  /// library's); null where videos go as they are.
+  final Future<PickerEditVideo> Function(
+    LibraryAsset asset,
+    CancellationToken cancellation,
+  )?
+  videoOf;
 
   /// Where the results go.
   final EditFiles files;
@@ -209,6 +240,13 @@ final class PickerEditor {
   );
   final ValueNotifier<Map<MediaKey, EditResult>> _results;
   final Map<MediaKey, EditedPicture> _pictures = {};
+  final _Signal _shown = _Signal();
+  final ValueNotifier<PickerVideoDesk?> _desk = ValueNotifier(null);
+  // The page's, and those that are still at their last files.
+  final Set<PickerVideoDesk> _desks = {};
+  // The files a desk's undo may bring back, deleted when it is over.
+  final Map<PickerVideoDesk, Set<RecipeAssetId>> _leftovers = {};
+  final Map<MediaKey, VideoEditRefusal$TooLarge> _refusals = {};
   final ValueNotifier<EditNotice?> _notice = ValueNotifier(null);
   Timer? _noticeEnd;
   Completer<void>? _settled;
@@ -233,14 +271,51 @@ final class PickerEditor {
   ValueListenable<EditNotice?> get notice => _notice;
 
   /// Completes when nothing is under way: [results] then has the last edit. At
-  /// once when idle.
-  Future<void> get settled =>
-      _state.value is PickerEditState$Idle || _isDisposed
-      ? Future.value()
-      : (_settled ??= Completer()).future;
+  /// once when idle. An edit whose files cannot be made is told of, and not in
+  /// the results.
+  Future<void> get settled async {
+    while (_state.value is! PickerEditState$Idle && !_isDisposed) {
+      await (_settled ??= Completer()).future;
+    }
+    if (_isDisposed) return;
+    await Future.wait([for (final desk in _desks) desk.save()]);
+  }
 
-  /// How the item [key] is shown; null when its photo is not edited.
+  /// The video on the page, open for its controls; null while the page shows
+  /// something else.
+  ValueListenable<PickerVideoDesk?> get desk => _desk;
+
+  /// Tells when an item is shown otherwise: by its [pictureOf] or [sizeOf].
+  Listenable get shown => _shown;
+
+  /// How the item [key] is shown; null when it is not edited.
   EditedPicture? pictureOf(MediaKey key) => _pictures[key];
+
+  /// The size the item [key] is shown at with its edit, in the original's
+  /// pixels: what is on the page is ahead of its files. Null when it is as it
+  /// was.
+  Size? sizeOf(MediaKey key) => switch (_deskOf(key)) {
+    PickerVideoDesk(isChanged: true, :final size?) => size,
+    PickerVideoDesk(isOpen: true) => null,
+    _ => _pictures[key]?.size,
+  };
+
+  PickerVideoDesk? _deskOf(MediaKey key) => switch (_desk.value) {
+    final desk? when desk.key == key => desk,
+    _ => null,
+  };
+
+  /// Whether the items [keys] can be sent as they are edited. When one is a
+  /// video that would be too large, the user is told and it is false.
+  bool maySend(Iterable<MediaKey> keys) {
+    for (final key in keys) {
+      if (_refusals[key] case final refusal?) {
+        tell(EditNotice$VideoRefused(refusal));
+        return false;
+      }
+    }
+    return true;
+  }
 
   /// Whether the photo [key] goes in high quality.
   bool photoHdOf(MediaKey key) => switch (_state.value) {
@@ -249,13 +324,14 @@ final class PickerEditor {
     _ => _results.value[key]?.settings.photoHd ?? false,
   };
 
-  /// What [asset] is for the tools; null for what is not edited here (yet): a
-  /// video, an animated picture.
-  EditSourceKind? kindOf(LibraryAsset asset) =>
-      asset.kind == LibraryAssetKind.photo &&
-          !asset.has(LibraryAssetSubtype.animated)
-      ? EditSourceKind.photo
-      : null;
+  /// What [asset] is for the tools; null for what is not edited here: an
+  /// animated picture, and a video without [videoOf].
+  EditSourceKind? kindOf(LibraryAsset asset) => switch (asset.kind) {
+    _ when asset.has(LibraryAssetSubtype.animated) => null,
+    LibraryAssetKind.photo => EditSourceKind.photo,
+    LibraryAssetKind.video when videoOf != null => EditSourceKind.video,
+    _ => null,
+  };
 
   /// The tools of [asset] under [policy]; empty when it goes as it is.
   Set<EditTool> toolsFor(LibraryAsset asset, EditPolicy policy) =>
@@ -268,9 +344,28 @@ final class PickerEditor {
         null => const {},
       };
 
-  /// Whether [asset] has a choice of quality under [policy].
+  /// The tools a page's row has a button for: those of [toolsFor] but for the
+  /// quick controls of a video, which the page has at hand.
+  Set<EditTool> entriesFor(LibraryAsset asset, EditPolicy policy) => {
+    for (final tool in toolsFor(asset, policy))
+      if (EditMode.of(tool) != EditMode.video) tool,
+  };
+
+  /// Whether the page of [asset] has a video's quick controls under [policy].
+  /// Not for one that could not be opened.
+  bool hasControls(LibraryAsset asset, EditPolicy policy) =>
+      kindOf(asset) == EditSourceKind.video &&
+      !scenario.frame.isLocked &&
+      !(_deskOf(PickerCaptureKeys.keyOf(asset))?.hasFailed ?? false) &&
+      toolsFor(
+        asset,
+        policy,
+      ).any((tool) => EditMode.of(tool) == EditMode.video);
+
+  /// Whether the photo [asset] has a choice of quality under [policy].
   bool offersPhotoHd(LibraryAsset asset, EditPolicy policy) =>
       scenario.hdOutput != null &&
+      kindOf(asset) == EditSourceKind.photo &&
       toolsFor(asset, policy).contains(EditTool.quality);
 
   /// Stops what is under way without a result and releases the editor. No file
@@ -280,6 +375,13 @@ final class PickerEditor {
     if (_visit case final visit?) _end(visit);
     _isDisposed = true;
     _noticeEnd?.cancel();
+    _desk.dispose();
+    for (final desk in {..._desks}) {
+      desk
+        ..removeListener(_onDesk)
+        ..dispose();
+    }
+    _shown.dispose();
     _state.dispose();
     _results.dispose();
     _notice.dispose();
@@ -301,13 +403,17 @@ final class PickerEditor {
         isTyping ||
         scenario.frame.isLocked ||
         EditMode.of(tool) == null ||
-        !toolsFor(asset, policy).contains(tool)) {
+        !entriesFor(asset, policy).contains(tool)) {
       return false;
     }
     final visit = _Visit(asset, policy, page);
     if (!page.hold(() => _back(visit))) return false;
     visit.isHolding = true;
     _begin(visit, PickerEditState$Opening(visit.key, tool));
+    if (kindOf(asset) == EditSourceKind.video) {
+      show(asset, policy: policy);
+      visit.desk = _desk.value;
+    }
     unawaited(_open(visit, tool, timing ?? skin.timing));
     return true;
   }
@@ -321,7 +427,15 @@ final class PickerEditor {
 
   bool _back(_Visit visit) {
     if (visit.isOver) return false;
-    if (visit.surface case final surface?) return surface.back();
+    if (visit.surface case final surface?) {
+      // The tool is left: the visit is over in a moment, the desk is not.
+      if (visit.desk != null &&
+          surface.value.isResting &&
+          surface.value.tool == null) {
+        return true;
+      }
+      return surface.back();
+    }
     if (_state.value is! PickerEditState$Opening) return false;
     _end(visit);
     return true;
@@ -367,13 +481,16 @@ final class PickerEditor {
       null,
     );
     _begin(visit, PickerEditState$Busy(key));
+    // One session at a time makes the results of an item.
+    if (_deskOf(key) != null) show(null, policy: visit.policy);
     try {
-      visit.source = await sourceOf(asset, visit.cancellation);
+      await _deskEnds(key);
+      final item = await _itemOf(visit, kind);
       if (!visit.isOver && context.mounted) {
         final last = _results.value[key];
         final result = await MediaEditor.open(
           context,
-          item: EditItem.photo(visit.source!.photo, kind: kind),
+          item: item,
           scenario: scenario,
           files: files,
           encoder: encoder,
@@ -389,7 +506,7 @@ final class PickerEditor {
         if (result != null) _take(visit, result);
       }
     } on Object catch (error) {
-      if (!visit.isOver) _tell(EditNotice$NotOpened(error));
+      if (!visit.isOver) tell(EditNotice$NotOpened(error));
     }
     _end(visit);
     return _isDisposed ? null : _results.value[key];
@@ -400,20 +517,127 @@ final class PickerEditor {
   void drop(MediaKey key) {
     if (_isDisposed) return;
     if (_visit case final visit? when visit.key == key) _end(visit);
+    final policy = _deskOf(key) == null ? null : _deskPolicy;
+    for (final desk in {..._desks}) {
+      if (desk.key == key) desk.discard();
+    }
+    final asset = _deskOf(key)?.asset;
+    if (asset != null) _desk.value = null;
     if (_results.value.containsKey(key)) _store(key, null);
+    _refusals.remove(key);
+    // It is on the page still, as it was.
+    if (asset != null) show(asset, policy: policy!);
   }
 
-  /// The [page] goes: what is open on it ends without a result, if it was not
-  /// finished yet.
+  /// The [page] goes: a tool open on it ends without a result, and what the
+  /// user finished is made without the page. So is what was changed with a
+  /// video's quick controls.
   void leave(PickerEditPage page) {
     if (_visit case final visit? when identical(visit.page, page)) {
-      // The quality is made without the page.
-      if (_state.value is PickerEditState$Busy) {
-        visit.page = null;
-      } else {
-        _end(visit);
+      final session = visit.surface?.session;
+      switch (_state.value) {
+        // The quality is made without the page.
+        case PickerEditState$Busy():
+          visit.page = null;
+        // The tool was accepted; its result is on its way, or begins now.
+        case PickerEditState$Open()
+            when visit.desk == null &&
+                visit.endsItself &&
+                (session!.value is EditSessionState$Finishing ||
+                    _isAccepted(session) && session.done()):
+          visit
+            ..page = null
+            ..isHolding = false;
+          _state.value = PickerEditState$Busy(visit.key);
+        case _:
+          _end(visit);
       }
     }
+    if (_desk.value != null) show(null, policy: _deskPolicy!);
+  }
+
+  static bool _isAccepted(EditSession session) => switch (session.value) {
+    EditSessionState$Editing(tool: null, :final hasChanges) => hasChanges,
+    _ => false,
+  };
+
+  // --- The video on the page --------------------------------------------------
+
+  EditPolicy? _deskPolicy;
+
+  /// The page rests on [asset], or on nothing: a video with quick controls
+  /// under [policy] is opened for them, and the one before is saved and given
+  /// back. The same one again changes nothing. Not during a build.
+  void show(LibraryAsset? asset, {required EditPolicy policy}) {
+    if (_isDisposed) return;
+    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
+    final last = _desk.value;
+    if (last?.key == key) return;
+    final opens =
+        asset != null &&
+        kindOf(asset) == EditSourceKind.video &&
+        toolsFor(asset, policy).isNotEmpty;
+    final next = opens ? _deskFor(asset, policy) : null;
+    _deskPolicy = policy;
+    _desk.value = next;
+    if (last != null) unawaited(last.close());
+    _shown.tell();
+  }
+
+  PickerVideoDesk _deskFor(LibraryAsset asset, EditPolicy policy) {
+    final key = PickerCaptureKeys.keyOf(asset);
+    // Paged back at once: the last one makes the edit this one begins with.
+    final before = _deskEnds(key);
+    final desk = PickerVideoDesk(
+      asset: asset,
+      slots: slots,
+      onNotice: tell,
+      onSaved: (result) => _store(key, result),
+      open: (cancellation) async {
+        await before;
+        return videoOf!(asset, cancellation);
+      },
+      sessionOf: (video) => _sessionOver(
+        EditItem.video(
+          surface: video.surface,
+          source: video.source,
+          sourceBytes: video.sourceBytes,
+        ),
+        key,
+        policy,
+      ),
+    )..addListener(_onDesk);
+    _desks.add(desk);
+    unawaited(
+      desk.closed.then((_) {
+        if (!_desks.remove(desk) || _isDisposed) return;
+        desk
+          ..removeListener(_onDesk)
+          ..dispose();
+        _delete(
+          {
+            ...?_leftovers.remove(desk),
+          }.difference(_results.value[key]?.files ?? const {}),
+        );
+      }),
+    );
+    return desk;
+  }
+
+  Future<void> _deskEnds(MediaKey key) => Future.wait([
+    for (final desk in _desks)
+      if (desk.key == key) desk.closed,
+  ]);
+
+  void _onDesk() {
+    if (_desk.value case final desk? when desk.isOpen) {
+      if (desk.refusal case final refusal?) {
+        _refusals[desk.key] = refusal;
+      } else {
+        _refusals.remove(desk.key);
+      }
+    }
+    _shown.tell();
   }
 
   // --- A visit ----------------------------------------------------------------
@@ -427,6 +651,10 @@ final class PickerEditor {
   void _end(_Visit visit) {
     // Something came after it was over.
     if (visit.isOver) return visit.dispose();
+    if (visit.desk?.isInTool ?? false) {
+      visit.surface?.session.cancelTool();
+      visit.desk!.isInTool = false;
+    }
     visit
       ..isOver = true
       ..cancellation.cancel();
@@ -443,16 +671,35 @@ final class PickerEditor {
       ..scheduleFrame();
   }
 
-  EditSession _sessionOf(_Visit visit) {
-    final last = _results.value[visit.key];
+  Future<EditItem> _itemOf(_Visit visit, EditSourceKind kind) async {
+    if (kind == EditSourceKind.video) {
+      final video = visit.video = await videoOf!(
+        visit.asset,
+        visit.cancellation,
+      );
+      return EditItem.video(
+        surface: video.surface,
+        source: video.source,
+        sourceBytes: video.sourceBytes,
+      );
+    }
+    final source = visit.source = await sourceOf(
+      visit.asset,
+      visit.cancellation,
+    );
+    return EditItem.photo(source.photo, kind: kind);
+  }
+
+  EditSession _sessionOver(EditItem item, MediaKey key, EditPolicy policy) {
+    final last = _results.value[key];
     return EditSession(
-      item: EditItem.photo(visit.source!.photo, kind: kindOf(visit.asset)!),
-      brief: visit.policy.briefFor(scenario, kindOf(visit.asset)!),
+      item: item,
+      brief: policy.briefFor(scenario, item.kind),
       files: files,
       encoder: encoder,
       saved: last?.encoded,
       settings: last?.settings ?? const ExportSettings(),
-      policy: visit.policy.session,
+      policy: policy.session,
       entityPicture: entityPicture,
       memory: memory,
       textLook: textLook,
@@ -461,9 +708,15 @@ final class PickerEditor {
 
   // The session of [visit], loaded; null when the visit ended first.
   Future<EditSession?> _load(_Visit visit) async {
-    visit.source = await sourceOf(visit.asset, visit.cancellation);
+    if (visit.desk case final desk?) {
+      if (await desk.opened) return visit.isOver ? null : desk.session;
+      // The desk said why.
+      if (!visit.isOver) _end(visit);
+      return null;
+    }
+    final item = await _itemOf(visit, EditSourceKind.photo);
     if (visit.isOver) return null;
-    final session = visit.session = _sessionOf(visit);
+    final session = visit.session = _sessionOver(item, visit.key, visit.policy);
     await session.loaded;
     if (visit.isOver) return null;
     if (session.value case EditSessionState$Failed(:final error)) {
@@ -483,12 +736,17 @@ final class PickerEditor {
       await visit.page?.whenAtRest();
     } on Object catch (error) {
       if (!visit.isOver) {
-        _tell(EditNotice$NotOpened(error));
+        tell(EditNotice$NotOpened(error));
         _end(visit);
       }
       return visit.dispose();
     }
     if (session == null || visit.isOver) return visit.dispose();
+    if (visit.desk case final desk?) {
+      desk
+        ..back()
+        ..isInTool = true;
+    }
     final surface = visit.surface = EditSurfaceController(
       session: session,
       slots: slots,
@@ -498,14 +756,14 @@ final class PickerEditor {
     );
     unawaited(surface.ended.then((result) => _land(visit, result)));
     if (!surface.enter(tool)) return _end(visit);
-    surface.addListener(() => _follow(visit));
-    session.addListener(() => _follow(visit));
+    visit.listen(() => _follow(visit));
     _state.value = PickerEditState$Open(visit.key, surface);
   }
 
   void _follow(_Visit visit) {
+    if (visit.isOver) return;
     final surface = visit.surface!;
-    if (visit.isOver || surface.isOver) return;
+    if (surface.isOver) return;
     switch (surface.session.value) {
       case EditSessionState$Finishing():
         visit.isFinishing = true;
@@ -521,14 +779,17 @@ final class PickerEditor {
         );
       case EditSessionState$Editing(tool: null) when visit.endsItself:
         // Not within the surface's own step.
-        scheduleMicrotask(() => _leave(visit));
+        scheduleMicrotask(
+          () =>
+              unawaited(visit.desk == null ? _leave(visit) : _leaveDesk(visit)),
+        );
       case _:
         break;
     }
   }
 
   // The tool was left and the picture is back in its place: the edit is made.
-  void _leave(_Visit visit) {
+  Future<void> _leave(_Visit visit) async {
     final surface = visit.surface!;
     if (visit.isOver || surface.isOver || !visit.endsItself) return;
     final EditSurfaceController(:value, :session) = surface;
@@ -540,6 +801,21 @@ final class PickerEditor {
         session.discard();
       }
     }
+  }
+
+  // As [_leave], for a video: its session goes on under the page's controls.
+  Future<void> _leaveDesk(_Visit visit) async {
+    final surface = visit.surface!;
+    if (visit.isOver || !surface.value.isResting) return;
+    if (surface.value.tool != null || !visit.desk!.isInTool) return;
+    visit.desk!.isInTool = false;
+    // The page has the size of the new crop in one frame, and its canvas the
+    // place of the picture in the next.
+    for (var i = 0; i < 2; i++) {
+      SchedulerBinding.instance.scheduleFrame();
+      await SchedulerBinding.instance.endOfFrame;
+    }
+    _end(visit);
   }
 
   // The surface stays until the page shows what it shows.
@@ -586,7 +862,7 @@ final class PickerEditor {
         _take(visit, result);
       }
     } on Object catch (error) {
-      if (!visit.isOver) _tell(EditNotice$NotFinished(error));
+      if (!visit.isOver) tell(EditNotice$NotFinished(error));
     }
     _end(visit);
   }
@@ -601,8 +877,13 @@ final class PickerEditor {
 
   void _store(MediaKey key, EditResult? made) {
     final old = _results.value[key];
-    // As it goes without the editor: nothing to keep.
-    final result = made != null && made.recipe.isEmpty && !made.settings.photoHd
+    // As it goes without the editor: nothing to keep. A video without an edit
+    // has a result only for the quality the user chose.
+    final result =
+        made != null &&
+            made.recipe.isEmpty &&
+            made.recipe.source.duration == null &&
+            !made.settings.photoHd
         ? null
         : made;
     _keepPicture(key, result);
@@ -611,9 +892,17 @@ final class PickerEditor {
         if (other != key) other: value,
       key: ?result,
     });
-    _delete(
-      {...?old?.files, ...?made?.files}.difference(result?.files ?? const {}),
-    );
+    final gone = {
+      ...?old?.files,
+      ...?made?.files,
+    }.difference(result?.files ?? const {});
+    final desk = _desks.where((desk) => desk.key == key).lastOrNull;
+    if (desk == null) {
+      _delete(gone);
+    } else {
+      (_leftovers[desk] ??= {}).addAll(gone);
+    }
+    _shown.tell();
     onChanged?.call(key, result);
   }
 
@@ -645,7 +934,8 @@ final class PickerEditor {
 
   // --- Notices ----------------------------------------------------------------
 
-  void _tell(EditNotice notice) {
+  /// Shows [notice] on the page, in place of the one that is up.
+  void tell(EditNotice notice) {
     if (_isDisposed) return;
     _noticeEnd?.cancel();
     _notice.value = notice;
@@ -670,6 +960,9 @@ final class _Visit {
   PickerEditPage? page;
 
   PickerEditSource? source;
+  PickerEditVideo? video;
+  // The video on the page, whose session the visit is in; the editor's.
+  PickerVideoDesk? desk;
   EditSession? session;
   EditSurfaceController? surface;
 
@@ -678,14 +971,44 @@ final class _Visit {
   bool endsItself = true;
   bool isOver = false;
 
+  VoidCallback? _listener;
+
+  void listen(VoidCallback listener) {
+    _listener = listener;
+    surface!
+      ..addListener(listener)
+      ..session.addListener(listener);
+  }
+
   // Again for what came after it was over.
   void dispose() {
     if (!isOver) return;
+    if (_listener case final listener?) {
+      // A desk's session goes on.
+      surface?.session.removeListener(listener);
+      _listener = null;
+    }
     surface?.dispose();
     surface = null;
     session?.dispose();
     session = null;
     source?.onRelease?.call();
     source = null;
+    video?.onRelease?.call();
+    video = null;
+  }
+}
+
+final class _Signal extends ChangeNotifier {
+  bool _isDisposed = false;
+
+  void tell() {
+    if (!_isDisposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 }

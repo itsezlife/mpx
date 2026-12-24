@@ -20,6 +20,7 @@ import 'package:mpx_ui/src/library/picker_edit_state.dart';
 import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/library/picker_strip_controller.dart';
+import 'package:mpx_ui/src/library/picker_video_desk.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 import 'package:mpx_ui/src/viewer/media_viewer.dart';
@@ -50,7 +51,7 @@ final class LibraryGallerySource extends ChangeNotifier
     this.editor,
   }) : _items = PickerItems(pages, captures: captures) {
     _items.addListener(notifyListeners);
-    editor?.results.addListener(notifyListeners);
+    editor?.shown.addListener(notifyListeners);
   }
 
   /// The album's pages.
@@ -91,12 +92,29 @@ final class LibraryGallerySource extends ChangeNotifier
   GalleryItem? itemAt(int index) {
     final asset = _items.assetAt(index);
     if (asset == null) return null;
-    return itemOf(asset, editor?.pictureOf(PickerCaptureKeys.keyOf(asset)));
+    final key = PickerCaptureKeys.keyOf(asset);
+    return itemOf(
+      asset,
+      editor?.pictureOf(key),
+      editedSize: editor?.sizeOf(key),
+    );
   }
 
-  /// [asset] as the viewer shows it: its [edited] picture, or as it is.
-  GalleryItem itemOf(LibraryAsset asset, EditedPicture? edited) {
-    if (edited != null) {
+  /// The asset whose key is [key], when it is read.
+  LibraryAsset? assetOf(MediaKey key) => switch (_items.indexOf(key)) {
+    final index? => _items.assetAt(index),
+    null => null,
+  };
+
+  /// [asset] as the viewer shows it: its [edited] picture, or as it is. An
+  /// edited video stays one, with that picture for its poster; [editedSize]
+  /// is its size where that is ahead of the picture.
+  GalleryItem itemOf(
+    LibraryAsset asset,
+    EditedPicture? edited, {
+    Size? editedSize,
+  }) {
+    if (edited != null && edited.duration == null) {
       return GalleryItem(
         edited.key,
         size: edited.size,
@@ -112,9 +130,12 @@ final class LibraryGallerySource extends ChangeNotifier
           GalleryMediaKind.animation,
         _ => GalleryMediaKind.photo,
       },
-      size: size == null
-          ? null
-          : Size(size.width.toDouble(), size.height.toDouble()),
+      size:
+          editedSize ??
+          edited?.size ??
+          (size == null
+              ? null
+              : Size(size.width.toDouble(), size.height.toDouble())),
       descriptor: PickerCaptureKeys.descriptorOf(
         asset,
         thumbnailPixels: thumbnailPixels,
@@ -122,6 +143,7 @@ final class LibraryGallerySource extends ChangeNotifier
       // A capture's own still (a recording's first frame): a capture has
       // no library thumbnail to stand in while its player starts.
       standIn: PickerCaptureKeys.standInOf(asset),
+      poster: edited?.descriptor,
     );
   }
 
@@ -132,7 +154,7 @@ final class LibraryGallerySource extends ChangeNotifier
 
   @override
   void dispose() {
-    editor?.results.removeListener(notifyListeners);
+    editor?.shown.removeListener(notifyListeners);
     _items
       ..removeListener(notifyListeners)
       ..dispose();
@@ -345,6 +367,13 @@ abstract final class PickerViewer {
     // (a video's seek bar) stand above it.
     final bar = ValueNotifier<double>(0);
     final editor = source.editor;
+    final host = editor?.videoOf == null
+        ? null
+        : PickerVideoHost(
+            editor!,
+            assetOf: source.assetOf,
+            policy: EditPolicyScope.resolve(context, policy: editor.policy),
+          );
     // The route is not under the pusher's scope.
     final editPolicy = context
         .getInheritedWidgetOfExactType<EditPolicyScope>()
@@ -400,6 +429,7 @@ abstract final class PickerViewer {
                           onIndexChanged?.call(value);
                         },
                         onClosed: () => Navigator.of(routeContext).pop(),
+                        videoHost: host,
                       ),
                     ),
                     if (editor != null)
@@ -653,6 +683,12 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
     if (_editor case final editor?) {
       editor.state.addListener(_onEdit);
       FocusManager.instance.addListener(_onFocus);
+      if (editor.videoOf != null) {
+        widget.index.addListener(_onItem);
+        widget.source.addListener(_onItem);
+        widget.viewer?.addListener(_onItem);
+        SchedulerBinding.instance.addPostFrameCallback((_) => _onItem());
+      }
     }
     // In with the viewer's open: from nothing, over the same 200 ms.
     _onViewer();
@@ -674,6 +710,9 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
       FocusManager.instance.removeListener(_onFocus);
       editor.state.removeListener(_onEdit);
       _surfaceBars?.removeListener(_onBars);
+      widget.index.removeListener(_onItem);
+      widget.source.removeListener(_onItem);
+      widget.viewer?.removeListener(_onItem);
       editor
         ..isTyping = false
         ..leave(_page);
@@ -685,6 +724,29 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
     widget.viewer?.removeListener(_onViewer);
     _fade.dispose();
     super.dispose();
+  }
+
+  bool _isSettling = false;
+
+  // The video the page rests on is opened for its controls once nothing moves:
+  // reading its frames would cost the swipe some of its own.
+  void _onItem() {
+    final viewer = widget.viewer;
+    if (_isSettling || !mounted) return;
+    if (viewer != null && (!viewer.isAttached || !viewer.isOpen)) return;
+    _isSettling = true;
+    unawaited(_settle(viewer));
+  }
+
+  Future<void> _settle(ViewerController? viewer) async {
+    await viewer?.whenAtRest();
+    _isSettling = false;
+    if (!mounted || viewer != null && !viewer.isOpen) return;
+    final editor = _editor!;
+    editor.show(
+      widget.source.assetAt(widget.index.value),
+      policy: EditPolicyScope.resolve(context, policy: editor.policy),
+    );
   }
 
   // Where the fade heads; the controller tells of every change (an index,
@@ -721,6 +783,7 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
       final asset = widget.source.assetAt(index);
       final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
       if (key != null) _indexOf[key] = index;
+      _followControls(asset);
       final order = key == null ? null : widget.selection.orderOf(key);
       final count = widget.selection.keys.length;
       final item = PickerViewerItem(
@@ -777,16 +840,21 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
     builder: (context) {
       if (asset == null) return const SizedBox.shrink();
       final policy = EditPolicyScope.resolve(context, policy: editor.policy);
-      final tools = editor.toolsFor(asset, policy);
+      final tools = editor.entriesFor(asset, policy);
       if (tools.isEmpty) return const SizedBox.shrink();
       final key = PickerCaptureKeys.keyOf(asset);
       return ListenableBuilder(
-        listenable: Listenable.merge([editor.state, editor.results]),
+        listenable: Listenable.merge([editor.state, editor.shown]),
         builder: (context, _) => editor.skin.buildEntryRow(
           context,
           EditEntryRow.of(
             tools,
-            recipe: editor.results.value[key]?.recipe,
+            recipe: switch (editor.desk.value) {
+              PickerVideoDesk(key: final open, :final session?)
+                  when open == key =>
+                session.recipe.value,
+              _ => editor.results.value[key]?.recipe,
+            },
             onEnter: (tool) => editor.enter(
               asset,
               tool,
@@ -810,6 +878,71 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
       );
     },
   );
+
+  // The info line: what will be sent of a video that is open, else what the
+  // item is. It stands while a handle is held, for the line comes in with a
+  // movement of its own.
+  Widget _withSubtitle(
+    LibraryAsset? asset,
+    Widget Function(String? subtitle) build,
+  ) {
+    if (asset == null || !widget.policy.viewerInfoLine) return build(null);
+    if (widget.subtitleOf case final subtitleOf?) {
+      return build(subtitleOf(asset));
+    }
+    return switch (_editor?.desk.value) {
+      PickerVideoDesk(:final key, session: EditSession(:final video?))
+          when key == PickerCaptureKeys.keyOf(asset) =>
+        ListenableBuilder(
+          listenable: video,
+          builder: (context, _) {
+            if (video.value.phase is! VideoEditPhase$Dragging) {
+              _videoLine = EditorLabels.videoLine(video.value.output);
+            }
+            return build(_videoLine);
+          },
+        ),
+      _ => build(PickerViewer.videoInfo(asset)),
+    };
+  }
+
+  String? _videoLine;
+
+  // A video's quick controls stand on the bars. Their place is there from the
+  // start, so nothing moves as the video opens, and it goes while the user
+  // types.
+  double _controlsExtent(LibraryAsset? asset) => switch (_editor) {
+    final editor?
+        when asset != null &&
+            !_isTyping &&
+            editor.hasControls(
+              asset,
+              EditPolicyScope.resolve(context, policy: editor.policy),
+            ) =>
+      editor.skin.videoExtent,
+    _ => 0,
+  };
+
+  Widget _videoControls(PickerEditor editor, LibraryAsset asset) =>
+      ListenableBuilder(
+        listenable: editor.shown,
+        builder: (context, _) => switch (editor.desk.value) {
+          PickerVideoDesk(:final key, :final controls?)
+              when key == PickerCaptureKeys.keyOf(asset) =>
+            EditorTextRoot.wrap(
+              context,
+              TweenAnimationBuilder<double>(
+                key: ObjectKey(controls.video),
+                tween: Tween(begin: 0, end: 1),
+                duration: PickerViewerChrome.fadeDuration,
+                builder: (context, share, child) =>
+                    Opacity(opacity: share, child: child),
+                child: editor.skin.buildVideoControls(context, controls),
+              ),
+            ),
+          _ => const SizedBox.shrink(),
+        },
+      );
 
   // The slot with the row on it, for a slot that holds the bottom: the row
   // goes while the user types, and leaves its place to the keyboard's dock.
@@ -891,16 +1024,13 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
                       end: _counterEnd + 40,
                       top: 0,
                       bottom: 0,
-                      child: _BarTitle(
-                        title: widget.title,
-                        subtitle: switch (item.asset) {
-                          final asset? when policy.viewerInfoLine =>
-                            (widget.subtitleOf ?? PickerViewer.videoInfo)(
-                              asset,
-                            ),
-                          _ => null,
-                        },
-                        tokens: tokens,
+                      child: _withSubtitle(
+                        item.asset,
+                        (subtitle) => _BarTitle(
+                          title: widget.title,
+                          subtitle: subtitle,
+                          tokens: tokens,
+                        ),
                       ),
                     ),
                     PositionedDirectional(
@@ -988,6 +1118,14 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
           ],
         ),
       ),
+      if (_controls > 0)
+        Positioned(
+          left: MediaQuery.viewPaddingOf(context).left,
+          right: MediaQuery.viewPaddingOf(context).right,
+          bottom: _bottomBar + _barLift(context),
+          height: _controls,
+          child: _videoControls(_editor!, item.asset!),
+        ),
       // The host's bottom bar (a caption field and a send button), from the
       // screen's bottom: on the keyboard while it is up, at the safe area
       // when it is down, whichever is higher on every frame of the
@@ -1051,7 +1189,22 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
 
   void _bottomHeight(double height) {
     if (height != _bottomBar && mounted) setState(() => _bottomBar = height);
-    widget.onBottomHeight?.call(height + _barLift(context));
+    _tellHeight();
+  }
+
+  double _controls = 0;
+
+  void _tellHeight() =>
+      widget.onBottomHeight?.call(_bottomBar + _barLift(context) + _controls);
+
+  // The controls come and go with the items.
+  void _followControls(LibraryAsset? asset) {
+    final extent = _controlsExtent(asset);
+    if (extent == _controls) return;
+    _controls = extent;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _tellHeight();
+    });
   }
 
   // The scrims the chrome stands on, from the screen's edges, under the
@@ -1061,7 +1214,9 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
   List<Widget> _scrims(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
     final top = padding.top * 1.5 + _barHeight;
-    final bottom = _barLift(context) + _bottomBar / 2 + 20;
+    final bottom = _controls > 0
+        ? _barLift(context) + _bottomBar + _controls
+        : _barLift(context) + _bottomBar / 2 + 20;
     return [
       Positioned(
         top: 0,
@@ -1379,7 +1534,7 @@ class _SelectedStripState extends State<_SelectedStrip> {
     final duration = switch (asset) {
       LibraryAsset(kind: LibraryAssetKind.video, :final duration?)
           when !asset.has(LibraryAssetSubtype.live) =>
-        duration,
+        edited?.duration ?? duration,
       _ => null,
     };
     return Transform.scale(
@@ -1414,11 +1569,11 @@ class _SelectedStripState extends State<_SelectedStrip> {
                   bottom: 0,
                   height: 16,
                   child: _StripDuration(duration),
-                )
-              else if (edited != null)
+                ),
+              if (edited != null)
                 PositionedDirectional(
                   start: 3,
-                  bottom: 3,
+                  bottom: duration == null ? 3 : 19,
                   width: 18,
                   height: 18,
                   child: DecoratedBox(

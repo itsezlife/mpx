@@ -491,6 +491,7 @@ class _PreviewItem extends StatelessWidget {
                         tokens: tokens,
                         labels: labels,
                         edited: edited != null,
+                        duration: edited?.duration,
                       ),
                     PositionedDirectional(
                       top: 0,

@@ -386,7 +386,12 @@ class ViewerVideoControls extends StatefulWidget {
     this.pauseIcon,
     this.playPauseIcon,
     this.settingsIcon,
+    this.hasBar = true,
   });
+
+  /// Whether the seek bar is there; not where the host shows a timeline of its
+  /// own.
+  final bool hasBar;
 
   /// The play button's icon in both states, built with the play state; it
   /// takes the place of [playIcon] and [pauseIcon], which it overrides. It
@@ -708,7 +713,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
                     children: [
                       if (_seek.preview case final preview?)
                         _previewBox(preview),
-                      _bar(state),
+                      if (widget.hasBar) _bar(state),
                     ],
                   ),
                 ),
