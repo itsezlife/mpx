@@ -37,15 +37,29 @@
 /// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
 /// on a platform; its `outcomeOf` answers what a tap, a long press, a
 /// returned system pick or back does in a `FileBrowserState`.
+/// `FileBrowserController` is the headless browser over a file source, recent
+/// files and a host's search: the stack of levels, the search, the sort and
+/// what is picked, each a listenable of its own. The picks go into a
+/// `FileBrowserSelection` (`OrderedFileSelection` by default), and what
+/// concerns the host comes to it as a `FileBrowserEvent`.
 library;
 
 export 'src/feed/feed_clip.dart';
 export 'src/feed/feed_list_view.dart';
 export 'src/feed/feed_pager_view.dart';
 export 'src/files/file_badge.dart';
+export 'src/files/file_browser_controller.dart';
+export 'src/files/file_browser_event.dart';
+export 'src/files/file_browser_level.dart';
+export 'src/files/file_browser_op.dart';
 export 'src/files/file_browser_policy.dart';
+export 'src/files/file_browser_recents.dart' hide FileRecentsReader;
+export 'src/files/file_browser_search.dart'
+    hide FileSearchReader, FileSearchScope;
+export 'src/files/file_browser_selection.dart';
 export 'src/files/file_browser_taps.dart';
 export 'src/files/file_level_transition.dart';
+export 'src/files/file_pick.dart';
 export 'src/files/file_row.dart';
 export 'src/files/file_row_style.dart';
 export 'src/files/file_size_labels.dart';

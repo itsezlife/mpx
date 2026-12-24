@@ -220,9 +220,38 @@ FileRow(
 - A disabled row is dimmed and still reports its taps, so its owner can say
   why the file is refused. `trailing` takes its own taps (a remove button).
 
+## File browser
+
+`FileBrowserController` is the browser without its widgets:
+
+```dart
+final browser = FileBrowserController(
+  source: files,                        // a FileSource
+  intake: intake,                       // the system file picker
+  selection: OrderedFileSelection(cap: 10),
+  recents: recents,                     // the preferred source first
+  search: hostSearch,                   // a FileSearchSource, optional
+  policy: FileBrowserPolicy.forPlatform(defaultTargetPlatform),
+  onEvent: (event) => switch (event) {
+    FileBrowserEvent$Delivered(:final picks) => finish(picks),
+    FileBrowserEvent$Refused(:final reason) => explain(reason),
+    _ => null,
+  },
+);
+```
+
+- `open` a root, `enter` a folder, `back` out: it closes the search, then
+  leaves a level, and answers false when back is the host's.
+- `tap`, `longPress`, `select` and `tapAsset` do what the policy's table says
+  and answer the outcome. On `offerSelect` the host shows a menu.
+- Each part (`levels`, `recents`, `search`, `sort`, `selecting`, ...) is a
+  listenable of its own.
+- A host with a selection of its own implements `FileBrowserSelection`.
+
 ## Docs
 
 - [Spec](../../docs/spec.md)
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
 - [ADR 0006](../../docs/adr/0006-viewer.md)
 - [Library, intake, preparation and picking (ADR 0011)](../../docs/adr/0011-library-and-picking.md)
+- [File browser (ADR 0014)](../../docs/adr/0014-file-browser.md)
