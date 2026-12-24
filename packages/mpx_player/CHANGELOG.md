@@ -6,6 +6,8 @@
   take its lease with `PlayerPool.lease(key, effects: true)` and set the values
   on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says
   which tools it draws. Players without the wish are made as before.
+- iOS and macOS: a frame read from an HDR video has the player's colours; it
+  used to be a little darker.
 - The playhead no longer trails the player by up to a tenth of a second in
   the first half second of playback (Apple reports playing before it moves);
   a pause or a short loop there showed it jump.

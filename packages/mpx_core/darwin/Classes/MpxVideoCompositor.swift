@@ -193,12 +193,13 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
     // A device that cannot draw says so here, not on every frame.
     _ = try MpxVideoRenderer.shared.get()
     let composition = AVMutableVideoComposition()
-    composition.customVideoCompositorClass =
-      track.isHDR ? MpxHDRVideoCompositor.self : MpxVideoCompositor.self
     composition.renderSize = size
-    // With colours named, an HDR frame would come converted: see
-    // [MpxHDRVideoCompositor], which names them on the frames it returns.
-    if !track.isHDR {
+    if #available(iOS 16, *), track.isHDR {
+      // It names the colours on the frames it returns: with colours named
+      // here an HDR frame would come converted.
+      composition.customVideoCompositorClass = MpxHDRVideoCompositor.self
+    } else {
+      composition.customVideoCompositorClass = MpxVideoCompositor.self
       composition.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
       composition.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
       composition.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
@@ -275,7 +276,9 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
 /// AVFoundation would do it for a composition that names SDR colours, but on
 /// a Mac it hands over the first frame of a reader or a player unconverted and
 /// named BT.709: a flash at the start of an export, a wrong picture while
-/// paused.
+/// paused. Before iOS 16 there is no conversion session, and it is left to
+/// AVFoundation.
+@available(iOS 16, *)
 final class MpxHDRVideoCompositor: MpxVideoCompositor {
   private static let sourceAttributes: [String: Any] = [
     kCVPixelBufferPixelFormatTypeKey as String:

@@ -167,8 +167,8 @@ native AAC, which stays LGPL.
 - **Edited videos** (ADR 0014) run the same path. `TranscodePlan` is the
   compression plan and what the recipe changes, built in Dart and sent flat;
   its wire form and the order a native side applies it in are documented on
-  `TranscodePlanEncoder`. Edits no export draws yet (colour, cutout, moving
-  content) are refused while the plan is built, and `PlatformTranscoder`
+  `TranscodePlanEncoder`. Edits no export draws (a colour tool for stills,
+  a cutout, moving content) are refused while the plan is built, and `PlatformTranscoder`
   refuses every edit on a platform whose native side does not read them.
 - Samples are copied when nothing changes a pixel and the source is H.264 at
   or under the step. A trim of the start ends that: a copied one would play
@@ -196,10 +196,17 @@ native AAC, which stays LGPL.
   file (Media3's default, encoders take it more widely); the result reports
   the displayed size.
 - Apple draws edited frames with one compositor and one Metal pass
-  (`VideoEditCompositor`), compiled from source at first use because a
-  statically linked pod has no Metal library. iOS refuses GPU work in the
+  (`mpx_core`'s `MpxVideoCompositor`, which the player's effect chain uses
+  too), compiled from source at first use because a statically linked pod has
+  no Metal library. Colours change first, sample by sample before the mean of
+  a reduced frame is taken, then come the overlay and the geometry. iOS refuses GPU work in the
   background, so an edited export fails there when the app leaves the
   foreground.
+- An HDR frame reaches Apple's compositor as it is and is converted there with
+  a `VTPixelTransferSession`. Left to AVFoundation, a Mac hands over the first
+  frame unconverted but named BT.709: the first frame of every edited HDR
+  export was a bright flash. iOS 15 has no such session, and there it stays
+  AVFoundation's.
 - Round video values arrive as a `RoundVideoConfig` the host builds (from
   its server or the defaults).
 - macOS: the first camera counts as front, a second as back; permissions

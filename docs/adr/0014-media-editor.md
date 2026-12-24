@@ -132,6 +132,11 @@ the frame asset of an animated entity.
   held so by a test; where a desktop OpenGL ES library is found, another test
   runs it against `ToneReference` within 1 of 255. That says nothing of a
   phone's own compiler and precision.
+- **One Metal pass for Apple's export and player, in `mpx_core` too**
+  (`MpxVideoCompositor`). Both are held to the formulas over whole upright
+  frames on a Mac and the iOS simulator: the player within 0.1 of 255, an
+  export within 2 with the encoder's own loss in it, so no per-pixel tool had
+  to become photo-only.
 - **Where the formulas leave the Android reference**: a tool is skipped at its
   default, not under 0.005 of its uniform, which silently drops grain below
   12 of 100; black stays black under shadows and highlights (a division by

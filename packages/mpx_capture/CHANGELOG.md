@@ -14,6 +14,8 @@
   `unsupportedEdits`; with `missingFile` when a file of the edits is gone.
 - Android: an HDR video that is compressed comes out as SDR H.264, edited or
   not. On a phone that encodes HDR it used to come out as HDR H.265.
+- iOS and macOS: the first frame of an edited HDR video no longer flashes
+  brighter than the rest (seen on a Mac).
 - Android: a source's duration is its longest track's, so sound that goes on
   after the last frame is kept; `SourceVideo.frameRate` is read too.
 - `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
