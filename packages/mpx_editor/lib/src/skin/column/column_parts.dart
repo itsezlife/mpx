@@ -153,6 +153,7 @@ class EditorCell extends StatelessWidget {
     this.glyph,
     this.hasName = true,
     this.isOn,
+    this.isAccented = false,
     this.style,
     super.key,
   });
@@ -172,6 +173,9 @@ class EditorCell extends StatelessWidget {
   /// Whether it is chosen; null for a command.
   final bool? isOn;
 
+  /// Whether it marks something changed.
+  final bool isAccented;
+
   /// Over the style of the name.
   final TextStyle? style;
 
@@ -183,9 +187,8 @@ class EditorCell extends StatelessWidget {
     final tokens = look.tokens;
     final column = tokens.column;
     final isOn = this.isOn ?? false;
-    final color = (isOn ? tokens.accent : tokens.foreground).withValues(
-      alpha: onPressed == null ? 0.4 : 1,
-    );
+    final color = (isOn || isAccented ? tokens.accent : tokens.foreground)
+        .withValues(alpha: onPressed == null ? 0.4 : 1);
     final text = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.4);
     return ClipRRect(
       borderRadius: BorderRadius.circular(column.cellRadius),

@@ -16,11 +16,15 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
   /// Creates the layout.
   const EditSurfaceLayout$Wide({
     this.column = 360,
+    this.margin = 8,
     this.plate = const Color(0xFF212121),
   });
 
   /// The width of the column, beside what the device's edge takes.
   final double column;
+
+  /// Over the row of tools and under what leaves the tool.
+  final double margin;
 
   /// Behind the column while a tool is open. It is to be opaque: a picture
   /// that is zoomed in passes under it.
@@ -124,7 +128,7 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
     Widget foot(ValueListenable<double> share, Widget child) => Positioned(
       left: 0,
       right: safe.right,
-      bottom: floor,
+      bottom: floor + margin,
       height: bar,
       child: EditComing(share: share, from: Offset.zero, child: child),
     );
@@ -143,7 +147,7 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
         Positioned(
           left: 0,
           right: safe.right,
-          top: safe.top,
+          top: safe.top + margin,
           height: bar,
           child: regions.toolRow,
         ),
@@ -151,8 +155,8 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
           Positioned(
             left: 0,
             right: safe.right,
-            top: safe.top + bar,
-            bottom: floor + bar,
+            top: safe.top + margin + bar,
+            bottom: floor + margin + bar,
             child: EditComing(
               share: open,
               from: Offset.zero,

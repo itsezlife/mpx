@@ -50,6 +50,7 @@ class EditorSkin extends EditSkin {
     EditWidthClass.narrow => const EditSurfaceLayout$Narrow(),
     EditWidthClass.wide => EditSurfaceLayout$Wide(
       column: look.tokens.column.width,
+      margin: look.tokens.column.margin,
       plate: look.tokens.column.plate,
     ),
   };

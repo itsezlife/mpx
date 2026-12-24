@@ -57,7 +57,11 @@ class EditorCropPanel extends EditModePanel {
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
       EditorSkin.isWide(surface)
-      ? _Column(surface: surface, look: look, wheel: _buildWheel(surface))
+      ? _Column(
+          surface: surface,
+          look: look,
+          wheel: surface.session.crop.hasWheel ? _buildWheel(surface) : null,
+        )
       : _hasRow(surface)
       ? _buildWheel(surface)
       : null;
@@ -157,7 +161,39 @@ class _Column extends StatelessWidget {
 
   final EditSurfaceController surface;
   final EditorLook look;
-  final Widget wheel;
+  final Widget? wheel;
+
+  // Where no wheel is between them they have their names.
+  Widget _buildTurns() {
+    final EditSurfaceController(:session) = surface;
+    final crop = session.crop;
+    final geometry = crop.value.geometry;
+    final EditorLook(:labels, :glyphs) = look;
+    return EditorColumnPart(
+      look: look,
+      child: EditorCells(
+        columns: 2,
+        children: [
+          if (session.brief.tools.contains(EditTool.mirror))
+            EditorCell(
+              look: look,
+              glyph: glyphs.mirror,
+              label: labels.mirror,
+              isAccented: geometry?.mirrored ?? false,
+              onPressed: crop.mirror,
+            ),
+          if (session.brief.tools.contains(EditTool.turn))
+            EditorCell(
+              look: look,
+              glyph: glyphs.turn,
+              label: labels.turn,
+              isAccented: (geometry?.quarterTurns ?? 0) != 0,
+              onPressed: crop.turn,
+            ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +208,7 @@ class _Column extends StatelessWidget {
           look: look,
           scrollKey: EditMode.crop,
           children: [
-            wheel!,
+            wheel ?? _buildTurns(),
             if (session.brief.tools.contains(EditTool.ratios) &&
                 crop.ratios.length > 1)
               EditorColumnPart(

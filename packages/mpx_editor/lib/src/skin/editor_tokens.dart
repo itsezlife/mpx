@@ -104,6 +104,7 @@ final class EditorColumnTokens {
     this.width = 360,
     this.plate = const Color(0xFF212121),
     this.side = 16,
+    this.margin = 8,
     this.title = const TextStyle(
       fontSize: 13,
       fontWeight: FontWeight.bold,
@@ -123,6 +124,9 @@ final class EditorColumnTokens {
 
   /// The room at its sides.
   final double side;
+
+  /// Over the tools at its top and under its foot.
+  final double margin;
 
   /// The names of its parts.
   final TextStyle title;

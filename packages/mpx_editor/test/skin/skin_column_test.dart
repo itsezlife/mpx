@@ -199,6 +199,9 @@ void main() {
       await tester.burst('Crop');
       expect(driver.surface.value.isHome, isTrue);
       expect(findPress('Rotate').hitTestable(), findsOneWidget);
+      await tester.tap(findPress('Cancel').hitTestable());
+      await tester.pumpAndSettle();
+      expect(driver.surface.isOver, isTrue);
     });
   });
 

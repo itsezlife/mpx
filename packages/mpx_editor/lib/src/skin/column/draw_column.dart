@@ -77,7 +77,6 @@ class EditorDrawColumn extends StatelessWidget {
       if (actions.hasBrushes)
         EditorColumnPart(
           look: look,
-          title: look.labels.brush,
           child: EditorCells(
             columns: 2,
             children: [
