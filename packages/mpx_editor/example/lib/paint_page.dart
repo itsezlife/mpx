@@ -6,17 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor_example/drawn_photo.dart';
-
-/// A store that lasts as long as the app; a host keeps it on the device.
-final class _Memory implements EditorMemory {
-  final Map<String, String> _values = {};
-
-  @override
-  Future<String?> read(String key) async => _values[key];
-
-  @override
-  Future<void> write(String key, String value) async => _values[key] = value;
-}
+import 'package:mpx_editor_example/example_memory.dart';
 
 /// The paint alone, with the colour tools: brushes, shapes, the picker and the
 /// eyedropper, as each platform has them.
@@ -28,7 +18,7 @@ class PaintPage extends StatefulWidget {
 }
 
 class _PaintPageState extends State<PaintPage> {
-  static final EditorMemory _memory = _Memory();
+  static final EditorMemory _memory = ExampleMemory.instance;
 
   final ColorPalette _palette = ColorPalette(memory: ColorMemory(_memory));
   final List<PaintPart?> _steps = [null];

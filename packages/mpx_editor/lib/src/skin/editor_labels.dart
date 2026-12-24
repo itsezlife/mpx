@@ -15,6 +15,12 @@ final class EditorLabels {
     this.discardTitle = 'Discard changes',
     this.discardText = 'Are you sure you want to discard all changes?',
     this.discard = 'Discard',
+    this.notOpened = 'This item cannot be opened',
+    this.notRestored = 'The earlier edit could not be opened',
+    this.notFinished = 'Could not finish the edit',
+    this.videoTooLarge = 'The video is too large to send',
+    this.paintFull = 'There is no room for more drawing',
+    this.photoHd = 'HD',
     this.frame = 'Crop',
     this.wheel = 'Straighten',
     this.turn = 'Rotate',
@@ -24,12 +30,14 @@ final class EditorLabels {
     this.ratioOriginal = 'Original',
     this.ratioSquare = 'Square',
     this.adjust = 'Adjust',
+    this.tints = 'Tints',
     this.blur = 'Blur',
     this.curves = 'Curves',
     this.brush = 'Draw',
     this.shapes = 'Shapes',
     this.text = 'Text',
     this.stickers = 'Stickers',
+    this.allColours = 'All colours',
     this.trim = 'Trim',
     this.mute = 'Mute',
     this.quality = 'Quality',
@@ -65,6 +73,28 @@ final class EditorLabels {
   /// The prompt's button that drops the changes.
   final String discard;
 
+  // --- Notices ---
+
+  /// Over an item that could not be opened.
+  final String notOpened;
+
+  /// The saved edit was left out.
+  final String notRestored;
+
+  /// Finishing failed, and the edit is still there.
+  final String notFinished;
+
+  /// The video is over the host's limit even at the smallest quality.
+  final String videoTooLarge;
+
+  /// The most strokes and shapes are there.
+  final String paintFull;
+
+  // --- Settings beside the edit ---
+
+  /// Sends the photo in high quality.
+  final String photoHd;
+
   // --- Crop ---
 
   /// [EditTool.frame].
@@ -96,6 +126,9 @@ final class EditorLabels {
   /// [EditTool.adjust].
   final String adjust;
 
+  /// The colours for the dark and the light areas, where they have a tab.
+  final String tints;
+
   /// [EditTool.blur].
   final String blur;
 
@@ -115,6 +148,9 @@ final class EditorLabels {
 
   /// [EditTool.stickers].
   final String stickers;
+
+  /// Opens the picker with every colour.
+  final String allColours;
 
   // --- Video ---
 

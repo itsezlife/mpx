@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
+import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_scenario.dart';
+import 'package:mpx_editor/src/video/video.dart';
 
 /// Where the user is offered undo and redo. The history is one either way.
 enum EditUndoScope {
@@ -129,6 +131,30 @@ final class EditPolicy {
       .tools
       .accessOn(environment.platform, kind)
       .withHost(turnedOn: turnedOn, turnedOff: turnedOff);
+
+  /// What a session is told to make of a [kind] of source in [scenario], with
+  /// the tools of [toolsFor].
+  EditBrief briefFor(EditScenario scenario, EditSourceKind kind) => EditBrief(
+    tools: toolsFor(scenario, kind),
+    frame: scenario.frame,
+    output: scenario.output,
+    hdOutput: scenario.hdOutput,
+    alwaysResult: scenario.alwaysResult,
+    workingSide: scenario.limits.workingSide,
+    videoLimits: VideoEditLimits(
+      minDuration: scenario.limits.minDuration,
+      maxDuration: scenario.limits.maxDuration,
+      alwaysMuted: scenario.limits.alwaysMuted,
+      uploadLimit: scenario.limits.maxBytes,
+    ),
+  );
+
+  /// The behaviour of a session under this policy: undo goes past the tool
+  /// where it is offered [EditUndoScope.everywhere].
+  EditSessionPolicy get session => EditSessionPolicy(
+    environment: environment,
+    undoCrossesTools: undo == EditUndoScope.everywhere,
+  );
 
   /// This policy with the given fields replaced.
   EditPolicy copyWith({

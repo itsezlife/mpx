@@ -3,11 +3,9 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop with its view, the canvas, the colour tools, the paint, the entities and
-> the video tools without their views, the render of the crop, the colours, the
-> paint and the entities, and the session that joins them; the other tools and
-> the editor's screen follow.
+> Early: the whole editor opens for photos, on narrow layouts and with plain
+> controls. Its designed panels, a wide layout, the video tools' timeline and
+> the cutout follow.
 
 ## Install
 
@@ -22,6 +20,41 @@ dependencies:
 ```
 
 ## Usage
+
+The whole editor in a route:
+
+```dart
+final result = await MediaEditor.open(
+  context,
+  item: EditItem.photo(EditSource.file(path)),
+  scenario: EditScenario.attach,
+  files: EditFiles.directory('${support.path}/edits'),
+  encoder: const PlatformPixelEncoder(), // package:mpx_capture
+  saved: draft.edit, // EditResult.encoded of the last time, or null
+);
+if (result != null) show(result.still!.path); // null: closed or unchanged
+```
+
+A host with a page of its own mounts the same editor as a widget:
+
+```dart
+final surface = EditSurfaceController(
+  session: session,
+  slots: EditSlots(
+    bottom: EditSlot(
+      extent: 56,
+      builder: (context, surface) => const CaptionField(),
+    ),
+    pickEntity: (request) => pickSticker(request.context),
+  ),
+);
+
+EditSurface(controller: surface, skin: const EditorSkin());
+```
+
+`surface.back()` goes one level back and `surface.ended` tells that the edit is
+over. Dispose the surface first, then the session. A look of your own is an
+`EditSkin`, with one `EditModePanel` per mode; override `panelOf` to change one.
 
 A scenario says what an edit is for. It is const data, so a host makes its
 own, or changes a shipped one:
@@ -270,6 +303,9 @@ store.
 - `EditSession`: opens a photo or a video with its saved edit, one history over
   all tools, cancel per tool, a result with every file it owns; finishing can
   be taken back and leaves no file when it fails
+- `MediaEditor.open`: the editor in a route, one at a time per navigator
+- `EditSurface`: the editor as a widget, with the host's slots, its own prompts
+  and notices, and a guarded way between tools; `EditSkin` is what draws it
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

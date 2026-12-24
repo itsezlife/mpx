@@ -49,3 +49,10 @@
   `testing.dart`.
 - `EditRender.overlay` makes the image that is laid over a video.
 - Needs Flutter 3.41 or later.
+- The editor's screen for photos: `MediaEditor.open` shows it in a route,
+  `EditSurface` with its `EditSurfaceController` is the same as a widget.
+  `EditSlots` holds the host's bars, content picker and face detector;
+  `EditSkin` and `EditModePanel` are what a look fills in, and `EditorSkin` is
+  the shipped one, with plain controls for now.
+- The example opens the whole editor and shows a host's own screen over the
+  session.

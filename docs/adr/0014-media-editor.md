@@ -237,6 +237,21 @@ the frame asset of an animated entity.
   that fetches it at the app's install is the host's to add. A fetch that
   fell through stays *preparing*, so the caller's repeat tries again; no Play
   services is *unavailable*.
+- **Every switch of the surface has two legs**: the bars leave, then the
+  picture moves and the tool's controls arrive. No command but the ones the
+  guard's table names is taken before both ended. The table is a test.
+- **A mode is the unit of the surface, a tool the unit of the session.** Brush,
+  shapes, text and stickers share one panel, one Cancel and one Done.
+- **A frame the output fixes is the surface's home tool**: an avatar or a
+  sticker rests in its crop, not in a plain picture, and returns there.
+- **The canvas keeps the surface's full size**; regions are padding around the
+  picture. So a layout, the keyboard or a host's bar never resizes the canvas.
+- **The skin is a contract in `shell`** (`EditSkin`, `EditModePanel`), its
+  preset in `skin`. A panel is one file and says itself whether it has
+  anything to offer.
+- **Popups are layers of the surface**, not routes, so nothing shows behind it.
+  `EditorSheet` is a route over the editor and starts from `EditorTextRoot`
+  too.
 
 ## Rejected
 

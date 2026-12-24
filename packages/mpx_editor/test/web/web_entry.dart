@@ -13,5 +13,7 @@ void main() {
     EditPreview.load,
     EditSession.new,
     EditFiles.memory,
+    EditSurface.new,
+    MediaEditor.open,
   ]);
 }

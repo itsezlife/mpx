@@ -2,6 +2,19 @@
 /// motion, bars and controls.
 library;
 
+export 'colour_panel.dart';
+export 'crop_panel.dart';
+export 'cutout_panel.dart';
+export 'draw_panel.dart';
+export 'editor_bars.dart';
+export 'editor_button.dart';
+export 'editor_cover.dart';
 export 'editor_labels.dart';
+export 'editor_look.dart';
 export 'editor_motion.dart';
+export 'editor_notice.dart';
+export 'editor_prompt.dart';
+export 'editor_skin.dart';
 export 'editor_tokens.dart';
+export 'media_editor.dart';
+export 'video_panel.dart';

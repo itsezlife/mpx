@@ -1,0 +1,89 @@
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/video/video.dart';
+
+/// A short word to the user on the surface's own host, over its bars. The
+/// skin finds the words.
+@immutable
+sealed class EditNotice {
+  const EditNotice();
+
+  /// A [text] of the host's or a skin's.
+  const factory EditNotice.text(String text) = EditNotice$Text;
+}
+
+/// See [EditNotice.text].
+final class EditNotice$Text extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$Text(this.text);
+
+  /// What it says.
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$Text && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$Text, text);
+}
+
+/// The saved edit could not be opened: the original is there without it.
+final class EditNotice$NotRestored extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotRestored(this.cause);
+
+  /// What came of reading it.
+  final RestoredRecipe cause;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$NotRestored && other.cause == cause;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$NotRestored, cause);
+}
+
+/// Finishing failed; the edit is still there.
+final class EditNotice$NotFinished extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotFinished(this.error);
+
+  /// Why: `EditSessionState$Editing.failure`.
+  final Object error;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$NotFinished && other.error == error;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$NotFinished, error);
+}
+
+/// Nothing more can be drawn: the policy's most strokes and shapes are there.
+final class EditNotice$PaintFull extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$PaintFull();
+
+  @override
+  bool operator ==(Object other) => other is EditNotice$PaintFull;
+
+  @override
+  int get hashCode => (EditNotice$PaintFull).hashCode;
+}
+
+/// The video cannot be finished as it is.
+final class EditNotice$VideoRefused extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$VideoRefused(this.refusal);
+
+  /// Why.
+  final VideoEditRefusal refusal;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditNotice$VideoRefused && other.refusal == refusal;
+
+  @override
+  int get hashCode => Object.hash(EditNotice$VideoRefused, refusal);
+}

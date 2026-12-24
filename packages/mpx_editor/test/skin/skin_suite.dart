@@ -5,7 +5,9 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'editor_labels_test.dart' as editor_labels_test;
+import 'media_editor_test.dart' as media_editor_test;
 
 void main() {
   group('editor_labels_test', editor_labels_test.main);
+  group('media_editor_test', media_editor_test.main);
 }

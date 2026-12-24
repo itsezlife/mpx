@@ -15,6 +15,7 @@ final class EditorTokens {
     this.barExtent = 48,
     this.foreground = const Color(0xFFFFFFFF),
     this.accent = const Color(0xFF1A9CFF),
+    this.prompt = const Color(0xFF242426),
     this.barButton = const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
   });
 
@@ -32,6 +33,9 @@ final class EditorTokens {
 
   /// The button that accepts, a tool that is on, a tool with changes.
   final Color accent;
+
+  /// The fill of prompts and notices.
+  final Color prompt;
 
   /// The words on the bars' buttons; the colour is [foreground] or [accent].
   final TextStyle barButton;

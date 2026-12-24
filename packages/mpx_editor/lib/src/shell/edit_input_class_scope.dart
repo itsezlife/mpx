@@ -27,8 +27,8 @@ class EditInputClassScope extends StatefulWidget {
 }
 
 class _EditInputClassScopeState extends State<EditInputClassScope> {
-  // Null until the first event: the platform's class, which may change with
-  // the theme.
+  // Null until the first event: the class of a scope around this one, or the
+  // platform's, which may change with the theme.
   EditInputClass? _seen;
 
   @override
@@ -53,7 +53,7 @@ class _EditInputClassScopeState extends State<EditInputClassScope> {
 
   @override
   Widget build(BuildContext context) => _EditInputClassMark(
-    input: _seen ?? EditInputClass.forPlatform(Theme.of(context).platform),
+    input: _seen ?? EditInputClassScope.of(context),
     child: widget.child,
   );
 }

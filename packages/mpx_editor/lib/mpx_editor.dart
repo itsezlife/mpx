@@ -10,10 +10,13 @@
 ///   one tool each, without widgets, over its own part of the recipe;
 /// - **render**: the preview, the still export and the canvas;
 /// - **session**: one item's editing with its history;
-/// - **shell**: the edit surface, configured by data: an `EditScenario` says
-///   what the edit is for, an `EditPolicy` how it behaves on the platform;
-/// - **skin**: the preset look, in `EditorTokens`, `EditorLabels` and
-///   `EditorMotion`.
+/// - **shell**: the edit surface (`EditSurface`), configured by data: an
+///   `EditScenario` says what the edit is for, an `EditPolicy` how it behaves
+///   on the platform, `EditSlots` what the host adds, an `EditSkin` what it
+///   looks like;
+/// - **skin**: the preset look (`EditorSkin`, in `EditorTokens`,
+///   `EditorLabels` and `EditorMotion`) and `MediaEditor.open`, the editor in
+///   a route.
 ///
 /// Which tools show is an `EditToolTable` of the scenario, read through what
 /// the engines can do (`EditReach`); a host turns tools on and off with
