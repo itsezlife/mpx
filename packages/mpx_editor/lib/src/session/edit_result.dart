@@ -30,11 +30,13 @@ final class EditResult {
   /// What the user chose about the file.
   final ExportSettings settings;
 
-  /// The name of the rendered photo; null for a video, which is made when it
-  /// is sent.
+  /// The name of the rendered photo. Of a video, which is made when it is
+  /// sent, it is the picture that stands for it: its cover, or its first
+  /// frame, with the edit. Null where that could not be read, and for a video
+  /// that is as it was.
   final RecipeAssetId? stillFile;
 
-  /// The rendered photo; null for a video.
+  /// What is in the [stillFile].
   final RenderedStill? still;
 
   /// The name of the image of all that is drawn over a video, for

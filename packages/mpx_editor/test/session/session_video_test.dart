@@ -90,8 +90,8 @@ void main() {
     expect(video.value.range.end, _Video.duration);
   });
 
-  test('is not rendered: the result has the recipe, the settings with the '
-      'step that was shown, and no still', () async {
+  test('the result has the recipe, the settings with the step that was shown, '
+      'and the picture that stands for the video', () async {
     final driver = await _Video().open();
     final video = driver.session.video!..toggleMute();
     final step = video.value.quality.step;
@@ -100,9 +100,132 @@ void main() {
 
     expect(result.recipe.video!.muted, isTrue);
     expect(result.settings.videoStep, step);
-    expect(result.still, isNull);
+    expect(result.overlay, isNull);
+    expect(result.files, {result.stillFile});
+    expect(result.still!.size, _Video.size);
+  });
+
+  test(
+    'the picture that stands for it: which one, and with the edit',
+    () async {
+      const at = Duration(seconds: 5);
+      for (final (reason, edit, time) in [
+        ('the first frame', (VideoEditController _) {}, Duration.zero),
+        (
+          'the first that is kept',
+          (VideoEditController video) =>
+              video.moveHandle(VideoHandle.start, at),
+          at,
+        ),
+        (
+          'the cover',
+          (VideoEditController video) => video.openCover()!
+            ..moveTo(at * 2)
+            ..confirm(),
+          at * 2,
+        ),
+      ]) {
+        final driver = await _Video(
+          limits: const VideoEditLimits(hasCover: true),
+        ).open();
+        edit(driver.session.video!);
+        driver
+          ..addSticker()
+          ..session.crop.turn();
+        final frames = driver.frames..requests.clear();
+        final result = (await driver.finish())!;
+        expect(frames.requests.last.position, time, reason: reason);
+        // Turned, with the sticker in its middle.
+        expect(
+          result.still!.size,
+          const MediaDimensions(1080, 1920),
+          reason: reason,
+        );
+        final still = FakePixelEncoder.decode(
+          driver.fakeFiles.files[result.stillFile]!,
+        );
+        expect(still.at(540, 960), [255, 0, 255, 255], reason: reason);
+        expect(still.at(5, 5), isNot([255, 0, 255, 255]), reason: reason);
+      }
+    },
+  );
+
+  test("a picture for a cover is cut to the video's shape and has none of its "
+      'edit', () async {
+    final driver = await _Video(
+      limits: const VideoEditLimits(hasCover: true),
+    ).open();
+    driver.addSticker();
+    // 80 x 60: red, green, blue and white quarters.
+    final cover = driver.session.addAsset(await RenderFixtures.png());
+    await driver.session.video!.openCover()!.pickImage(() async => cover);
+    final result = (await driver.finish())!;
+    final still = FakePixelEncoder.decode(
+      driver.fakeFiles.files[result.stillFile]!,
+    );
+    expect(still.size, const MediaDimensions(80, 45));
+    expect(still.at(40, 22), isNot([255, 0, 255, 255]));
+    expect(result.files, {result.stillFile, result.overlay, cover});
+  });
+
+  test('a frame that cannot be read is no reason to fail', () async {
+    final driver = await _Video().open();
+    driver.frames.failure = const VideoFrameFailed(VideoFrameFailed.unreadable);
+    driver.session.video!.toggleMute();
+    final result = (await driver.finish())!;
+    expect(result.recipe.video!.muted, isTrue);
     expect(result.files, isEmpty);
-    expect(driver.pixels.requests, isEmpty);
+  });
+
+  group('saved while the user goes on', () {
+    test('it has the finished steps, and the session edits on', () async {
+      final driver = await _Video(
+        limits: const VideoEditLimits(uploadLimit: 1000),
+      ).open();
+      final session = driver.session;
+      session.video!.toggleMute();
+      final saving = session.save();
+      session.crop.turn();
+      final first = await saving;
+      expect(first.recipe.video!.muted, isTrue);
+      expect(first.recipe.geometry, isNull);
+      expect(driver.editing.canUndo, isTrue);
+      final second = await session.save();
+      expect(second.recipe.geometry, isNotNull);
+      expect(first.files.intersection(second.files), isEmpty);
+      expect(driver.states, isNot(contains(isA<EditSessionState$Closed>())));
+    });
+
+    test('a file an earlier one owns stays when a later one fails', () async {
+      final driver = await _Video(
+        limits: const VideoEditLimits(hasCover: true),
+      ).open();
+      final session = driver.session;
+      final cover = session.addAsset(await RenderFixtures.png());
+      await session.video!.openCover()!.pickImage(() async => cover);
+      final first = await session.save();
+      final before = {...driver.fakeFiles.files.keys};
+      expect(before, first.files);
+
+      session.video!.toggleMute();
+      driver.pixels.failure = const PixelEncodeFailed('full');
+      await expectLater(session.save(), throwsA(isA<PixelEncodeFailed>()));
+      expect(driver.fakeFiles.files.keys, before);
+      expect(driver.editing.failure, isNull);
+
+      driver.pixels.failure = null;
+      final token = CancellationToken();
+      final saving = session.save(cancellation: token);
+      token.cancel();
+      await expectLater(saving, throwsA(isA<EditRenderFailed>()));
+      expect(driver.fakeFiles.files.keys, before);
+    });
+
+    test('not before it is loaded, nor after its end', () async {
+      final driver = await _Video().open();
+      driver.session.discard();
+      await expectLater(driver.session.save(), throwsStateError);
+    });
   });
 
   test('nothing changed is no result; another step alone is one', () async {
@@ -128,14 +251,13 @@ void main() {
     driver.session.crop.turn();
     final result = (await driver.finish())!;
 
-    expect(result.files, {result.overlay});
-    expect(result.still, isNull);
+    expect(result.files, {result.overlay, result.stillFile});
     final overlay = FakePixelEncoder.decode(
       driver.fakeFiles.files[result.overlay]!,
     );
     // Neither the turn nor the video is in it.
     expect(overlay.size, _Video.size);
-    expect(driver.pixels.requests.single.format, StillFormat.png);
+    expect(driver.pixels.requests.first.format, StillFormat.png);
     expect(overlay.at(0, 0), [0, 0, 0, 0]);
     expect(overlay.at(960, 540), [255, 0, 255, 255]);
     expect(
@@ -234,4 +356,9 @@ void main() {
 
     expect(await driver.session.loaded, isA<EditSessionState$Failed>());
   });
+}
+
+extension on SessionDriver {
+  FakeVideoFrameReader get frames =>
+      (session.item as EditItem$Video).surface.frames as FakeVideoFrameReader;
 }

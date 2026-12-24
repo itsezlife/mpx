@@ -330,9 +330,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   }
 
   /// The crop that makes a picture of [size] a cover: the largest cut about
-  /// its centre with the shape of the video as it will be sent.
-  GeometryPart coverGeometryOf(MediaDimensions size) {
-    final frame = value.output.compression.size;
+  /// its centre with the shape of the video as it will be sent, or of one that
+  /// is sent in the size [of].
+  GeometryPart coverGeometryOf(MediaDimensions size, {MediaDimensions? of}) {
+    final frame = of ?? value.output.compression.size;
     final scale = math.min(
       size.width / frame.width,
       size.height / frame.height,

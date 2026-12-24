@@ -32,6 +32,17 @@ abstract final class RenderFixtures {
         quarter(40, 30, const ui.Color(0xFFFFFF00));
       });
 
+  /// The file of the four quarters.
+  static Future<Uint8List> png() async {
+    final image = quarters();
+    try {
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      return data!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
   /// An image of [size] times [scale] that [paint] draws in units of [size].
   static ui.Image draw(
     MediaDimensions size,
