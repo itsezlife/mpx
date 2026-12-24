@@ -122,6 +122,9 @@ class CameraSession(
         if (!closed) imageCapture?.targetRotation = rotation
     }
 
+    // How far the device is held past that quarter, for a photo's level angle.
+    private val tilt = DeviceTilt(context)
+
     private fun photoRotation() = device.rotation ?: display.rotation
 
     // The camera's transformation: what turns the drawn frame upright.
@@ -183,6 +186,7 @@ class CameraSession(
         opened = done
         display.start()
         device.start()
+        tilt.start()
         lifecycleRegistry.currentState = Lifecycle.State.STARTED
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -285,26 +289,38 @@ class CameraSession(
 
     fun pause() {
         trace("pause")
+        tilt.stop()
         if (!closed) lifecycleRegistry.currentState = Lifecycle.State.CREATED
     }
 
     fun resume() {
         trace("resume")
         awaitFrames()
-        if (!closed) lifecycleRegistry.currentState = Lifecycle.State.STARTED
+        if (closed) return
+        tilt.start()
+        lifecycleRegistry.currentState = Lifecycle.State.STARTED
     }
 
     fun capturePhoto(output: String, mirrorFront: Boolean, done: (Result<Map<String, Any?>>) -> Unit) {
         val capture = imageCapture
             ?: return done(Result.failure(CaptureException.failed("camera not available")))
         val file = File(output).apply { delete() }
+        val mirrored = mirrorFront && facing == "front"
+        // Both read now, with the rotation the photo takes.
+        val held = tilt.up?.let { up ->
+            mapOf(
+                "up" to up,
+                "upTurns" to DeviceRotation.quarterTurns(capture.targetRotation),
+                "facesUser" to (facing == "front" && !mirrored),
+            )
+        } ?: emptyMap()
         capture.takePicture(
             ImageCapture.OutputFileOptions.Builder(file)
                 // Saved as the preview shows it: the flip lands in the EXIF
                 // orientation with the rotation.
                 .setMetadata(
                     ImageCapture.Metadata().apply {
-                        isReversedHorizontal = mirrorFront && facing == "front"
+                        isReversedHorizontal = mirrored
                     },
                 )
                 .build(),
@@ -319,7 +335,7 @@ class CameraSession(
                                 "size" to file.length(),
                                 "width" to facts["width"],
                                 "height" to facts["height"],
-                            )
+                            ) + held
                         },
                     )
                 }
@@ -382,6 +398,7 @@ class CameraSession(
         opened = null
         display.stop()
         device.stop()
+        tilt.stop()
         provider?.unbind(*listOfNotNull<UseCase>(preview, imageCapture).toTypedArray())
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         pipe.release()

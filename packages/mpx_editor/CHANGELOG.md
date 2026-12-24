@@ -10,3 +10,5 @@
   widget; `EditPreview` draws the same picture while the recipe changes. The
   geometry is drawn; a recipe with another edit fails with
   `EditRenderFailed.unsupportedEdit` until its tool is there.
+- The crop without its view: `CropController`, its `CropPolicy` and
+  `CropMotion` presets, and the `CropScene` a canvas draws.

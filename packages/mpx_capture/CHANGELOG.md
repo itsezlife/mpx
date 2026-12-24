@@ -5,6 +5,11 @@
 - `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
   platform, and as WebP on Android and in browsers that have it: the
   implementation of `mpx_core`'s `PixelEncoder`.
+- `CaptureOutput.levelAngle`: the turn that levels a photo taken with the
+  device held a little askew, for an editor's crop to offer. Read from the
+  gravity sensor at the shutter on Android and iOS, no permission needed; null
+  for a level photo, a video, a device lying flat and on macOS.
+  `FakeCameraSessions.levelAngle` sets it in tests.
 - An input with edits (`PreparationInput.edits`) is refused with the code
   `unsupportedEdits`: preparation applies none yet. `CaptureFailed` carries
   a `code`, `unreadable` unless given.

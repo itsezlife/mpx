@@ -3,8 +3,9 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: this version holds the scenarios, the tool policy, the tokens and the
-> render of the geometry; the tools and the editor itself follow.
+> Early: this version holds the scenarios, the tool policy, the tokens, the
+> crop without its view and the render of the geometry; the other tools and
+> the editor itself follow.
 
 ## Install
 
@@ -69,6 +70,20 @@ EditPolicyScope(
 );
 ```
 
+A tool is a controller that needs no widget. The crop takes and gives the
+recipe's geometry:
+
+```dart
+final crop = CropController(
+  source: const MediaDimensions(4000, 3000),
+  frame: const CropFrame.locked(ratio: 1, shape: CropShape.ellipse()),
+);
+crop
+  ..turn()
+  ..mirror();
+final geometry = crop.value.geometry;
+```
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -79,6 +94,9 @@ EditPolicyScope(
   the window's width and what the user points with
 - `EditRender.still`: SDR sRGB, 2560 on the longer side unless the spec says
   otherwise, with progress and cancellation; `EditPreview` for the screen
+- `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
+  wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
+  presets per platform
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

@@ -18,6 +18,7 @@ published yet.
 | [`mpx_player`](packages/mpx_player) | Hardware video player and feed playback |
 | [`mpx_ui`](packages/mpx_ui) | Optional fullscreen viewer and feed widgets |
 | [`mpx_editor`](packages/mpx_editor) | Optional photo and video editor |
+| [`mpx_segmentation`](packages/mpx_segmentation) | Optional subject segmentation of stills |
 | [`mpx_capture`](packages/mpx_capture) | Optional compression and round video |
 | [`mpx`](packages/mpx) | Composition root |
 

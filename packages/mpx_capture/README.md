@@ -146,6 +146,10 @@ it shows and restores it on close; `CaptureKinds` limits it to photos or
 videos. The preview mirrors a front camera; captures are never mirrored.
 iOS records without sound during a call.
 
+A photo taken with the device a little askew carries the turn that levels it
+(`shot.output.levelAngle`), which a photo editor takes as the crop's suggested
+angle; it is null for a level photo and for a video.
+
 ### Round video
 
 ```dart

@@ -65,4 +65,26 @@ void main() {
       const MediaDimensions(1000, 1),
     );
   });
+
+  group('the crop shows a point where the still puts it', () {
+    for (final entry in geometryCases) {
+      test(entry.name, () {
+        final crop = CropController(source: source, geometry: entry.geometry)
+          ..layout(const Rect.fromLTWH(10, 20, 300, 400));
+        addTearDown(crop.dispose);
+        // What the crop holds, which its limits may have moved.
+        final frame = EditFrame(source, crop.value.geometry);
+        final scene = crop.scene.value!;
+        final scale = scene.frame.width / frame.size.width;
+
+        for (final point in const [Offset(17, 23), Offset(40, 30)]) {
+          final placed = scene.frame.topLeft + frame.toResult(point) * scale;
+          expect(
+            (scene.toCanvas(SourcePoint(point.dx, point.dy)) - placed).distance,
+            closeTo(0, 0.05),
+          );
+        }
+      });
+    }
+  });
 }
