@@ -77,5 +77,16 @@ internal class DeviceRotation(
             270 -> Surface.ROTATION_90
             else -> Surface.ROTATION_0
         }
+
+        /**
+         * The quarter turns clockwise the device is held at when a capture
+         * takes [surfaceRotation]: the inverse of [surfaceRotation].
+         */
+        fun quarterTurns(surfaceRotation: Int): Int = when (surfaceRotation) {
+            Surface.ROTATION_270 -> 1
+            Surface.ROTATION_180 -> 2
+            Surface.ROTATION_90 -> 3
+            else -> 0
+        }
     }
 }
