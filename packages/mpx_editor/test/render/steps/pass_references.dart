@@ -70,7 +70,7 @@ abstract final class PassFixtures {
           adjust,
           source: MediaDimensions(image.width, image.height),
         ),
-        output: const OutputSpec(),
+        output: const OutputSpec(format: StillFormat.png, alpha: true),
         encoder: FakePixelEncoder(),
       );
       return FakePixelEncoder.decode(still.bytes!);

@@ -131,6 +131,24 @@ the frame asset of an animated entity.
   every GPU.
 - **Grain is a size of the original** (2.3 pixels at no more than 2560 on the
   longer side), not of what is drawn, so the preview shows the result's.
+- **The curves are a table of 256 by 2**, not one row with a curve in the
+  alpha: a table that is not opaque is premultiplied on its way to the GPU.
+- **Kernels are measured in pixels of the original**, at no more than 2560 on
+  the longer side, as grain is. A reduced preview sharpens less, by the square
+  of its scale, which is what the reduced still shows. A wide blur runs on a
+  halved copy (`PictureBlur`), which any step may use.
+- **What enhance learns comes a moment after the picture changes**, as it is
+  read back from a copy of at most 512; until then the table before it serves.
+  Only skin lies under it, so no other slider reads anything again.
+- **Where the blur and the curves leave the references on the canvas**: a band
+  turns by as much as the finger goes round its centre, not by a rate per
+  distance; and a tone follows the finger all the way, where the references
+  cut each move to two hundredths, which depends on how often a screen reports.
+- **Skin is offered by a flag**, `AdjustController.hasFace`: no package finds
+  faces, so a host's detector, wired by the shell, sets it.
+- **Fragment shaders may follow one another on a canvas.** The crash of two
+  image shaders below does not reach them (tried on macOS in profile, with Skia
+  and Impeller): each draw has numbers of its own, which end the comparison.
 - **The editor's shaders are declared by the package's own name** in its
   pubspec (`packages/mpx_editor/shaders/…`), so one key works in an app and in
   the package's tests. Smooth sampling in a shader needs Flutter 3.41.
@@ -152,6 +170,22 @@ the frame asset of an animated entity.
 - **An image is drawn over the picture with `RenderScope.paintImage` only.**
   Two image shaders in a row on one canvas crash Skia, on macOS for one, when
   an image came from `toImageSync`; the method keeps them apart.
+- **The session takes an `EditBrief`, not a scenario**: `shell` lies above
+  `session`. The shell resolves a scenario to a brief, and its undo scope to
+  `EditSessionPolicy.undoCrossesTools`.
+- **A tool's mark keeps the whole history as it was**, the steps that could be
+  redone included. A cancelled tool is then as if never entered, also where
+  undo went past the mark. The tools of one screen (`EditMode`) share a mark.
+- **History has no bound by default.** A thousand strokes with their thousand
+  steps took about 10 MB; `historyDepth` bounds it.
+- **Every attempt to finish has file names of its own.** An encoder that was
+  taken back still writes its file to the end; the session deletes that file
+  when it arrives, and it cannot be the next attempt's.
+- **A new asset stays in memory until Done**, so a discarded edit has nothing
+  to clean up. The files of an earlier result are only ever the host's to
+  delete.
+- **What a brief fixes is no change**: a fixed frame and a video's length limit
+  are in the recipe from the start and in what has-changes is held against.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.

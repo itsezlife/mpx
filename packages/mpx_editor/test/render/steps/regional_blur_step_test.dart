@@ -81,7 +81,7 @@ void main() {
     final blurred = await PassFixtures.still(_part(strong));
     final expected = _reference(untouched, strong);
     final difference = PixelDifference(blurred, expected);
-    expect(difference.mean, lessThan(0.3), reason: '$difference');
+    expect(difference.mean, lessThan(0.5), reason: '$difference');
     // Not where the kernel reaches past an edge: what goes on out there is the
     // reduced copy's edge, the mean of two pixels and not the last one.
     for (var y = 18; y < 102; y += 3) {

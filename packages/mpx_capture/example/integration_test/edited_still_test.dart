@@ -167,7 +167,9 @@ void main() {
     }
 
     final untouched = await still(null);
-    for (final tool in AdjustReach.still.tools) {
+    // Those a video has too: all but grain have no pass of their own, and each
+    // is a formula of one pixel.
+    for (final tool in {...AdjustSupport.perPixel.tools, AdjustTool.grain}) {
       for (final value in [if (tool.signed) -1.0, 1.0]) {
         final part = AdjustPart(values: {tool: value});
         final actual = await still(part);

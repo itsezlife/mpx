@@ -3,21 +3,6 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust_slider.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 
-/// A group of colour controls.
-enum AdjustSection {
-  /// The slider tools.
-  tools,
-
-  /// The tints.
-  tints,
-
-  /// The regional blur.
-  blur,
-
-  /// The tone curves.
-  curves,
-}
-
 /// Where a drag of a slider may start, and what the thumb does then.
 enum AdjustGrip {
   /// On the thumb only.
@@ -84,12 +69,16 @@ final class AdjustScale {
 /// | [scale] | ±100, whole steps | ±100, smooth | ±100, whole steps | ±50 and 100, whole steps |
 /// | [grip] | thumb | relative | jump | jump |
 /// | [restsAtZero], [notches], [doubleTapResets] | no | yes | no | no |
-/// | [hasTintIntensity] | no | yes | yes | no |
+/// | [hasTintIntensity], [hasBlurIntensity] | no | yes | yes | no |
+/// | [blurFalloff] and [blurSize] | 0.15, 0.35 | 0.12, 0.24 | as Android | as Android |
+/// | [curvePace] | 3 | 8 | 3 | 3 |
 /// | [readout] | 1 s | beside the name | beside the name | beside the name |
 /// | [overlaysHide] | no | no | no | 800 ms |
 /// | [compares] | yes | yes | yes | no |
 ///
-/// The desktop has the controls only where a host turned them on.
+/// [AdjustTool.skin] is listed only for a picture with a face, whatever
+/// [tools] says (`AdjustController.hasFace`). The desktop has the controls
+/// only where a host turned them on.
 @immutable
 final class AdjustPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -109,6 +98,11 @@ final class AdjustPolicy {
     this.swatches = _swatches,
     this.tintIntensity = 0.5,
     this.hasTintIntensity = false,
+    this.blurSize = 0.35,
+    this.blurFalloff = 0.15,
+    this.blurIntensity = 0.5,
+    this.hasBlurIntensity = false,
+    this.curvePace = 3,
     this.readout = const Duration(seconds: 1),
     this.overlaysHide,
     this.compares = true,
@@ -126,6 +120,10 @@ final class AdjustPolicy {
     notches: true,
     doubleTapResets: true,
     hasTintIntensity: true,
+    blurSize: 0.24,
+    blurFalloff: 0.12,
+    hasBlurIntensity: true,
+    curvePace: 8,
     readout: null,
   );
 
@@ -135,6 +133,7 @@ final class AdjustPolicy {
     grip: AdjustGrip.jump,
     thumbSlack: 0,
     hasTintIntensity: true,
+    hasBlurIntensity: true,
     readout: null,
   );
 
@@ -238,7 +237,8 @@ final class AdjustPolicy {
   /// Whether reaching an end or 0 may be felt.
   final bool notches;
 
-  /// Whether a double tap on a slider takes it back to 0.
+  /// Whether a double tap on a slider takes it back to 0, and one on the
+  /// curves takes the open one back to a straight line.
   final bool doubleTapResets;
 
   /// The colours of the tints. "None" is not one of them.
@@ -249,6 +249,22 @@ final class AdjustPolicy {
 
   /// Whether a tint has a slider for its intensity.
   final bool hasTintIntensity;
+
+  /// Where a newly picked blur is whole, as `RegionalBlur.size`.
+  final double blurSize;
+
+  /// Where a newly picked blur begins, as `RegionalBlur.falloff`.
+  final double blurFalloff;
+
+  /// How strong a newly picked blur is, 0 to 1.
+  final double blurIntensity;
+
+  /// Whether the blur has a slider for its intensity.
+  final bool hasBlurIntensity;
+
+  /// How many logical pixels a finger goes up or down to move a tone by one
+  /// hundredth.
+  final double curvePace;
 
   /// How long after its last change a slider's number stands in place of its
   /// name; null when both show always.
@@ -275,6 +291,11 @@ final class AdjustPolicy {
     Map<AdjustTintRange, List<EditColor>>? swatches,
     double? tintIntensity,
     bool? hasTintIntensity,
+    double? blurSize,
+    double? blurFalloff,
+    double? blurIntensity,
+    bool? hasBlurIntensity,
+    double? curvePace,
     ValueGetter<Duration?>? readout,
     ValueGetter<Duration?>? overlaysHide,
     bool? compares,
@@ -290,6 +311,11 @@ final class AdjustPolicy {
     swatches: swatches ?? this.swatches,
     tintIntensity: tintIntensity ?? this.tintIntensity,
     hasTintIntensity: hasTintIntensity ?? this.hasTintIntensity,
+    blurSize: blurSize ?? this.blurSize,
+    blurFalloff: blurFalloff ?? this.blurFalloff,
+    blurIntensity: blurIntensity ?? this.blurIntensity,
+    hasBlurIntensity: hasBlurIntensity ?? this.hasBlurIntensity,
+    curvePace: curvePace ?? this.curvePace,
     readout: readout == null ? this.readout : readout(),
     overlaysHide: overlaysHide == null ? this.overlaysHide : overlaysHide(),
     compares: compares ?? this.compares,
@@ -309,6 +335,11 @@ final class AdjustPolicy {
       _sameSwatches(other.swatches, swatches) &&
       other.tintIntensity == tintIntensity &&
       other.hasTintIntensity == hasTintIntensity &&
+      other.blurSize == blurSize &&
+      other.blurFalloff == blurFalloff &&
+      other.blurIntensity == blurIntensity &&
+      other.hasBlurIntensity == hasBlurIntensity &&
+      other.curvePace == curvePace &&
       other.readout == readout &&
       other.overlaysHide == overlaysHide &&
       other.compares == compares;
@@ -326,7 +357,7 @@ final class AdjustPolicy {
   ) => AdjustTintRange.values.every((range) => listEquals(a[range], b[range]));
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     Object.hashAll(sections.map(Object.hashAllUnordered)),
     Object.hashAll(tools),
     scale,
@@ -340,8 +371,13 @@ final class AdjustPolicy {
     ]),
     tintIntensity,
     hasTintIntensity,
+    blurSize,
+    blurFalloff,
+    blurIntensity,
+    hasBlurIntensity,
+    curvePace,
     readout,
     overlaysHide,
     compares,
-  );
+  ]);
 }

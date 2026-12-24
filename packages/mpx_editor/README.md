@@ -5,8 +5,9 @@ a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
 > crop with its view, the canvas, the colour tools, the paint, the entities and
-> the video tools without their views, and the render of the crop, the colours,
-> the paint and the entities; the other tools and the editor itself follow.
+> the video tools without their views, the render of the crop, the colours, the
+> paint and the entities, and the session that joins them; the other tools and
+> the editor's screen follow.
 
 ## Install
 
@@ -177,6 +178,38 @@ final refusal = video.value.refusal; // null when it can be finished
 A timeline calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
 
+`EditSession` joins the tools into one edit with one undo, and makes the files:
+
+```dart
+final files = EditFiles.directory('${support.path}/edits');
+final session = EditSession(
+  item: EditItem.photo(EditSource.file(path)),
+  brief: const EditBrief(tools: {EditTool.frame, EditTool.adjust}),
+  files: files,
+  encoder: const PlatformPixelEncoder(), // package:mpx_capture
+  saved: draft.edit, // EditResult.encoded of the last time, or null
+);
+await session.loaded;
+
+session
+  ..enter(EditTool.adjust)
+  ..adjust.setValue(AdjustTool.contrast, 0.3)
+  ..acceptTool() // cancelTool() goes back to where it was entered
+  ..undo()
+  ..redo()
+  ..done(); // false while a gesture runs
+
+final result = await session.result; // null: nothing changed, or discarded
+session.dispose();
+```
+
+`session.value` says what the buttons may do, `session.recipe` is the edit as
+it changes, and `session.preview` draws it. Store `result.encoded`,
+`result.settings` and the names in `result.files`. The files are yours from
+then on: delete `old.files.difference(result.files)` when a result replaces an
+old one, and at start call `files.sweep(keep: ...)` with every name you still
+store.
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -195,9 +228,11 @@ handles at `xOf`, and passes pointers on.
   shape is a hint; `OutputSpec.clip` cuts the file to one
 - `EditCanvas`: the result with pinch, trackpad and wheel zoom, and one tool at
   a time worked on it (`CanvasTool`)
-- `AdjustController`: exposure, contrast, saturation, warmth, fade,
-  highlights, shadows, vignette, grain and tints; sliders, hold to compare and
-  reset, with an `AdjustPolicy` preset per platform
+- `AdjustController`: enhance, exposure, contrast, saturation, warmth, fade,
+  highlights, shadows, vignette, grain, sharpen, skin, tints, a regional blur
+  and tone curves, with compare and reset and an `AdjustPolicy` preset per
+  platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
+  face: set `hasFace` from your detector
 - `PaintController`: pen, arrow, marker, neon and eraser, each with its own
   colour and size, a stylus's pressure, and shapes with handles, with
   `PaintPolicy` presets per platform. The blur brush is not drawn yet
@@ -207,6 +242,9 @@ handles at `xOf`, and passes pointers on.
 - `VideoEditController`: trim with three handles, a strip that zooms in,
   playback inside the trim, mute, quality steps, cover and avatar still, and
   the size of the result against an upload limit
+- `EditSession`: opens a photo or a video with its saved edit, one history over
+  all tools, cancel per tool, a result with every file it owns; finishing can
+  be taken back and leaves no file when it fails
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs
