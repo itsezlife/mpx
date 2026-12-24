@@ -94,6 +94,7 @@ void main() {
         'skin/window/window_tokens.dart',
         ['EditorWindowTokens', 'EditorBackdropTokens'],
       ),
+      ('skin/window/window_size_tokens.dart', ['EditorWindowSizeTokens']),
       ('skin/editor_motion.dart', ['EditorMotion']),
       ('crop/crop_motion.dart', ['CropMotion']),
       ('skin/editor_labels.dart', ['EditorLabels']),

@@ -76,6 +76,9 @@ final class EditorDrawTokens {
     this.maxWidth = 440,
     this.foreground = const Color(0xFFFFFFFF),
     this.chosen = const Color(0x30FFFFFF),
+    this.chosenRadius = 20,
+    this.chosenLeast = 0,
+    this.cell = double.infinity,
     this.glyph = 24,
     this.word = const TextStyle(fontSize: 14, height: 1.3),
     this.topShade = const Color(0x80000000),
@@ -96,16 +99,20 @@ final class EditorDrawTokens {
     this.sizeRestKnob = 12,
     this.sizeLeastKnob = 4.5,
     this.fades = const Duration(milliseconds: 150),
+    this.fadesCurve = Curves.linear,
   });
 
   /// The look in a window.
   static const EditorDrawTokens $Desktop = EditorDrawTokens(
     chosen: Color(0x59FFFFFF),
+    chosenRadius: 15,
+    chosenLeast: 1,
+    cell: 38,
+    glyph: 20,
     chooses: Duration(milliseconds: 120),
     curve: Curves.easeOutCirc,
-    sizeTop: 12.5,
-    sizeBottom: 2,
     fades: Duration(milliseconds: 140),
+    fadesCurve: Curves.easeOutCirc,
   );
 
   /// The fill of the pill the controls are in.
@@ -128,6 +135,16 @@ final class EditorDrawTokens {
 
   /// Behind the chosen brush.
   final Color chosen;
+
+  /// The radius of that mark, less where there is no room.
+  final double chosenRadius;
+
+  /// How large the mark is half of the way to the next brush, as a share of
+  /// its size; with 1 it only slides.
+  final double chosenLeast;
+
+  /// The widest a brush's place gets; the brushes are in the middle then.
+  final double cell;
 
   /// The side of a glyph.
   final double glyph;
@@ -192,6 +209,9 @@ final class EditorDrawTokens {
   /// that.
   final Duration fades;
 
+  /// The curve of a colour that changes.
+  final Curve fadesCurve;
+
   /// These tokens with the given fields replaced.
   EditorDrawTokens copyWith({
     Color? pill,
@@ -201,6 +221,9 @@ final class EditorDrawTokens {
     double? maxWidth,
     Color? foreground,
     Color? chosen,
+    double? chosenRadius,
+    double? chosenLeast,
+    double? cell,
     double? glyph,
     TextStyle? word,
     Color? topShade,
@@ -221,6 +244,7 @@ final class EditorDrawTokens {
     double? sizeRestKnob,
     double? sizeLeastKnob,
     Duration? fades,
+    Curve? fadesCurve,
   }) => EditorDrawTokens(
     pill: pill ?? this.pill,
     pillExtent: pillExtent ?? this.pillExtent,
@@ -229,6 +253,9 @@ final class EditorDrawTokens {
     maxWidth: maxWidth ?? this.maxWidth,
     foreground: foreground ?? this.foreground,
     chosen: chosen ?? this.chosen,
+    chosenRadius: chosenRadius ?? this.chosenRadius,
+    chosenLeast: chosenLeast ?? this.chosenLeast,
+    cell: cell ?? this.cell,
     glyph: glyph ?? this.glyph,
     word: word ?? this.word,
     topShade: topShade ?? this.topShade,
@@ -249,6 +276,7 @@ final class EditorDrawTokens {
     sizeRestKnob: sizeRestKnob ?? this.sizeRestKnob,
     sizeLeastKnob: sizeLeastKnob ?? this.sizeLeastKnob,
     fades: fades ?? this.fades,
+    fadesCurve: fadesCurve ?? this.fadesCurve,
   );
 
   @override
@@ -261,6 +289,9 @@ final class EditorDrawTokens {
       other.maxWidth == maxWidth &&
       other.foreground == foreground &&
       other.chosen == chosen &&
+      other.chosenRadius == chosenRadius &&
+      other.chosenLeast == chosenLeast &&
+      other.cell == cell &&
       other.glyph == glyph &&
       other.word == word &&
       other.topShade == topShade &&
@@ -280,7 +311,8 @@ final class EditorDrawTokens {
       other.sizeBottom == sizeBottom &&
       other.sizeRestKnob == sizeRestKnob &&
       other.sizeLeastKnob == sizeLeastKnob &&
-      other.fades == fades;
+      other.fades == fades &&
+      other.fadesCurve == fadesCurve;
 
   @override
   int get hashCode => Object.hashAll([
@@ -291,6 +323,9 @@ final class EditorDrawTokens {
     maxWidth,
     foreground,
     chosen,
+    chosenRadius,
+    chosenLeast,
+    cell,
     glyph,
     word,
     topShade,
@@ -311,6 +346,7 @@ final class EditorDrawTokens {
     sizeRestKnob,
     sizeLeastKnob,
     fades,
+    fadesCurve,
   ]);
 }
 
@@ -659,8 +695,13 @@ final class EditorDrawGlyphs {
     this.bubbleFilled = const EditorGlyph.icon(Icons.chat_bubble_rounded),
     this.arrow = const EditorGlyph.icon(Icons.arrow_outward_rounded),
     this.filled = const EditorGlyph.icon(Icons.format_color_fill_rounded),
+    this.fills = Duration.zero,
     this.delete = const EditorGlyph.icon(Icons.delete_outline_rounded),
     this.duplicate = const EditorGlyph.icon(Icons.copy_rounded),
+    this.edit = const EditorGlyph.icon(Icons.edit_outlined),
+    this.flip = const EditorGlyph.icon(Icons.flip_rounded),
+    this.bringForward = const EditorGlyph.icon(Icons.flip_to_front_rounded),
+    this.typeface = const EditorGlyph.icon(Icons.text_fields_rounded),
     this.alignLeft = const EditorGlyph.icon(Icons.format_align_left_rounded),
     this.alignCenter = const EditorGlyph.icon(
       Icons.format_align_center_rounded,
@@ -675,7 +716,8 @@ final class EditorDrawGlyphs {
     this.keyboard = const EditorGlyph.icon(Icons.keyboard_outlined),
   });
 
-  /// The signs in a window: the brushes move under a pointer.
+  /// The signs in a window: the brushes move under a pointer, a shape fills
+  /// from its middle, and the lines of a text slide to their side.
   static const EditorDrawGlyphs $Desktop = EditorDrawGlyphs(
     pen: EditorGlyph.playing(EditorGlyph.icon(Icons.edit_outlined), turn: 0.04),
     marker: EditorGlyph.playing(
@@ -698,6 +740,10 @@ final class EditorDrawGlyphs {
       EditorGlyph.icon(Icons.blur_on_rounded),
       grow: 0.18,
     ),
+    fills: Duration(milliseconds: 160),
+    alignLeft: EditorGlyph.between(_Paths.lines, at: -1, strokeWidth: 2),
+    alignCenter: EditorGlyph.between(_Paths.lines, at: 0, strokeWidth: 2),
+    alignRight: EditorGlyph.between(_Paths.lines, at: 1, strokeWidth: 2),
   );
 
   /// [PaintBrush.pen].
@@ -751,11 +797,27 @@ final class EditorDrawGlyphs {
   /// Whether shapes are filled.
   final EditorGlyph filled;
 
+  /// How long the sign of a shape takes to get filled or empty where it stays
+  /// in sight, as [EditorGlyph.filling]; zero to change at once.
+  final Duration fills;
+
   /// Takes a shape away.
   final EditorGlyph delete;
 
-  /// Makes another shape like it.
+  /// Makes another one like it.
   final EditorGlyph duplicate;
+
+  /// Opens a text to type in it.
+  final EditorGlyph edit;
+
+  /// Mirrors what is selected.
+  final EditorGlyph flip;
+
+  /// Brings it over the others.
+  final EditorGlyph bringForward;
+
+  /// The typefaces, in a menu.
+  final EditorGlyph typeface;
 
   /// Lines that begin at the left.
   final EditorGlyph alignLeft;
@@ -800,12 +862,44 @@ final class EditorDrawGlyphs {
   /// The sign of a shape of [kind].
   EditorGlyph ofShape(PaintShapeKind kind, {bool isFilled = false}) =>
       switch (kind) {
-        PaintShapeKind.rectangle => isFilled ? rectangleFilled : rectangle,
-        PaintShapeKind.ellipse => isFilled ? ellipseFilled : ellipse,
-        PaintShapeKind.star => isFilled ? starFilled : star,
-        PaintShapeKind.bubble => isFilled ? bubbleFilled : bubble,
+        PaintShapeKind.rectangle => _filling(
+          rectangle,
+          rectangleFilled,
+          isFilled: isFilled,
+        ),
+        PaintShapeKind.ellipse => _filling(
+          ellipse,
+          ellipseFilled,
+          isFilled: isFilled,
+        ),
+        PaintShapeKind.star => _filling(star, starFilled, isFilled: isFilled),
+        PaintShapeKind.bubble => _filling(
+          bubble,
+          bubbleFilled,
+          isFilled: isFilled,
+        ),
         PaintShapeKind.arrow => arrow,
       };
+
+  EditorGlyph _filling(
+    EditorGlyph outline,
+    EditorGlyph filled, {
+    required bool isFilled,
+  }) => fills == Duration.zero
+      ? (isFilled ? filled : outline)
+      : EditorGlyph.filling(outline, filled, isFilled: isFilled, length: fills);
+
+  /// The sign of [command] in the menu.
+  EditorGlyph ofCommand(EntityCommand command) => switch (command) {
+    EntityCommand.delete => delete,
+    EntityCommand.edit => edit,
+    EntityCommand.flip => flip,
+    EntityCommand.bringForward => bringForward,
+    EntityCommand.duplicate => duplicate,
+    EntityCommand.style => styleFilled,
+    EntityCommand.typeface => typeface,
+    EntityCommand.align => alignCenter,
+  };
 
   /// The sign of [style].
   EditorGlyph ofStyle(EntityTextStyle style) => switch (style) {
@@ -844,8 +938,13 @@ final class EditorDrawGlyphs {
     EditorGlyph? bubbleFilled,
     EditorGlyph? arrow,
     EditorGlyph? filled,
+    Duration? fills,
     EditorGlyph? delete,
     EditorGlyph? duplicate,
+    EditorGlyph? edit,
+    EditorGlyph? flip,
+    EditorGlyph? bringForward,
+    EditorGlyph? typeface,
     EditorGlyph? alignLeft,
     EditorGlyph? alignCenter,
     EditorGlyph? alignRight,
@@ -874,8 +973,13 @@ final class EditorDrawGlyphs {
     bubbleFilled: bubbleFilled ?? this.bubbleFilled,
     arrow: arrow ?? this.arrow,
     filled: filled ?? this.filled,
+    fills: fills ?? this.fills,
     delete: delete ?? this.delete,
     duplicate: duplicate ?? this.duplicate,
+    edit: edit ?? this.edit,
+    flip: flip ?? this.flip,
+    bringForward: bringForward ?? this.bringForward,
+    typeface: typeface ?? this.typeface,
     alignLeft: alignLeft ?? this.alignLeft,
     alignCenter: alignCenter ?? this.alignCenter,
     alignRight: alignRight ?? this.alignRight,
@@ -890,6 +994,19 @@ final class EditorDrawGlyphs {
 }
 
 abstract final class _Paths {
+  // The lines of a text, the short ones at the left for -1 and at the right
+  // for 1.
+  static Path lines(double at) {
+    final path = Path();
+    for (var i = 0; i < 5; i++) {
+      final isShort = i.isOdd;
+      path
+        ..moveTo(isShort ? 7 + 3 * at : 4, 4 + 4.0 * i)
+        ..relativeLineTo(isShort ? 10 : 16, 0);
+    }
+    return path;
+  }
+
   // A bent line with a head.
   static Path arrow() => Path()
     ..moveTo(4, 19.5)

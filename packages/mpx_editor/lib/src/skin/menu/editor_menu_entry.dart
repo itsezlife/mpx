@@ -19,6 +19,7 @@ final class EditorMenuEntry$Item extends EditorMenuEntry {
     this.keepsOpen = false,
     this.onHeld,
     this.style,
+    this.semantics,
   });
 
   /// What it says.
@@ -44,6 +45,9 @@ final class EditorMenuEntry$Item extends EditorMenuEntry {
 
   /// Changes the type of [label]: a typeface in its own letters.
   final TextStyle? style;
+
+  /// What screen readers say in place of [label].
+  final String? semantics;
 }
 
 /// Shows [entries] in place of the menu's own, with a way back, or in a menu

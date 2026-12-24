@@ -212,6 +212,17 @@ class _EditCanvasState extends State<EditCanvas>
     if (cursor != _cursor) setState(() => _cursor = cursor);
   }
 
+  // Nothing hovers while a button is down: what is held stays held until then.
+  void _hold(PointerDownEvent event) {
+    final isPan = event.buttons == kMiddleMouseButton;
+    if (!isPan && _cursor != SystemMouseCursors.grab) return;
+    setState(() => _cursor = SystemMouseCursors.grabbing);
+  }
+
+  void _letGo(PointerEvent event) {
+    if (_cursor == SystemMouseCursors.grabbing) _hover(event);
+  }
+
   void _onSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent && event is! PointerScaleEvent) return;
     GestureBinding.instance.pointerSignalResolver.register(
@@ -253,6 +264,9 @@ class _EditCanvasState extends State<EditCanvas>
           Listener(
             key: const ValueKey('picture'),
             onPointerSignal: _onSignal,
+            onPointerDown: _hold,
+            onPointerUp: _letGo,
+            onPointerCancel: _letGo,
             child: MouseRegion(
               cursor: _cursor,
               onHover: _hover,

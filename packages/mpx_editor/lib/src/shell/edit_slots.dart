@@ -18,6 +18,7 @@ final class EditSlots {
     this.bottom,
     this.hasOwnEnd = false,
     this.pickEntity,
+    this.paste,
     this.textPanel,
     this.hasFace,
     this.segmenter,
@@ -39,6 +40,12 @@ final class EditSlots {
   /// Asks the user for content of the host's; null when there is none to give,
   /// and then the skin offers none.
   final Future<EntityPick?> Function(EditContentRequest request)? pickEntity;
+
+  /// Gives what there is to paste, for the keys of `EditShortcut.paste`: a
+  /// photo or a sticker from the clipboard; null when there is nothing for a
+  /// picture. The host reads the clipboard, the editor never does. Without it
+  /// the keys are not heard.
+  final Future<EntityPick?> Function(EditPasteRequest request)? paste;
 
   /// The host's emoji for a text. Without one the skin has no button for them,
   /// and a text has the letters of the keyboard only.
@@ -98,6 +105,7 @@ final class EditContentRequest {
     required this.context,
     required this.kind,
     required this.addPhoto,
+    this.anchor,
   });
 
   /// A place inside the surface: a route or a sheet pushed from it is over the
@@ -106,6 +114,24 @@ final class EditContentRequest {
 
   /// What is asked for.
   final EditContentKind kind;
+
+  /// Where the button that asks is, on the screen: a panel of the host's opens
+  /// beside it. Null when no button asked.
+  final Rect? anchor;
+
+  /// Takes the bytes of an encoded photo and gives the name to answer with, in
+  /// `EntityPick.photo`.
+  final RecipeAssetId Function(Uint8List bytes, {String extension}) addPhoto;
+}
+
+/// The surface asks the host for what is on the clipboard.
+@immutable
+final class EditPasteRequest {
+  /// Creates the request.
+  const EditPasteRequest({required this.context, required this.addPhoto});
+
+  /// A place inside the surface; null when it is not shown.
+  final BuildContext? context;
 
   /// Takes the bytes of an encoded photo and gives the name to answer with, in
   /// `EntityPick.photo`.

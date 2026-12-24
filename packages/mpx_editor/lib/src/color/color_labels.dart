@@ -17,6 +17,7 @@ final class ColorLabels {
     this.hex = 'Hex colour #',
     this.eyedropper = 'Take a colour from the picture',
     this.done = 'Done',
+    this.cancel = 'Cancel',
     this.close = 'Close',
     this.color = 'Colour',
   });
@@ -51,6 +52,9 @@ final class ColorLabels {
   /// The button that closes the picker.
   final String done;
 
+  /// The button that gives back the colour there was, where there is one.
+  final String cancel;
+
   /// The way out behind the picker.
   final String close;
 
@@ -74,6 +78,7 @@ final class ColorLabels {
     String? hex,
     String? eyedropper,
     String? done,
+    String? cancel,
     String? close,
     String? color,
   }) => ColorLabels(
@@ -87,6 +92,7 @@ final class ColorLabels {
     hex: hex ?? this.hex,
     eyedropper: eyedropper ?? this.eyedropper,
     done: done ?? this.done,
+    cancel: cancel ?? this.cancel,
     close: close ?? this.close,
     color: color ?? this.color,
   );

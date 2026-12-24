@@ -8,6 +8,7 @@ import 'package:mpx_editor/src/color/color_painting.dart';
 import 'package:mpx_editor/src/color/color_picker_controller.dart';
 import 'package:mpx_editor/src/color/color_space.dart';
 import 'package:mpx_editor/src/color/color_tokens.dart';
+import 'package:mpx_editor/src/surface/editor_focus.dart';
 import 'package:mpx_editor/src/surface/editor_press.dart';
 import 'package:mpx_editor/src/surface/editor_sheet.dart';
 
@@ -39,6 +40,12 @@ final class ColorPick$Eyedropper extends ColorPick {
   const ColorPick$Eyedropper();
 }
 
+/// With the colour there was before: what was tried is given back.
+final class ColorPick$Cancelled extends ColorPick {
+  /// Creates the outcome.
+  const ColorPick$Cancelled();
+}
+
 /// The full picker on the editor's sheet: a table, a map of all hues, and
 /// sliders with numbers, one opacity under all three.
 class ColorPickerSheet extends StatelessWidget {
@@ -47,6 +54,8 @@ class ColorPickerSheet extends StatelessWidget {
     required this.controller,
     required this.onDone,
     this.onEyedropper,
+    this.onCancel,
+    this.accent,
     this.tokens = const ColorTokens(),
     this.labels = const ColorLabels(),
     super.key,
@@ -57,11 +66,18 @@ class ColorPickerSheet extends StatelessWidget {
   ///
   /// [onChanged] hears every colour on the way. [hasEyedropper] is false
   /// where there is no still picture to take a colour from, a video.
+  ///
+  /// With [canCancel] there is a button to cancel, and any way out but the
+  /// button that is done is [ColorPick$Cancelled]; the buttons are words then,
+  /// done in the [accent]. Without it the last colour is taken whichever way
+  /// the sheet is closed.
   static Future<ColorPick?> show(
     BuildContext context, {
     required EditColor color,
     ValueChanged<EditColor>? onChanged,
     bool hasEyedropper = true,
+    bool canCancel = false,
+    Color? accent,
     ColorPickerTab tab = ColorPickerTab.grid,
     ColorTokens tokens = const ColorTokens(),
     ColorLabels labels = const ColorLabels(),
@@ -97,11 +113,18 @@ class ColorPickerSheet extends StatelessWidget {
           onEyedropper: hasEyedropper
               ? () => leave(const ColorPick$Eyedropper())
               : null,
+          onCancel: canCancel ? () => leave(const ColorPick$Cancelled()) : null,
+          accent: accent,
         );
       },
     );
     controller.removeListener(changed);
-    return isShown ? pick ?? ColorPick$Color(controller.value.color) : null;
+    return switch (pick) {
+      _ when !isShown => null,
+      null when canCancel => const ColorPick$Cancelled(),
+      null => ColorPick$Color(controller.value.color),
+      _ => pick,
+    };
   }
 
   /// What is picked.
@@ -113,6 +136,13 @@ class ColorPickerSheet extends StatelessWidget {
   /// Called for the button that goes to the picture; null for no button.
   final VoidCallback? onEyedropper;
 
+  /// Called for the button that gives the colour back; null for no button, and
+  /// then the one that is done is a sign, not a word.
+  final VoidCallback? onCancel;
+
+  /// The colour of the word that is done; the look's `foreground` when null.
+  final Color? accent;
+
   /// The look.
   final ColorTokens tokens;
 
@@ -120,7 +150,7 @@ class ColorPickerSheet extends StatelessWidget {
   final ColorLabels labels;
 
   // A pick closes the keyboard of the digits.
-  void _letGo() => FocusManager.instance.primaryFocus?.unfocus();
+  void _letGo() => EditorFocus.letGo();
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -216,15 +246,70 @@ class ColorPickerSheet extends StatelessWidget {
               ),
               SizedBox.square(
                 dimension: 44,
-                child: EditorPress(
-                  label: labels.done,
-                  onPressed: onDone,
-                  child: Icon(Icons.check_rounded, color: tokens.foreground),
-                ),
+                child: onCancel != null
+                    ? null
+                    : EditorPress(
+                        label: labels.done,
+                        onPressed: onDone,
+                        child: Icon(
+                          Icons.check_rounded,
+                          color: tokens.foreground,
+                        ),
+                      ),
               ),
             ],
           ),
+          if (onCancel case final onCancel?) ...[
+            const SizedBox(height: 4),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
+              spacing: 8,
+              children: [
+                _Word(labels.cancel, tokens: tokens, onPressed: onCancel),
+                _Word(
+                  labels.done,
+                  tokens: tokens,
+                  color: accent,
+                  onPressed: onDone,
+                ),
+              ],
+            ),
+          ],
         ],
+      ),
+    ),
+  );
+}
+
+class _Word extends StatelessWidget {
+  const _Word(
+    this.label, {
+    required this.tokens,
+    required this.onPressed,
+    this.color,
+  });
+
+  final String label;
+  final ColorTokens tokens;
+  final VoidCallback onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: const BorderRadius.all(Radius.circular(8)),
+    child: EditorPress(
+      label: label,
+      fills: true,
+      onPressed: onPressed,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Text(
+          label,
+          style: DefaultTextStyle.of(context).style
+              .merge(tokens.button)
+              .copyWith(color: color ?? tokens.foreground),
+        ),
       ),
     ),
   );

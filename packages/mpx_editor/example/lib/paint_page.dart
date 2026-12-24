@@ -125,7 +125,7 @@ class _PaintPageState extends State<PaintPage> {
           preview: _preview!,
         );
         if (mounted) setState(() => _samples = samples);
-      case null:
+      case ColorPick$Cancelled() || null:
     }
   }
 

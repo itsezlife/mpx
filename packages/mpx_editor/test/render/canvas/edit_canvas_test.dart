@@ -270,6 +270,30 @@ void main() {
     });
   });
 
+  testWidgets('what can be held has a closed hand while a button is down, and '
+      'so has the picture that is moved', (tester) async {
+    await show(tester, tool: FakeTool(cursor: SystemMouseCursors.grab));
+    MouseCursor? cursor() =>
+        RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1);
+    for (final buttons in [kPrimaryMouseButton, kMiddleMouseButton]) {
+      final mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: buttons,
+      );
+      await mouse.addPointer(location: tester.at(100, 100));
+      await mouse.moveTo(tester.at(110, 100));
+      await tester.pump();
+      expect(cursor(), SystemMouseCursors.grab);
+      await mouse.down(tester.at(110, 100));
+      await tester.pump();
+      expect(cursor(), SystemMouseCursors.grabbing);
+      await mouse.up();
+      await tester.pump();
+      expect(cursor(), SystemMouseCursors.grab);
+      await mouse.removePointer();
+    }
+  });
+
   testWidgets('the tool gets frames while it needs them', (tester) async {
     final tool = FakeTool();
     await show(tester, tool: tool);

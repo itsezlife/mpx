@@ -14,6 +14,7 @@ final class CanvasPointer {
     this.pressure,
     this.isSecondary = false,
     this.isConstrained = false,
+    this.isStretching = false,
   });
 
   /// Tells it from the other pointers that are down.
@@ -38,6 +39,10 @@ final class CanvasPointer {
   /// Whether the key that keeps lines straight and sides even is held: Shift.
   final bool isConstrained;
 
+  /// Whether the key that lets width and height go apart is held: Ctrl, on an
+  /// Apple system Cmd.
+  final bool isStretching;
+
   @override
   bool operator ==(Object other) =>
       other is CanvasPointer &&
@@ -47,7 +52,8 @@ final class CanvasPointer {
       other.time == time &&
       other.pressure == pressure &&
       other.isSecondary == isSecondary &&
-      other.isConstrained == isConstrained;
+      other.isConstrained == isConstrained &&
+      other.isStretching == isStretching;
 
   @override
   int get hashCode => Object.hash(
@@ -58,6 +64,7 @@ final class CanvasPointer {
     pressure,
     isSecondary,
     isConstrained,
+    isStretching,
   );
 
   @override

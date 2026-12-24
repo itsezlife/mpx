@@ -394,6 +394,38 @@ void main() {
     });
   });
 
+  test('with Shift a handle only turns, at the angles of the policy as they '
+      'are seen', () {
+    for (final (policy, turns) in [
+      (EntitiesPolicy.$Desktop, true),
+      (EntitiesPolicy.$Web, false),
+      (_free, false),
+    ]) {
+      final tilted = EntitiesDriver.sticker(degrees: 10);
+      final driver = EntitiesDriver(policy, entities: [tilted])
+        ..tool.select(tilted.id);
+      final box = driver.tool.scene.value!.selection!;
+      Offset to(double degrees, double reach) =>
+          box.center + Offset.fromDirection(degrees * math.pi / 180, reach);
+      EntityBox now() => driver.tool.scene.value!.selection!;
+      final reach = (box.rightHandle - box.center).distance;
+      driver
+        ..down(box.rightHandle)
+        ..move(to(60, reach * 2), shift: true);
+      expect(now().degrees, closeTo(turns ? 45 : 60, 0.01));
+      expect(now().scale, closeTo(turns ? box.scale : box.scale * 2, 0.01));
+      if (!turns) continue;
+      driver.move(to(95, reach * 3), shift: true);
+      expect(now().degrees, closeTo(90, 0.01));
+      // Let go of, the key gives the hand its place back.
+      driver.move(to(100, reach * 1.5));
+      driver.pass(500);
+      expect(now().scale, closeTo(box.scale * 1.5, 0.01));
+      driver.up(to(100, reach * 1.5));
+      expect(driver.steps, hasLength(1));
+    }
+  });
+
   test('the cursor says what is under it', () {
     final driver = EntitiesDriver(EntitiesPolicy.$Desktop, entities: [sticker])
       ..tool.select(sticker.id);

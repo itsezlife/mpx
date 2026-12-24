@@ -13,6 +13,9 @@ final class CanvasMarkTokens {
     this.shadow = const Color(0x50000000),
     this.frameWidth = 2,
     this.frameDash = 10,
+    this.frameGap = 10,
+    this.frameCap = StrokeCap.round,
+    this.frameRounds = true,
     this.frameRadius = 12,
     this.grip = const Color(0xFF1A9CFF),
     this.gripRadius = 5.66,
@@ -34,9 +37,15 @@ final class CanvasMarkTokens {
   /// The look in a window: a thin frame that is there at once.
   static const CanvasMarkTokens $Desktop = CanvasMarkTokens(
     frameWidth: 1,
+    frameDash: 4,
+    frameGap: 2,
+    frameCap: StrokeCap.butt,
+    frameRounds: false,
     frameRadius: 0,
-    gripRadius: 4.5,
+    grip: Color(0xFF3CCAEF),
+    gripRadius: 5,
     gripEdge: 1,
+    handle: Color(0xFF3CCAEF),
     comes: Duration.zero,
     yields: Duration.zero,
     scaleFrom: 1,
@@ -51,8 +60,18 @@ final class CanvasMarkTokens {
   /// The width of an entity's frame.
   final double frameWidth;
 
-  /// The length of a dash of the frame, and of a gap.
+  /// The length of a dash of the frame.
   final double frameDash;
+
+  /// Between two dashes.
+  final double frameGap;
+
+  /// The ends of a dash.
+  final StrokeCap frameCap;
+
+  /// Whether the frame of a sticker or an emoji is round; else it is a
+  /// rectangle as any other.
+  final bool frameRounds;
 
   /// The radius of the frame's corners.
   final double frameRadius;
@@ -108,6 +127,9 @@ final class CanvasMarkTokens {
     Color? shadow,
     double? frameWidth,
     double? frameDash,
+    double? frameGap,
+    StrokeCap? frameCap,
+    bool? frameRounds,
     double? frameRadius,
     Color? grip,
     double? gripRadius,
@@ -129,6 +151,9 @@ final class CanvasMarkTokens {
     shadow: shadow ?? this.shadow,
     frameWidth: frameWidth ?? this.frameWidth,
     frameDash: frameDash ?? this.frameDash,
+    frameGap: frameGap ?? this.frameGap,
+    frameCap: frameCap ?? this.frameCap,
+    frameRounds: frameRounds ?? this.frameRounds,
     frameRadius: frameRadius ?? this.frameRadius,
     grip: grip ?? this.grip,
     gripRadius: gripRadius ?? this.gripRadius,
@@ -154,6 +179,9 @@ final class CanvasMarkTokens {
       other.shadow == shadow &&
       other.frameWidth == frameWidth &&
       other.frameDash == frameDash &&
+      other.frameGap == frameGap &&
+      other.frameCap == frameCap &&
+      other.frameRounds == frameRounds &&
       other.frameRadius == frameRadius &&
       other.grip == grip &&
       other.gripRadius == gripRadius &&
@@ -177,6 +205,9 @@ final class CanvasMarkTokens {
     shadow,
     frameWidth,
     frameDash,
+    frameGap,
+    frameCap,
+    frameRounds,
     frameRadius,
     grip,
     gripRadius,
@@ -265,18 +296,21 @@ abstract final class CanvasMarks {
       ..strokeWidth = tokens.guideWidth,
   );
 
-  /// The dashes of [path]. Around a closed one they are stretched a little,
-  /// so that the last meets the first as any other.
-  static Path dashed(Path path, double length) {
+  /// The dashes of [path], each [length] long and [gap] from the next. Around
+  /// a closed one they are stretched a little, so that the last meets the
+  /// first as any other.
+  static Path dashed(Path path, double length, {required double gap}) {
+    final whole = length + gap;
     final dashes = Path();
     for (final line in path.computeMetrics()) {
-      final pairs = (line.length / (2 * length)).round();
-      final step = line.isClosed && pairs > 0
-          ? line.length / pairs
-          : 2 * length;
+      final pairs = (line.length / whole).round();
+      final step = line.isClosed && pairs > 0 ? line.length / pairs : whole;
       if (!step.isFinite || step <= 0) continue;
       for (var at = 0.0; at < line.length; at += step) {
-        dashes.addPath(line.extractPath(at, at + step / 2), Offset.zero);
+        dashes.addPath(
+          line.extractPath(at, at + step * length / whole),
+          Offset.zero,
+        );
       }
     }
     return dashes;
@@ -343,6 +377,7 @@ final class PaintMarksPainter extends CustomPainter {
               ..moveTo(middle.dx, middle.dy)
               ..lineTo(end.dx, end.dy),
             tokens.axisDash,
+            gap: tokens.axisDash,
           ),
           tokens,
           width: tokens.axisWidth,

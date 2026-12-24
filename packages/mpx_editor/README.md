@@ -57,10 +57,11 @@ over. Dispose the surface first, then the session. A look of your own is an
 in a column beside the picture; a window may be resized in the middle of an
 edit. `EditorLook.$Desktop` has bars that float over the window at every width,
 over the page behind it, blurred. `EditorLook.forEnvironment` is the one for the
-platform, and what `MediaEditor.open` shows without a look of yours. Escape goes one level back; where the platform shows
-undo for the whole edit, Ctrl+Z (Cmd+Z on Apple systems) and its redo work too.
-On a desktop Enter keeps what a tool did, and Delete, Ctrl+D and Ctrl+S work on
-what is selected.
+platform, and what `MediaEditor.open` shows without a look of yours. Escape
+goes one level back; where the platform shows undo for the whole edit, Ctrl+Z
+(Cmd+Z on Apple systems) and its redo work too. On a desktop Enter keeps what a
+tool did, Delete, Ctrl+D and Ctrl+S work on what is selected, and Ctrl+V asks
+`EditSlots.paste`: the editor does not read the clipboard.
 
 Everything that is seen is a value. Take a preset and change what you need:
 
@@ -109,6 +110,30 @@ final skin = OwnSkin(
       window: preset.tokens.window.copyWith(barWidth: 520),
     ),
   ),
+);
+```
+
+The host's half of pasting, and of a panel of stickers beside its button:
+
+```dart
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+EditSlots slotsOf({
+  required Future<(Uint8List, SourceSize)?> Function() readPhoto,
+  required Future<EntityPick?> Function(BuildContext, Rect? button) openPanel,
+}) => EditSlots(
+  paste: (request) async => switch (await readPhoto()) {
+    null => null,
+    (final bytes, final size) => EntityPick.photo(
+      asset: request.addPhoto(bytes, extension: 'png'),
+      size: size,
+    ),
+  },
+  pickEntity: (request) => openPanel(request.context, request.anchor),
 );
 ```
 

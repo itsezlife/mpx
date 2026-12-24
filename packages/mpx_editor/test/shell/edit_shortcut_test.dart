@@ -86,12 +86,15 @@ void main() {
       PhysicalKeyboardKey.backspace,
     );
     final d = key(LogicalKeyboardKey.keyD, PhysicalKeyboardKey.keyD);
+    final v = key(LogicalKeyboardKey.keyV, PhysicalKeyboardKey.keyV);
     final s = key(LogicalKeyboardKey.keyS, PhysicalKeyboardKey.keyS);
     for (final (pressed, held, expected) in [
       (enter, <LogicalKeyboardKey>{}, EditShortcut.done),
       (delete, <LogicalKeyboardKey>{}, EditShortcut.delete),
       (backspace, <LogicalKeyboardKey>{}, EditShortcut.delete),
       (d, {_control}, EditShortcut.duplicate),
+      (v, {_control}, EditShortcut.paste),
+      (v, {_control, _shift}, null),
       (s, {_control}, EditShortcut.flip),
       (d, <LogicalKeyboardKey>{}, null),
       (_z, {_control}, EditShortcut.undo),

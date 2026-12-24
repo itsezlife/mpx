@@ -4,6 +4,34 @@
 
 - `EditorEndSlot`, the second value of `EditorSkin`: a host's own button beside
   the one that finishes the edit, with a place in every form.
+- Painting in a window: `EditorWindowDrawSize`, a size line that opens under the
+  pointer (`EditorWindowSizeTokens`), and the colours in place of the brushes
+  (`EditorWindowColours`, `EditSurfaceController.openColours`).
+  `EditorDrawSizeController` is the behaviour of either size control.
+- `ColorLine.single`, and Done and Cancel in `ColorPickerSheet`
+  (`canCancel`, `accent`). `EditPolicy.cancelsColours`: leaving the box without
+  Done gives the colour back. Desktops have ten colours of their own
+  (`ColorPalette.desktopPresets`) and keep no last ones.
+- With Shift a handle turns by steps: `EntitiesPolicy.handleStep`,
+  `PaintPolicy.handleStep`. `PaintPolicy.keepsShape`: a corner keeps the
+  proportions of a shape until Ctrl or Cmd is held (`CanvasPointer.isStretching`).
+  Both on in `$Desktop`. What is held has a closed hand.
+- `CanvasMarkTokens.frameGap`, `frameCap` and `frameRounds`.
+- Menus: `EditorMenuPolicy.showsAll`, `EntitiesPolicy.textMenu`,
+  `EntitiesController.nextAlign`, and in `EditorPopoverTokens` the look of a line
+  under the pointer (`press`), of the marks and the least width.
+- `EditorGlyph.filling` and `EditorGlyph.between`: a sign that is filled from its
+  middle, and one that goes to another place. `EditorDrawGlyphs.fills`, `edit`,
+  `flip`, `bringForward` and `typeface`.
+- `EditSlots.paste` and `EditShortcut.paste` (Ctrl+V, Cmd+V on desktops): the
+  host gives what is on the clipboard.
+- `EditContentRequest.anchor`: the button a panel of the host's opens beside.
+- `EditorFocus.letGo` puts the keyboard away and leaves the keys to the editor.
+- **Breaking:** `ColorPick` has a `ColorPick$Cancelled`, `EditorGlyph` two new
+  kinds and `EditShortcut` a `paste`, for a `switch` over them.
+- **Breaking:** `ColorLabels.cancel` is new, for a host that translates.
+- **Breaking:** `EntitiesPolicy.$Web` and `$Desktop` are two presets, the
+  frame of a desktop lies on the entity.
 - The editor's window on macOS, Windows and Linux, at every width: bars that
   float over the page, which is blurred behind; the crop at rest, a second bar
   in a tool. `EditorLook.forEnvironment` picks it, and `MediaEditor.open` does

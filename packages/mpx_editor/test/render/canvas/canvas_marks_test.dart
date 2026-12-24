@@ -14,10 +14,11 @@ extension on WidgetTester {
   Future<void> showMarks(
     EntitiesDriver driver, {
     bool disableAnimations = false,
+    CanvasMarkTokens tokens = const CanvasMarkTokens(),
   }) => show(
     ColoredBox(
       color: _back,
-      child: EntityMarks(controller: driver.tool),
+      child: EntityMarks(controller: driver.tool, tokens: tokens),
     ),
     disableAnimations: disableAnimations,
   );
@@ -121,6 +122,36 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(await tester.colourAt(200, 98), grip);
+  });
+
+  testWidgets('in a window it is thin dashes on the edge of any entity, there '
+      'at once', (tester) async {
+    final driver = EntitiesDriver(
+      EntitiesPolicy.$Desktop,
+      entities: [EntitiesDriver.sticker(at: const Offset(200.5, 150.5))],
+    );
+    // Without the soft edge every pixel is a dash or a gap.
+    await tester.showMarks(
+      driver,
+      tokens: CanvasMarkTokens.$Desktop.copyWith(
+        shadow: const Color(0x00000000),
+      ),
+    );
+    driver.tool.select(const EntityId('sticker'));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    // A sticker of 80, no further out, and its corners are corners.
+    expect(await tester.colourAt(240, 150), const Color(0xFF3CCAEF));
+    expect(await tester.colourAt(160, 150), const Color(0xFF3CCAEF));
+    expect(await tester.colourAt(160, 110), isNot(_back));
+    // Four of line and two of gap: two thirds of 60.
+    expect(
+      await tester.marked(const Rect.fromLTWH(170, 110, 60, 1)),
+      inInclusiveRange(40, 52),
+    );
+    expect(await tester.marked(const Rect.fromLTWH(170, 108, 60, 1)), 0);
+    expect(await tester.marked(const Rect.fromLTWH(170, 112, 60, 1)), 0);
   });
 
   testWidgets('two fingers have it out of their way', (tester) async {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 
 /// Where a popover opens from its anchor.
 enum EditorPopoverSide {
@@ -58,6 +59,7 @@ final class EditorPopoverTokens {
     this.radius = 8,
     this.margin = 8,
     this.gap = 8,
+    this.leastWidth = 0,
     this.maxWidth = 280,
     this.word = const TextStyle(fontSize: 14, height: 1.3),
     this.entry = const TextStyle(fontSize: 16, height: 1.3),
@@ -81,6 +83,12 @@ final class EditorPopoverTokens {
     this.separator = const Color(0x24FFFFFF),
     this.separatorWidth = 1,
     this.separatorMargin = 5,
+    this.press,
+    this.checked,
+    this.checkFill = const Color(0xFF40A7E3),
+    this.checkExtent = 20,
+    this.checkWidth = 2,
+    this.checks = const Duration(milliseconds: 160),
   });
 
   /// The look in a window: narrow lines, and a plate that grows both ways.
@@ -88,6 +96,7 @@ final class EditorPopoverTokens {
     fill: Color(0xFF292D33),
     dimmed: Color(0xFF91979E),
     gap: 0,
+    leastWidth: 108,
     entry: TextStyle(fontSize: 13, height: 1.3),
     comes: Duration(milliseconds: 200),
     comesPerEntry: Duration.zero,
@@ -102,6 +111,14 @@ final class EditorPopoverTokens {
     shortcut: TextStyle(fontSize: 13, height: 1.3),
     text: TextStyle(fontSize: 11, height: 1.3),
     separator: Color(0xFF343940),
+    press: EditorPressTokens(
+      hoverFill: Color(0xFF343940),
+      pressFill: Color(0x00000000),
+      splash: Color(0xFF3A4047),
+      ripple: EditorRipple(),
+      cursor: WidgetStateMouseCursor.clickable,
+    ),
+    checked: Color(0xFF40A7E3),
   );
 
   /// Behind the content.
@@ -124,6 +141,9 @@ final class EditorPopoverTokens {
 
   /// Between it and its anchor.
   final double gap;
+
+  /// The narrowest a column gets.
+  final double leastWidth;
 
   /// The widest a column gets.
   final double maxWidth;
@@ -196,6 +216,25 @@ final class EditorPopoverTokens {
   /// Above and under it.
   final double separatorMargin;
 
+  /// A line under a pointer and pressed; null for the look of every button.
+  final EditorPressTokens? press;
+
+  /// The mark of what is on; null for [foreground].
+  final Color? checked;
+
+  /// Behind the mark of what is turned on and off while the menu stays, where
+  /// marks stand at the start of a line; its ring is [dimmed] while it is off.
+  final Color checkFill;
+
+  /// How wide that mark is.
+  final double checkExtent;
+
+  /// How thick its ring is.
+  final double checkWidth;
+
+  /// How long it takes to come and to go.
+  final Duration checks;
+
   /// These tokens with the given fields replaced.
   EditorPopoverTokens copyWith({
     Color? fill,
@@ -205,6 +244,7 @@ final class EditorPopoverTokens {
     double? radius,
     double? margin,
     double? gap,
+    double? leastWidth,
     double? maxWidth,
     TextStyle? word,
     TextStyle? entry,
@@ -228,6 +268,12 @@ final class EditorPopoverTokens {
     Color? separator,
     double? separatorWidth,
     double? separatorMargin,
+    EditorPressTokens? Function()? press,
+    Color? Function()? checked,
+    Color? checkFill,
+    double? checkExtent,
+    double? checkWidth,
+    Duration? checks,
   }) => EditorPopoverTokens(
     fill: fill ?? this.fill,
     foreground: foreground ?? this.foreground,
@@ -236,6 +282,7 @@ final class EditorPopoverTokens {
     radius: radius ?? this.radius,
     margin: margin ?? this.margin,
     gap: gap ?? this.gap,
+    leastWidth: leastWidth ?? this.leastWidth,
     maxWidth: maxWidth ?? this.maxWidth,
     word: word ?? this.word,
     entry: entry ?? this.entry,
@@ -259,6 +306,12 @@ final class EditorPopoverTokens {
     separator: separator ?? this.separator,
     separatorWidth: separatorWidth ?? this.separatorWidth,
     separatorMargin: separatorMargin ?? this.separatorMargin,
+    press: press == null ? this.press : press(),
+    checked: checked == null ? this.checked : checked(),
+    checkFill: checkFill ?? this.checkFill,
+    checkExtent: checkExtent ?? this.checkExtent,
+    checkWidth: checkWidth ?? this.checkWidth,
+    checks: checks ?? this.checks,
   );
 
   @override
@@ -271,6 +324,7 @@ final class EditorPopoverTokens {
       other.radius == radius &&
       other.margin == margin &&
       other.gap == gap &&
+      other.leastWidth == leastWidth &&
       other.maxWidth == maxWidth &&
       other.word == word &&
       other.entry == entry &&
@@ -293,7 +347,13 @@ final class EditorPopoverTokens {
       other.text == text &&
       other.separator == separator &&
       other.separatorWidth == separatorWidth &&
-      other.separatorMargin == separatorMargin;
+      other.separatorMargin == separatorMargin &&
+      other.press == press &&
+      other.checked == checked &&
+      other.checkFill == checkFill &&
+      other.checkExtent == checkExtent &&
+      other.checkWidth == checkWidth &&
+      other.checks == checks;
 
   @override
   int get hashCode => Object.hashAll([
@@ -304,6 +364,7 @@ final class EditorPopoverTokens {
     radius,
     margin,
     gap,
+    leastWidth,
     maxWidth,
     word,
     entry,
@@ -327,6 +388,12 @@ final class EditorPopoverTokens {
     separator,
     separatorWidth,
     separatorMargin,
+    press,
+    checked,
+    checkFill,
+    checkExtent,
+    checkWidth,
+    checks,
   ]);
 }
 

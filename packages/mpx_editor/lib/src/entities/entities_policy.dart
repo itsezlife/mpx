@@ -54,11 +54,14 @@ final class EntityPasteFit {
 /// | | [$Android] | [$IOS] | [$Desktop] | [$Web] |
 /// | --- | --- | --- | --- | --- |
 /// | [menuOn] | tap on selected, hold | tap on selected, hold | right click | right click, or hold |
-/// | [menu] | the common ones | and move forward | and a text's look | and a text's look |
+/// | [menu] | the common ones | and move forward | the common ones | and a text's look |
+/// | [textMenu] | as [menu] | as [menu] | its look, then the common ones | as [menu] |
 /// | [doubleTapEdits] | no | no | yes | with a mouse |
 /// | [raisesOnSelect] | yes | no | yes | yes |
 /// | [snapping] | 12 px, 90° | 2 %, 45° | Android's | Android's |
 /// | [dragSlop] | 16 | 16 | 4 | 4 with a mouse |
+/// | [frameInset] | 12 | 12 | 0 | 12 |
+/// | [handleStep]: Shift on a handle | nothing | nothing | turns by 45° | nothing |
 /// | [pasteFit] | at once | at once | by tenths | by tenths |
 @immutable
 final class EntitiesPolicy {
@@ -68,6 +71,7 @@ final class EntitiesPolicy {
     this.handleSlop = 2,
     this.handleExtent = 40,
     this.frameInset = 12,
+    this.handleStep,
     this.menuOn = const {EntityMenuTrigger.tap, EntityMenuTrigger.hold},
     this.menu = const [
       EntityCommand.delete,
@@ -75,6 +79,7 @@ final class EntitiesPolicy {
       EntityCommand.flip,
       EntityCommand.duplicate,
     ],
+    this.textMenu,
     this.longPress = const Duration(milliseconds: 500),
     this.doubleTapEdits = false,
     this.raisesOnSelect = true,
@@ -114,25 +119,39 @@ final class EntitiesPolicy {
   static const EntitiesPolicy $Desktop = EntitiesPolicy(
     dragSlop: 4,
     handleExtent: 20,
+    frameInset: 0,
+    handleStep: 45,
     menuOn: {EntityMenuTrigger.secondary},
-    menu: _withLook,
+    textMenu: [
+      EntityCommand.style,
+      EntityCommand.typeface,
+      EntityCommand.align,
+      EntityCommand.edit,
+      EntityCommand.duplicate,
+      EntityCommand.delete,
+    ],
     doubleTapEdits: true,
     pasteFit: EntityPasteFit(step: 0.9),
   );
 
   /// A browser's behaviour with a mouse; [forEnvironment] gives a finger a
   /// long press, a longer slop and larger handles.
-  static const EntitiesPolicy $Web = $Desktop;
-
-  static const List<EntityCommand> _withLook = [
-    EntityCommand.delete,
-    EntityCommand.edit,
-    EntityCommand.flip,
-    EntityCommand.duplicate,
-    EntityCommand.style,
-    EntityCommand.typeface,
-    EntityCommand.align,
-  ];
+  static const EntitiesPolicy $Web = EntitiesPolicy(
+    dragSlop: 4,
+    handleExtent: 20,
+    menuOn: {EntityMenuTrigger.secondary},
+    menu: [
+      EntityCommand.delete,
+      EntityCommand.edit,
+      EntityCommand.flip,
+      EntityCommand.duplicate,
+      EntityCommand.style,
+      EntityCommand.typeface,
+      EntityCommand.align,
+    ],
+    doubleTapEdits: true,
+    pasteFit: EntityPasteFit(step: 0.9),
+  );
 
   /// The preset for [environment].
   static EntitiesPolicy forEnvironment(EditEnvironment environment) =>
@@ -165,11 +184,19 @@ final class EntitiesPolicy {
   /// pixels.
   final double frameInset;
 
+  /// At which angles a handle stops while Shift is held, in degrees between
+  /// them as seen; the entity only turns then, and keeps its size. Null where
+  /// the key says nothing.
+  final double? handleStep;
+
   /// What opens the menu.
   final Set<EntityMenuTrigger> menuOn;
 
   /// What the menu offers, in order; what the entity cannot do is left out.
   final List<EntityCommand> menu;
+
+  /// What it offers for a text; null for [menu].
+  final List<EntityCommand>? textMenu;
 
   /// How long a press is long.
   final Duration longPress;
@@ -229,8 +256,10 @@ final class EntitiesPolicy {
     double? handleSlop,
     double? handleExtent,
     double? frameInset,
+    double? Function()? handleStep,
     Set<EntityMenuTrigger>? menuOn,
     List<EntityCommand>? menu,
+    List<EntityCommand>? Function()? textMenu,
     Duration? longPress,
     bool? doubleTapEdits,
     bool? raisesOnSelect,
@@ -252,8 +281,10 @@ final class EntitiesPolicy {
     handleSlop: handleSlop ?? this.handleSlop,
     handleExtent: handleExtent ?? this.handleExtent,
     frameInset: frameInset ?? this.frameInset,
+    handleStep: handleStep == null ? this.handleStep : handleStep(),
     menuOn: menuOn ?? this.menuOn,
     menu: menu ?? this.menu,
+    textMenu: textMenu == null ? this.textMenu : textMenu(),
     longPress: longPress ?? this.longPress,
     doubleTapEdits: doubleTapEdits ?? this.doubleTapEdits,
     raisesOnSelect: raisesOnSelect ?? this.raisesOnSelect,
@@ -279,8 +310,10 @@ final class EntitiesPolicy {
       other.handleSlop == handleSlop &&
       other.handleExtent == handleExtent &&
       other.frameInset == frameInset &&
+      other.handleStep == handleStep &&
       setEquals(other.menuOn, menuOn) &&
       listEquals(other.menu, menu) &&
+      listEquals(other.textMenu, textMenu) &&
       other.longPress == longPress &&
       other.doubleTapEdits == doubleTapEdits &&
       other.raisesOnSelect == raisesOnSelect &&
@@ -304,8 +337,10 @@ final class EntitiesPolicy {
     handleSlop,
     handleExtent,
     frameInset,
+    handleStep,
     Object.hashAllUnordered(menuOn),
     Object.hashAll(menu),
+    Object.hashAll(textMenu ?? const []),
     longPress,
     doubleTapEdits,
     raisesOnSelect,
