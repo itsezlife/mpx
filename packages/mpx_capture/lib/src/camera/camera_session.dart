@@ -300,6 +300,8 @@ final class CameraSessionValue {
 ///   read) and as the interface stands on iOS; a video as the interface
 ///   stood at its start. On Android the screen holds its rotation while a
 ///   video records.
+/// - A photo taken with the device a little askew says by how much
+///   (`CaptureOutput.levelAngle`); a video never does.
 /// - [pause] stops frames until [resume]; a pause stops a recording first.
 /// - A newer session from the same `CameraSessions` takes the camera over:
 ///   this one turns [CameraSessionState.closed]. Every call on a closed

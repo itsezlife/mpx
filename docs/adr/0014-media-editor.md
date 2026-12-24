@@ -88,6 +88,15 @@ the frame asset of an animated entity.
 - **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
   `mpx_ui`, and the core has no surface of its own to keep a root for.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
+- **Segmentation answers by trying.** On Apple `prepare` runs the model once
+  over a blank tile: the system version says the request exists, not that it
+  computes (an iOS simulator has it and fails every run). That run also loads
+  the model for the real one.
+- **The Android model is fetched at the first `prepare`**, through Play
+  services' module installer, which gives the progress. The manifest entry
+  that fetches it at the app's install is the host's to add. A fetch that
+  fell through stays *preparing*, so the caller's repeat tries again; no Play
+  services is *unavailable*.
 
 ## Rejected
 

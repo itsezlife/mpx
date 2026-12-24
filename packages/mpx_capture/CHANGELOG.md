@@ -16,6 +16,11 @@
 - Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
   `TranscodePlan`s, and `TranscoderContract` checks edits
   (`TranscoderHarness.appliesEdits`).
+- `CaptureOutput.levelAngle`: the turn that levels a photo taken with the
+  device held a little askew, for an editor's crop to offer. Read from the
+  gravity sensor at the shutter on Android and iOS, no permission needed; null
+  for a level photo, a video, a device lying flat and on macOS.
+  `FakeCameraSessions.levelAngle` sets it in tests.
 - The camera follows the interface's orientation for the whole session.
   On Android the preview's target rotation used to be fixed when the camera
   bound, so a camera opened in landscape stayed landscape after the phone

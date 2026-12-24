@@ -186,6 +186,11 @@ native AAC, which stays LGPL.
   the fetch adapter's content key, in pieces as a complete ranged resource
   where the store keeps ranges. `mpx_capture` does not depend on `mpx`; the
   host names the server key through the adapter's `cacheKeyOf`.
+- A photo's result carries `levelAngle`, the turn that levels it (an
+  editor's suggested crop angle): the native side sends which way was up at
+  the shutter and the quarter the photo was saved in, one Dart rule
+  (`CameraTilt`) makes the angle for both platforms. Nothing is written into
+  the file, so a library photo has none.
 
 ## Open in implementation
 
