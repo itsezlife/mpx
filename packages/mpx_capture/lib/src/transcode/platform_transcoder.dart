@@ -15,7 +15,8 @@ import 'package:mpx_core/mpx_core.dart';
 /// The plan ([TranscodePlan]) is made here from the native probe, so every
 /// platform applies one rule for size, bitrate, passthrough and edits. Edits
 /// are applied on Android, iOS and macOS; elsewhere an edited video is refused
-/// with [PreparationFailed.unsupportedEdits].
+/// with [PreparationFailed.unsupportedEdits], and so is one with colour changes
+/// on Android for now.
 ///
 /// Platforms run one compression at a time each; jobs started together queue
 /// natively.
@@ -35,6 +36,10 @@ final class PlatformTranscoder implements Transcoder {
         TargetPlatform.macOS => true,
         _ => false,
       };
+
+  // The platforms whose native side draws the plan's colour changes.
+  static bool get _appliesTone =>
+      _appliesEdits && defaultTargetPlatform != TargetPlatform.android;
 
   @override
   Future<SourceVideo> probe(String path) async {
@@ -90,6 +95,12 @@ final class PlatformTranscoder implements Transcoder {
       if (plan.isEdited && !_appliesEdits) {
         throw const CaptureFailed(
           'edits are not applied on this platform',
+          code: PreparationFailed.unsupportedEdits,
+        );
+      }
+      if (plan.tone != null && !_appliesTone) {
+        throw const CaptureFailed(
+          'colour changes are not applied to a video on this platform',
           code: PreparationFailed.unsupportedEdits,
         );
       }
