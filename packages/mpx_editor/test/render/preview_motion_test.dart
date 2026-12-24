@@ -237,10 +237,7 @@ void main() {
         ..release();
       await shown.pump();
       await shown.pump();
-      expect(
-        await shown.frame(),
-        exported(shown.surface!.standingAt.value!),
-      );
+      expect(await shown.frame(), exported(shown.surface!.standingAt.value!));
     });
   });
 

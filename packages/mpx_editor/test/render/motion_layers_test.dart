@@ -4,29 +4,47 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/render/motion/motion_layers.dart';
 
-/// Entities of 20 x 20, the lowest first. A letter in upper case moves; the
-/// number is its middle.
-MotionLayers _layers(List<(String, double)> entities) => MotionLayers.of(
-  [
-    for (final (id, x) in entities)
-      EditEntity$Host(
+TurnedBox _box(double x, [double width = 20]) =>
+    TurnedBox(center: ui.Offset(x, 0), size: ui.Size(width, 20), angle: 0);
+
+/// Entities of 20 x 20, the lowest first; the number is their middle. A letter
+/// in upper case moves. `t` and `f` are texts 60 wide with an emoji of 20 at
+/// their right end that moves, `f` with a frame.
+MotionLayers _layers(List<(String, double)> entities) => MotionLayers.of([
+  for (final (id, x) in entities)
+    (
+      entity: EditEntity$Host(
         id: EntityId(id),
         placement: EntityPlacement(center: SourcePoint(x, 0)),
-        content: const HostContentKey('any'),
+        content: HostContentKey(id),
         hint: HostContentHint.sticker,
         baseSize: SourceSize(20, 20),
-        animated: id == id.toUpperCase(),
+        animated: false,
       ),
-  ],
-  moving: {
-    for (final (id, _) in entities)
-      if (id == id.toUpperCase()) EntityId(id),
-  },
-  sizeOf: (_) => const ui.Size(20, 20),
-);
+      still: switch (id) {
+        't' || 'f' => _box(x, 60),
+        _ when id == id.toUpperCase() => null,
+        _ => _box(x),
+      },
+      moving: [
+        if ('tf'.contains(id) || id == id.toUpperCase())
+          MovingPlace(
+            content: HostContentKey(id),
+            center: SourcePoint('tf'.contains(id) ? x + 20 : x, 0),
+            box: const ui.Size(20, 20),
+            angle: EditAngle.zero,
+            mirrored: false,
+          ),
+      ],
+      hides: id == 'f',
+    ),
+]);
 
 String _ids(List<EditEntity> entities) =>
     entities.map((entity) => entity.id.value).join();
+
+String _contents(List<MovingPlace> places) =>
+    places.map((place) => place.content.value).join();
 
 void main() {
   for (final (name, entities, below, moving, above, keeps) in [
@@ -89,11 +107,65 @@ void main() {
       'e',
       false,
     ),
+    // Letters are a still, and their own emoji lie over it.
+    ('a text alone', [('t', 0.0)], 't', 't', '', true),
+    ('a text over what moves', [('A', 0.0), ('t', 0.0)], '', 'At', 't', true),
+    ('a text under what moves', [('t', 0.0), ('A', 0.0)], 't', 'tA', '', true),
+    (
+      'a still over a text\'s emoji',
+      [('t', 0.0), ('a', 20.0)],
+      't',
+      't',
+      'a',
+      true,
+    ),
+    (
+      'a still over its letters only',
+      [('t', 0.0), ('a', -20.0)],
+      'ta',
+      't',
+      '',
+      true,
+    ),
+    (
+      'a text over another\'s emoji',
+      [('t', 0.0), ('t', 0.0)],
+      't',
+      'tt',
+      't',
+      true,
+    ),
+    // A frame above all that moves would hide its own emoji.
+    ('a framed text', [('f', 0.0)], 'f', 'f', '', true),
+    (
+      'a framed text over what moves',
+      [('A', 0.0), ('f', 0.0)],
+      'f',
+      'Af',
+      '',
+      false,
+    ),
+    (
+      'a framed text beside what moves',
+      [('A', 90.0), ('f', 0.0)],
+      'f',
+      'Af',
+      '',
+      true,
+    ),
+    (
+      'a still over a framed text\'s emoji',
+      [('f', 0.0), ('a', 20.0)],
+      'f',
+      'f',
+      'a',
+      true,
+    ),
   ]) {
     test(name, () {
       final layers = _layers(entities);
       expect(
-        (_ids(layers.below), _ids(layers.moving), _ids(layers.above)),
+        (_ids(layers.below), _contents(layers.moving), _ids(layers.above)),
         (below, moving, above),
       );
       expect(layers.keepsOrder, keeps);

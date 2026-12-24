@@ -45,7 +45,8 @@ typedef PlacedLoops = ({
 /// What of a recipe moves, opened at the host to be written for an export.
 ///
 /// An entity is in it when it says it moves, the host gives something that
-/// does, and it is seen in the crop. All others are the images' to hold.
+/// does, and it is seen in the crop; an emoji of a text without saying so, for
+/// a text knows only which picture it is. All others are the images' to hold.
 final class MovingScene {
   MovingScene._(this._content, this._policy, this._opened, this.layers);
 
@@ -65,23 +66,26 @@ final class MovingScene {
       // The picture turns under the frame, so the frame turns back.
       angle: -kept.angle.radians,
     );
-    final candidates = [
-      for (final entity in entities)
-        if (entity is EditEntity$Host && entity.animated)
-          if (TurnedBox(
-            center: ui.Offset(
-              entity.placement.center.x,
-              entity.placement.center.y,
-            ),
-            size: _scaled(entity.baseSize, entity.placement),
-            angle: entity.placement.angle.radians,
-          ).overlaps(result))
-            entity,
-    ];
     final opened = <HostContentKey, _Opened>{};
     final texts = EntityTextPainters(source, typefaces: content.typefaces);
     try {
-      for (final key in {for (final entity in candidates) entity.content}) {
+      // What may move, in the order of the entities.
+      final candidates = [
+        for (final entity in entities)
+          [
+            for (final place in switch (entity) {
+              EditEntity$Host(animated: true) => [MovingPlace.whole(entity)],
+              EditEntity$Text(:final pictures) when pictures.isNotEmpty =>
+                MovingPlace.inText(entity.placement, texts.of(entity)),
+              _ => const <MovingPlace>[],
+            })
+              if (place.covers.overlaps(result)) place,
+          ],
+      ];
+      for (final key in {
+        for (final places in candidates)
+          for (final place in places) place.content,
+      }) {
         final picture = await content.loadEntity(key, policy.maxSide);
         if (picture is! HostPicture$Animated) {
           picture.dispose();
@@ -103,27 +107,13 @@ final class MovingScene {
         content,
         policy,
         opened,
-        MotionLayers.of(
-          entities,
-          moving: {
-            for (final entity in candidates)
-              if (opened.containsKey(entity.content)) entity.id,
-          },
-          sizeOf: (entity) => switch (entity) {
-            EditEntity$Text() => _scaled(
-              texts.of(entity).size,
-              entity.placement,
-            ),
-            EditEntity$Host(:final baseSize) => _scaled(
-              baseSize,
-              entity.placement,
-            ),
-            EditEntity$Photo(:final baseSize) => _scaled(
-              baseSize,
-              entity.placement,
-            ),
-          },
-        ),
+        MotionLayers.of([
+          for (final (at, entity) in entities.indexed)
+            _layered(entity, [
+              for (final place in candidates[at])
+                if (opened.containsKey(place.content)) place,
+            ], texts),
+        ]),
       );
     } on Object {
       for (final one in opened.values) {
@@ -135,8 +125,41 @@ final class MovingScene {
     }
   }
 
-  static ui.Size _scaled(SourceSize size, EntityPlacement placement) =>
-      ui.Size(size.width, size.height) * placement.scale;
+  static LayeredEntity _layered(
+    EditEntity entity,
+    List<MovingPlace> moving,
+    EntityTextPainters texts,
+  ) {
+    final (:center, :angle, :scale) = (
+      center: entity.placement.center,
+      angle: entity.placement.angle,
+      scale: entity.placement.scale,
+    );
+    final (SourceSize size, bool isGone, bool hides) = switch (entity) {
+      final EditEntity$Text text => switch (texts.of(text)) {
+        final painter => (
+          painter.size,
+          // Those that do not move are the letters' part.
+          painter.hasOnlyPictures && moving.length == painter.pictures.length,
+          painter.format.frame != null,
+        ),
+      },
+      EditEntity$Host(:final baseSize) => (baseSize, moving.isNotEmpty, false),
+      EditEntity$Photo(:final baseSize) => (baseSize, false, false),
+    };
+    return (
+      entity: entity,
+      still: isGone && moving.isNotEmpty
+          ? null
+          : TurnedBox(
+              center: ui.Offset(center.x, center.y),
+              size: ui.Size(size.width, size.height) * scale,
+              angle: angle.radians,
+            ),
+      moving: moving,
+      hides: hides,
+    );
+  }
 
   final RenderContent _content;
   final MotionPolicy _policy;
@@ -144,6 +167,9 @@ final class MovingScene {
 
   /// What lies below, between and above.
   final MotionLayers layers;
+
+  /// The images' content: in a text it leaves the places of what moves empty.
+  late final RenderContent stills = _content.leavingOut({..._opened.keys});
 
   /// How long each picture is.
   Iterable<Duration> get periods =>
@@ -171,8 +197,8 @@ final class MovingScene {
     final wanted = <HostContentKey, FrameLoop>{};
     for (final MapEntry(:key, value: one) in _opened.entries) {
       final largest = layers.moving
-          .where((entity) => entity.content == key)
-          .map((entity) => one.fittedTo(entity).longestSide)
+          .where((place) => place.content == key)
+          .map((place) => one.fittedTo(place).longestSide)
           .reduce(math.max);
       wanted[key] = one.loopWithin(
         math.min(_policy.maxSide, (largest * scale).ceil()),
@@ -226,21 +252,21 @@ final class MovingScene {
 
     return (
       overlays: [
-        for (final entity in layers.moving)
-          if (written[entity.content] case final loop?)
+        for (final place in layers.moving)
+          if (written[place.content] case final loop?)
             MovingOverlay(
               loop: loop.file,
               period: loop.loop.period,
               frameRate: loop.loop.frameRate,
-              center: entity.placement.center,
-              size: switch (_opened[entity.content]!.fittedTo(entity)) {
+              center: place.center,
+              size: switch (_opened[place.content]!.fittedTo(place)) {
                 ui.Size(:final width, :final height) => SourceSize(
                   width,
                   height,
                 ),
               },
-              angle: entity.placement.angle,
-              mirrored: entity.placement.mirrored,
+              angle: place.angle,
+              mirrored: place.mirrored,
             ),
       ],
       loops: {
@@ -381,13 +407,11 @@ final class _Opened {
         frameRate: picture.rateWithin(policy.maxFrameRate),
       );
 
-  /// The size it is seen in at [entity], in source pixels: fitted into the
-  /// box in its own shape, as a still is.
-  ui.Size fittedTo(EditEntity$Host entity) {
-    final box = entity.baseSize;
-    final factor =
-        math.min(box.width / size.width, box.height / size.height) *
-        entity.placement.scale;
+  /// The size it is seen in at [place], in source pixels: fitted into the box
+  /// in its own shape, as a still is.
+  ui.Size fittedTo(MovingPlace place) {
+    final MovingPlace(:box) = place;
+    final factor = math.min(box.width / size.width, box.height / size.height);
     return ui.Size(size.width * factor, size.height * factor);
   }
 }

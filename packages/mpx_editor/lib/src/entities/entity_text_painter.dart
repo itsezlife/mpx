@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/entities/entity_inline_text.dart';
 import 'package:mpx_editor/src/entities/entity_text_format.dart';
 import 'package:mpx_editor/src/entities/entity_text_frame.dart';
 import 'package:mpx_editor/src/entities/entity_typeface.dart';
@@ -78,6 +79,22 @@ final class EntityTextPainter {
   /// The space it takes.
   SourceSize get size => SourceSize(box.width, box.height);
 
+  /// The host's pictures among the letters and where each is, from the middle
+  /// of the [box].
+  late final List<(HostContentKey content, Rect place)> pictures = [
+    for (final (i, place)
+        in (_letters.inlinePlaceholderBoxes ?? const <TextBox>[]).indexed)
+      (format.inline.pictures[i].content, place.toRect().shift(-box.center)),
+  ];
+
+  /// Whether nothing is left to see of it without its [pictures].
+  bool get hasOnlyPictures =>
+      _frame == null &&
+      format.inline.text
+          .replaceAll(EntityInlineText.placeholder, '')
+          .trim()
+          .isEmpty;
+
   /// Draws it with its middle at the canvas's origin. [paintPicture] draws the
   /// host's picture for a place among the letters.
   void paint(
@@ -89,11 +106,10 @@ final class EntityTextPainter {
       ..translate(-box.center.dx, -box.center.dy);
     paintFrame(canvas);
     _letters.paint(canvas, Offset.zero);
-    final places = _letters.inlinePlaceholderBoxes ?? const [];
-    for (final (i, picture) in format.inline.pictures.indexed) {
-      paintPicture(picture.content, places[i].toRect());
-    }
     canvas.restore();
+    for (final (content, place) in pictures) {
+      paintPicture(content, place);
+    }
   }
 
   /// Draws only the frame, in the coordinates of the [box].

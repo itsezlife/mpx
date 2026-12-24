@@ -771,6 +771,7 @@ final class _ResultMaking {
         ),
         EditItem$Video() => await _videoStills(
           moving == null ? recipe : _below(moving),
+          moving?.stills ?? _content,
           onStill,
         ),
       };
@@ -845,7 +846,8 @@ final class _ResultMaking {
   }
 
   Future<RecipeAssetId> _over(
-    EditRecipe recipe, [
+    EditRecipe recipe,
+    RenderContent content, [
     ValueChanged<double>? onProgress,
   ]) async {
     final (name, _) = await _render(
@@ -855,7 +857,7 @@ final class _ResultMaking {
         encoder: _encoder,
         maxSide: _brief.workingSide,
         outputPath: path,
-        content: _content,
+        content: content,
         onProgress: onProgress,
         cancellation: cancellation,
       ),
@@ -863,15 +865,16 @@ final class _ResultMaking {
     return name;
   }
 
-  // What stands for the video, and what is drawn over it: [drawn], which is
-  // the recipe less what goes another way.
+  // What stands for the video, and what is drawn over it: [drawn] with
+  // [content], which is the recipe less what goes another way.
   Future<((RecipeAssetId, RenderedStill)?, RecipeAssetId?)> _videoStills(
     EditRecipe drawn,
+    RenderContent content,
     ValueChanged<double> onProgress,
   ) async {
     final overlay = drawn.paint == null && drawn.entities == null
         ? null
-        : await _over(drawn, (progress) => onProgress(progress / 2));
+        : await _over(drawn, content, (progress) => onProgress(progress / 2));
     final cover = await _cover?.call(cancellation);
     if (cover == null) return (null, overlay);
     try {
@@ -908,7 +911,15 @@ final class _ResultMaking {
   // that it does.
   Future<MovingScene?> _openScene() async {
     final entities = recipe.entities?.entities ?? const <EditEntity>[];
-    return entities.any((e) => e is EditEntity$Host && e.animated)
+    final mayMove = entities.any(
+      (entity) => switch (entity) {
+        EditEntity$Host(:final animated) => animated,
+        // Only the host knows which of its emoji do.
+        EditEntity$Text(:final pictures) => pictures.isNotEmpty,
+        EditEntity$Photo() => false,
+      },
+    );
+    return mayMove
         ? await MovingScene.open(recipe, content: _content, policy: _policy)
         : null;
   }
@@ -939,11 +950,13 @@ final class _ResultMaking {
         ? null
         : await _over(
             EditRecipe(source: recipe.source, entities: EntitiesPart(above)),
+            scene.stills,
           );
     final picture = switch (_session.item) {
       EditItem$Photo(:final source) => await _picture(
         source,
         _below(scene).withGeometry(null),
+        scene.stills,
         scale: scale,
         length: length,
       ),
@@ -972,7 +985,8 @@ final class _ResultMaking {
   // The whole photo, as large as leaves the crop the size of the output.
   Future<MotionPicture> _picture(
     EditSource source,
-    EditRecipe recipe, {
+    EditRecipe recipe,
+    RenderContent content, {
     required double scale,
     required Duration length,
   }) async {
@@ -990,7 +1004,7 @@ final class _ResultMaking {
           ),
         ),
         outputPath: path,
-        content: _content,
+        content: content,
         cancellation: cancellation,
       ),
     );

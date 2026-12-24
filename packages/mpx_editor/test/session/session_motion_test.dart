@@ -28,6 +28,24 @@ EditEntity$Host _entity(
 EditEntity$Host _still(String id, {double x = 40}) =>
     _entity(id, x: x, animated: false);
 
+/// `a`, what [content] is, and `b`, in white squares of 10 in the middle, the
+/// picture one of 12.
+EditEntity$Text _text(
+  String content, {
+  EntityTextStyle style = EntityTextStyle.plain,
+}) => EditEntity$Text(
+  id: const EntityId('text'),
+  placement: EntityPlacement(center: SourcePoint(40, 30)),
+  text: 'a*b',
+  style: style,
+  color: const EditColor(0xFFFFFFFF),
+  typeface: const TypefaceKey('default'),
+  align: EntityTextAlign.center,
+  size: 1 / 8,
+  maxWidth: 70,
+  pictures: [InlinePicture(start: 1, end: 2, content: HostContentKey(content))],
+);
+
 Uint8List _bytesOf(EditRecipe recipe) =>
     Uint8List.fromList(const EditRecipeBytesCodec().encode(recipe));
 
@@ -232,6 +250,51 @@ void main() {
       expect((await driver.finish())!.motionLoss, MotionLoss.order);
     });
 
+    test('an emoji in a text: its letters are in the picture, its place '
+        'is empty', () async {
+      final host = _Host();
+      final driver = await host.photo([_text('duck')]);
+      final result = (await driver.finish())!;
+      final motion = result.motion!;
+      expect(result.motionLoss, isNull);
+      expect(motion.above, isNull);
+      final overlay = motion.overlays.single;
+      expect(overlay.center.x, closeTo(40, 0.5));
+      expect(overlay.center.y, closeTo(30, 0.5));
+      final image = host.imageOf(motion.picture!.file);
+      expect(image.at(29, 30), [255, 255, 255, 255]);
+      expect(image.at(51, 30), [255, 255, 255, 255]);
+      expect(image.at(42, 32)[2], isNot(128));
+      // What stands for it has the first frame.
+      expect(host.imageOf(result.stillFile!).at(42, 32), [0, 0, 128, 255]);
+      expect(result.files.map((name) => name.value).toSet(), host.files);
+    });
+
+    test('a text over a sticker that moves is above it, without its own '
+        'emoji', () async {
+      final host = _Host();
+      final driver = await host.photo([_entity('duck'), _text('duck')]);
+      final result = (await driver.finish())!;
+      expect(result.motionLoss, isNull);
+      expect(result.motion!.overlays, hasLength(2));
+      final above = host.imageOf(result.motion!.above!);
+      List<int> at(double x, double y) =>
+          above.at(x * above.size.width ~/ 80, y * above.size.height ~/ 60);
+      expect(at(29, 30), [255, 255, 255, 255]);
+      expect(at(42, 32)[3], 0);
+    });
+
+    test('a framed text over a sticker that moves cannot have both', () async {
+      final host = _Host();
+      final driver = await host.photo([
+        _entity('duck'),
+        _text('duck', style: EntityTextStyle.filled),
+      ]);
+      final result = (await driver.finish())!;
+      expect(result.motionLoss, MotionLoss.order);
+      expect(result.motion!.above, isNull);
+    });
+
     test('edited again it plays, and comes out the same', () async {
       final host = _Host();
       final first = (await (await host.photo([_entity('duck')])).finish())!;
@@ -295,6 +358,25 @@ void main() {
       expect(result.motionLoss, MotionLoss.still);
     });
 
+    test('with an emoji in a text, which is told', () async {
+      final host = _Host();
+      final driver = await host.photo([
+        _text('duck'),
+      ], platform: EditPlatform.web);
+      final result = (await driver.finish())!;
+      expect((result.motion, result.motionLoss), (null, MotionLoss.still));
+      expect(host.imageOf(result.stillFile!).at(42, 32), [0, 0, 128, 255]);
+    });
+
+    test('a text with stills only is as it was', () async {
+      final host = _Host(const {});
+      final driver = await host.photo([_text('dot')]);
+      final result = (await driver.finish())!;
+      expect((result.motion, result.motionLoss), (null, null));
+      expect(host.files, hasLength(1));
+      expect(host.imageOf(result.stillFile!).at(42, 32), [255, 0, 255, 255]);
+    });
+
     test('and nothing is told when the host only has a still', () async {
       for (final platform in [EditPlatform.android, EditPlatform.web]) {
         final host = _Host(const {});
@@ -345,6 +427,17 @@ void main() {
       final loop = host.loopOf(result.motion!.overlays.single).loop;
       expect(loop.size.width, closeTo(600 * size.width / 1920, 1));
       expect(loop.length, 30);
+      expect(result.files.map((name) => name.value).toSet(), host.files);
+    });
+
+    test('in a text its letters are the image', () async {
+      final host = _Host();
+      final driver = await host.video([_text('duck')]);
+      final result = (await driver.finish())!;
+      expect(result.overlay, isNotNull);
+      expect(result.motion!.picture, isNull);
+      expect(result.motion!.above, isNull);
+      expect(result.motion!.overlays, hasLength(1));
       expect(result.files.map((name) => name.value).toSet(), host.files);
     });
 

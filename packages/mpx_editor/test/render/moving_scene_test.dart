@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/src/render/motion/motion_layers.dart';
 import 'package:mpx_editor/src/render/motion/moving_scene.dart';
 import 'package:mpx_editor/testing.dart';
 
@@ -31,6 +32,38 @@ EditEntity$Host _entity(
   hint: HostContentHint.sticker,
   baseSize: size ?? SourceSize(20, 20),
   animated: animated,
+);
+
+/// A text in letters that are squares of 10, whose pictures are squares of 12,
+/// all in one line. A picture is a letter in upper case, its content the same.
+EditEntity$Text _text(
+  String says, {
+  String id = 'text',
+  SourcePoint? center,
+  double scale = 1,
+  double degrees = 0,
+  bool mirrored = false,
+  EntityTextStyle style = EntityTextStyle.plain,
+}) => EditEntity$Text(
+  id: EntityId(id),
+  placement: EntityPlacement(
+    center: center ?? SourcePoint(40, 30),
+    scale: scale,
+    angle: EditAngle.degrees(degrees),
+    mirrored: mirrored,
+  ),
+  text: says,
+  style: style,
+  color: const EditColor(0xFFFFFFFF),
+  typeface: const TypefaceKey('default'),
+  align: EntityTextAlign.center,
+  size: 1 / 8,
+  maxWidth: 1000,
+  pictures: [
+    for (final (at, letter) in says.split('').indexed)
+      if (letter != letter.toLowerCase())
+        InlinePicture(start: at, end: at + 1, content: HostContentKey(letter)),
+  ],
 );
 
 const _length = Duration(seconds: 10);
@@ -108,7 +141,9 @@ void main() {
       ]) {
         final scene = await export.open([entity], geometry: geometry);
         expect(scene != null, moves, reason: '$entity');
-        if (scene != null) expect(scene.layers.moving, [entity]);
+        if (scene != null) {
+          expect(scene.layers.moving, [MovingPlace.whole(entity)]);
+        }
         scene?.dispose();
       }
       expect(export.contents.values.map((content) => content.open), [0, 0]);
@@ -289,6 +324,118 @@ void main() {
       }
       await writing;
       scene.dispose();
+    });
+  });
+
+  group('the emoji of a text', () {
+    test('lie where their characters are, laid down as the text is', () async {
+      final export = _Export({'A': FakeMovingContent()});
+      for (final (degrees, scale, mirrored, x, y) in [
+        // 'abA' is 32 wide: the middle of its picture is 10 right of its own.
+        (0.0, 1.0, false, 50.0, 30.0),
+        (0.0, 2.0, false, 60.0, 30.0),
+        (0.0, 1.0, true, 30.0, 30.0),
+        (90.0, 1.0, false, 40.0, 40.0),
+        (90.0, 2.0, true, 40.0, 10.0),
+      ]) {
+        final reason = '$degrees $scale $mirrored';
+        final scene = (await export.open([
+          _text('abA', degrees: degrees, scale: scale, mirrored: mirrored),
+        ]))!;
+        final placed = await export.write(scene);
+        scene.dispose();
+        final overlay = placed.overlays.single;
+        expect(overlay.center.x, closeTo(x, 0.5), reason: reason);
+        expect(overlay.center.y, closeTo(y, 0.5), reason: reason);
+        expect(overlay.size.width, closeTo(12 * scale, 0.5), reason: reason);
+        expect(overlay.angle, EditAngle.degrees(degrees));
+        expect(overlay.mirrored, mirrored);
+      }
+    });
+
+    test('the same many times, and as a sticker, is one file', () async {
+      final export = _Export({'A': FakeMovingContent()});
+      final scene = (await export.open([
+        _text('AbA'),
+        _text('A', id: 'other', scale: 2),
+        _entity('A'),
+      ]))!;
+      final placed = await export.write(scene);
+      scene.dispose();
+      expect(placed.overlays, hasLength(4));
+      expect(placed.overlays.map((overlay) => overlay.loop).toSet(), [
+        RecipeAssetId('loop0'),
+      ]);
+      expect(export.files, {'loop0'});
+    });
+
+    test('a text of them alone leaves no still; letters, a frame or a still '
+        'among them do', () async {
+      final export = _Export({'A': FakeMovingContent()});
+      for (final (text, leaves) in [
+        (_text('A A'), false),
+        (_text('Ab'), true),
+        (_text('AB'), true),
+        (_text('A', style: EntityTextStyle.filled), true),
+      ]) {
+        final scene = (await export.open([text]))!;
+        expect(scene.layers.below, [if (leaves) text], reason: text.text);
+        scene.dispose();
+      }
+    });
+
+    test('one outside the crop does not move; without one that does there is '
+        'nothing', () async {
+      final export = _Export({'A': FakeMovingContent()});
+      GeometryPart from(double x) =>
+          GeometryPart(center: SourcePoint(x, 30), size: SourceSize(10, 60));
+      // 'Abc' has its picture at the left, 24 to 36.
+      expect(await export.open([_text('Abc')], geometry: from(50)), isNull);
+      final scene = await export.open([_text('Abc')], geometry: from(35));
+      expect(scene, isNotNull);
+      scene!.dispose();
+      expect(await export.open([_text('aB')]), isNull);
+      expect(export.contents['A']!.open, 0);
+    });
+
+    test('many different ones stay within the limit together', () async {
+      final random = math.Random(3);
+      final letters = 'ABCDEFGH'.split('');
+      final export = _Export({
+        for (final letter in letters)
+          letter: FakeMovingContent(
+            paint: (canvas, size, _) {
+              for (var i = 0; i < size.width * size.height / 2; i++) {
+                canvas.drawRect(
+                  ui.Rect.fromLTWH(
+                    random.nextDouble() * size.width,
+                    random.nextDouble() * size.height,
+                    1,
+                    1,
+                  ),
+                  ui.Paint()
+                    ..color = ui.Color(0xFF000000 | random.nextInt(1 << 24)),
+                );
+              }
+            },
+          ),
+      });
+      const policy = MotionPolicy(maxBytes: 6000000);
+      final scene = (await export.open([
+        _text(letters.join()),
+      ], policy: policy))!;
+      final placed = await export.write(scene);
+      scene.dispose();
+      expect(placed.overlays, hasLength(8));
+      expect(export.files, hasLength(8));
+      expect(
+        export.read(placed.overlays.last.loop).loop.size.width,
+        lessThan(120),
+      );
+      final bytes = [
+        for (final file in export.directory.listSync()) file.statSync().size,
+      ].reduce((a, b) => a + b);
+      expect(bytes, lessThanOrEqualTo(policy.maxBytes));
     });
   });
 
