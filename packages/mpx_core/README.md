@@ -68,6 +68,10 @@ AssetCacheProvider(
   `PreparationIntent`, `CompressionPreset`, `PreparedMedia`) and their
   stored form, `PreparationInputCodec`, `PreparationIntentCodec` and
   `PreparedMediaCodec`.
+- `EditRecipe`: every edit of a picture or a video as one value over the
+  untouched original (geometry, adjust, paint, entities, cutout, video), with
+  `EditRecipeCodec` and `RestoredRecipe` to store and restore it, and
+  `ExportSettings` and `OutputSpec` beside it.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 

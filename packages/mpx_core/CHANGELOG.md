@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `EditRecipe` describes every edit of a picture or a video as one immutable
+  value over the untouched original. It has six parts, each usable alone:
+  `GeometryPart`, `AdjustPart`, `PaintPart`, `EntitiesPart`, `CutoutPart` and
+  `VideoPart`. A part that changes nothing is absent and values are rounded
+  where they are made, so "has changes" is plain inequality.
+  `EditRecipeCodec` (a JSON-safe map) and `EditRecipeBytesCodec` store it;
+  `RestoredRecipe.read` gives back the whole recipe or says why not (corrupt,
+  newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
+  what the user chose about the file, `OutputSpec` what the host wants of an
+  exported still.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

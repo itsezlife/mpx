@@ -21,6 +21,9 @@
 /// `PlatformFrameTextureHost.forPlatform` answers the host of Android, iOS or
 /// macOS (null elsewhere), which a `FrameTexturePool` lends to the scope.
 ///
+/// An edit of a picture or a video is an `EditRecipe`: a value of six parts
+/// over the untouched original, with its stored form, `EditRecipeCodec`.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -60,6 +63,21 @@ export 'src/diagnostics/binding_op.dart';
 export 'src/diagnostics/mpx_diagnostics.dart';
 export 'src/diagnostics/mpx_event.dart';
 export 'src/diagnostics/mpx_trace.dart';
+export 'src/edit/adjust_part.dart';
+export 'src/edit/cutout_part.dart';
+export 'src/edit/edit_color.dart';
+export 'src/edit/edit_recipe.dart';
+export 'src/edit/edit_recipe_codec.dart';
+export 'src/edit/entities_part.dart';
+export 'src/edit/export_settings.dart';
+export 'src/edit/geometry_part.dart';
+export 'src/edit/output_spec.dart';
+export 'src/edit/paint_part.dart';
+export 'src/edit/recipe_keys.dart';
+export 'src/edit/restored_recipe.dart';
+export 'src/edit/source_space.dart';
+export 'src/edit/stroke_path.dart';
+export 'src/edit/video_part.dart';
 export 'src/identity/media_descriptor.dart';
 export 'src/identity/media_key.dart';
 export 'src/image/image_codec_decoder.dart';
