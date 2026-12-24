@@ -24,15 +24,17 @@ extension SkinTester on WidgetTester {
 
   Future<SurfaceDriver> openSkin({
     double width = 390,
+    double height = 780,
     double text = 1,
     TextDirection direction = TextDirection.ltr,
     EditPlatform platform = EditPlatform.android,
     EditBrief brief = photo,
     EditSlots slots = const EditSlots(),
     EditorSkin skin = const EditorSkin(),
+    EditPolicy Function(EditPolicy preset)? policy,
   }) async {
     view
-      ..physicalSize = Size(width, 780)
+      ..physicalSize = Size(width, height)
       ..devicePixelRatio = 1;
     addTearDown(view.reset);
     final driver = (await runAsync(
@@ -47,7 +49,7 @@ extension SkinTester on WidgetTester {
           child: Directionality(textDirection: direction, child: child!),
         ),
         home: EditorTextCheck.unrooted(
-          EditSurface(controller: driver.surface, skin: skin),
+          EditSurface(controller: driver.surface, skin: skin, policy: policy),
         ),
       ),
     );
