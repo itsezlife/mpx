@@ -19,6 +19,7 @@ library;
 
 // One library per folder, which holds that folder's exports.
 export 'src/adjust/adjust.dart';
+export 'src/canvas/canvas.dart';
 export 'src/crop/crop.dart';
 export 'src/cutout/cutout.dart';
 export 'src/entities/entities.dart';

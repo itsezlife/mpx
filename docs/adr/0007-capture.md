@@ -174,6 +174,22 @@ native AAC, which stays LGPL.
   or under the step. A trim of the start ends that: a copied one would play
   from its exact frame through an edit list while the frames back to the key
   frame before stayed in the file, so content the user cut could be read.
+- Android runs the plan through Media3's own effects. `VideoExport` decides
+  the clip, the steps and their order in plain Kotlin, held by JVM tests to a
+  table of points Flutter's canvas maps (`frame_map_cases.csv`). The geometry
+  is one matrix (`VideoFrameMap`): a stock rotation by a free angle grows the
+  frame to whole pixels before the crop. The overlay is scaled to the frame
+  while its alpha is premultiplied and handed over straight, because the
+  overlay shader multiplies by alpha itself. Media3 starts a clip at the
+  first frame at or after its start; the plan wants the one that shows there,
+  so the clip starts at that frame and its lead is taken off both tracks
+  again (`VideoStep.Lead`, `SoundLead`).
+- An encode on Android always asks for tone mapping: left alone, Media3 keeps
+  HDR where the device can and then writes H.265 whatever codec was asked
+  for. A copy must not ask, since asking makes Media3 encode.
+- A portrait output on Android is a landscape stream with a rotation in the
+  file (Media3's default, encoders take it more widely); the result reports
+  the displayed size.
 - Apple draws edited frames with one compositor and one Metal pass
   (`VideoEditCompositor`), compiled from source at first use because a
   statically linked pod has no Metal library. iOS refuses GPU work in the

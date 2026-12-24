@@ -61,6 +61,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.media3:media3-effect:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    // The source's frame times, read as Transformer reads them.
+    implementation("androidx.media3:media3-inspector:1.11.1")
     // The source's metadata entries a compression keeps or drops.
     implementation("androidx.media3:media3-container:1.11.1")
     // Round video (ADR 0007): CameraX for the session and preview frames;

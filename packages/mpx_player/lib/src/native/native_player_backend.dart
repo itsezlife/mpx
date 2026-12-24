@@ -10,6 +10,8 @@ import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/budget/player_device.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
+import 'package:mpx_player/src/native/native_frame_reader.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
@@ -61,6 +63,10 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// bytes handed over; a segment is published to the native reader under its
 /// own key ([BytesCacheKey.within] the stream's key) and withdrawn when the
 /// player closes it. Disposing the engine withdraws what is still open.
+///
+/// [openFrames] reads single frames beside the players (Android's metadata
+/// retriever, Apple's asset image generator), from the first source that is no
+/// HLS stream.
 ///
 /// Also brings the platform's audio session ([audioFocus]: Android audio
 /// focus and the noisy-output broadcast, Apple's audio session; macOS has
@@ -123,7 +129,7 @@ final class NativePlayerBackend implements PlayerBackend {
        );
 
   /// Creates the backend over [host], a stand-in for the platform side in
-  /// tests; [publish] and [readerApi] stand in for the native reader,
+  /// tests, and [frameHost] for its frame readers; [publish] and [readerApi] stand in for the native reader,
   /// [loadPlaylist] for the cache's resolver.
   @visibleForTesting
   NativePlayerBackend.over({
@@ -131,6 +137,7 @@ final class NativePlayerBackend implements PlayerBackend {
     required PlayerBytesPublisher publish,
     required int readerApi,
     required PlayerSourcesOf sourcesOf,
+    PlayerFrameHostApi? frameHost,
     PlayerPlaylistLoader? loadPlaylist,
     bool backgroundAudio = false,
     this.preparedBuffer = PreparedBuffer.standard,
@@ -145,6 +152,7 @@ final class NativePlayerBackend implements PlayerBackend {
            startWatchdog ??
            ((check) => Timer.periodic(_watchdogPeriod, (_) => check())),
        _host = host,
+       _frameHost = frameHost ?? PlayerFrameHostApi(),
        _publish = publish,
        _readerApi = readerApi,
        _sourcesOf = sourcesOf,
@@ -198,6 +206,7 @@ final class NativePlayerBackend implements PlayerBackend {
   }
 
   final PlayerHostApi _host;
+  final PlayerFrameHostApi _frameHost;
   final PlayerBytesPublisher _publish;
   final int _readerApi;
   final PlayerSourcesOf _sourcesOf;
@@ -219,6 +228,7 @@ final class NativePlayerBackend implements PlayerBackend {
   late final AppLifecycleListener _lifecycle;
 
   final Map<int, _NativePlayerEngine> _engines = {};
+  final Set<NativeFrameReader> _frameReaders = {};
   // Reports for a player whose create call has not answered yet.
   final Map<int, NativePlayerSnapshot> _early = {};
   final Set<String> _failedCodecs = {};
@@ -252,7 +262,45 @@ final class NativePlayerBackend implements PlayerBackend {
     return engine;
   }
 
-  /// Disposes every engine and stops receiving reports. Idempotent.
+  @override
+  PlayerFrameReader openFrames(MediaKey key) {
+    final reader = NativeFrameReader(
+      host: _frameHost,
+      open: () => _openFrameSource(key),
+      send: _send,
+      onRelease: _frameReaders.remove,
+    );
+    if (_disposed) {
+      reader.release();
+    } else {
+      _frameReaders.add(reader);
+    }
+    return reader;
+  }
+
+  Future<NativeFrameSource> _openFrameSource(MediaKey key) async {
+    final device = await _device;
+    final source = _choose([
+      for (final source in await _sourcesOf(key))
+        if (source.kind != PlayerSourceKind.hls) source,
+    ], device);
+    if (source == null) throw StateError('No source of $key gives frames');
+    final request = source.request;
+    final local = source.kind == PlayerSourceKind.local;
+    final withdraw = local ? null : await _publish(request);
+    return (
+      source: NativePlayerSource(
+        cacheKey: request.cacheKey.value,
+        readerApi: _readerApi,
+        mimeType: source.mimeType,
+        fileUrl: local ? request.url.toString() : null,
+      ),
+      withdraw: withdraw,
+    );
+  }
+
+  /// Disposes every engine, releases every frame reader and stops receiving
+  /// reports. Idempotent.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -261,6 +309,9 @@ final class NativePlayerBackend implements PlayerBackend {
     _lifecycle.dispose();
     for (final engine in _engines.values.toList()) {
       engine.dispose();
+    }
+    for (final reader in _frameReaders.toList()) {
+      reader.release();
     }
     _audioFocus.close();
     PlayerFlutterApi.setUp(null);
@@ -840,8 +891,18 @@ final class _NativePlayerEngine implements PlayerEngine {
       // Where the playhead shows now, before the rate it moved at changes.
       final now = _backend._clock.elapsed;
       final shown = _movedBy(now);
+      final stood = _measured == 0;
       _measure(reported, snapshot.sampledAtUs);
-      _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
+      if (stood && _measured != 0) {
+        // It said it plays before it moved (the sound was starting): this is
+        // its real start, taken at once like any other. The time it stood is
+        // in the measure, which would hold the playhead back for half a
+        // second, and a pause meanwhile would show it jump.
+        _measured = null;
+        _anchorAt(_reportedNow(reported, snapshot.sampledAtUs, now));
+      } else {
+        _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
+      }
     } else {
       _measured = null;
       _anchorAt(reported);

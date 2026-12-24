@@ -16,14 +16,18 @@ void main() {
       final driver = CropDriver(CropPolicy.$Android, geometry: half);
       const focus = Offset(260, 170);
       driver.crop
-        ..pointerDown(1, focus - const Offset(20, 0))
-        ..pointerDown(2, focus + const Offset(20, 0));
+        ..pointerDown(CanvasPointer(1, focus - const Offset(20, 0)))
+        ..pointerDown(CanvasPointer(2, focus + const Offset(20, 0)));
       // Whatever source point is there, find it by the picture's scale 0.2.
       final held = SourcePoint(2000 + 60 / 0.2, 1500 - 30 / 0.2);
       expect(driver.scene.toCanvas(held), within(distance: 0.1, from: focus));
       driver.crop
-        ..pointerMove(1, focus - const Offset(50, 0) + const Offset(10, 5))
-        ..pointerMove(2, focus + const Offset(50, 0) + const Offset(10, 5));
+        ..pointerMove(
+          CanvasPointer(1, focus - const Offset(50, 0) + const Offset(10, 5)),
+        )
+        ..pointerMove(
+          CanvasPointer(2, focus + const Offset(50, 0) + const Offset(10, 5)),
+        );
 
       expect(
         driver.scene.toCanvas(held),
@@ -36,16 +40,16 @@ void main() {
       final driver = CropDriver(CropPolicy.$Android, geometry: half)
         ..drag(_middle, const Offset(20, 0));
       driver.crop
-        ..pointerDown(2, const Offset(300, 200))
-        ..pointerMove(2, const Offset(380, 200))
-        ..pointerUp(1);
+        ..pointerDown(const CanvasPointer(2, Offset(300, 200)))
+        ..pointerMove(const CanvasPointer(2, Offset(380, 200)))
+        ..pointerUp(const CanvasPointer(1, Offset.zero));
       final before = driver.scene.toCanvas(SourcePoint(2000, 1500));
-      driver.crop.pointerMove(2, const Offset(370, 200));
+      driver.crop.pointerMove(const CanvasPointer(2, Offset(370, 200)));
       final after = driver.scene.toCanvas(SourcePoint(2000, 1500));
 
       expect(after - before, within(distance: 0.1, from: const Offset(-10, 0)));
       expect(driver.steps, 0);
-      driver.crop.pointerUp(2);
+      driver.crop.pointerUp(const CanvasPointer(2, Offset.zero));
       expect(driver.steps, 1);
     });
 
@@ -55,8 +59,8 @@ void main() {
           ..drag(_middle, const Offset(500, 0));
         final before = driver.scene.toCanvas(SourcePoint(0, 0));
         driver.crop
-          ..pointerDown(2, const Offset(600, 200))
-          ..pointerMove(2, const Offset(600, 200));
+          ..pointerDown(const CanvasPointer(2, Offset(600, 200)))
+          ..pointerMove(const CanvasPointer(2, Offset(600, 200)));
         final after = driver.scene.toCanvas(SourcePoint(0, 0));
         expect(after, within(distance: 0.5, from: before));
       }
@@ -87,7 +91,7 @@ void main() {
     test('of many events is one step, closed to others until it pauses', () {
       final driver = CropDriver(CropPolicy.$Web);
       for (var i = 0; i < 5; i++) {
-        driver.crop.scroll(1);
+        driver.crop.scroll(Offset.zero, const Offset(0, 1));
         driver.pass(30);
       }
       expect(driver.steps, 0);
@@ -101,7 +105,7 @@ void main() {
     test('counts once in 20 ms', () {
       final driver = CropDriver(CropPolicy.$Web);
       for (var i = 0; i < 10; i++) {
-        driver.crop.scroll(1);
+        driver.crop.scroll(Offset.zero, const Offset(0, 1));
       }
       driver.pass(300);
       expect(driver.part.size.width, closeTo(4000 / 1.1, 1));
@@ -109,14 +113,15 @@ void main() {
 
     test('ends for the next command', () {
       final driver = CropDriver(CropPolicy.$Web)
-        ..crop.scroll(1)
+        ..crop.scroll(Offset.zero, const Offset(0, 1))
         ..crop.mirror();
       expect(driver.steps, 2);
       expect(driver.part.mirrored, isTrue);
     });
 
     test('never shows past the picture', () {
-      final driver = CropDriver(CropPolicy.$Web)..crop.scroll(-1);
+      final driver = CropDriver(CropPolicy.$Web)
+        ..crop.scroll(Offset.zero, const Offset(0, -1));
       driver.pass(300);
       expect(driver.crop.value.geometry, isNull);
       expect(driver.steps, 0);
@@ -253,12 +258,12 @@ void main() {
       final driver = CropDriver(CropPolicy.$Android);
       driver.drag(driver.scene.frame.bottomRight, const Offset(-40, 0));
       final held = driver.part;
-      expect(driver.crop.pointerDown(2, _middle), isFalse);
-      driver.crop.pointerMove(2, Offset.zero);
+      expect(driver.crop.pointerDown(const CanvasPointer(2, _middle)), isFalse);
+      driver.crop.pointerMove(const CanvasPointer(2, Offset.zero));
       expect(driver.part, held);
 
       final other = CropDriver(CropPolicy.$Android)..pinch(2);
-      expect(other.crop.pointerDown(3, _middle), isFalse);
+      expect(other.crop.pointerDown(const CanvasPointer(3, _middle)), isFalse);
     });
 
     test('nothing gets through while the crop settles', () {
@@ -267,11 +272,11 @@ void main() {
       final target = driver.crop.value;
       expect(target.isReady, isFalse);
 
-      expect(driver.crop.pointerDown(1, _middle), isFalse);
-      driver.crop.pointerMove(1, Offset.zero);
+      expect(driver.crop.pointerDown(const CanvasPointer(1, _middle)), isFalse);
+      driver.crop.pointerMove(const CanvasPointer(1, Offset.zero));
       expect(driver.crop.startWheel(), isFalse);
       expect(driver.crop.startTransform(_middle), isFalse);
-      expect(driver.crop.scroll(1), isFalse);
+      expect(driver.crop.scroll(Offset.zero, const Offset(0, 1)), isFalse);
       driver.crop
         ..setAngle(EditAngle.degrees(9))
         ..reset();
@@ -280,7 +285,7 @@ void main() {
       driver.settle();
       expect(driver.crop.value.isReady, isTrue);
       // The finger that came too early stays out.
-      driver.crop.pointerMove(1, Offset.zero);
+      driver.crop.pointerMove(const CanvasPointer(1, Offset.zero));
       expect(driver.crop.value.phase, const CropPhase$Idle());
     });
 
@@ -288,7 +293,7 @@ void main() {
       final driver = CropDriver(CropPolicy.$Android, geometry: half)
         ..crop.startWheel();
       expect(driver.crop.value.isReady, isFalse);
-      expect(driver.crop.pointerDown(1, _middle), isFalse);
+      expect(driver.crop.pointerDown(const CanvasPointer(1, _middle)), isFalse);
       driver.crop
         ..turn()
         ..endWheel();
@@ -304,14 +309,14 @@ void main() {
     test('a finger that waited through a turn pans from where it is', () {
       final driver = CropDriver(CropPolicy.$IOS, geometry: half);
       driver.crop
-        ..pointerDown(1, _middle)
+        ..pointerDown(const CanvasPointer(1, _middle))
         ..turn();
-      driver.crop.pointerMove(1, const Offset(300, 300));
+      driver.crop.pointerMove(const CanvasPointer(1, Offset(300, 300)));
       driver.settle();
       final before = driver.part.center;
-      driver.crop.pointerMove(1, const Offset(305, 300));
+      driver.crop.pointerMove(const CanvasPointer(1, Offset(305, 300)));
       expect(driver.part.center, before);
-      driver.crop.pointerMove(1, const Offset(320, 300));
+      driver.crop.pointerMove(const CanvasPointer(1, Offset(320, 300)));
       expect(driver.part.center, isNot(before));
     });
 
@@ -324,8 +329,11 @@ void main() {
         ..updateTransform(scale: 0)
         ..updateTransform(pan: const Offset(double.infinity, 0))
         ..endTransform()
-        ..scroll(double.nan);
-      expect(driver.crop.pointerDown(1, Offset.infinite), isFalse);
+        ..scroll(Offset.zero, const Offset(0, double.nan));
+      expect(
+        driver.crop.pointerDown(const CanvasPointer(1, Offset.infinite)),
+        isFalse,
+      );
       expect(driver.part, before);
     });
   });
@@ -334,11 +342,11 @@ void main() {
     test('a tap and a gesture back to its start are none', () {
       final driver = CropDriver(CropPolicy.$Android, geometry: half);
       driver.crop
-        ..pointerDown(1, _middle)
-        ..pointerUp(1);
+        ..pointerDown(const CanvasPointer(1, _middle))
+        ..pointerUp(const CanvasPointer(1, Offset.zero));
       driver
         ..drag(_middle, const Offset(50, 0))
-        ..crop.pointerMove(1, _middle + const Offset(1, 0))
+        ..crop.pointerMove(CanvasPointer(1, _middle + const Offset(1, 0)))
         ..up();
       expect(driver.steps, 0);
     });
@@ -359,7 +367,7 @@ void main() {
       expect(driver.crop.value.geometry, isNull);
       expect(driver.crop.value.isReady, isTrue);
       driver
-        ..crop.pointerMove(1, Offset.zero)
+        ..crop.pointerMove(const CanvasPointer(1, Offset.zero))
         ..up()
         ..crop.turn()
         ..crop.restore(half);
@@ -401,6 +409,9 @@ void main() {
       ..drag(driver.scene.frame.bottomRight, const Offset(-100, -100))
       ..up();
     expect(driver.part.size, SourceSize(2000, 2000));
-    expect(driver.crop.pointerDown(1, Offset.zero), isFalse);
+    expect(
+      driver.crop.pointerDown(const CanvasPointer(1, Offset.zero)),
+      isFalse,
+    );
   });
 }

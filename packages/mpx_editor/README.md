@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop and the colour tools without their views, and the render of both; the
-> other tools and the editor itself follow.
+> crop, the colour tools and the entities without their views, and the render
+> of all three; the other tools and the editor itself follow.
 
 ## Install
 
@@ -95,6 +95,22 @@ adjust.addListener(() {
 adjust.setValue(AdjustTool.contrast, 0.3);
 ```
 
+Texts, the host's stickers and photos are one more controller. The host
+names its content by a key and gives its picture when the render asks:
+
+```dart
+final entities = EntitiesController(source: const MediaDimensions(4000, 3000));
+await entities.pick(() async => EntityPick.host(
+  content: const HostContentKey('sticker/42'),
+  size: SourceSize(512, 512),
+));
+final part = entities.value.part;
+
+final content = RenderContent(
+  entityPicture: (key, maxSide) => stickerImage(key.value, maxSide),
+);
+```
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -111,6 +127,9 @@ adjust.setValue(AdjustTool.contrast, 0.3);
 - `AdjustController`: exposure, contrast, saturation, warmth, fade,
   highlights, shadows, vignette, grain and tints; sliders, hold to compare and
   reset, with an `AdjustPolicy` preset per platform
+- `EntitiesController`: move, scale and turn with one or two fingers, a
+  trackpad or handles, snapping, a menu, texts in place, with
+  `EntitiesPolicy` presets per platform
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

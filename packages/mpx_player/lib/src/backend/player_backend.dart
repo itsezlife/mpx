@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 
 /// Makes the engines of one platform: Media3 on Android, AVPlayer on Apple, a
@@ -16,6 +17,11 @@ abstract interface class PlayerBackend {
   /// The engine reads the media's bytes itself, by [key], through the bytes
   /// cache's reader of ranged resources; the pool hands it nothing else.
   PlayerEngine create(MediaKey key);
+
+  /// Single frames of [key]'s media, read beside its engines. Never fails
+  /// itself: a source that cannot be read fails the requests. Whoever opened
+  /// it releases it.
+  PlayerFrameReader openFrames(MediaKey key);
 
   /// The platform's audio session, through which the pool's sound owner
   /// asks for the right to play sound and hears calls, other apps and

@@ -27,6 +27,9 @@
 /// by default) with numbered checks and swipe select, as a
 /// `LibraryGridPolicy` (`$Android`, `$IOS`) says, and a camera slot the host
 /// fills.
+///
+/// `PlayerVideoSurface` is the core's `VideoSurface` over a `PlayerPool`: what
+/// a video editor shows and drives without knowing the player.
 library;
 
 export 'src/feed/feed_clip.dart';
@@ -58,6 +61,7 @@ export 'src/library/picker_selection_preview.dart';
 export 'src/library/picker_strip_controller.dart';
 export 'src/library/picker_viewer.dart';
 export 'src/menu/presented_menu.dart';
+export 'src/video/player_video_surface.dart';
 export 'src/viewer/gallery_source.dart';
 export 'src/viewer/media_viewer.dart';
 export 'src/viewer/origin_bridge.dart';

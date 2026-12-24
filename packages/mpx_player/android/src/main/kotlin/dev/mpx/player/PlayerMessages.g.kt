@@ -804,6 +804,116 @@ data class NativeStill (
     return "NativeStill(width=$width, height=$height, rgba=${rgba.contentToString()})"
   }
 }
+
+/**
+ * One frame of the video of frame reader [readerId]: the one that shows at
+ * [positionUs] when [exact], else one near it that is quick to reach. Its
+ * longer side is at most [maxSide], or it comes whole.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NativeFrameRequest (
+  val readerId: Long,
+  val positionUs: Long,
+  val exact: Boolean,
+  val maxSide: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NativeFrameRequest {
+      val readerId = pigeonVar_list[0] as Long
+      val positionUs = pigeonVar_list[1] as Long
+      val exact = pigeonVar_list[2] as Boolean
+      val maxSide = pigeonVar_list[3] as Long?
+      return NativeFrameRequest(readerId, positionUs, exact, maxSide)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      readerId,
+      positionUs,
+      exact,
+      maxSide,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NativeFrameRequest
+    return PlayerMessagesPigeonUtils.deepEquals(this.readerId, other.readerId) && PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.exact, other.exact) && PlayerMessagesPigeonUtils.deepEquals(this.maxSide, other.maxSide)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.readerId)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.positionUs)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.exact)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.maxSide)
+    return result
+  }
+  override fun toString(): String {
+    return "NativeFrameRequest(readerId=$readerId, positionUs=$positionUs, exact=$exact, maxSide=$maxSide)"
+  }
+}
+
+/**
+ * A frame the platform read: when it shows, and its upright picture as
+ * [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+ * colour values the players draw (BT.709, standard range).
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NativeFrame (
+  val positionUs: Long,
+  val width: Long,
+  val height: Long,
+  val rgba: ByteArray
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NativeFrame {
+      val positionUs = pigeonVar_list[0] as Long
+      val width = pigeonVar_list[1] as Long
+      val height = pigeonVar_list[2] as Long
+      val rgba = pigeonVar_list[3] as ByteArray
+      return NativeFrame(positionUs, width, height, rgba)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      positionUs,
+      width,
+      height,
+      rgba,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NativeFrame
+    return PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.width, other.width) && PlayerMessagesPigeonUtils.deepEquals(this.height, other.height) && PlayerMessagesPigeonUtils.deepEquals(this.rgba, other.rgba)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.positionUs)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.width)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.height)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.rgba)
+    return result
+  }
+  override fun toString(): String {
+    return "NativeFrame(positionUs=$positionUs, width=$width, height=$height, rgba=${rgba.contentToString()})"
+  }
+}
 private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -862,6 +972,16 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
           NativeStill.fromList(it)
         }
       }
+      140.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NativeFrameRequest.fromList(it)
+        }
+      }
+      141.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NativeFrame.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -911,6 +1031,14 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
         stream.write(139)
         writeValue(stream, value.toList())
       }
+      is NativeFrameRequest -> {
+        stream.write(140)
+        writeValue(stream, value.toList())
+      }
+      is NativeFrame -> {
+        stream.write(141)
+        writeValue(stream, value.toList())
+      }
       else -> super.writeValue(stream, value)
     }
   }
@@ -919,7 +1047,10 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface PlayerHostApi {
-  /** Disposes every player a previous Dart isolate left (hot restart). */
+  /**
+   * Disposes every player and frame reader a previous Dart isolate left
+   * (hot restart).
+   */
   fun reset()
   /** Creates a player, starts preparing it and returns its id. */
   fun create(source: NativePlayerSource, settings: NativePlayerSettings): Long
@@ -1295,6 +1426,111 @@ interface PlayerStillHostApi {
             val requestIdArg = args[0] as Long
             val wrapped: List<Any?> = try {
               api.cancelStill(requestIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+    }
+  }
+}
+/**
+ * The platform's frame readers: single frames of a video, beside its player.
+ * A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+ * every one of them.
+ *
+ * Generated interface from Pigeon that represents a handler of messages from Flutter.
+ */
+interface PlayerFrameHostApi {
+  /** Opens a reader of [source], which is no HLS stream, and returns its id. */
+  fun openFrames(source: NativePlayerSource): Long
+  /**
+   * Reads a frame, off the main thread; null once cancelled or closed.
+   * Fails with the code `unreadable` when the platform cannot.
+   */
+  fun readFrame(request: NativeFrameRequest, callback: (Result<NativeFrame?>) -> Unit)
+  /** Ends the frame reader [readerId] is reading, waking its blocked reads. */
+  fun cancelFrame(readerId: Long)
+  /** Cancels what reader [readerId] reads and lets go of its source. */
+  fun closeFrames(readerId: Long)
+
+  companion object {
+    /** The codec used by PlayerFrameHostApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      PlayerMessagesPigeonCodec()
+    }
+    /** Sets up an instance of `PlayerFrameHostApi` to handle messages through the `binaryMessenger`. */
+    @JvmOverloads
+    fun setUp(binaryMessenger: BinaryMessenger, api: PlayerFrameHostApi?, messageChannelSuffix: String = "") {
+      val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.openFrames$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val sourceArg = args[0] as NativePlayerSource
+            val wrapped: List<Any?> = try {
+              listOf(api.openFrames(sourceArg))
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.readFrame$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val requestArg = args[0] as NativeFrameRequest
+            api.readFrame(requestArg) { result: Result<NativeFrame?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(PlayerMessagesPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(PlayerMessagesPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.cancelFrame$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val readerIdArg = args[0] as Long
+            val wrapped: List<Any?> = try {
+              api.cancelFrame(readerIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.closeFrames$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val readerIdArg = args[0] as Long
+            val wrapped: List<Any?> = try {
+              api.closeFrames(readerIdArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)

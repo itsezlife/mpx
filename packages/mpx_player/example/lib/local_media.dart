@@ -16,6 +16,7 @@ final class LocalMedia {
   LocalMedia._(
     this._server,
     this._directory,
+    this._loose,
     this._store,
     this._client,
     this._ranged,
@@ -31,11 +32,18 @@ final class LocalMedia {
   /// the fallback for players that open progressive files only (Apple).
   static const MediaKey stream = MediaKey.remote('stream');
 
+  /// A 6 s clip turned by its track, each frame of its own grey.
+  static const MediaKey turned = MediaKey.remote('turned');
+
+  /// The same clip as a file on the device, past the bytes cache.
+  static const MediaKey file = MediaKey.remote('file');
+
   /// Bytes that are no video.
   static const MediaKey garbage = MediaKey.remote('garbage');
 
   final HttpServer _server;
   final Directory _directory;
+  final Directory _loose;
   final IBytesStore _store;
   final HttpBytesClient _client;
   final RangedBytes _ranged;
@@ -55,6 +63,7 @@ final class LocalMedia {
     final noise = Random(7);
     final files = <String, Uint8List>{
       'clip': await asset('clip.mp4'),
+      'turned': await asset('turned.mp4'),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),
       ),
@@ -73,6 +82,10 @@ final class LocalMedia {
       unawaited(_serve(request, files));
     });
     final directory = await Directory.systemTemp.createTemp('mpx_player_');
+    // Not in the cache's folder, which the cache keeps to its own files.
+    final loose = await Directory.systemTemp.createTemp('mpx_player_file_');
+    final turnedFile = File('${loose.path}/turned.mp4');
+    await turnedFile.writeAsBytes(files['turned']!);
     final store = await BytesCache.open(
       directory: directory.path,
       throwOnOpenFailure: true,
@@ -100,6 +113,7 @@ final class LocalMedia {
             ),
           ),
         ],
+        MediaKey$Remote(id: 'file') => [PlayerSource.local(turnedFile.uri)],
         MediaKey$Remote(:final id) when files.containsKey(id) => [
           PlayerSource(
             RangedRequest(
@@ -114,6 +128,7 @@ final class LocalMedia {
     return media = LocalMedia._(
       server,
       directory,
+      loose,
       store,
       client,
       ranged,
@@ -156,6 +171,7 @@ final class LocalMedia {
     await _store.close();
     await _server.close(force: true);
     await _directory.delete(recursive: true);
+    await _loose.delete(recursive: true);
   }
 
   static Future<void> _serve(

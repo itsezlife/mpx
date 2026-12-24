@@ -1,0 +1,182 @@
+package dev.mpx.capture
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VideoExportTest {
+    private fun request(edit: VideoEdit?, passthrough: Boolean = false) = CompressionRequest(
+        job = 1,
+        source = "/in.mp4",
+        output = "/out.mp4",
+        width = 432,
+        height = 242,
+        videoBitrate = 1_000_000,
+        audioBitrate = 64_000,
+        audioChannels = 2,
+        passthrough = passthrough,
+        durationUs = 1_000_000,
+        edit = edit,
+    )
+
+    private fun export(edit: VideoEdit, frameRate: Double? = 30.0, firstFrameUs: Long = 0) =
+        VideoExport.of(request(edit), VideoSource(640, 360, frameRate, firstFrameUs))
+
+    private fun VideoExport.stepNames() = steps.map { it::class.simpleName }
+
+    @Test
+    fun anUneditedVideoIsOnlyScaled() {
+        val export = VideoExport.of(request(null), null)
+        assertEquals(listOf(VideoStep.Fit(432, 242)), export.steps)
+        assertNull(export.clip)
+        assertNull(export.maxFrameRate)
+        assertFalse(export.removeAudio)
+        assertTrue(export.toneMap)
+    }
+
+    // Any step, and tone mapping too, makes Media3 encode.
+    @Test
+    fun aCopyAsksForNothingThatEncodes() {
+        for (edit in listOf(null, VideoEdit(range = VideoEdit.Range(0, 1_500_000), muted = true))) {
+            val export = VideoExport.of(request(edit, passthrough = true), null)
+            assertEquals(emptyList<VideoStep>(), export.steps)
+            assertFalse(export.toneMap)
+            assertNull(export.maxFrameRate)
+            assertEquals(0, export.soundLeadUs)
+            assertEquals(edit?.range, export.clip)
+            assertEquals(edit != null, export.removeAudio)
+        }
+    }
+
+    // The overlay lies over the upright source, so it goes on before the cut.
+    @Test
+    fun theOverlayGoesOnBeforeTheGeometry() {
+        val export = export(
+            VideoEdit(
+                range = VideoEdit.Range(715_000, 1_500_000),
+                overlay = "/over.png",
+                geometry = VideoEdit.Geometry(250.0, 170.0, 320.0, 240.0),
+            ),
+            firstFrameUs = 700_000,
+        )
+        assertEquals(listOf("Lead", "Overlay", "Frame"), export.stepNames())
+        assertEquals(VideoStep.Overlay("/over.png", 640, 360), export.steps[1])
+        val map = (export.steps[2] as VideoStep.Frame).map
+        assertEquals(432 to 242, map.outputWidth to map.outputHeight)
+    }
+
+    @Test
+    fun withoutGeometryTheWholeFrameIsKept() {
+        val export = export(VideoEdit(overlay = "/over.png"))
+        assertEquals(listOf("Overlay", "Frame"), export.stepNames())
+        val matrix = (export.steps[1] as VideoStep.Frame).map.matrix
+        val identity = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+        assertArrayEquals(identity, matrix, 0f)
+    }
+
+    // Read from the frame that shows at the start; what is read too early
+    // comes off both tracks, so the output is as long as planned.
+    @Test
+    fun aStartBetweenFramesShowsTheFrameBefore() {
+        val range = VideoEdit.Range(715_000, 1_500_000)
+        val export = export(VideoEdit(range = range), firstFrameUs = 700_000)
+        assertEquals(VideoEdit.Range(700_000, 1_500_000), export.clip)
+        assertEquals(15_000, export.soundLeadUs)
+        val lead = export.steps.first() as VideoStep.Lead
+        assertEquals(
+            listOf(0L, 18_333L, 51_667L),
+            listOf(0L, 33_333L, 66_667L).map(lead::timeOf),
+        )
+    }
+
+    @Test
+    fun aStartOnAFrameNeedsNoLead() {
+        val range = VideoEdit.Range(700_000, 1_500_000)
+        val export = export(VideoEdit(range = range), firstFrameUs = 700_000)
+        assertEquals(range, export.clip)
+        assertEquals(0, export.soundLeadUs)
+        assertEquals(listOf("Frame"), export.stepNames())
+    }
+
+    @Test
+    fun aMutedVideoHasNoSoundToTrim() {
+        val edit = VideoEdit(range = VideoEdit.Range(715_000, 1_500_000), muted = true)
+        val export = export(edit, firstFrameUs = 700_000)
+        assertTrue(export.removeAudio)
+        assertEquals(0, export.soundLeadUs)
+        assertEquals(listOf("Lead", "Frame"), export.stepNames())
+    }
+
+    @Test
+    fun framesAreThinnedOnlyWhenThereAreTooMany() {
+        fun limited(limit: Double?, source: Double?) =
+            export(VideoEdit(frameRate = limit), frameRate = source).maxFrameRate
+        assertEquals(59, limited(59.0, 60.0))
+        assertEquals(59, limited(59.0, 240.0))
+        assertNull(limited(30.0, 30.0))
+        assertNull(limited(29.97, 29.97))
+        // The plan's guess for a source that does not tell.
+        assertEquals(25, limited(25.0, null))
+        assertNull(limited(null, 60.0))
+    }
+
+    @Test
+    fun findsTheFrameThatShows() {
+        val even = List(60) { it * 1_000_000L / 30 }
+        fun shown(at: Long, times: List<Long> = even) = VideoExport.shownAt(at, times.asSequence())
+        assertEquals(700_000, shown(700_000))
+        assertEquals(700_000, shown(715_000))
+        assertEquals(666_666, shown(699_999))
+        assertEquals(even.last(), shown(5_000_000))
+        // Decoding order: the frame wanted comes after later ones.
+        val reordered = listOf(0L, 133_333L, 66_666L, 33_333L, 100_000L, 266_666L)
+        assertEquals(33_333, shown(50_000, reordered))
+        assertEquals(100_000, shown(120_000, reordered))
+        // Nothing before the start: there is no frame to go back to.
+        assertEquals(10, shown(10, listOf(20L, 30L)))
+        assertEquals(10, shown(10, emptyList()))
+    }
+
+    @Test
+    fun stopsReadingOnceTheFrameIsSure() {
+        var read = 0
+        val endless = generateSequence(0L) { it + 10 }.onEach { read++ }
+        assertEquals(50, VideoExport.shownAt(55, endless))
+        assertTrue("read $read", read < 40)
+    }
+
+    // A portrait output is a landscape stream with a rotation in the file.
+    @Test
+    fun reportsTheSizeAsDisplayed() {
+        val table = listOf(
+            // planned, encoded -> displayed
+            Triple(640 to 360, 640 to 360, 640 to 360),
+            Triple(360 to 640, 640 to 360, 360 to 640),
+            Triple(300 to 400, 400 to 300, 300 to 400),
+            Triple(360 to 360, 360 to 360, 360 to 360),
+            // The encoder took another size than asked.
+            Triple(854 to 480, 848 to 480, 848 to 480),
+            Triple(480 to 854, 848 to 480, 480 to 848),
+            // Media3 did not tell.
+            Triple(360 to 640, -1 to -1, 360 to 640),
+        )
+        for ((planned, encoded, displayed) in table) {
+            assertEquals("$planned $encoded", displayed, VideoExport.displayedSize(planned, encoded))
+        }
+    }
+
+    @Test
+    fun scalesAnOverlayByHalvesAtMost() {
+        assertEquals(emptyList<Any>(), OverlayImage.scalings(640, 360, 640, 360))
+        assertEquals(listOf(640 to 360), OverlayImage.scalings(1280, 720, 640, 360))
+        assertEquals(listOf(1920 to 1080), OverlayImage.scalings(1280, 720, 1920, 1080))
+        assertEquals(
+            listOf(1280 to 720, 640 to 360, 480 to 270),
+            OverlayImage.scalings(2560, 1440, 480, 270),
+        )
+        assertEquals(listOf(501 to 800, 251 to 800), OverlayImage.scalings(1001, 400, 251, 800))
+    }
+}
