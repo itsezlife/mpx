@@ -69,6 +69,12 @@ internal class MpxVideoPlayer(
     private var disposed = false
     private var surfaceSize: Pair<Int, Int>? = null
 
+    // The frame the picture stands on, for a player with a chain, and whether
+    // the chain may hold frames drawn with an older tone.
+    private val standing = StandingFrame()
+    private var toneChanged = false
+    private val settle = Runnable { if (standing.settle(moves)) send() }
+
     private val tick =
         object : Runnable {
             override fun run() {
@@ -172,6 +178,10 @@ internal class MpxVideoPlayer(
             attachSurface("create")
         } else {
             chain.install(exo)
+            chain.follow(exo) { timeUs, atNs ->
+                val ms = maxOf(0, (atNs - System.nanoTime()) / 1_000_000)
+                handler.postDelayed({ onFrameShown(timeUs) }, ms + TEXTURE_MS)
+            }
             // Not drawn into before its size is known, but made: the copying
             // producer cannot be released without having had one.
             producer.surface
@@ -280,15 +290,46 @@ internal class MpxVideoPlayer(
         if (disposed) return
         Log.d(TAG, "player $id play")
         // Playing at the end of a pass that does not loop starts it again.
-        if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
+        if (exo.playbackState == Player.STATE_ENDED) {
+            exo.seekTo(0)
+        } else {
+            dropFramesAhead()
+        }
         exo.playWhenReady = true
         send()
+    }
+
+    // The chain holds frames ahead, and those of a paused player are drawn
+    // already when its tone changes: played on, they would show the older one.
+    // Only a seek has them drawn again, so the player starts from one to the
+    // frame it stands on: the first at or after the whole millisecond.
+    private fun dropFramesAhead() {
+        if (!toneChanged) return
+        toneChanged = false
+        standing.atUs?.let { exo.seekTo(it / 1000) } ?: exo.seekTo(exo.currentPosition)
+    }
+
+    private val moves: Boolean
+        get() = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
+
+    private fun onFrameShown(timeUs: Long) {
+        if (disposed) return
+        if (standing.shown(timeUs, moves)) send()
+        settleSoon()
+    }
+
+    // Stands, unless another frame comes before.
+    private fun settleSoon() {
+        if (chain == null) return
+        handler.removeCallbacks(settle)
+        if (!moves) handler.postDelayed(settle, SETTLE_MS)
     }
 
     fun pause() {
         if (disposed) return
         Log.d(TAG, "player $id pause")
         exo.playWhenReady = false
+        settleSoon()
         send()
     }
 
@@ -299,6 +340,8 @@ internal class MpxVideoPlayer(
         readers.cancelAll()
         seekId = id
         Log.d(TAG, "player ${this.id} seek ${positionUs / 1000} ms")
+        // What the chain draws from here on has the tone of now.
+        toneChanged = false
         exo.seekTo(positionUs / 1000)
         send()
     }
@@ -333,7 +376,12 @@ internal class MpxVideoPlayer(
      * without a chain ignores it.
      */
     fun setTone(tone: VideoTone?) {
-        chain?.tone = tone
+        if (chain == null || disposed) return
+        chain.tone = tone
+        toneChanged = true
+        // Told to play a moment ago, it still stands: what comes next must not
+        // be of the older tone.
+        if (moves && standing.atUs != null) dropFramesAhead()
     }
 
     /** Whether it plays with sound now. */
@@ -357,7 +405,7 @@ internal class MpxVideoPlayer(
         if (disposed) return
         Log.d(TAG, "player $id release")
         disposed = true
-        handler.removeCallbacks(tick)
+        handler.removeCallbacksAndMessages(null)
         // Wake the loader before release waits for it.
         readers.cancelAll()
         exo.removeListener(this)
@@ -373,6 +421,7 @@ internal class MpxVideoPlayer(
             if (!prepared) MpxPlayerTrace.mark("ready", id)
             prepared = true
         }
+        if (playbackState == Player.STATE_ENDED) settleSoon()
         send()
     }
 
@@ -470,6 +519,7 @@ internal class MpxVideoPlayer(
             textureId = if (failed) null else producer.id(),
             error = error,
             failedCodec = failedCodec,
+            standingAtUs = if (failed) null else standing.atUs,
         )
     }
 
@@ -492,6 +542,14 @@ internal class MpxVideoPlayer(
         const val SCHEME = "mpx-hbc"
         private const val TAG = "mpx_player"
         private const val TICK_MS = 100L
+
+        // How long after its release a frame is surely in the texture that is
+        // drawn: two frames at 60 Hz. Told late, nothing is seen of it; told
+        // early, the frame before would be.
+        private const val TEXTURE_MS = 32L
+
+        // Longer than a released frame needs to be told of.
+        private const val SETTLE_MS = 80L
         private const val FAST_PITCH = 0.98f
         private const val START_BUFFER_MS = 100
         private const val RESTART_BUFFER_MS = 1000

@@ -21,11 +21,25 @@ import dev.mpx.core.VideoTone
  * reads [tone] on every frame. A second `setVideoEffects` in the middle of
  * playback draws one more frame and then none, so the list never changes.
  *
- * The player it is on needs the renderers of `MpxRenderersFactory(chained)`,
+ * The player it is on needs the renderers of `MpxRenderersFactory(chain)`,
  * and its surface only through [show].
  */
 @UnstableApi
 internal class EffectChain(@Volatile var tone: VideoTone?) {
+    /** The frames in the chain. The playback thread's. */
+    val times = FrameTimes()
+
+    /**
+     * Calls [shown] with the media time of each frame on its way to the
+     * surface, and with the moment it gets there, by [System.nanoTime]. On the
+     * playback thread.
+     */
+    fun follow(player: ExoPlayer, shown: (timeUs: Long, atNs: Long) -> Unit) =
+        player.setVideoFrameMetadataListener { chainUs, releaseNs, _, _ ->
+            val atNs = if (releaseNs == C.TIME_UNSET) System.nanoTime() else releaseNs
+            times.mediaUsOf(chainUs)?.let { shown(it, atNs) }
+        }
+
     /** Puts the effect into [player], which has not been prepared yet. */
     fun install(player: ExoPlayer) =
         player.setVideoEffects(listOf(ToneEffect { tone ?: VideoTone.UNTOUCHED }))

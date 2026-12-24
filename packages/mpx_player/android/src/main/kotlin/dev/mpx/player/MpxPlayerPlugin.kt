@@ -100,7 +100,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     settings = settings,
                     producer = textures.createSurfaceProducer(),
                     chain = chain,
-                    renderers = MpxRenderersFactory(context, chained = chain != null),
+                    renderers = MpxRenderersFactory(context, chain),
                     parts = parts,
                     report = { snapshot ->
                         flutter.onSnapshot(snapshot) {}
