@@ -54,6 +54,7 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 | `VideoSurface` | `mpx_ui` over the player | Always loops inside a range; whoever made it releases it, never the editor. `standingAt` is the frame its picture stands on, until it has another. |
 | `VideoFrameReader` | `mpx_player` | An exact or a nearby frame, upright, without effects, answered in order. |
 | `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow, but no later frame has an older value. |
+| `AnimationEncoder` | `mpx_video_decoder`, in an optional library | The frames of a loop file in, a WebM with alpha held to a limit of bytes out. Not there is no error (`isAvailable`): the result is a still. |
 | `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
 
 The transcode plan is not here: `mpx_capture` builds it from the edits
@@ -385,6 +386,30 @@ asset of an animated entity (held, below).
   side goes last, because who takes a sticker may insist on it. Tries are in
   memory, so no file over the limit is ever written.
 
+### The animated sticker
+
+- **A photo with something that moves over it goes as an animation where the
+  scenario says so** (`EditLimits.photoAnimates`, the sticker's) and the session
+  has an `AnimationEncoder` that is available. All that is on the photo is drawn
+  for every frame, at the output's size, into the file of frames an overlay loop
+  uses, and that is encoded. So it moves also under a cutout, and where nothing
+  can be laid over a video, on a desktop.
+- **Without an encoder it is a still of the first frame**, and the result and
+  the notice say so. The same when the encoding fails or cannot come under the
+  limit. A frame the host fails to give fails the edit, as it does a video's.
+- **The result says its kind** (`EditResult.kind`), and always has the still
+  beside the animation.
+- **WebM with VP9 and an alpha channel of its own**, up to 512 pixels, 0.8 to 3
+  seconds, 30 frames a second, 255 KB. The quality gives way to the limit, in at
+  most four passes over all frames, the last at the worst quality. A pass over
+  the limit is given up and its size estimated.
+- **The encoder is software, in a library of its own** (ADR 0003). The
+  platforms' own do not write VP9 with alpha.
+- **Measured on a Mac**, six pictures of 3 seconds: 4 to 8 seconds each, 75 to 97
+  percent of the limit used. The alpha at the edges was off by up to 6 of 255 in
+  four of them and by 12 in the two busiest. No phone was measured; expect
+  several times longer.
+
 ### In the picker's viewer
 
 - **A visit to a tool is a session of its own.** `PickerEditor` (`mpx_ui`)
@@ -418,6 +443,8 @@ asset of an animated entity (held, below).
 | Native sticker decoders inside the video chain | The host key stops being opaque |
 | The loops as assets of the recipe | They depend on the output's size and length, and a re-edit asks the host anew |
 | A video or a WebP per loop | Lossy, or no decoder with alpha on every platform; a decoder more in the chain |
+| A sticker from the platform's encoders | Apple has none for VP9; Android's differs by device and takes no alpha |
+| An animated WebP, or HEVC with alpha, as the sticker | Not the form who takes a video sticker expects |
 | Flutter redraws every output frame of the moving layer | Frames of the whole output size, for its whole length |
 | One more overlay image per change in the order | As many images of the output's size as the user has stickers |
 

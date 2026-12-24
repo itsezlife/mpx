@@ -12,6 +12,11 @@
   `EditResult.motionLoss` and `EditNotice$MotionLost` say what was not kept: on
   the web and on desktops other than a Mac nothing moves. `MotionPolicy` has
   the sizes, lengths and the limit of bytes.
+- A sticker with something that moves is an animation: WebM with transparency,
+  0.8 to 3 seconds, within 255 KB (`EditScenario.sticker`,
+  `EditLimits.photoAnimates`). Give the session or `MediaEditor.open` an
+  `animationEncoder`; without one it is a still of the first frame, and
+  `EditResult.motionLoss` says so. `EditResult.kind` says what a result is.
 - The host's emoji in a text: `EntitiesController.insert` takes a picture, one
   character of the text for the caret, a selection, copying and undo. They move
   in the field, in the preview and in what is sent. `EditSlots.textPanel` takes

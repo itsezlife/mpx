@@ -77,7 +77,8 @@ final class EditScenario {
     alwaysResult: true,
   );
 
-  /// A sticker: one size, transparent, with rounded corners.
+  /// A sticker: one size, transparent, with rounded corners. It is an animation
+  /// where something moves over it and the session has an encoder for one.
   static const EditScenario sticker = EditScenario(
     name: 'sticker',
     tools: _stickerTools,
@@ -94,6 +95,7 @@ final class EditScenario {
       minDuration: Duration(milliseconds: 800),
       maxDuration: Duration(seconds: 3),
       maxBytes: 255 * 1024,
+      photoAnimates: true,
     ),
     alwaysResult: true,
   );
@@ -183,19 +185,20 @@ final class EditLimits {
     this.alwaysMuted = false,
     this.hasAvatarStart = false,
     this.photoMoves = true,
+    this.photoAnimates = false,
   }) : assert(workingSide > 0, 'workingSide must be positive.');
 
   /// The longest side a photo is worked on at, in pixels.
   final int workingSide;
 
-  /// The shortest a video may be cut to.
+  /// The shortest a video may be cut to, and an animation lasts.
   final Duration minDuration;
 
-  /// The longest a video may be; null when the whole of it may go.
+  /// The longest a video or an animation may be; null when the whole of it may go.
   final Duration? maxDuration;
 
-  /// The largest still the edit may make, in bytes; null without a bound. It
-  /// is written smaller until it fits.
+  /// The largest still or animation the edit may make, in bytes; null without a
+  /// bound. It is written smaller, or an animation worse, until it fits.
   final int? maxBytes;
 
   /// The largest video the host sends, in bytes; null without a bound. A video
@@ -213,6 +216,10 @@ final class EditLimits {
   /// otherwise it stays a still, and what moves stands.
   final bool photoMoves;
 
+  /// Whether such a photo goes as an animation with transparency instead, where
+  /// the session has an encoder for one.
+  final bool photoAnimates;
+
   /// These limits with the given fields replaced: a host adds its
   /// [uploadLimit] to a shipped scenario's.
   EditLimits copyWith({
@@ -224,6 +231,7 @@ final class EditLimits {
     bool? alwaysMuted,
     bool? hasAvatarStart,
     bool? photoMoves,
+    bool? photoAnimates,
   }) => EditLimits(
     workingSide: workingSide ?? this.workingSide,
     minDuration: minDuration ?? this.minDuration,
@@ -233,6 +241,7 @@ final class EditLimits {
     alwaysMuted: alwaysMuted ?? this.alwaysMuted,
     hasAvatarStart: hasAvatarStart ?? this.hasAvatarStart,
     photoMoves: photoMoves ?? this.photoMoves,
+    photoAnimates: photoAnimates ?? this.photoAnimates,
   );
 
   @override
@@ -245,7 +254,8 @@ final class EditLimits {
       other.uploadLimit == uploadLimit &&
       other.alwaysMuted == alwaysMuted &&
       other.hasAvatarStart == hasAvatarStart &&
-      other.photoMoves == photoMoves;
+      other.photoMoves == photoMoves &&
+      other.photoAnimates == photoAnimates;
 
   @override
   int get hashCode => Object.hash(
@@ -257,6 +267,7 @@ final class EditLimits {
     alwaysMuted,
     hasAvatarStart,
     photoMoves,
+    photoAnimates,
   );
 
   @override

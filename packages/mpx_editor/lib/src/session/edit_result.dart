@@ -20,6 +20,8 @@ final class EditResult {
     this.overlay,
     this.motion,
     this.motionLoss,
+    this.animationFile,
+    this.animation,
   });
 
   /// The edit. Empty when the user took back all there was: the item is as it
@@ -55,30 +57,60 @@ final class EditResult {
   /// editor; null when all of it is.
   final MotionLoss? motionLoss;
 
+  /// The name of the animation the photo became, with its transparency; null
+  /// when it did not. The [stillFile] is its first frame.
+  final RecipeAssetId? animationFile;
+
+  /// What is in the [animationFile].
+  final EncodedAnimation? animation;
+
+  /// What it is to be sent as.
+  EditResultKind get kind {
+    if (animationFile != null) return EditResultKind.animation;
+    return becomesVideo || recipe.source.duration != null
+        ? EditResultKind.video
+        : EditResultKind.still;
+  }
+
   /// Whether the item is a photo that is sent as a short video without sound,
   /// because something moves over it. The [stillFile] is its first frame, for
   /// what stands for it, or for a host that sends the photo all the same.
   bool get becomesVideo => motion?.picture != null;
 
   /// Every file it owns: what the [recipe] names, the [stillFile], the
-  /// [overlay] and the files of the [motion].
+  /// [animationFile], the [overlay] and the files of the [motion].
   Set<RecipeAssetId> get files => {
     ...recipe.assets,
     ?stillFile,
+    ?animationFile,
     ?overlay,
     ...?motion?.assets,
   };
 
   @override
   String toString() =>
-      'EditResult($recipe, $settings, $still, $motion, '
+      'EditResult(${kind.name}, $recipe, $settings, $still, $motion, '
+      '$animation, '
       '${files.length} files)';
+}
+
+/// What a result is to be sent as.
+enum EditResultKind {
+  /// A picture: `EditResult.stillFile`.
+  still,
+
+  /// A video: the item's own with the edit, or the one a photo becomes
+  /// (`EditResult.becomesVideo`).
+  video,
+
+  /// An animated picture with transparency: `EditResult.animationFile`.
+  animation,
 }
 
 /// What a result cannot keep of content that moves.
 enum MotionLoss {
   /// It stands still at its first frame: the item cannot move here, or not as
-  /// it is to come out.
+  /// it is to come out, or no animation of it could be made.
   still,
 
   /// It moves, but something that stands still and lay between two that move is

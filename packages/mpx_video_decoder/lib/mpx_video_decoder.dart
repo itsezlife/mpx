@@ -6,8 +6,12 @@
 /// frame pool and its renderer. The engines that decode through a native
 /// binding (in process, and a pool of worker isolates) need `dart:ffi` and
 /// `dart:isolate` and are exported only where they exist.
+///
+/// Beside it, and apart from it, `SoftwareAnimationEncoder`: the optional
+/// encoder of short animations with transparency.
 library;
 
+export 'src/animation/software_animation_encoder.dart';
 export 'src/binding/binding.dart';
 export 'src/decoder/video_decoder.dart';
 export 'src/diagnostics/video_decode_op.dart';

@@ -69,12 +69,14 @@ final class EditSession implements ValueListenable<EditSessionState> {
   ///
   /// [entityPicture] gives the pictures of the host's own content. [memory]
   /// is where the tools keep their last choices, [textLook] how the next text
-  /// looks instead of as those say. [suggestedAngle] levels the picture, when something knows it.
+  /// looks instead of as those say. [suggestedAngle] levels the picture, when
+  /// something knows it.
   EditSession({
     required this.item,
     required this.brief,
     required this.files,
     required this.encoder,
+    this.animationEncoder,
     Uint8List? saved,
     ExportSettings settings = const ExportSettings(),
     EditSessionPolicy? policy,
@@ -106,6 +108,10 @@ final class EditSession implements ValueListenable<EditSessionState> {
 
   /// Writes the rendered photo.
   final PixelEncoder encoder;
+
+  /// Writes the photo that goes as an animation (`EditBrief.photoAnimates`);
+  /// without one, or with one that is not available, it goes as a still.
+  final AnimationEncoder? animationEncoder;
 
   /// How it behaves.
   final EditSessionPolicy policy;
@@ -260,7 +266,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
           maxSide: brief.workingSide,
           recipe: saved,
           content: _content,
-          plays: _canMove,
+          plays: _canMove || _animates,
+          playsCutout: _animates,
         );
         if (!_isLoading) {
           preview.dispose();
@@ -374,6 +381,14 @@ final class EditSession implements ValueListenable<EditSessionState> {
   bool get _canMove =>
       _motion.isSupported &&
       (item is! EditItem$Photo || (brief.photoMoves && !brief.output.alpha)) &&
+      files.pathOf(_newName(_loopExtension)) != null;
+
+  // Whether what moves makes the photo an animation, a cutout or not: all of it
+  // is drawn for each frame, so nothing has to be laid over a video.
+  bool get _animates =>
+      item is EditItem$Photo &&
+      brief.photoAnimates &&
+      (animationEncoder?.isAvailable ?? false) &&
       files.pathOf(_newName(_loopExtension)) != null;
 
   static const String _loopExtension = 'mpxf';
@@ -757,11 +772,16 @@ final class _ResultMaking {
     );
     await _files.prepare();
     final scene = await _openScene();
-    final canMove = _session._canMove && recipe.cutout == null;
+    final animates = _session._animates;
+    final canMove = !animates && _session._canMove && recipe.cutout == null;
     try {
       final moving = canMove ? scene : null;
       // The loops take most of the time where there are any.
-      final share = moving == null ? 1.0 : 0.25;
+      final share = switch (scene) {
+        null => 1.0,
+        _ when animates => 0.1,
+        _ => canMove ? 0.25 : 1.0,
+      };
       void onStill(double progress) => onProgress(progress * share);
 
       final (still, overlay) = switch (_session.item) {
@@ -782,6 +802,12 @@ final class _ResultMaking {
               loops,
               (progress) => onProgress(share + (1 - share) * progress),
             );
+      final animated = scene != null && animates
+          ? await _animation(
+              scene.periods,
+              (progress) => onProgress(share + (1 - share) * progress),
+            )
+          : null;
       await _writeAssets();
       return EditResult(
         recipe: recipe,
@@ -791,8 +817,11 @@ final class _ResultMaking {
         still: still?.$2,
         overlay: overlay,
         motion: motion,
+        animationFile: animated?.$1,
+        animation: animated?.$2,
         motionLoss: switch (scene) {
           null => null,
+          _ when animated != null => null,
           _ when !canMove => MotionLoss.still,
           MovingScene(:final layers) when !layers.keepsOrder =>
             MotionLoss.order,
@@ -1015,6 +1044,77 @@ final class _ResultMaking {
       frameRate: _policy.photoFrameRate,
     );
   }
+
+  // --- The animation ---
+
+  // The photo with all that is on it, drawn for each frame and encoded. Null
+  // when the encoder could not: the still is there, and the user is told.
+  Future<(RecipeAssetId, EncodedAnimation)?> _animation(
+    Iterable<Duration> periods,
+    ValueChanged<double> onProgress,
+  ) async {
+    final EditItem$Photo(:source) = _session.item as EditItem$Photo;
+    final VideoEditLimits(:minDuration, :maxDuration) = _brief.videoLimits;
+    final spec = AnimationSpec(
+      duration: _policy
+          .copyWith(
+            photoShortest: minDuration > Duration.zero ? minDuration : null,
+            photoLongest: maxDuration,
+          )
+          .photoLength(periods),
+      frameRate: _policy.photoFrameRate,
+      maxBytes: _brief.maxBytes,
+    );
+    final frames = EditSession._newName(EditSession._loopExtension);
+    final name = EditSession._newName(AnimationFormat.webm.extension);
+    written
+      ..add(frames)
+      ..add(name);
+    final path = _files.pathOf(name)!;
+    try {
+      await EditRender.loop(
+        source: source,
+        recipe: recipe,
+        output: _brief.outputFor(settings),
+        duration: spec.duration,
+        frameRate: spec.frameRate,
+        outputPath: _files.pathOf(frames)!,
+        content: _content,
+        onProgress: (progress) => onProgress(progress * _drawnShare),
+        cancellation: cancellation,
+      );
+      final encoded = await _session.animationEncoder!.encodeAnimation(
+        _files.pathOf(frames)!,
+        spec: spec,
+        outputPath: path,
+        onProgress: (progress) =>
+            onProgress(_drawnShare + (1 - _drawnShare) * progress),
+        cancellation: cancellation,
+      );
+      return (name, encoded);
+    } on AnimationEncodeFailed catch (error, stackTrace) {
+      if (cancellation.isCancelled) rethrow;
+      // Too much for the limit is an answer; anything else is worth a look.
+      if (error.code != AnimationEncodeFailed.tooLarge) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'mpx_editor',
+            context: ErrorDescription('while encoding an animation'),
+          ),
+        );
+      }
+      return null;
+    } finally {
+      // One that cannot be deleted stays in [written], for a drop, and else is
+      // the sweep's.
+      await _session._drop({frames});
+    }
+  }
+
+  // Of the time the animation takes.
+  static const double _drawnShare = 0.4;
 
   // --- The cover ---
 

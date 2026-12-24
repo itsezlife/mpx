@@ -287,7 +287,9 @@ final class MovingScene {
     required VoidCallback onFrame,
     required CancellationToken? cancellation,
   }) async {
-    final writer = await _filed(() => FrameLoopWriter.open(path, loop));
+    final writer = await EditRenderFailed.writing(
+      () => FrameLoopWriter.open(path, loop),
+    );
     try {
       Future<void>? packing;
       for (var index = 0; index < loop.length; index++) {
@@ -295,7 +297,7 @@ final class MovingScene {
           throw const EditRenderFailed(EditRenderFailed.cancelled);
         }
         final pixels = await _pixels(picture, loop, index);
-        if (packing != null) await _filed(() => packing!);
+        if (packing != null) await EditRenderFailed.writing(() => packing!);
         final estimate = index == 0 ? 0 : writer.bytes ~/ index * loop.length;
         // The first frames may be unlike the rest: an estimate counts once a
         // quarter is there.
@@ -308,27 +310,16 @@ final class MovingScene {
         packing = writer.add(pixels)..ignore();
         onFrame();
       }
-      await _filed(() => packing!);
+      await EditRenderFailed.writing(() => packing!);
       if (writer.bytes > allowed) {
         await writer.abort();
         return writer.bytes;
       }
-      await _filed(writer.close);
+      await EditRenderFailed.writing(writer.close);
       return writer.bytes;
     } on Object {
       await writer.abort();
       rethrow;
-    }
-  }
-
-  static Future<T> _filed<T>(Future<T> Function() write) async {
-    try {
-      return await write();
-    } on Object catch (error, stackTrace) {
-      Error.throwWithStackTrace(
-        EditRenderFailed(EditRenderFailed.notWritten, cause: error),
-        stackTrace,
-      );
     }
   }
 

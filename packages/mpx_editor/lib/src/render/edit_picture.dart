@@ -229,7 +229,8 @@ final class EditPicture {
 
   Object _key(int end) => _PictureKey([
     for (final slot in _slots.take(end))
-      if (slot.shown case final shown?) (slot.step, shown, slot.revision),
+      if (slot.shown case final shown?)
+        (slot.step, shown, slot.revision, slot.step.momentOf(shown, scope)),
   ]);
 
   ui.Image _image(int end) {

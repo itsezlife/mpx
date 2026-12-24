@@ -179,30 +179,65 @@ final class FrameLoopPacker {
   }
 }
 
-/// The file of a loop, read in Dart. Exports read theirs natively; this is for
-/// tools and tests.
+/// The file of a loop, read in Dart: for tools and tests, which have it whole.
+/// Exports read theirs natively, and who reads frame after frame in Dart uses
+/// a [FrameLoopIndex].
 final class FrameLoopFile {
-  FrameLoopFile._(this._bytes, this.loop, this._places);
+  FrameLoopFile._(this._bytes, this._index);
 
   /// Reads the head of a file. Throws a [FormatException] when it is not a
   /// loop, or one of a form this code does not know.
-  factory FrameLoopFile.read(Uint8List bytes) {
-    final (loop, places) = _Head.read(bytes);
-    return FrameLoopFile._(bytes, loop, places);
-  }
+  factory FrameLoopFile.read(Uint8List bytes) =>
+      FrameLoopFile._(bytes, FrameLoopIndex.read(bytes, length: bytes.length));
 
   final Uint8List _bytes;
-  final List<int> _places;
+  final FrameLoopIndex _index;
 
   /// What is in it.
-  final FrameLoop loop;
+  FrameLoop get loop => _index.loop;
 
   /// The pixels of frame [index], premultiplied RGBA. Throws a
   /// [FormatException] when they are damaged.
-  Uint8List pixelsOf(int index) => Lz4Block.unpack(
-    Uint8List.sublistView(_bytes, _places[index], _places[index + 1]),
-    loop.bytesPerFrame,
-  );
+  Uint8List pixelsOf(int index) {
+    final (:start, :end) = _index.placeOf(index);
+    return _index.unpack(Uint8List.sublistView(_bytes, start, end));
+  }
+}
+
+/// Where the frames of a loop's file are, for a reader that takes one at a
+/// time and never holds the file.
+final class FrameLoopIndex {
+  FrameLoopIndex._(this.loop, this._places);
+
+  /// Reads the [head] of a file of [length] bytes, which [headBytesOf] says
+  /// how long it is. Throws a [FormatException] when it is not a loop, or one
+  /// of a form this code does not know.
+  factory FrameLoopIndex.read(Uint8List head, {required int length}) {
+    final (loop, places) = _Head.read(head, length);
+    return FrameLoopIndex._(loop, places);
+  }
+
+  /// How many bytes at the start of a file [headBytesOf] needs.
+  static const int fixedHeadBytes = _Head._fixed;
+
+  /// The length of the whole head that begins with [start]. Throws a
+  /// [FormatException] when no loop begins so.
+  static int headBytesOf(Uint8List start) =>
+      _Head.lengthFor(_Head.readLoop(start).length);
+
+  final List<int> _places;
+
+  /// What is in the file.
+  final FrameLoop loop;
+
+  /// Where in the file frame [index] is packed, its end not included.
+  ({int start, int end}) placeOf(int index) =>
+      (start: _places[index], end: _places[index + 1]);
+
+  /// The pixels of a frame from its [packed] bytes, premultiplied RGBA. Throws
+  /// a [FormatException] when they are damaged.
+  Uint8List unpack(Uint8List packed) =>
+      Lz4Block.unpack(packed, loop.bytesPerFrame);
 }
 
 abstract final class _Head {
@@ -230,7 +265,8 @@ abstract final class _Head {
     return data.buffer.asUint8List();
   }
 
-  static (FrameLoop, List<int>) read(Uint8List bytes) {
+  // The loop a head begins with; its number of frames is held to its timing.
+  static FrameLoop readLoop(Uint8List bytes) {
     if (bytes.length < _fixed) throw const FormatException('Not a frame loop.');
     final data = ByteData.sublistView(bytes);
     int take(int at) => data.getUint32(at, Endian.little);
@@ -260,12 +296,23 @@ abstract final class _Head {
       period: Duration(microseconds: period),
     );
     final frames = take(24);
-    if (frames != loop.length || bytes.length < lengthFor(frames)) {
+    if (frames != loop.length) {
       throw FormatException('A damaged frame loop: $frames frames.');
     }
+    return loop;
+  }
+
+  static (FrameLoop, List<int>) read(Uint8List bytes, int length) {
+    final loop = readLoop(bytes);
+    final frames = loop.length;
+    if (bytes.length < lengthFor(frames)) {
+      throw FormatException('A damaged frame loop: $frames frames.');
+    }
+    final data = ByteData.sublistView(bytes);
+    int take(int at) => data.getUint32(at, Endian.little);
     final places = [for (var i = 0; i <= frames; i++) take(_fixed + i * 4)];
     var before = lengthFor(frames);
-    if (places.first != before || places.last != bytes.length) {
+    if (places.first != before || places.last != length) {
       throw const FormatException('A damaged frame loop: its length.');
     }
     for (final place in places.skip(1)) {

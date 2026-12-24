@@ -210,6 +210,26 @@ final edits = PreparationEdits(
 );
 ```
 
+A sticker that moves (`EditScenario.sticker`) goes as an animation with
+transparency when the editor is given an encoder for one. Without it the sticker
+is a still of the first frame.
+
+```dart
+final result = await MediaEditor.open(
+  context,
+  item: item,
+  scenario: EditScenario.sticker,
+  files: files,
+  encoder: const PlatformPixelEncoder(), // package:mpx_capture
+  animationEncoder: SoftwareAnimationEncoder(), // package:mpx_video_decoder
+);
+switch (result?.kind) {
+  case EditResultKind.animation: // result.animationFile, a WebM
+  case EditResultKind.still: // result.stillFile
+  case EditResultKind.video || null:
+}
+```
+
 The host's emoji go into a text too, each as one character. `insert` puts one
 at the caret or over the selection, and it moves when the host's answer for its
 key does:
