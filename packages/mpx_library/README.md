@@ -88,11 +88,16 @@ final job = saver.saveContent([
   the plugin's cache as a stream, off the main thread; iOS imports it into
   the app's own folder; the desktops answer the chosen paths; the web
   answers the `File` handle.
-- `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
-  nested enters counted, a 500 ms watchdog, files only, a size ceiling;
-  the pointer's position local to the region while hovering and at the
-  drop, so a host can split the region into zones),
-  `ClipboardReader`, `IntakeFiles.fromPath` / `fromBytes` for a host field
+- `IntakeDropRegion` over a `DropSource` (enter / over / leave / release /
+  drop, files only, a size ceiling; the pointer's position local to the
+  region while hovering and at the drop, so a host can split the region into
+  zones, and `accepts` to say where nothing is taken). `DropOffer` tells
+  before the drop what the platform does: the count, and per item the type,
+  name, size and whether it is a folder; what is not told is null, and an
+  offer may get better while the drag goes on. A dropped folder comes as its
+  files and those one level below. The keyboard's modifiers are not told, and
+  a dropped picture without a file is refused.
+- `ClipboardReader`, `IntakeFiles.fromPath` / `fromBytes` for a host field
   that already reads pasted media, and `IntakeKind.classify` (photo, video,
   animation, audio, file).
 - `MediaSaver`: a batch of photos, videos, animations and files saved as

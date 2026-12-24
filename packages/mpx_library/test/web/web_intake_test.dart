@@ -7,6 +7,7 @@ library;
 
 import 'dart:js_interop';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:web/web.dart' as web;
@@ -17,6 +18,41 @@ void main() {
     expect(PlatformIntake.clipboardReader(), isNotNull);
     final intake = await PlatformIntake.fileIntake();
     expect(intake.canCaptureWithSystemCamera, isFalse);
+  });
+
+  // What the browser is told by it (`dropEffect`) cannot be read here: a
+  // transfer that no real drag made ignores it.
+  testWidgets('a move asks the region whether it takes the drag', (
+    tester,
+  ) async {
+    final source = PlatformIntake.dropSource()!;
+    final subscription = source.events.listen((_) {});
+    final asked = <Offset?>[];
+    bool accepts(DropOffer offer, Offset? at) {
+      asked.add(at);
+      return true;
+    }
+
+    void over() => web.document.dispatchEvent(
+      web.DragEvent(
+        'dragover',
+        web.DragEventInit(
+          dataTransfer: web.DataTransfer(),
+          clientX: 1,
+          clientY: 2,
+          cancelable: true,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      source.wrap(const SizedBox.shrink(), accepts: accepts),
+    );
+    over();
+    expect(asked, [const Offset(1, 2)]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    over();
+    expect(asked, hasLength(1), reason: 'the region is gone');
+    await subscription.cancel();
   });
 
   test('DOM drags come out as drop events with blob files', () async {
@@ -45,7 +81,11 @@ void main() {
 
     expect(events.first, isA<DropEnter>());
     expect((events.first as DropEnter).offer.types, contains('Files'));
+    expect((events.first as DropEnter).offer.items, const [
+      DropOfferItem(mimeType: 'image/png'),
+    ]);
     expect(events[1], isA<DropOver>());
+    expect(events[2], isA<DropRelease>());
     final done = events.last as DropDone;
     expect(done.files.single.name, 'a.png');
     expect(done.files.single.size, 3);

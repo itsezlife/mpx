@@ -9,57 +9,173 @@ import 'package:super_clipboard/super_clipboard.dart' as clipboard;
 import 'package:super_drag_and_drop/super_drag_and_drop.dart' as dnd;
 
 /// The native [DropSource]: `super_drag_and_drop`'s drop region around the
-/// host's widget ([wrap]). Items are taken as local file URIs; an item that
-/// is not one (a link, text, a promised file) is refused.
+/// host's widget ([wrap]). Items are taken as local file URIs, a folder as
+/// the files in it ([IntakeFiles.inFolder]); an item that is neither (a link,
+/// text, a promised file) is refused.
+///
+/// The names, sizes and folders of an offer are read as the drag enters and
+/// told with a [DropOver] a moment later.
 final class NativeDropSource implements DropSource {
   final StreamController<DropEvent> _events =
       StreamController<DropEvent>.broadcast(sync: true);
 
+  // The drag over the region, and what was read of its items.
+  dnd.DropSession? _session;
+  final Map<dnd.DropItem, DropOfferItem> _facts = Map.identity();
+  final Set<dnd.DropItem> _asked = Set.identity();
+  DropOffer? _offer;
+
   @override
   Stream<DropEvent> get events => _events.stream;
 
+  /// None: the system tells every leave, and says nothing while the pointer
+  /// rests.
   @override
-  Widget wrap(Widget child) => dnd.DropRegion(
+  Duration? get watchdog => null;
+
+  // The plugin ends a drag for its region where the region takes nothing, and
+  // tells it no leave after that. The monitor hears of every move and of the
+  // leave whatever the region answered.
+  @override
+  Widget wrap(Widget child, {DropAccepts? accepts}) => dnd.DropMonitor(
     formats: dnd.Formats.standardFormats,
     hitTestBehavior: HitTestBehavior.opaque,
-    onDropEnter: (event) => _events.add(DropEnter(_offerOf(event.session))),
     onDropOver: (event) {
-      _events.add(DropOver(position: event.position.global));
-      return event.session.allowedOperations.contains(dnd.DropOperation.copy)
-          ? dnd.DropOperation.copy
-          : dnd.DropOperation.none;
+      if (!event.isInside) _leave();
     },
-    onDropLeave: (_) => _events.add(const DropLeave()),
-    onPerformDrop: (event) async {
-      final files = <IntakeFile>[];
-      var refused = 0;
-      for (final item in event.session.items) {
-        final file = await _fileOf(item.dataReader);
-        if (file == null) {
-          refused++;
-        } else {
-          files.add(file);
+    onDropLeave: (_) => _leave(),
+    onDropEnded: (_) => _leave(),
+    child: dnd.DropRegion(
+      formats: dnd.Formats.standardFormats,
+      hitTestBehavior: HitTestBehavior.opaque,
+      onDropOver: (event) {
+        final session = event.session;
+        if (!session.allowedOperations.contains(dnd.DropOperation.copy)) {
+          _leave();
+          return dnd.DropOperation.none;
         }
-      }
-      _events.add(
-        DropDone(files, refused: refused, position: event.position.global),
-      );
-    },
-    child: child,
+        final at = event.position.global;
+        final offer = _move(session, at);
+        return accepts?.call(offer, at) ?? true
+            ? dnd.DropOperation.copy
+            : dnd.DropOperation.none;
+      },
+      onPerformDrop: (event) => _drop(event.session, event.position.global),
+      child: child,
+    ),
   );
 
-  static DropOffer _offerOf(dnd.DropSession session) {
-    final types = [for (final item in session.items) ...item.platformFormats];
-    final hasFiles = session.items.any(
-      (item) => item.canProvide(dnd.Formats.fileUri),
+  DropOffer _move(dnd.DropSession session, Offset at) {
+    if (!identical(session, _session)) {
+      _leave();
+      _session = session;
+    }
+    final before = _offer;
+    final offer = _offer = _offerOf(session);
+    _events.add(
+      before == null
+          ? DropEnter(offer, position: at)
+          : DropOver(position: at, offer: offer == before ? null : offer),
     );
-    return DropOffer(types: types, hasFiles: hasFiles || types.isEmpty);
+    unawaited(_learn(session));
+    return offer;
   }
 
-  static Future<IntakeFile?> _fileOf(clipboard.DataReader? reader) async {
-    if (reader == null || !reader.canProvide(dnd.Formats.fileUri)) {
-      return null;
+  void _leave() {
+    if (_session == null) return;
+    _forget();
+    _events.add(const DropLeave());
+  }
+
+  void _forget() {
+    _session = null;
+    _offer = null;
+    _facts.clear();
+    _asked.clear();
+  }
+
+  // Reads what is not known yet of the session's items, and tells it once.
+  Future<void> _learn(dnd.DropSession session) async {
+    final asked = [
+      for (final item in session.items)
+        if (item.dataReader case final reader? when _asked.add(item))
+          (item, reader),
+    ];
+    if (asked.isEmpty) return;
+    final facts = await Future.wait([
+      for (final (_, reader) in asked) _factsOf(reader),
+    ]);
+    // The drag has gone meanwhile, or was let go.
+    if (!identical(session, _session)) return;
+    for (final (index, (item, _)) in asked.indexed) {
+      if (facts[index] case final known?) _facts[item] = known;
     }
+    final offer = _offerOf(session);
+    if (offer == _offer) return;
+    _offer = offer;
+    _events.add(DropOver(offer: offer));
+  }
+
+  DropOffer _offerOf(dnd.DropSession session) {
+    final types = [for (final item in session.items) ...item.platformFormats];
+    return DropOffer(
+      types: types,
+      hasFiles: types.isEmpty || session.items.any(_isFile),
+      items: [
+        for (final item in session.items)
+          _facts[item] ?? DropOfferItem(isLocalFile: _isFile(item)),
+      ],
+    );
+  }
+
+  static bool _isFile(dnd.DropItem item) =>
+      item.platformFormats.isEmpty || item.canProvide(dnd.Formats.fileUri);
+
+  static Future<DropOfferItem?> _factsOf(clipboard.DataReader reader) async {
+    final path = await _pathOf(reader);
+    if (path == null) return null;
+    final stat = await FileStat.stat(path);
+    final isFolder = stat.type == FileSystemEntityType.directory;
+    return DropOfferItem(
+      name: path.split(Platform.pathSeparator).last,
+      size: isFolder || stat.type == FileSystemEntityType.notFound
+          ? null
+          : stat.size,
+      isFolder: isFolder,
+    );
+  }
+
+  Future<void> _drop(dnd.DropSession session, Offset at) async {
+    _forget();
+    _events.add(DropRelease(position: at));
+    final files = <IntakeFile>[];
+    var refused = 0;
+    for (final item in session.items) {
+      final taken = await _filesOf(item.dataReader);
+      if (taken == null) {
+        refused++;
+      } else {
+        files.addAll(taken);
+      }
+    }
+    _events.add(DropDone(files, refused: refused, position: at));
+  }
+
+  // The file, or the files of the folder; null for what is neither.
+  static Future<List<IntakeFile>?> _filesOf(
+    clipboard.DataReader? reader,
+  ) async {
+    final path = reader == null ? null : await _pathOf(reader);
+    if (path == null) return null;
+    if (FileSystemEntity.isDirectorySync(path)) {
+      return IntakeFiles.inFolder(path);
+    }
+    final file = await IntakeFiles.fromPath(path);
+    return file == null ? null : [file];
+  }
+
+  static Future<String?> _pathOf(clipboard.DataReader reader) async {
+    if (!reader.canProvide(dnd.Formats.fileUri)) return null;
     final done = Completer<Uri?>();
     final progress = reader.getValue<Uri>(
       dnd.Formats.fileUri,
@@ -69,7 +185,11 @@ final class NativeDropSource implements DropSource {
     if (progress == null) return null;
     final uri = await done.future;
     if (uri == null || !uri.isScheme('file')) return null;
-    return IntakeFiles.fromPath(uri.toFilePath());
+    final path = uri.toFilePath();
+    // A folder's URI ends with a separator, which leaves it without a name.
+    return path.length > 1 && path.endsWith(Platform.pathSeparator)
+        ? path.substring(0, path.length - 1)
+        : path;
   }
 }
 

@@ -60,6 +60,11 @@ abstract final class DropSourceContract {
           for (final file in done.files) file.name: file.size,
         }, harness.files);
         expect(done.refused, 0);
+        expect(
+          events.whereType<DropRelease>(),
+          hasLength(1),
+          reason: 'the release is told before the files are read',
+        );
         final overs = events.whereType<DropOver>();
         expect(overs, isNotEmpty);
         expect(overs.last.position, isNotNull, reason: 'over tells where');
@@ -77,15 +82,10 @@ abstract final class DropSourceContract {
         expect(done.refused, greaterThan(0));
       });
 
-      test('wrap keeps the child', () {
+      testWidgets('wrap keeps the child', (tester) async {
         const child = SizedBox(key: ValueKey('child'));
-        final wrapped = harness.source.wrap(child);
-        expect(
-          identical(wrapped, child) ||
-              (wrapped is SingleChildRenderObjectWidget &&
-                  identical(wrapped.child, child)),
-          isTrue,
-        );
+        await tester.pumpWidget(harness.source.wrap(child));
+        expect(find.byWidget(child), findsOneWidget);
       });
     });
   }

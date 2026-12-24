@@ -25,6 +25,39 @@ abstract final class IntakeFiles {
     );
   }
 
+  /// The files of the folder at [path], by name: its own, then those of each
+  /// folder in it. Deeper folders, links and hidden files are left out; empty
+  /// when there is no such folder.
+  static Future<List<IntakeFile>> inFolder(String path) async {
+    final (paths, folders) = await _entriesOf(path);
+    for (final folder in folders) {
+      paths.addAll((await _entriesOf(folder)).$1);
+    }
+    final files = [for (final path in paths) await fromPath(path)];
+    return files.nonNulls.toList();
+  }
+
+  // The files and the folders in a folder, each by name.
+  static Future<(List<String>, List<String>)> _entriesOf(String path) async {
+    final files = <String>[];
+    final folders = <String>[];
+    try {
+      await for (final entry in Directory(path).list(followLinks: false)) {
+        final name = entry.path.split(Platform.pathSeparator).last;
+        if (name.startsWith('.')) continue;
+        switch (entry) {
+          case File():
+            files.add(entry.path);
+          case Directory():
+            folders.add(entry.path);
+        }
+      }
+    } on FileSystemException {
+      // Not there, or not ours to read: what was listed so far counts.
+    }
+    return (files..sort(), folders..sort());
+  }
+
   /// Writes [bytes] of [mimeType] into a new file in [directory] (named
   /// [name], or after the time and the type) and answers its intake file.
   /// The write runs on the IO threads, not the UI isolate.

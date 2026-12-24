@@ -30,7 +30,9 @@ void main() {
 
     test('the watchdog ends a drag without an over for 500 ms', () {
       fakeAsync((async) {
-        final tracker = DropTracker();
+        final tracker = DropTracker(
+          watchdog: const Duration(milliseconds: 500),
+        );
         final changes = <bool>[];
         tracker.addListener(() => changes.add(tracker.active));
         tracker.add(const DropEnter(DropOffer()));
@@ -43,6 +45,56 @@ void main() {
         expect(changes, [true, false]);
         tracker.dispose();
       });
+    });
+
+    test('a silent drag goes on with its next move', () {
+      fakeAsync((async) {
+        final tracker = DropTracker(
+          watchdog: const Duration(milliseconds: 500),
+        );
+        const offer = DropOffer(types: ['Files']);
+        tracker
+          ..add(const DropEnter(offer))
+          ..add(const DropEnter(offer));
+        async.elapse(const Duration(seconds: 1));
+        expect(tracker.active, isFalse);
+        tracker.add(const DropOver(position: Offset(1, 2)));
+        expect(tracker.offer, offer);
+        expect(tracker.position, const Offset(1, 2));
+        tracker.add(const DropLeave());
+        expect(tracker.active, isTrue, reason: 'one of two elements left');
+        tracker
+          ..add(const DropLeave())
+          ..add(const DropOver());
+        expect(tracker.active, isFalse, reason: 'left, not silent');
+        tracker.dispose();
+      });
+    });
+
+    test('without a watchdog a resting pointer keeps the drag', () {
+      fakeAsync((async) {
+        final tracker = DropTracker()..add(const DropEnter(DropOffer()));
+        async.elapse(const Duration(minutes: 1));
+        expect(tracker.active, isTrue);
+        tracker.dispose();
+      });
+    });
+
+    test('an offer gets better while the drag goes on', () {
+      final tracker = DropTracker();
+      addTearDown(tracker.dispose);
+      var changes = 0;
+      tracker
+        ..addListener(() => changes++)
+        ..add(const DropEnter(DropOffer(items: [DropOfferItem()])));
+      expect(tracker.offer?.count, 1);
+      expect(tracker.offer?.items?.single.kind, isNull, reason: 'not guessed');
+      const better = DropOffer(items: [DropOfferItem(name: 'a.jpg', size: 3)]);
+      tracker.add(const DropOver(offer: better));
+      expect(tracker.offer?.items?.single.kind, IntakeKind.photo);
+      expect(changes, 2);
+      tracker.add(const DropOver(offer: better));
+      expect(changes, 2, reason: 'nothing new');
     });
 
     test('a drop ends the drag and a later leave changes nothing', () {
@@ -119,6 +171,52 @@ void main() {
     );
     expect(refused, [DropRefusal.notAFile, DropRefusal.tooLarge]);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a release is told at once, with the drag as it was; the files '
+      'follow', (tester) async {
+    final source = FakeDropSource();
+    final log = <String>[];
+    await tester.pumpWidget(
+      IntakeDropRegion(
+        source: source,
+        accepts: (hover) => hover.position!.dy > 100,
+        onRelease: (hover) =>
+            log.add('release ${hover.offer.count} ${hover.position}'),
+        onDrop: (drop) => log.add('drop ${drop.files.length}'),
+        builder: (context, hover) {
+          log.add(hover == null ? 'none' : 'hover');
+          return const SizedBox.expand();
+        },
+      ),
+    );
+    const offer = DropOffer(items: [DropOfferItem(name: 'a.png')]);
+    expect(source.accepts(offer, const Offset(0, 50)), isFalse);
+    expect(source.accepts(offer, const Offset(0, 150)), isTrue);
+    log.clear();
+    source.add(const DropEnter(offer, position: Offset(5, 150)));
+    await tester.pump();
+    source.add(const DropRelease(position: Offset(5, 160)));
+    await tester.pump();
+    source.add(DropDone([_file('a.png', 1)], position: const Offset(5, 160)));
+    expect(log, ['hover', 'release 1 Offset(5.0, 160.0)', 'none', 'drop 1']);
+
+    log.clear();
+    source.drop([_file('a.png', 1)], at: const Offset(5, 50));
+    expect(log, isEmpty, reason: 'let go where nothing takes it');
+  });
+
+  test('a folder is its files and those one level below, by name', () async {
+    final directory = Directory.systemTemp.createTempSync('mpx_folder');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    for (final name in ['b.txt', 'a.png', '.hidden', 'in/c.pdf', 'in/on/d']) {
+      File('${directory.path}/$name')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('x');
+    }
+    final files = await IntakeFiles.inFolder(directory.path);
+    expect(files.map((f) => f.name), ['a.png', 'b.txt', 'c.pdf']);
+    expect(await IntakeFiles.inFolder('${directory.path}/none'), isEmpty);
   });
 
   test('classification table', () {

@@ -120,21 +120,42 @@ final class WebDropSource implements DropSource {
   @override
   Stream<DropEvent> get events => _events.stream;
 
-  /// The document is listened to whole: [child] needs no region.
+  /// The page says nothing when a drag is lost, but tells of it several times
+  /// a second while the pointer rests.
   @override
-  Widget wrap(Widget child) => child;
+  Duration? get watchdog => const Duration(milliseconds: 500);
+
+  /// The document is listened to whole: [child] needs no region, only a place
+  /// where [accepts] is asked.
+  @override
+  Widget wrap(Widget child, {DropAccepts? accepts}) =>
+      _WebDropZone(source: this, accepts: accepts, child: child);
+
+  _WebDropZoneState? _zone;
+  DropOffer _offer = const DropOffer();
+
+  // What the browser shows and does at the pointer: where nothing takes the
+  // drag it sends no drop.
+  void _answer(web.DragEvent event) {
+    final zone = _zone;
+    final takes =
+        zone == null ||
+        (zone.accepts?.call(_offer, _positionOf(event)) ?? true);
+    event.dataTransfer?.dropEffect = takes ? 'copy' : 'none';
+  }
 
   void _listen() {
     _handlers
       ..['dragenter'] = ((web.DragEvent event) {
         event.preventDefault();
-        _events.add(
-          DropEnter(_offerOf(event.dataTransfer), position: _positionOf(event)),
-        );
+        _offer = _offerOf(event.dataTransfer);
+        _answer(event);
+        _events.add(DropEnter(_offer, position: _positionOf(event)));
       }).toJS
       ..['dragover'] = ((web.DragEvent event) {
         // Without it the browser opens the file instead of dropping it.
         event.preventDefault();
+        _answer(event);
         _events.add(DropOver(position: _positionOf(event)));
       }).toJS
       ..['dragleave'] = ((web.DragEvent _) {
@@ -148,9 +169,10 @@ final class WebDropSource implements DropSource {
         final links =
             files.isEmpty &&
             (types.contains('text/uri-list') || types.contains('text/plain'));
-        _events.add(
-          DropDone(files, refused: links ? 1 : 0, position: _positionOf(event)),
-        );
+        final at = _positionOf(event);
+        _events
+          ..add(DropRelease(position: at))
+          ..add(DropDone(files, refused: links ? 1 : 0, position: at));
       }).toJS;
     // A closure: interop members cannot be torn off.
     // ignore: unnecessary_lambdas
@@ -181,8 +203,71 @@ final class WebDropSource implements DropSource {
   static DropOffer _offerOf(web.DataTransfer? transfer) {
     final types = _typesOf(transfer);
     if (types.isEmpty) return const DropOffer();
-    return DropOffer(types: types, hasFiles: types.contains('Files'));
+    final items = _itemsOf(transfer);
+    return DropOffer(
+      types: types,
+      hasFiles: types.contains('Files'),
+      items: items.isEmpty ? null : items,
+    );
   }
+
+  // The page learns how many files there are and their types; a folder and a
+  // file of no known type both have an empty one. Safari lists nothing.
+  static List<DropOfferItem> _itemsOf(web.DataTransfer? transfer) {
+    final list = transfer?.items;
+    if (list == null) return const [];
+    return [
+      for (var i = 0; i < list.length; i++)
+        if (list[i] case final item)
+          DropOfferItem(
+            mimeType: item.type.isEmpty ? null : item.type,
+            isLocalFile: item.kind == 'file',
+          ),
+    ];
+  }
+}
+
+// Where a region of the page is asked whether it takes the drag.
+class _WebDropZone extends StatefulWidget {
+  const _WebDropZone({
+    required this.source,
+    required this.accepts,
+    required this.child,
+  });
+
+  final WebDropSource source;
+  final DropAccepts? accepts;
+  final Widget child;
+
+  @override
+  State<_WebDropZone> createState() => _WebDropZoneState();
+}
+
+class _WebDropZoneState extends State<_WebDropZone> {
+  DropAccepts? get accepts => widget.accepts;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.source._zone = this;
+  }
+
+  @override
+  void didUpdateWidget(_WebDropZone old) {
+    super.didUpdateWidget(old);
+    if (identical(old.source, widget.source)) return;
+    if (identical(old.source._zone, this)) old.source._zone = null;
+    widget.source._zone = this;
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.source._zone, this)) widget.source._zone = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// The web's [ClipboardReader]: the async clipboard's image items, as blob

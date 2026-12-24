@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `DropOffer.items`: how many things a drag carries, and per item its MIME
+  type, name, size and whether it is a folder, as far as the platform tells
+  (null where it does not). `DropOver.offer` brings what is learned while the
+  drag goes on.
+- `IntakeDropRegion.accepts` says where a drag would be taken: elsewhere the
+  pointer shows that nothing is, a release is no drop, and the drag goes on.
+  `onRelease` is called as the drag is let go, before its files are read.
+- A dropped folder is its files and those one level below, by name
+  (`IntakeFiles.inFolder`); it was refused.
+- A drag no longer ends on macOS, Windows and Linux while the pointer rests
+  over the region for half a second.
+- Breaking for a host's own `DropSource`: `watchdog` (null where the platform
+  tells every leave) and `wrap`'s `accepts`. `IntakeDropRegion.watchdog` is
+  gone. `DropEvent` gains `DropRelease`; a source without it is taken to let
+  go at `DropDone`.
+
 - `LibraryAsset.name`: the original's file name, read with the page. On
   iOS each asset also carries `byteSize` and `mimeType` now, from the
   resource `original` lends (the full-size render of an edit, named after
