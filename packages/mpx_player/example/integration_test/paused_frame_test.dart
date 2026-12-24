@@ -138,6 +138,35 @@ void main() {
       });
     });
   }
+
+  // Frames are read ahead while the player runs, and a seek to the one that
+  // reading stopped at used to end only with the next play or seek. Which frame
+  // that is belongs to the clip and the place, so all about there are tried.
+  testWidgets('a seek after playing always gets its frame', (tester) async {
+    if (media.backend.effects == AdjustSupport.none) {
+      markTestSkipped('the player has no effect chain here');
+      return;
+    }
+    final pool = PlayerPool(backend: media.backend);
+    addTearDown(pool.dispose);
+    final watch = _Watch(
+      tester,
+      PlayerVideoSurface(pool: pool, key: LocalMedia.named, effects: true),
+    );
+    await watch.mount();
+    final late = <int>[];
+    for (var number = 45; number <= 65; number++) {
+      watch.seek(9);
+      expect(await watch.isOn(9), isTrue, reason: 'before $number');
+      watch.play();
+      await tester.pump(const Duration(milliseconds: 250));
+      watch
+        ..pause()
+        ..seek(number);
+      if (!await watch.isOn(number)) late.add(number);
+    }
+    expect(late, isEmpty);
+  });
 }
 
 /// One picture as it was on the screen.
@@ -224,6 +253,19 @@ final class _Watch {
   void seek(int number) {
     surface.seekTo(Duration(microseconds: number * 1000000 ~/ 30 + 10000));
     _note = 'seek $number';
+  }
+
+  /// Whether the player stands on frame [number] within a second.
+  Future<bool> isOn(int number) async {
+    final until = _clock.elapsedMilliseconds + 1000;
+    while (_clock.elapsedMilliseconds < until) {
+      await _tester.pump(const Duration(milliseconds: 5));
+      final at = surface.standingAt.value;
+      if (at != null && (at.inMicroseconds * 30 / 1000000).round() == number) {
+        return true;
+      }
+    }
+    return false;
   }
 
   void adjust(AdjustPart? adjust) {

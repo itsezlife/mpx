@@ -73,6 +73,15 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private var latestSeek: Int64 = 0
   // Where the latest seek goes, until it is there.
   private var seekTarget: Int64?
+  // The same as it was asked of the player, and the id it answers to.
+  private var seekTime: CMTime?
+  private var seekWish: Int64?
+  // Whether the player ran since a seek last arrived, and how long the slowest
+  // one took: see [release(_:to:)].
+  private var hasRun = false
+  private var slowestSeek: TimeInterval = 0
+  // The seek that went aside, whose own request ends unfinished.
+  private var releasedSeek: Int64?
   private var disposed = false
 
   // The newest frame, handed to the engine's raster thread.
@@ -167,7 +176,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       ended = false
       performSeek(toUs: 0, id: nil)
     }
-    if !dropFramesAhead() { player.rate = Float(speed) }
+    if !dropFramesAhead() { run() }
     wake()
     report(snapshot())
   }
@@ -217,7 +226,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
   func setSpeed(_ value: Double) {
     MpxPlayerLog.debug("player \(id) speed \(value)")
     speed = value
-    if prepared && playing && failure == nil && !waitsForFrames { player.rate = Float(value) }
+    if prepared && playing && failure == nil && !waitsForFrames { run() }
     report(snapshot())
   }
 
@@ -245,7 +254,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       // be of the older tone.
       if playing && prepared && !ended && failure == nil && (standing || waitsForFrames) {
         player.rate = 0
-        if !dropFramesAhead() { player.rate = Float(speed) }
+        if !dropFramesAhead() { run() }
         wake()
       }
     } catch {
@@ -285,28 +294,96 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private func performSeek(toUs us: Int64, id: Int64?) {
     let duration = durationUs ?? Int64.max
     let target = min(max(0, us), duration)
+    let time = frameTime(at: CMTime(value: target, timescale: 1_000_000))
+    let mayStick = hasRun && player.rate == 0 && item.videoComposition != nil
+    if mayStick, !toneChanged, seekTime == time {
+      // On its way there. Asked again for a frame it is stuck on, the player
+      // says at once that it is there, and shows the older one.
+      seekWish = id
+      return
+    }
     if target < duration { ended = false }
     latestSeek += 1
     let mine = latestSeek
     seekTarget = target
+    seekTime = time
+    seekWish = id
     // What is drawn from here on has the tone of now.
     toneChanged = false
-    player.seek(
-      to: frameTime(at: CMTime(value: target, timescale: 1_000_000)), toleranceBefore: .zero,
-      toleranceAfter: .zero
-    ) { [weak self] finished in
-      DispatchQueue.main.async {
-        guard let self, !self.disposed else { return }
-        // A newer seek replaced this one; its own completion reports.
-        guard mine == self.latestSeek else { return }
-        self.seekTarget = nil
-        guard finished else { return }
-        if let id { self.seekId = max(self.seekId, id) }
-        if self.playing && !self.ended { self.player.rate = Float(self.speed) }
-        self.wake()
-        self.report(self.snapshot())
+    ask(for: time) { [weak self] finished in
+      if !finished, self?.releasedSeek == mine { return }
+      self?.arrive(mine, finished)
+    }
+    if mayStick {
+      after(longSeek) { [weak self] in
+        guard let self, self.latestSeek == mine, self.seekTarget != nil else { return }
+        self.release(mine, to: time)
       }
     }
+  }
+
+  private func ask(for time: CMTime, _ done: @escaping (Bool) -> Void) {
+    let start = CACurrentMediaTime()
+    player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+      DispatchQueue.main.async {
+        guard let self, !self.disposed else { return }
+        if finished, self.player.rate == 0 {
+          self.slowestSeek = max(self.slowestSeek, CACurrentMediaTime() - start)
+        }
+        done(finished)
+      }
+    }
+  }
+
+  private func arrive(_ seek: Int64, _ finished: Bool) {
+    // A newer seek replaced this one; its own completion reports.
+    guard seek == latestSeek else { return }
+    seekTarget = nil
+    seekTime = nil
+    guard finished else { return }
+    hasRun = false
+    if let id = seekWish { seekId = max(seekId, id) }
+    if playing && !ended { run() }
+    wake()
+    report(snapshot())
+  }
+
+  // How long a seek may take before it is held to be stuck. On a Mac most take
+  // 20 to 130 ms, those of a large video with few key frames more.
+  private var longSeek: TimeInterval { max(0.3, 2 * slowestSeek) }
+
+  // While a player with a video composition runs, frames are read ahead. When
+  // it is paused then and sought to one certain frame, some forty ahead,
+  // AVFoundation asks the compositor for nothing and the seek never ends, until
+  // the player runs or goes to another frame. Neither a tolerance nor a time
+  // beside it in the same frame helps, so it goes to the frame before and from
+  // there to `time`.
+  private func release(_ seek: Int64, to time: CMTime) {
+    guard player.rate == 0, let frame = item.videoComposition?.frameDuration else { return }
+    MpxPlayerLog.debug("player \(id) seek \(seek) is stuck")
+    releasedSeek = seek
+    var isBack = false
+    let back = { [weak self] in
+      guard let self, !isBack, seek == self.latestSeek else { return }
+      isBack = true
+      // It plays meanwhile, and so is not stuck.
+      guard self.player.rate == 0 else { return self.arrive(seek, true) }
+      self.ask(for: time) { self.arrive(seek, $0) }
+    }
+    ask(for: time >= frame ? time - frame : time + frame) { _ in back() }
+    // Of a seek that was only slow, the frame beside may be the one.
+    after(longSeek, back)
+  }
+
+  private func after(_ delay: TimeInterval, _ call: @escaping () -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+      if self?.disposed == false { call() }
+    }
+  }
+
+  private func run() {
+    hasRun = true
+    player.rate = Float(speed)
   }
 
   // Between two frames a paused player with a video composition draws now the
@@ -380,7 +457,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       guard let self, !self.disposed, self.failure == nil else { return }
       MpxPlayerTrace.mark("ready", self.id)
       self.prepared = true
-      if self.playing { self.player.rate = Float(self.speed) }
+      if self.playing { self.run() }
       self.wake()
       self.report(self.snapshot())
     }

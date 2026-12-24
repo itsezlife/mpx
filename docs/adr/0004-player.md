@@ -248,6 +248,20 @@ Tickets 23-26, 28, 29 (2026-11-13).
   20 ms longer for a small clip. Android does the same by its source, not run;
   while a seek is on its way there, it goes to where that one went.
   A value changed while the video plays still arrives with those frames.
+- **A stuck seek on Apple goes by the frame beside** (2026-12-25, measured on a
+  Mac, outside Flutter too). While a player with a video composition plays,
+  frames are read ahead. Paused and sought to one certain frame about forty
+  ahead, AVFoundation asks the compositor for nothing and the seek never ends:
+  one target in some 60 to 120 from the places where it happens, always the
+  same. Any composition has this, AVFoundation's own too; a player without one
+  never did.
+  - No tolerance, other time in the frame, pause before the seek or new
+    composition helps. Asked again for the same time the player says it is
+    there and shows the old frame. A seek to the frame before, and from there
+    to the wanted one, does help.
+  - So the first seeks of a paused player that has played are given 300 ms, or
+    twice the slowest seek so far, and then go that way. A seek asked again for
+    the time it is on its way to waits for the first one.
 - **Android names a frame by the chain's time**, counted from where playback
   began. The renderer sees both times as a frame goes in and keeps the pair
   (`FrameTimes`). A frame is told of two display frames after its release:

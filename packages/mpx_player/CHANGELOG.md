@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- iOS and macOS: a paused player with effects, or of a turned video, no longer
+  stays on its old frame after some seeks. It did after playing, for one frame
+  about a second ahead, until the next play or seek.
 - iOS and macOS: a paused player with effects, sought between two frames of a
   file, stands on the one that shows there and tells its time. It drew either.
 - A frame that could not be read is a diagnostics event, `PlayerOp.frameNotRead`.
