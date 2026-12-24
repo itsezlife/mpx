@@ -442,6 +442,7 @@ class NativePlayerSnapshot {
     this.textureId,
     this.error,
     this.failedCodec,
+    this.standingAtUs,
   });
 
   int playerId;
@@ -484,6 +485,15 @@ class NativePlayerSnapshot {
   /// The video MIME type whose decoder failed, when that was the cause.
   String? failedCodec;
 
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  int? standingAtUs;
+
   List<Object?> _toList() {
     return <Object?>[
       playerId,
@@ -501,6 +511,7 @@ class NativePlayerSnapshot {
       textureId,
       error,
       failedCodec,
+      standingAtUs,
     ];
   }
 
@@ -526,6 +537,7 @@ class NativePlayerSnapshot {
       textureId: result[12] as int?,
       error: result[13] as String?,
       failedCodec: result[14] as String?,
+      standingAtUs: result[15] as int?,
     );
   }
 
@@ -552,7 +564,8 @@ class NativePlayerSnapshot {
         _deepEquals(height, other.height) &&
         _deepEquals(textureId, other.textureId) &&
         _deepEquals(error, other.error) &&
-        _deepEquals(failedCodec, other.failedCodec);
+        _deepEquals(failedCodec, other.failedCodec) &&
+        _deepEquals(standingAtUs, other.standingAtUs);
   }
 
   @override
@@ -561,7 +574,7 @@ class NativePlayerSnapshot {
 
   @override
   String toString() {
-    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec)';
+    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec, standingAtUs: $standingAtUs)';
   }
 }
 

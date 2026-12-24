@@ -28,28 +28,36 @@ void main() {
 
   FakePlayerEngine engine() => backend.latestFor(_clip)!;
 
-  VideoSurfaceContract.run(() {
-    open();
-    final surface = PlayerVideoSurface(pool: pool, key: _clip);
-    // The surface waits out the loop on real time, scaled by the speed: a
-    // fast player keeps the suite short.
-    const speed = 8.0;
-    const step = Duration(milliseconds: 40);
-    final speeding = pool.lease(_clip)..setSpeed(speed);
-    addTearDown(speeding.release);
-    return VideoSurfaceHarness(
-      surface: surface,
-      size: const MediaDimensions(1280, 720),
-      settle: () async {
-        await Future<void>.delayed(step);
-        for (final engine in backend.live) {
-          engine.advance(step);
-        }
-      },
-      release: surface.release,
-      unplayable: PlayerVideoSurface(pool: pool, key: _broken),
-    );
-  });
+  for (final effects in [false, true]) {
+    group(effects ? 'with an effect chain' : 'without one', () {
+      VideoSurfaceContract.run(() {
+        open();
+        final surface = PlayerVideoSurface(
+          pool: pool,
+          key: _clip,
+          effects: effects,
+        );
+        // The surface waits out the loop on real time, scaled by the speed: a
+        // fast player keeps the suite short.
+        const speed = 8.0;
+        const step = Duration(milliseconds: 40);
+        final speeding = pool.lease(_clip)..setSpeed(speed);
+        addTearDown(speeding.release);
+        return VideoSurfaceHarness(
+          surface: surface,
+          size: const MediaDimensions(1280, 720),
+          settle: () async {
+            await Future<void>.delayed(step);
+            for (final engine in backend.live) {
+              engine.advance(step);
+            }
+          },
+          release: surface.release,
+          unplayable: PlayerVideoSurface(pool: pool, key: _broken),
+        );
+      });
+    });
+  }
 
   // Runs [seconds] of playback in steps of a frame.
   Future<void> play(WidgetTester tester, double seconds) async {

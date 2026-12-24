@@ -543,7 +543,17 @@ data class NativePlayerSnapshot (
   /** Why the player failed; set exactly in `failed`. */
   val error: String? = null,
   /** The video MIME type whose decoder failed, when that was the cause. */
-  val failedCodec: String? = null
+  val failedCodec: String? = null,
+  /**
+   * The time of the frame the texture stands still on, rounded up to a
+   * microsecond so that a frame reader asked for it gives the same frame;
+   * null while frames follow one another, and always for a player without an
+   * effect chain.
+   *
+   * It stays through a play or a seek until the texture has another frame,
+   * and is never sent before the texture has the frame it names.
+   */
+  val standingAtUs: Long? = null
 )
  {
   companion object {
@@ -563,7 +573,8 @@ data class NativePlayerSnapshot (
       val textureId = pigeonVar_list[12] as Long?
       val error = pigeonVar_list[13] as String?
       val failedCodec = pigeonVar_list[14] as String?
-      return NativePlayerSnapshot(playerId, phase, positionUs, sampledAtUs, advancing, quarterTurns, firstFrameRendered, buffered, seekId, durationUs, width, height, textureId, error, failedCodec)
+      val standingAtUs = pigeonVar_list[15] as Long?
+      return NativePlayerSnapshot(playerId, phase, positionUs, sampledAtUs, advancing, quarterTurns, firstFrameRendered, buffered, seekId, durationUs, width, height, textureId, error, failedCodec, standingAtUs)
     }
   }
   fun toList(): List<Any?> {
@@ -583,6 +594,7 @@ data class NativePlayerSnapshot (
       textureId,
       error,
       failedCodec,
+      standingAtUs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -593,7 +605,7 @@ data class NativePlayerSnapshot (
       return true
     }
     val other = other as NativePlayerSnapshot
-    return PlayerMessagesPigeonUtils.deepEquals(this.playerId, other.playerId) && PlayerMessagesPigeonUtils.deepEquals(this.phase, other.phase) && PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.sampledAtUs, other.sampledAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.advancing, other.advancing) && PlayerMessagesPigeonUtils.deepEquals(this.quarterTurns, other.quarterTurns) && PlayerMessagesPigeonUtils.deepEquals(this.firstFrameRendered, other.firstFrameRendered) && PlayerMessagesPigeonUtils.deepEquals(this.buffered, other.buffered) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.durationUs, other.durationUs) && PlayerMessagesPigeonUtils.deepEquals(this.width, other.width) && PlayerMessagesPigeonUtils.deepEquals(this.height, other.height) && PlayerMessagesPigeonUtils.deepEquals(this.textureId, other.textureId) && PlayerMessagesPigeonUtils.deepEquals(this.error, other.error) && PlayerMessagesPigeonUtils.deepEquals(this.failedCodec, other.failedCodec)
+    return PlayerMessagesPigeonUtils.deepEquals(this.playerId, other.playerId) && PlayerMessagesPigeonUtils.deepEquals(this.phase, other.phase) && PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.sampledAtUs, other.sampledAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.advancing, other.advancing) && PlayerMessagesPigeonUtils.deepEquals(this.quarterTurns, other.quarterTurns) && PlayerMessagesPigeonUtils.deepEquals(this.firstFrameRendered, other.firstFrameRendered) && PlayerMessagesPigeonUtils.deepEquals(this.buffered, other.buffered) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.durationUs, other.durationUs) && PlayerMessagesPigeonUtils.deepEquals(this.width, other.width) && PlayerMessagesPigeonUtils.deepEquals(this.height, other.height) && PlayerMessagesPigeonUtils.deepEquals(this.textureId, other.textureId) && PlayerMessagesPigeonUtils.deepEquals(this.error, other.error) && PlayerMessagesPigeonUtils.deepEquals(this.failedCodec, other.failedCodec) && PlayerMessagesPigeonUtils.deepEquals(this.standingAtUs, other.standingAtUs)
   }
 
   override fun hashCode(): Int {
@@ -613,10 +625,11 @@ data class NativePlayerSnapshot (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.textureId)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.error)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.failedCodec)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.standingAtUs)
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSnapshot(playerId=$playerId, phase=$phase, positionUs=$positionUs, sampledAtUs=$sampledAtUs, advancing=$advancing, quarterTurns=$quarterTurns, firstFrameRendered=$firstFrameRendered, buffered=$buffered, seekId=$seekId, durationUs=$durationUs, width=$width, height=$height, textureId=$textureId, error=$error, failedCodec=$failedCodec)"
+    return "NativePlayerSnapshot(playerId=$playerId, phase=$phase, positionUs=$positionUs, sampledAtUs=$sampledAtUs, advancing=$advancing, quarterTurns=$quarterTurns, firstFrameRendered=$firstFrameRendered, buffered=$buffered, seekId=$seekId, durationUs=$durationUs, width=$width, height=$height, textureId=$textureId, error=$error, failedCodec=$failedCodec, standingAtUs=$standingAtUs)"
   }
 }
 

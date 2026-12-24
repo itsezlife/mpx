@@ -1043,6 +1043,10 @@ final class _NativePlayerEngine implements PlayerEngine {
       quarterTurns: last?.quarterTurns ?? 0,
       textureId: holds ? last?.textureId : null,
       firstFrameRendered: holds && (last?.firstFrameRendered ?? false),
+      standingAt: switch (last?.standingAtUs) {
+        final us? when holds => Duration(microseconds: us),
+        _ => null,
+      },
       speed: _speed,
       looping: _looping,
       volume: _volume,

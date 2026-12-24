@@ -73,6 +73,7 @@ final class PlayerState {
     this.quarterTurns = 0,
     this.textureId,
     this.firstFrameRendered = false,
+    this.standingAt,
     this.speed = 1,
     this.looping = false,
     this.volume = 1,
@@ -119,6 +120,11 @@ final class PlayerState {
   /// stand-in it was given (the bubble's frame) until it does.
   final bool firstFrameRendered;
 
+  /// The time of the frame the texture stands still on, for whoever draws that
+  /// frame itself (`VideoSurface.standingAt`). Told only by an engine with an
+  /// effect chain; null from any other, and while frames follow one another.
+  final Duration? standingAt;
+
   /// The playback rate, 1 for normal speed.
   final double speed;
 
@@ -150,7 +156,8 @@ final class PlayerState {
 
   /// A copy with the given fields replaced. Only a failed state carries an
   /// error: a copy that stays failed keeps this one's unless [error] is
-  /// given, and one that leaves failed drops it.
+  /// given, and one that leaves failed drops it. [standingAt] is a function,
+  /// since null is a value of it.
   PlayerState copyWith({
     PlayerPhase? phase,
     bool? playing,
@@ -160,6 +167,7 @@ final class PlayerState {
     int? quarterTurns,
     int? textureId,
     bool? firstFrameRendered,
+    ValueGetter<Duration?>? standingAt,
     double? speed,
     bool? looping,
     double? volume,
@@ -175,6 +183,7 @@ final class PlayerState {
       quarterTurns: quarterTurns ?? this.quarterTurns,
       textureId: textureId ?? this.textureId,
       firstFrameRendered: firstFrameRendered ?? this.firstFrameRendered,
+      standingAt: standingAt == null ? this.standingAt : standingAt(),
       speed: speed ?? this.speed,
       looping: looping ?? this.looping,
       volume: volume ?? this.volume,
@@ -208,6 +217,7 @@ final class PlayerState {
       other.quarterTurns == quarterTurns &&
       other.textureId == textureId &&
       other.firstFrameRendered == firstFrameRendered &&
+      other.standingAt == standingAt &&
       other.speed == speed &&
       other.looping == looping &&
       other.volume == volume &&
@@ -223,6 +233,7 @@ final class PlayerState {
     quarterTurns,
     textureId,
     firstFrameRendered,
+    standingAt,
     speed,
     looping,
     volume,
@@ -234,7 +245,8 @@ final class PlayerState {
       'PlayerState(${phase.name}, playing: $playing, duration: $duration, '
       'buffered: $buffered, videoSize: $videoSize, '
       'quarterTurns: $quarterTurns, textureId: $textureId, '
-      'firstFrameRendered: $firstFrameRendered, speed: $speed, '
+      'firstFrameRendered: $firstFrameRendered, standingAt: $standingAt, '
+      'speed: $speed, '
       'looping: $looping, volume: $volume, error: $error)';
 }
 
