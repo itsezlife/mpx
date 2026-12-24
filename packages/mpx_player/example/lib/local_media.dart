@@ -45,6 +45,15 @@ final class LocalMedia {
   /// 2 s of smooth colours in HLG, 320 x 180.
   static const MediaKey tonesHdr = MediaKey.remote('tones_hlg');
 
+  /// 3 s at 30 frames a second, 320 x 180, each frame with its number in it.
+  static const MediaKey named = MediaKey.remote('named');
+
+  /// [named] turned by its track; upright it is 320 x 180 too.
+  static const MediaKey namedTurned = MediaKey.remote('named_turned');
+
+  /// [named] in HLG.
+  static const MediaKey namedHdr = MediaKey.remote('named_hlg');
+
   /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
@@ -73,7 +82,15 @@ final class LocalMedia {
     final noise = Random(7);
     final files = <String, Uint8List>{
       'clip': await asset('clip.mp4'),
-      for (final name in ['turned', 'tones', 'tones_turned', 'tones_hlg'])
+      for (final name in const [
+        'turned',
+        'tones',
+        'tones_turned',
+        'tones_hlg',
+        'named',
+        'named_turned',
+        'named_hlg',
+      ])
         name: await asset('$name.mp4'),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),

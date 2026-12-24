@@ -14,6 +14,11 @@ dependencies:
     path: ../../http_bytes_cache
   mpx_core:
     path: ../../mpx_core
+  # The editor's preview over the platform's own player
+  # (integration_test/paused_frame_test.dart). Not a dev dependency: Flutter
+  # does not bundle the shaders of those.
+  mpx_editor:
+    path: ../../mpx_editor
   mpx_player:
     path: ..
 
@@ -46,6 +51,13 @@ flutter:
     # 2 s of the like in HLG, 320x180 HEVC Main 10; also in mpx_capture's
     # example.
     - assets/tones_hlg.mp4
+    # 3 s, 30 fps, 320x180, frames that name themselves: colours above, and
+    # below ten fields of white and black: white, black, the frame's number
+    # from its lowest bit on, their parity. H.264 Main with B-frames, BT.709;
+    # the same turned by the track; the same in HLG, HEVC Main 10. ffmpeg's geq.
+    - assets/named.mp4
+    - assets/named_turned.mp4
+    - assets/named_hlg.mp4
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/
