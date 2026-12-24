@@ -77,7 +77,8 @@ final class EditNotice$NotFinished extends EditNotice {
   int get hashCode => Object.hash(EditNotice$NotFinished, error);
 }
 
-/// Nothing more can be drawn: the policy's most strokes and shapes are there.
+/// Nothing more can be drawn, or erased from a cutout: the policy's most
+/// strokes and shapes are there.
 final class EditNotice$PaintFull extends EditNotice {
   /// Creates the notice.
   const EditNotice$PaintFull();
@@ -87,6 +88,18 @@ final class EditNotice$PaintFull extends EditNotice {
 
   @override
   int get hashCode => (EditNotice$PaintFull).hashCode;
+}
+
+/// The object the user tapped could not be cut out; it can be tapped again.
+final class EditNotice$NotCutOut extends EditNotice {
+  /// Creates the notice.
+  const EditNotice$NotCutOut();
+
+  @override
+  bool operator ==(Object other) => other is EditNotice$NotCutOut;
+
+  @override
+  int get hashCode => (EditNotice$NotCutOut).hashCode;
 }
 
 /// The video cannot be finished as it is.

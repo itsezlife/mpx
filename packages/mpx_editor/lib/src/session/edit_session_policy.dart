@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
+import 'package:mpx_editor/src/cutout/cutout.dart';
 import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
@@ -18,6 +19,7 @@ final class EditSessionPolicy {
     this.adjust,
     this.paint,
     this.entities,
+    this.cutout,
     this.video,
   }) : assert(
          historyDepth == null || historyDepth > 0,
@@ -63,6 +65,9 @@ final class EditSessionPolicy {
 
   /// The entities'. The preview and the result are drawn with its typefaces.
   final EntitiesPolicy? entities;
+
+  /// The cutout's.
+  final CutoutPolicy? cutout;
 
   /// The video tools'.
   final VideoEditPolicy? video;

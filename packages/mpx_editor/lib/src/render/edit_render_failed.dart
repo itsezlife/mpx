@@ -8,9 +8,6 @@ final class EditRenderFailed implements Exception {
   /// The [code] of a source that is no picture the platform can read.
   static const String unreadableSource = 'unreadableSource';
 
-  /// The [code] of a recipe with an edit this version cannot draw.
-  static const String unsupportedEdit = 'unsupportedEdit';
-
   /// The [code] of a file the recipe names that is not there.
   static const String missingAsset = 'missingAsset';
 
@@ -19,6 +16,10 @@ final class EditRenderFailed implements Exception {
 
   /// The [code] of a picture the engine could not draw or read back.
   static const String notDrawn = 'notDrawn';
+
+  /// The [code] of a still that is over its limit of bytes at the least detail
+  /// and the smallest size worth sending.
+  static const String tooLarge = 'tooLarge';
 
   /// The [code] of a render its caller gave up.
   static const String cancelled = 'cancelled';

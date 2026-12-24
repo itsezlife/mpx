@@ -1,11 +1,12 @@
 import 'dart:ui';
 
-/// A landscape drawn in code, so the example ships no photograph: with a
-/// level horizon and a sun, to see an angle and a circle by.
+/// Pictures drawn in code, so the example ships no photograph.
 abstract final class DrawnPhoto {
   static const Size size = Size(1600, 1200);
 
-  static Future<Image> image() async {
+  /// A landscape with a level horizon and a sun, to see an angle and a circle
+  /// by.
+  static Future<Image> image() {
     final recorder = PictureRecorder();
     final canvas = Canvas(recorder)
       ..drawRect(
@@ -38,6 +39,37 @@ abstract final class DrawnPhoto {
         Paint()..color = color,
       );
     }
+    return _finish(recorder);
+  }
+
+  /// The balls of [objects]: their centres and radii.
+  static const List<(Offset, double)> balls = [
+    (Offset(480, 520), 300),
+    (Offset(1190, 760), 230),
+  ];
+
+  /// Two shaded balls on a plain ground, which a system's model takes for
+  /// objects: to cut one out.
+  static Future<Image> objects() {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..drawColor(const Color(0xFFD9E0E6), BlendMode.src);
+    for (final (centre, radius) in balls) {
+      canvas.drawCircle(
+        centre,
+        radius,
+        Paint()
+          ..shader = Gradient.radial(
+            centre - Offset(radius / 3, radius / 3),
+            radius * 1.4,
+            const [Color(0xFFFF9980), Color(0xFFB31A0D)],
+          ),
+      );
+    }
+    return _finish(recorder);
+  }
+
+  static Future<Image> _finish(PictureRecorder recorder) async {
     final picture = recorder.endRecording();
     try {
       return await picture.toImage(size.width.toInt(), size.height.toInt());

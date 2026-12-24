@@ -299,6 +299,12 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   `ToneValues`; `ToneReference` (`mpx_core/testing.dart`) is their formulas.
   Skin, enhance (`EnhanceTable`), sharpen and the regional blur have passes of
   their own, whose intermediates are kept until something below them changes.
+- The cutout: `CutoutController` with `CutoutPolicy` presets takes a
+  `SubjectSegmenter` through `EditSlots.segmenter` and works by hand without
+  one. A picked object's mask is a file of the recipe; the outline is drawn
+  from what is left of the picture.
+- `EditRender.still` holds a file to a limit of bytes (`EditBrief.maxBytes`):
+  quality or a PNG's colours give way first, then the size.
 - The session: `EditSession` over an `EditItem`, an `EditBrief` (what a
   scenario comes to) and `EditFiles` (where results go). Sealed states, one
   history with tool marks, and an `EditResult` that names every file it owns.

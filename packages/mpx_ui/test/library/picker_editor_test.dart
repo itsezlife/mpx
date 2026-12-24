@@ -110,6 +110,19 @@ void main() {
         ),
         isFalse,
       );
+      final withCutout = EditPolicy.$Android.copyWith(
+        turnedOn: {EditTool.cutout},
+      );
+      expect(
+        withCutout.toolsFor(EditScenario.attach, EditSourceKind.photo),
+        contains(EditTool.cutout),
+      );
+      expect(
+        d.editor.toolsFor(photo, withCutout),
+        isNot(contains(EditTool.cutout)),
+        reason: 'nothing here finds the objects',
+      );
+      expect(d.enter(tool: EditTool.cutout, policy: withCutout), isFalse);
       expect(d.page.holds, 0);
     });
   });

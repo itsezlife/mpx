@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'cutout_on_surface_test.dart' as cutout_on_surface_test;
 import 'edit_entry_row_test.dart' as edit_entry_row_test;
 import 'edit_policy_scope_test.dart' as edit_policy_scope_test;
 import 'edit_policy_test.dart' as edit_policy_test;
@@ -15,6 +16,7 @@ import 'switch_guard_table_test.dart' as switch_guard_table_test;
 
 void main() {
   group('edit_entry_row_test', edit_entry_row_test.main);
+  group('cutout_on_surface_test', cutout_on_surface_test.main);
   group('edit_surface_controller_test', edit_surface_controller_test.main);
   group('edit_surface_test', edit_surface_test.main);
   group('edit_policy_test', edit_policy_test.main);

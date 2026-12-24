@@ -3,8 +3,8 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos, on narrow layouts. A wide layout,
-> the video tools' timeline and the cutout follow.
+> Early: the whole editor opens for photos, on narrow layouts. A wide layout and
+> the video tools' timeline follow.
 
 ## Install
 
@@ -224,6 +224,24 @@ final refusal = video.value.refusal; // null when it can be finished
 A timeline calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
 
+An object is cut out with a tap, or by hand where the device has no model:
+
+```dart
+final segmenter = PlatformSubjectSegmenter(); // package:mpx_segmentation
+
+// In the editor: a slot. EditScenario.sticker has the tool on phones; turn it
+// on elsewhere with EditPolicy.turnedOn.
+final slots = EditSlots(segmenter: segmenter);
+
+// On a screen of your own, over a session:
+session.enter(EditTool.cutout);
+session.cutout.look(segmenter); // value.offer says what came of it
+session.cutout.startPick(); // a tap on the canvas cuts out
+session.cutout
+  ..setBrush(MaskMode.erase)
+  ..toggleOutline();
+```
+
 `EditSession` joins the tools into one edit with one undo, and makes the files:
 
 ```dart
@@ -296,6 +314,11 @@ store.
   letters
 - `EntityTextField`: the text under edit on the canvas, with its lines broken
   as in the result
+- `CutoutController`: a tapped object cut out with your `SubjectSegmenter`,
+  erase and restore by hand with or without one, a white outline, and
+  `CutoutPolicy` presets per platform; `CutoutScenePainter` lights the objects
+- `EditRender.still(maxBytes:)` holds a file to a limit: first the quality (in a
+  PNG the colours) gives way, then the size
 - `VideoEditController`: trim with three handles, a strip that zooms in,
   playback inside the trim, mute, quality steps, cover and avatar still, and
   the size of the result against an upload limit

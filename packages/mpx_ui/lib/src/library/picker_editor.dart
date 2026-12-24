@@ -260,7 +260,11 @@ final class PickerEditor {
   /// The tools of [asset] under [policy]; empty when it goes as it is.
   Set<EditTool> toolsFor(LibraryAsset asset, EditPolicy policy) =>
       switch (kindOf(asset)) {
-        final kind? => policy.toolsFor(scenario, kind),
+        final kind? => {
+          for (final tool in policy.toolsFor(scenario, kind))
+            // The surface offers it only where something finds the objects.
+            if (tool != EditTool.cutout || slots.segmenter != null) tool,
+        },
         null => const {},
       };
 
