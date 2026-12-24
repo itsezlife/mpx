@@ -110,6 +110,7 @@ final class LibraryGridLabels {
     this.camera,
     this.dateOf,
     this.highQuality,
+    this.edited,
   });
 
   /// A photo cell's kind.
@@ -134,18 +135,22 @@ final class LibraryGridLabels {
   /// when null.
   final String? highQuality;
 
+  /// What a screen reader adds for an edited item; nothing when null.
+  final String? edited;
+
   /// The camera slot's button, for screen readers.
   final String? camera;
 
   /// The words for an asset's date, or null to leave it out.
   final String Function(DateTime date)? dateOf;
 
-  /// What a screen reader says for [asset].
-  String describe(LibraryAsset asset) {
+  /// What a screen reader says for [asset], [edited] or as it was.
+  String describe(LibraryAsset asset, {bool edited = false}) {
     final parts = <String>[
       if (asset.kind == LibraryAssetKind.video) video else photo,
       if (asset.duration case final duration?) formatDuration(duration),
       if ((asset.created, dateOf) case (final date?, final words?)) words(date),
+      ?(edited ? this.edited : null),
     ];
     return parts.join(', ');
   }

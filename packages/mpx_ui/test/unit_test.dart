@@ -23,6 +23,7 @@ import 'library/library_picker_test.dart' as library_picker_test;
 import 'library/library_player_sources_test.dart'
     as library_player_sources_test;
 import 'library/picker_captures_test.dart' as picker_captures_test;
+import 'library/picker_editor_test.dart' as picker_editor_test;
 import 'library/picker_selection_preview_test.dart'
     as picker_selection_preview_test;
 import 'library/picker_selection_test.dart' as picker_selection_test;
@@ -43,6 +44,7 @@ import 'viewer/viewer_flight_layer_test.dart' as viewer_flight_layer_test;
 import 'viewer/viewer_flight_test.dart' as viewer_flight_test;
 import 'viewer/viewer_gallery_changes_test.dart' as viewer_gallery_changes_test;
 import 'viewer/viewer_gestures_test.dart' as viewer_gestures_test;
+import 'viewer/viewer_hold_test.dart' as viewer_hold_test;
 import 'viewer/viewer_icon_slots_test.dart' as viewer_icon_slots_test;
 import 'viewer/viewer_ios_policy_test.dart' as viewer_ios_policy_test;
 import 'viewer/viewer_loading_test.dart' as viewer_loading_test;
@@ -76,6 +78,7 @@ void main() {
   group('picker_captures_test', picker_captures_test.main);
   group('edge_auto_scroll_test', edge_auto_scroll_test.main);
   group('picker_strip_controller_test', picker_strip_controller_test.main);
+  group('picker_editor_test', picker_editor_test.main);
   group('picker_viewer_test', picker_viewer_test.main);
   group('player_video_surface_test', player_video_surface_test.main);
   group('media_viewer_test', media_viewer_test.main);
@@ -91,6 +94,7 @@ void main() {
   group('viewer_flight_test', viewer_flight_test.main);
   group('viewer_gallery_changes_test', viewer_gallery_changes_test.main);
   group('viewer_gestures_test', viewer_gestures_test.main);
+  group('viewer_hold_test', viewer_hold_test.main);
   group('viewer_icon_slots_test', viewer_icon_slots_test.main);
   group('viewer_ios_policy_test', viewer_ios_policy_test.main);
   group('viewer_loading_test', viewer_loading_test.main);
