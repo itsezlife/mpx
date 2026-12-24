@@ -102,6 +102,8 @@ final class PickerHarness {
     ViewerPolicy? viewerPolicy,
     EdgeInsets chromeOverGrid = EdgeInsets.zero,
     LibraryPickerStatusBuilder? statusBuilder,
+    PickerEditor? editor,
+    Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -154,6 +156,7 @@ final class PickerHarness {
                       gridBuilder: gridBuilder,
                       chromeOverGrid: chromeOverGrid,
                       statusBuilder: statusBuilder,
+                      editor: editor,
                       key: pickerKey,
                       captures: captures,
                       opensFirstCapture: opensFirstCapture,
@@ -179,7 +182,7 @@ final class PickerHarness {
                                 height: 60,
                               );
                             }
-                          : null,
+                          : slotBuilder,
                     ),
                   ),
                 ),
