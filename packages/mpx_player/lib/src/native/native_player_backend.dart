@@ -891,8 +891,18 @@ final class _NativePlayerEngine implements PlayerEngine {
       // Where the playhead shows now, before the rate it moved at changes.
       final now = _backend._clock.elapsed;
       final shown = _movedBy(now);
+      final stood = _measured == 0;
       _measure(reported, snapshot.sampledAtUs);
-      _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
+      if (stood && _measured != 0) {
+        // It said it plays before it moved (the sound was starting): this is
+        // its real start, taken at once like any other. The time it stood is
+        // in the measure, which would hold the playhead back for half a
+        // second, and a pause meanwhile would show it jump.
+        _measured = null;
+        _anchorAt(_reportedNow(reported, snapshot.sampledAtUs, now));
+      } else {
+        _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
+      }
     } else {
       _measured = null;
       _anchorAt(reported);

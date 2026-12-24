@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The playhead no longer trails the player by up to a tenth of a second in
+  the first half second of playback (Apple reports playing before it moves);
+  a pause or a short loop there showed it jump.
 - `PlayerPool.openFrames(key)` reads single frames of a video beside its
   player: exact (the very frame that shows at a time) or nearby (quick,
   within about a second), at a size, upright and in standard range. Requests

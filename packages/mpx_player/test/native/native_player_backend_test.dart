@@ -586,6 +586,33 @@ void main() {
       });
     });
 
+    test('a player that says it plays a while before it moves is followed '
+        'from its first step', () async {
+      final engine = await playing();
+      final player = host.live.single;
+      // It reports playing and stands: the sound is still starting.
+      for (var i = 0; i < 2; i++) {
+        clock.advance(const Duration(milliseconds: 5));
+        player.report();
+        await settle();
+      }
+      clock.advance(const Duration(milliseconds: 150));
+      player
+        ..positionUs = 100000
+        ..report();
+      await settle();
+      expect(engine.position, const Duration(milliseconds: 100));
+
+      clock.advance(const Duration(milliseconds: 60));
+      expect(engine.position, const Duration(milliseconds: 160));
+      player
+        ..positionUs = 160000
+        ..playing = false
+        ..report();
+      await settle();
+      expect(engine.position, const Duration(milliseconds: 160));
+    });
+
     test('a seek still jumps, back as well', () async {
       final engine = await playing();
       clock.advance(const Duration(seconds: 3));
