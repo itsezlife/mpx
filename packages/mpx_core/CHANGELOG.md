@@ -57,6 +57,11 @@
   such a loop, `FrameLoopPacker` writes its file and `FrameLoopFile` reads
   it; `FrameLoopSample` in `testing.dart` has small ones to test a reader
   with. An input with motion is stored as version 3.
+- `PreparationFailed.damagedFile`: a file the edits name is not what it should
+  be.
+- For the native sides: readers of a loop's file and a pass that blends
+  pictures over a frame, `FrameLoopFile`, `FrameLoopTexture` and `LayerProgram`
+  in Kotlin, `MpxVideoMovingOverlay` and `MpxVideoStill` in Swift.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

@@ -168,7 +168,7 @@ native AAC, which stays LGPL.
   compression plan and what the recipe changes, built in Dart and sent flat;
   its wire form and the order a native side applies it in are documented on
   `TranscodePlanEncoder`. Edits no export draws (a colour tool for stills,
-  a cutout, moving content) are refused while the plan is built, and `PlatformTranscoder`
+  a cutout) are refused while the plan is built, and `PlatformTranscoder`
   refuses every edit on a platform whose native side does not read them.
 - Samples are copied when nothing changes a pixel and the source is H.264 at
   or under the step. A trim of the start ends that: a copied one would play
@@ -189,6 +189,25 @@ native AAC, which stays LGPL.
   and a vignette is measured over the whole frame. The step draws with
   `mpx_core`'s `ToneProgram`, the one the player's effect chain draws with
   (ADR 0014).
+- **What moves over the frames** (ADR 0014) is read by one small reader per
+  platform in `mpx_core`: Kotlin with its own LZ4 block decoder, as Android has
+  none in public, and Swift with the system's. Both show the frame of
+  `FrameLoop.frameAt` and are held to one table of times
+  (`frame_loops/cases.csv`). A file that is not a whole loop fails the job with
+  `damagedFile`, one that is gone with `missingFile`; the form has no checksum,
+  so a changed byte that still unpacks to a whole frame is not noticed.
+- Android blends it in one GL pass of its own (`VideoStep.Layers`,
+  `LayerProgram`), premultiplied, on the frame already cut and scaled: each
+  picture is sampled once. Media3's own overlay takes straight alpha, which
+  would have to be divided out of every frame and samples badly at the edges.
+  Apple blends the same quads after the frame in its one pass. Tests draw both
+  shaders on the machine and hold them to Flutter's canvas.
+- An excerpt tells the loops how long they have played (`movingOffsetUs`), so
+  it shows what the whole shows there.
+- **A photo that becomes a video** is no preparation of its own: the plan names
+  a picture, and `MediaPreparer` sends a photo with one the way of a video, in
+  a video's slot. Android gives Media3 the image as its source; Apple draws the
+  still for each output time straight into the writer.
 - An encode on Android always asks for tone mapping: left alone, Media3 keeps
   HDR where the device can and then writes H.265 whatever codec was asked
   for. A copy must not ask, since asking makes Media3 encode.

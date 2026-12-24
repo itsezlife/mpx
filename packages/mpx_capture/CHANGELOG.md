@@ -11,8 +11,13 @@
   is reduced to SDR, and the thumbnail is of the chosen cover
   (`PreparationEdits.still`) or of the result's first frame. When no pixel changes
   and the start is kept the samples are copied. Elsewhere, and for a colour
-  tool for stills, a cutout or something that moves, the item fails with
-  `unsupportedEdits`; with `missingFile` when a file of the edits is gone.
+  tool for stills or a cutout, the item fails with `unsupportedEdits`; with
+  `missingFile` when a file of the edits is gone, and with `damagedFile` when a
+  loop is not whole.
+- What moves over a video (`PreparationEdits.motion`) is drawn into it on
+  Android, iOS and macOS, and a photo that something moves over is prepared as
+  a short video without sound: `PreparedMedia.kind` is then `video`, also for
+  `PreparationIntent.photo`.
 - Android: an HDR video that is compressed comes out as SDR H.264, edited or
   not. On a phone that encodes HDR it used to come out as HDR H.265.
 - iOS and macOS: the first frame of an edited HDR video no longer flashes
