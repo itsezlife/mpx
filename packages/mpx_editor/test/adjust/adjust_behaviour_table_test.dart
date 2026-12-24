@@ -38,18 +38,38 @@ void _row<T>(
   for (final MapEntry(key: platform, :value) in expected.entries) {
     testWidgets('$trigger: ${platform.name}', (time) async {
       final driver = AdjustDriver(platform.policy, support: support);
+      driver.adjust.hasFace = true;
       expect(await read(driver, time), value);
       driver.adjust.dispose();
     });
   }
 }
 
-const _everything = AdjustSupport(
-  tools: {...AdjustTool.values},
-  tints: true,
-  curves: true,
-  blur: true,
-);
+/// A row whose trigger is on the picture, with [section] open.
+void _canvasRow<T>(
+  String trigger,
+  AdjustSection section, {
+  required T android,
+  required T iOS,
+  required T desktop,
+  required T web,
+  required T Function(AdjustCanvasDriver driver) read,
+}) {
+  final expected = {
+    _On.android: android,
+    _On.iOS: iOS,
+    _On.desktop: desktop,
+    _On.web: web,
+  };
+  for (final MapEntry(key: platform, :value) in expected.entries) {
+    test('$trigger: ${platform.name}', () {
+      final driver = AdjustCanvasDriver(platform.policy, section: section);
+      addTearDown(driver.dispose);
+      final got = read(driver);
+      expect(got, value is double ? closeTo(value, 1e-4) : value);
+    });
+  }
+}
 
 const _exposure = AdjustDriver.exposure;
 
@@ -81,7 +101,6 @@ void main() {
     web: const [
       {tools},
     ],
-    support: _everything,
     read: (driver, _) => driver.adjust.sections,
   );
 
@@ -91,9 +110,23 @@ void main() {
     iOS: const <AdjustTool>{},
     desktop: const <AdjustTool>{},
     web: const {AdjustTool.skin},
-    support: _everything,
     read: (driver, _) =>
         AdjustTool.values.toSet().difference(driver.adjust.tools.toSet()),
+  );
+
+  _row(
+    'skin is listed without a face, and with one',
+    android: const (false, true),
+    iOS: const (false, true),
+    desktop: const (false, true),
+    web: const (false, false),
+    read: (driver, _) {
+      bool isListed() => driver.adjust.tools.contains(AdjustTool.skin);
+      driver.adjust.hasFace = false;
+      final without = isListed();
+      driver.adjust.hasFace = true;
+      return (without, isListed());
+    },
   );
 
   _row(
@@ -273,6 +306,76 @@ void main() {
         driver.state.part!.tints[AdjustTintRange.shadows]!.intensity,
         driver.adjust.policy.hasTintIntensity,
       );
+    },
+  );
+
+  _row(
+    'a newly picked blur: where it begins, where it is whole, how strong',
+    android: const (0.15, 0.35, 0.5),
+    iOS: const (0.12, 0.24, 0.5),
+    desktop: const (0.15, 0.35, 0.5),
+    web: null,
+    read: (driver, _) {
+      driver.adjust.pickBlur(RegionalBlurShape.radial);
+      return switch (driver.state.part?.blur) {
+        final blur? => (blur.falloff, blur.size, blur.intensity),
+        null => null,
+      };
+    },
+  );
+
+  _row(
+    'whether the blur has a slider for its strength',
+    android: false,
+    iOS: true,
+    desktop: true,
+    web: false,
+    read: (driver, _) => driver.adjust.policy.hasBlurIntensity,
+  );
+
+  _canvasRow(
+    'a finger up by 24 on the curves: how much lighter the tone',
+    AdjustSection.curves,
+    android: 0.08,
+    iOS: 0.03,
+    desktop: 0.08,
+    web: 0,
+    read: (driver) {
+      driver
+        ..down(200, 200)
+        ..move(200, 190)
+        ..move(200, 176);
+      final curves = driver.state.part?.curves ?? ToneCurves.linear;
+      return curves.all.of(ToneLevel.midtones) - 0.5;
+    },
+  );
+
+  _canvasRow(
+    'a double tap on the curves',
+    AdjustSection.curves,
+    android: true,
+    iOS: false,
+    desktop: true,
+    web: false,
+    read: (driver) {
+      driver.adjust
+        ..setLevel(ToneLevel.midtones, 0.8)
+        ..doubleTapCurve();
+      return driver.state.part != null;
+    },
+  );
+
+  _canvasRow(
+    'a finger on the picture away from the blur: what it does',
+    AdjustSection.blur,
+    android: const AdjustPhase$Comparing(),
+    iOS: const AdjustPhase$Comparing(),
+    desktop: const AdjustPhase$Comparing(),
+    web: const AdjustPhase$Idle(),
+    read: (driver) {
+      driver.adjust.pickBlur(RegionalBlurShape.radial);
+      driver.down(5, 55);
+      return driver.state.phase;
     },
   );
 

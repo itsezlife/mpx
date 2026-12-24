@@ -242,9 +242,11 @@ store.
   shape is a hint; `OutputSpec.clip` cuts the file to one
 - `EditCanvas`: the result with pinch, trackpad and wheel zoom, and one tool at
   a time worked on it (`CanvasTool`)
-- `AdjustController`: exposure, contrast, saturation, warmth, fade,
-  highlights, shadows, vignette, grain and tints; sliders, hold to compare and
-  reset, with an `AdjustPolicy` preset per platform
+- `AdjustController`: enhance, exposure, contrast, saturation, warmth, fade,
+  highlights, shadows, vignette, grain, sharpen, skin, tints, a regional blur
+  and tone curves, with compare and reset and an `AdjustPolicy` preset per
+  platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
+  face: set `hasFace` from your detector
 - `PaintController`: pen, arrow, marker, neon and eraser, each with its own
   colour and size, a stylus's pressure, and shapes with handles, with
   `PaintPolicy` presets per platform. The blur brush is not drawn yet

@@ -131,6 +131,24 @@ the frame asset of an animated entity.
   every GPU.
 - **Grain is a size of the original** (2.3 pixels at no more than 2560 on the
   longer side), not of what is drawn, so the preview shows the result's.
+- **The curves are a table of 256 by 2**, not one row with a curve in the
+  alpha: a table that is not opaque is premultiplied on its way to the GPU.
+- **Kernels are measured in pixels of the original**, at no more than 2560 on
+  the longer side, as grain is. A reduced preview sharpens less, by the square
+  of its scale, which is what the reduced still shows. A wide blur runs on a
+  halved copy (`PictureBlur`), which any step may use.
+- **What enhance learns comes a moment after the picture changes**, as it is
+  read back from a copy of at most 512; until then the table before it serves.
+  Only skin lies under it, so no other slider reads anything again.
+- **Where the blur and the curves leave the references on the canvas**: a band
+  turns by as much as the finger goes round its centre, not by a rate per
+  distance; and a tone follows the finger all the way, where the references
+  cut each move to two hundredths, which depends on how often a screen reports.
+- **Skin is offered by a flag**, `AdjustController.hasFace`: no package finds
+  faces, so a host's detector, wired by the shell, sets it.
+- **Fragment shaders may follow one another on a canvas.** The crash of two
+  image shaders below does not reach them (tried on macOS in profile, with Skia
+  and Impeller): each draw has numbers of its own, which end the comparison.
 - **The editor's shaders are declared by the package's own name** in its
   pubspec (`packages/mpx_editor/shaders/…`), so one key works in an app and in
   the package's tests. Smooth sampling in a shader needs Flutter 3.41.

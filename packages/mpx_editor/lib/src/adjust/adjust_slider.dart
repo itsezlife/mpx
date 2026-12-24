@@ -1,6 +1,21 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 
+/// A group of colour controls.
+enum AdjustSection {
+  /// The slider tools.
+  tools,
+
+  /// The tints.
+  tints,
+
+  /// The regional blur.
+  blur,
+
+  /// The tone curves.
+  curves,
+}
+
 /// Something a slider sets.
 @immutable
 sealed class AdjustSlider {
@@ -11,6 +26,9 @@ sealed class AdjustSlider {
 
   /// How strong the tint of [range] is.
   const factory AdjustSlider.tint(AdjustTintRange range) = AdjustSlider$Tint;
+
+  /// How strong the regional blur is.
+  const factory AdjustSlider.blur() = AdjustSlider$Blur;
 
   /// Whether it goes both ways from 0, which then lies in the middle.
   bool get signed;
@@ -64,6 +82,24 @@ final class AdjustSlider$Tint extends AdjustSlider {
 
   @override
   String toString() => 'tint(${range.name})';
+}
+
+/// The slider of the regional blur's intensity.
+final class AdjustSlider$Blur extends AdjustSlider {
+  /// Creates the slider.
+  const AdjustSlider$Blur();
+
+  @override
+  bool get signed => false;
+
+  @override
+  bool operator ==(Object other) => other is AdjustSlider$Blur;
+
+  @override
+  int get hashCode => (AdjustSlider$Blur).hashCode;
+
+  @override
+  String toString() => 'blur';
 }
 
 /// Where a slider lies on the screen, along the way its thumb goes.

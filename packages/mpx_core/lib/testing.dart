@@ -10,6 +10,8 @@ export 'src/asset/testing/fake_asset_producer.dart';
 export 'src/asset/testing/manual_memory_pressure.dart';
 export 'src/diagnostics/testing/mpx_diagnostics_contract.dart';
 export 'src/diagnostics/testing/recording_diagnostics.dart';
+export 'src/edit/testing/enhance_reference.dart';
+export 'src/edit/testing/picture_reference.dart';
 export 'src/edit/testing/tone_reference.dart';
 export 'src/pipeline/testing/asset_fetcher_contract.dart';
 export 'src/pipeline/testing/decoder_contract.dart';

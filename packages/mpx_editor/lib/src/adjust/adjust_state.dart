@@ -10,6 +10,10 @@ final class AdjustState {
     required this.part,
     required this.phase,
     required this.tints,
+    required this.section,
+    this.blur,
+    this.channel = CurveChannel.all,
+    this.hasFace = false,
     this.readout,
     this.overlaysHidden = false,
   });
@@ -24,6 +28,18 @@ final class AdjustState {
   /// The picked tints, also one whose intensity is at 0, which [part] leaves
   /// out: its colour stays picked.
   final Map<AdjustTintRange, AdjustTint> tints;
+
+  /// The picked blur, also one whose intensity is at 0; null when none is.
+  final RegionalBlur? blur;
+
+  /// The open section: what a finger on the picture works on.
+  final AdjustSection section;
+
+  /// The open tone curve.
+  final CurveChannel channel;
+
+  /// Whether the picture shows a face, as far as is known.
+  final bool hasFace;
 
   /// The slider whose number stands in place of its name now; null for none.
   final AdjustSlider? readout;
@@ -43,6 +59,7 @@ final class AdjustState {
   double valueOf(AdjustSlider slider) => switch (slider) {
     AdjustSlider$Tool(:final tool) => part?.valueOf(tool) ?? 0,
     AdjustSlider$Tint(:final range) => tints[range]?.intensity ?? 0,
+    AdjustSlider$Blur() => blur?.intensity ?? 0,
   };
 
   @override
@@ -51,6 +68,10 @@ final class AdjustState {
       other.part == part &&
       other.phase == phase &&
       mapEquals(other.tints, tints) &&
+      other.blur == blur &&
+      other.section == section &&
+      other.channel == channel &&
+      other.hasFace == hasFace &&
       other.readout == readout &&
       other.overlaysHidden == overlaysHidden;
 
@@ -59,6 +80,10 @@ final class AdjustState {
     part,
     phase,
     Object.hashAll([for (final range in AdjustTintRange.values) tints[range]]),
+    blur,
+    section,
+    channel,
+    hasFace,
     readout,
     overlaysHidden,
   );
@@ -120,6 +145,64 @@ final class AdjustPhase$Comparing extends AdjustPhase {
 
   @override
   String toString() => 'comparing';
+}
+
+/// A part of the regional blur a finger can hold on the picture.
+enum AdjustBlurHandle {
+  /// Its centre.
+  center,
+
+  /// The line where the blur begins.
+  falloff,
+
+  /// The line where the blur is whole; or both lines, under two fingers.
+  size,
+
+  /// The direction of a band.
+  angle,
+}
+
+/// The user holds the regional blur on the picture.
+final class AdjustPhase$Blurring extends AdjustPhase {
+  /// Creates the phase.
+  const AdjustPhase$Blurring(this.handle);
+
+  /// What is held.
+  final AdjustBlurHandle handle;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdjustPhase$Blurring && other.handle == handle;
+
+  @override
+  int get hashCode => Object.hash(AdjustPhase$Blurring, handle);
+
+  @override
+  String toString() => 'blurring(${handle.name})';
+}
+
+/// The user moves a tone of a curve on the picture.
+final class AdjustPhase$Curving extends AdjustPhase {
+  /// Creates the phase.
+  const AdjustPhase$Curving(this.channel, this.level);
+
+  /// The curve.
+  final CurveChannel channel;
+
+  /// The held tone.
+  final ToneLevel level;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AdjustPhase$Curving &&
+      other.channel == channel &&
+      other.level == level;
+
+  @override
+  int get hashCode => Object.hash(AdjustPhase$Curving, channel, level);
+
+  @override
+  String toString() => 'curving(${channel.name}, ${level.name})';
 }
 
 /// Something the colour controls tell once, unlike the states they pass

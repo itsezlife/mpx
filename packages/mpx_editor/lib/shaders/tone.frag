@@ -4,7 +4,8 @@
 //
 // The formulas are ToneReference's (mpx_core, testing.dart), function by
 // function: a change starts there, and the pixel tests hold this file to it.
-// The uniforms are in the order of ToneValues.toFloats, after the two sizes.
+// The uniforms are in the order of ToneValues.toFloats, after the two sizes;
+// uCurves tells whether there is a table of curves (ToneCurveTable) to read.
 
 precision highp float;
 
@@ -21,11 +22,35 @@ uniform float uExposure;
 uniform float uWarmth;
 uniform float uGrain;
 uniform float uVignette;
+uniform float uCurves;
 uniform sampler2D uPicture;
+uniform sampler2D uCurveTable;
 
 out vec4 fragColor;
 
 const vec3 kLight = vec3(0.299, 0.587, 0.114);
+
+vec3 curve(float value, float row) {
+  return texture(uCurveTable, vec2((value * 255.0 + 0.5) / 256.0, row)).rgb;
+}
+
+vec3 curves(vec3 c) {
+  float most = max(c.r, max(c.g, c.b));
+  float least = min(c.r, min(c.g, c.b));
+  float range = most - least;
+  float light = (most + least) * 0.5;
+  float lit = curve(light, 0.75).r;
+  vec3 result = vec3(lit);
+  if (range > 0.0) {
+    float full = light < 0.5 ? most + least : 2.0 - most - least;
+    float saturation = range / full * smoothstep(0.0, 0.1, light)
+        * (1.0 - smoothstep(0.8, 1.0, light));
+    float reach = (lit < 0.5 ? lit : 1.0 - lit) * saturation;
+    result = lit + reach * (2.0 * (c - least) / range - 1.0);
+  }
+  return vec3(curve(result.r, 0.25).r, curve(result.g, 0.25).g,
+              curve(result.b, 0.25).b);
+}
 
 vec3 shadowsHighlights(vec3 c) {
   float light = dot(c, vec3(0.3));
@@ -145,6 +170,7 @@ void main() {
     return;
   }
   vec3 c = clamp(texel.rgb / texel.a, 0.0, 1.0);
+  if (uCurves > 0.0) c = curves(c);
   if (uShadows != 1.0 || uHighlights != 1.0) c = shadowsHighlights(c);
   c = clamp((c - 0.5) * uContrast + 0.5, 0.0, 1.0);
   c = fade(c);

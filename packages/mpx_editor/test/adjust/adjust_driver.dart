@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
@@ -42,5 +45,67 @@ final class AdjustDriver {
     down(thumb(slider), on: slider);
     move(position);
     up();
+  }
+}
+
+/// Plays fingers on the canvas over an [AdjustController]: a 400 x 300 picture
+/// shown whole, one logical pixel to a source pixel, 50 below the top.
+final class AdjustCanvasDriver {
+  AdjustCanvasDriver(
+    AdjustPolicy policy, {
+    AdjustPart? part,
+    AdjustSection? section,
+    CanvasView? view,
+  }) : adjust = AdjustController(part: part, policy: policy) {
+    canvas = AdjustCanvas(adjust, source: source)..viewChanged(view ?? whole);
+    adjust.addEventListener(events.add);
+    if (section != null) adjust.open(section);
+  }
+
+  static const source = MediaDimensions(400, 300);
+
+  /// The view of the picture at [matrix]'s place.
+  static CanvasView viewOf(List<double> matrix) => CanvasView(
+    size: const Size(400, 400),
+    area: const Rect.fromLTWH(0, 0, 400, 400),
+    result: const Rect.fromLTWH(0, 50, 400, 300),
+    matrix: Float64List.fromList(matrix),
+  );
+
+  static final whole = viewOf([
+    ...[1, 0, 0, 0],
+    ...[0, 1, 0, 0],
+    ...[0, 0, 1, 0],
+    ...[0, 50, 0, 1],
+  ]);
+
+  static final mirrored = viewOf([
+    ...[-1, 0, 0, 0],
+    ...[0, 1, 0, 0],
+    ...[0, 0, 1, 0],
+    ...[400, 50, 0, 1],
+  ]);
+
+  final AdjustController adjust;
+  late final AdjustCanvas canvas;
+  final List<AdjustEvent> events = [];
+
+  AdjustState get state => adjust.value;
+  RegionalBlur get blur => state.blur!;
+  AdjustScene$Blur get blurScene => canvas.scene.value! as AdjustScene$Blur;
+  int get steps => events.whereType<AdjustEvent$Step>().length;
+
+  bool down(double x, double y, {int pointer = 1}) =>
+      canvas.pointerDown(CanvasPointer(pointer, Offset(x, y)));
+
+  void move(double x, double y, {int pointer = 1}) =>
+      canvas.pointerMove(CanvasPointer(pointer, Offset(x, y)));
+
+  void up({int pointer = 1}) =>
+      canvas.pointerUp(CanvasPointer(pointer, Offset.zero));
+
+  void dispose() {
+    canvas.dispose();
+    adjust.dispose();
   }
 }
