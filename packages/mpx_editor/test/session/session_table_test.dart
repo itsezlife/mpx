@@ -33,6 +33,7 @@ Future<SessionDriver> _bring(_At at) async {
   driver.addShape();
   switch (at) {
     case _At.loading || _At.failed || _At.idle:
+      break;
     case _At.inTool:
       driver.session.enter(EditTool.shapes);
       driver.addShape();

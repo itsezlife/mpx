@@ -38,7 +38,7 @@ final class SessionDriver {
       encoder: this.encoder,
       saved: saved,
       settings: settings,
-      content: RenderContent(entityPicture: entityPicture ?? sticker),
+      entityPicture: entityPicture ?? sticker,
       policy: EditSessionPolicy(
         environment: environment,
         historyDepth: historyDepth,
