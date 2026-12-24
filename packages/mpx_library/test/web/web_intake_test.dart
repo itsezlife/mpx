@@ -26,7 +26,7 @@ void main() {
     tester,
   ) async {
     final source = PlatformIntake.dropSource()!;
-    final subscription = source.events.listen((_) {});
+    addTearDown(source.events.listen((_) {}).cancel);
     final asked = <Offset?>[];
     bool accepts(DropOffer offer, Offset? at) {
       asked.add(at);
@@ -52,7 +52,6 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     over();
     expect(asked, hasLength(1), reason: 'the region is gone');
-    await subscription.cancel();
   });
 
   test('DOM drags come out as drop events with blob files', () async {
