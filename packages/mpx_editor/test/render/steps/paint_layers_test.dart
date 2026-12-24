@@ -218,6 +218,58 @@ void main() {
     expect(pixels.rgba[(45 * 120 + 84) * 4 + 3], 0);
   });
 
+  test('no two images meet as shaders without a draw between them that the '
+      'engine gets', () {
+    PaintItem green(double radius) => PaintItem.figure(
+      kind: FigureKind.ellipse,
+      box: ShapeBox(
+        center: SourcePoint(60, 45),
+        radiusX: radius,
+        radiusY: radius,
+      ),
+      color: const EditColor(0xFF00FF00),
+      thickness: 3,
+      filled: true,
+    );
+    final scope = RenderScope(
+      sourceSize: _size,
+      pixels: _size,
+      paintRaster: _raster,
+    );
+    final layers = PaintLayers(scope);
+    addTearDown(layers.dispose);
+    final source = scope.rasterize((canvas) {});
+    addTearDown(source.dispose);
+    final below = _strokes(10);
+    final above = _strokes(8, seed: 6, erasers: false);
+    final ignored = ui.Canvas(ui.PictureRecorder());
+    layers
+      ..paint(ignored, [...below, green(10), ...above])
+      ..settle()
+      ..paint(ignored, [...below, green(11), ...above])
+      ..settle();
+
+    final canvas = TestRecordingCanvas();
+    scope.paintImage(canvas, source);
+    layers.paint(canvas, [...below, green(12), ...above]);
+
+    var images = 0;
+    var follows = false;
+    for (final RecordedInvocation(:invocation) in canvas.invocations) {
+      if (invocation.memberName != #drawRect) continue;
+      final [rect as ui.Rect, paint as ui.Paint] =
+          invocation.positionalArguments;
+      final isImage = paint.shader is ui.ImageShader;
+      if (isImage) {
+        expect(follows, isFalse);
+        images++;
+      }
+      if (isImage || !rect.isEmpty) follows = isImage;
+    }
+    // The source, what lies below the shape, what lies above.
+    expect(images, 3);
+  });
+
   test('a rest folds by itself, but not once it is disposed', () async {
     const raster = PaintRaster(rest: Duration(milliseconds: 10));
     final rested = create(raster);

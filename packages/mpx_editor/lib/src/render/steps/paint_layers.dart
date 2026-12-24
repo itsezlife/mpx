@@ -66,12 +66,12 @@ final class PaintLayers {
     // An eraser clears its whole layer: it must not be the picture's.
     final isLayered = loose.any(PaintItemDrawing.erases);
     if (isLayered) canvas.saveLayer(scope.fill, ui.Paint());
-    if (_folds.lastOrNull case final top?) _paintImage(canvas, top.image);
+    if (_folds.lastOrNull case final top?) scope.paintImage(canvas, top.image);
     final drawings = Map<PaintItem, PaintItemDrawing>.identity();
     for (final item in loose) {
       (drawings[item] = _drawingOf(item)).paint(canvas);
     }
-    if (above != null) _paintImage(canvas, above.image);
+    if (above != null) scope.paintImage(canvas, above.image);
     if (isLayered) canvas.restore();
     canvas.restore();
     // Only what is drawn in the next frame too is worth its memory.
@@ -213,24 +213,6 @@ final class PaintLayers {
 
   PaintItemDrawing _drawingOf(PaintItem item) =>
       _drawings[item] ??= PaintItemDrawing(item);
-
-  // Over all of the scope's fill, its edge going on: as the source is drawn,
-  // or the paint would end a hair before the picture does.
-  void _paintImage(ui.Canvas canvas, ui.Image image) {
-    final shader = ui.ImageShader(
-      image,
-      ui.TileMode.clamp,
-      ui.TileMode.clamp,
-      Float64List(16)
-        ..[0] = scope.sourceSize.width / image.width
-        ..[5] = scope.sourceSize.height / image.height
-        ..[10] = 1
-        ..[15] = 1,
-      filterQuality: ui.FilterQuality.medium,
-    );
-    canvas.drawRect(scope.fill, ui.Paint()..shader = shader);
-    shader.dispose();
-  }
 }
 
 /// The first or the last [count] items, as one image.

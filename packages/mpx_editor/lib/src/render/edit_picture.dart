@@ -209,25 +209,9 @@ final class EditPicture {
 
   void _paint(ui.Canvas canvas, int end) {
     final index = _top(end);
-    if (index < 0) return _paintSource(canvas);
+    if (index < 0) return scope.paintImage(canvas, _source);
     final slot = _slots[index];
     slot.step.paint(canvas, slot.shown!, scope, _StepsBelow(this, index));
-  }
-
-  void _paintSource(ui.Canvas canvas) {
-    final shader = ui.ImageShader(
-      _source,
-      ui.TileMode.clamp,
-      ui.TileMode.clamp,
-      Float64List(16)
-        ..[0] = scope.sourceSize.width / _source.width
-        ..[5] = scope.sourceSize.height / _source.height
-        ..[10] = 1
-        ..[15] = 1,
-      filterQuality: ui.FilterQuality.medium,
-    );
-    canvas.drawRect(scope.fill, ui.Paint()..shader = shader);
-    shader.dispose();
   }
 
   Object _key(int end) => _PictureKey([
