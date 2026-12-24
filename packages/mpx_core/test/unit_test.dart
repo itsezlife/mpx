@@ -43,6 +43,7 @@ import 'edit/entities_part_test.dart' as entities_part_test;
 import 'edit/geometry_part_test.dart' as geometry_part_test;
 import 'edit/paint_part_test.dart' as paint_part_test;
 import 'edit/tone_curve_table_test.dart' as tone_curve_table_test;
+import 'edit/tone_program_test.dart' as tone_program_test;
 import 'edit/tone_values_test.dart' as tone_values_test;
 import 'feed/device_inputs_test.dart' as device_inputs_test;
 import 'feed/staged_preload_test.dart' as staged_preload_test;
@@ -159,6 +160,7 @@ void main() {
   group('paint_part_test', paint_part_test.main);
   group('enhance_table_test', enhance_table_test.main);
   group('tone_curve_table_test', tone_curve_table_test.main);
+  group('tone_program_test', tone_program_test.main);
   group('tone_values_test', tone_values_test.main);
   group('device_inputs_test', device_inputs_test.main);
   group('media_badge_test', media_badge_test.main);
