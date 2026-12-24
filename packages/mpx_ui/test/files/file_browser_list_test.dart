@@ -225,10 +225,23 @@ void main() {
       await browser.tap('Card');
       expect(find.text('No access'), findsOneWidget);
       expect(find.text('Allow'), findsNothing);
-      for (var i = 0; i < 4; i++) {
+      expect(find.text('Settings'), findsOneWidget);
+    });
+
+    testWidgets('a burst on the settings button of a refused root opens them '
+        'once', (tester) async {
+      final browser = BrowserPump(tester);
+      browser.harness.source.setAccess(card.id, FileRootAccess.denied);
+      await browser.show();
+      await browser.tap('Card');
+      for (var i = 0; i < 5; i++) {
         await tester.tap(find.text('Settings'));
+        await tester.pump(const Duration(milliseconds: 20));
       }
       expect(browser.settingsOpened, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Settings'));
+      expect(browser.settingsOpened, 2);
       await tester.pump(const Duration(seconds: 1));
     });
 

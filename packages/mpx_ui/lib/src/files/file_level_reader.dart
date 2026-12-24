@@ -80,19 +80,25 @@ final class FileLevelReader extends ValueNotifier<FileLevelPhase> {
   /// Reads the next page of up to [limit] entries; nothing while one is
   /// being read or when none follows.
   Future<void> loadMore({int? limit}) async {
-    final phase = value;
-    if (phase is! FileLevelPhase$Ready || phase.loadingMore || !phase.hasMore) {
-      return;
+    if (value case FileLevelPhase$Ready(
+      :final entries,
+      :final total,
+      loadingMore: false,
+      hasMore: true,
+    )) {
+      await _readMore(entries, total, limit ?? pageSize);
     }
+  }
+
+  Future<void> _readMore(List<FileEntry> entries, int total, int limit) async {
     final reading = _reading;
-    final FileLevelPhase$Ready(:entries, :total) = phase;
     value = FileLevelPhase.ready(entries, total: total, loadingMore: true);
     await _guarded(reading, () async {
       final page = await source.page(
         root,
         path,
         offset: entries.length,
-        limit: limit ?? pageSize,
+        limit: limit,
         sort: _sort,
       );
       if (reading != _reading) return;

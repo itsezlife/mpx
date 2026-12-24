@@ -473,7 +473,6 @@ final class FileBrowserPolicy {
     FileBrowserTrigger$FolderTap() => FileBrowserOutcome.enterLevel,
     FileBrowserTrigger$GalleryRootTap() => FileBrowserOutcome.enterGallery,
     FileBrowserTrigger$SystemRootTap() => FileBrowserOutcome.openSystemPicker,
-    FileBrowserTrigger$RowLongPress() => FileBrowserOutcome.nothing,
   };
 
   FileBrowserOutcome _fileTap(FileBrowserState state) => switch (tapAction) {

@@ -32,7 +32,6 @@ const _select = FileBrowserTrigger.selectChosen();
 const _selectRefused = FileBrowserTrigger.selectChosen(refused: true);
 const _lastOff = FileBrowserTrigger.selectionEmptied();
 const _folderTap = FileBrowserTrigger.folderTap();
-const _rowHold = FileBrowserTrigger.rowLongPress();
 const _systemRoot = FileBrowserTrigger.systemRootTap();
 const _galleryRoot = FileBrowserTrigger.galleryRootTap();
 const _cell = FileBrowserTrigger.galleryCellTap();
@@ -52,7 +51,6 @@ const _taps = [
   _select,
   _selectRefused,
   _folderTap,
-  _rowHold,
   _systemRoot,
   _galleryRoot,
   _cell,
@@ -123,13 +121,6 @@ final List<_Row> _table = [
     ('single', _single),
   ]) ...[
     ('$name, tap a folder', state, _folderTap, _enter, _enter),
-    (
-      '$name, hold a folder or an action row',
-      state,
-      _rowHold,
-      _nothing,
-      _nothing,
-    ),
     (
       '$name, tap a system picker root',
       state,

@@ -4,7 +4,6 @@ import 'package:mpx_ui/src/files/file_browser_controller.dart';
 import 'package:mpx_ui/src/files/file_gallery_selection.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_album_switcher.dart';
-import 'package:mpx_ui/src/library/library_grid.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_picker.dart';
@@ -39,8 +38,6 @@ class FileGalleryLevel extends StatefulWidget {
     this.albumMenu,
     this.physics,
     this.scrollController,
-    this.lookup,
-    this.gridBuilder,
     super.key,
   });
 
@@ -77,13 +74,6 @@ class FileGalleryLevel extends StatefulWidget {
   /// The grid's scroll controller, or null for its own. Not one another
   /// level's list holds: both are on screen while the level changes.
   final ScrollController? scrollController;
-
-  /// Answers what the grid holds at a scroll offset; see
-  /// [LibraryGrid.lookup].
-  final LibraryGridLookup? lookup;
-
-  /// Wraps the grid in the host's widgets; see [LibraryPicker.gridBuilder].
-  final Widget Function(BuildContext context, Widget grid)? gridBuilder;
 
   @override
   State<FileGalleryLevel> createState() => _FileGalleryLevelState();
@@ -128,8 +118,6 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
       onRemoved: _selection.drop,
       physics: widget.physics,
       controller: widget.scrollController,
-      lookup: widget.lookup,
-      gridBuilder: widget.gridBuilder,
     ),
   );
 }

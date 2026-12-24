@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 import 'package:mpx_ui/testing.dart';
@@ -157,6 +158,28 @@ void main() {
     await tester.pump(settled);
     expect(find.text('Files A-Z'), findsOneWidget);
     expect(browser.browser.search.value.isOpen, isFalse);
+    semantics.dispose();
+  });
+
+  testWidgets('its buttons do not act while a level change runs', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final browser = await show(tester);
+    await tester.tap(find.text('Card'));
+    await tester.pump();
+    expect(browser.browser.change.value, isNotNull);
+    for (final label in ['By name', 'Search', 'Back']) {
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(button(label));
+      }
+    }
+    await tester.pump(settled);
+    await tester.pump();
+    expect(browser.browser.sort.value, FileSort.date);
+    expect(browser.browser.search.value.isOpen, isFalse);
+    expect(browser.browser.levels.value, hasLength(2));
+    expect(left, 0);
     semantics.dispose();
   });
 

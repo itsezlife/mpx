@@ -63,9 +63,9 @@ class _FileScrollViewState extends State<FileScrollView> {
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.depth != 0) return false;
-    if (notification is ScrollUpdateNotification) {
-      widget.onOffset?.call(notification.metrics.pixels);
-      _check(notification.metrics);
+    if (notification case ScrollUpdateNotification(:final metrics)) {
+      widget.onOffset?.call(metrics.pixels);
+      _check(metrics);
     }
     return false;
   }

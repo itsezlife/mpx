@@ -25,7 +25,10 @@ sealed class FileSearchPhase {
   }) = FileSearchPhase$Results;
 
   /// Whether the search is open.
-  bool get isOpen => this is! FileSearchPhase$Closed;
+  bool get isOpen => switch (this) {
+    FileSearchPhase$Closed() => false,
+    FileSearchPhase$Typing() || FileSearchPhase$Results() => true,
+  };
 }
 
 /// [FileSearchPhase.closed].
@@ -214,10 +217,10 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
       _matcher = FileNameMatcher(query);
       _publish();
     });
-    final source = this.source;
-    if (source == null || !_asksSource) return;
-    _remotePhase = const FileRemotePhase.loading();
-    _remote = Timer(remoteDebounce, () => unawaited(_ask(source)));
+    if (source case final source? when _asksSource) {
+      _remotePhase = const FileRemotePhase.loading();
+      _remote = Timer(remoteDebounce, () => unawaited(_ask(source)));
+    }
   }
 
   /// Matches the browser's own files again: they changed.
@@ -330,22 +333,25 @@ final class FileSearchReader extends ValueNotifier<FileSearchPhase> {
   }
 
   FileRemotePhase _without(List<IntakeFile> local) {
-    final phase = _remotePhase;
-    if (phase is! FileRemotePhase$Ready || local.isEmpty) return phase;
     final shown = {for (final file in local) file.source};
-    return FileRemotePhase.ready(
-      [
-        for (final FileSearchSection(:header, :files) in phase.sections)
-          if ([
-                for (final file in files)
-                  if (!shown.contains(file.source)) file,
-              ]
-              case final rest && [_, ...])
-            FileSearchSection(header, rest),
-      ],
-      hasMore: phase.hasMore,
-      loadingMore: phase.loadingMore,
-    );
+    return switch (_remotePhase) {
+      FileRemotePhase$Ready(:final sections, :final hasMore, :final loadingMore)
+          when shown.isNotEmpty =>
+        FileRemotePhase.ready(
+          [
+            for (final FileSearchSection(:header, :files) in sections)
+              if ([
+                    for (final file in files)
+                      if (!shown.contains(file.source)) file,
+                  ]
+                  case final rest && [_, ...])
+                FileSearchSection(header, rest),
+          ],
+          hasMore: hasMore,
+          loadingMore: loadingMore,
+        ),
+      final phase => phase,
+    };
   }
 
   @override
