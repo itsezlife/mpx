@@ -3,7 +3,7 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos. The video tools' timeline follows.
+> Early: colours on a video and stickers that move in the result follow.
 
 ## Install
 
@@ -225,7 +225,8 @@ final bytes = video.value.output.estimatedBytes;
 final refusal = video.value.refusal; // null when it can be finished
 ```
 
-A timeline calls `layout` with the place of its strip, draws `strip` and the
+`EditorSkin.buildVideoControls` is the view of it, for any page. A timeline of
+your own calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.
 
 `EditCanvas` shows the video under the paint, cropped and with its colours. A
