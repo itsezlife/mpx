@@ -39,6 +39,9 @@ final class EditCanvasController {
   /// a smooth wheel, zooms by its share.
   static const double _notch = 40;
 
+  /// How long nothing comes after a pinch that is told in shares.
+  static const Duration _pinchRests = Duration(milliseconds: 150);
+
   /// How it zooms; another one holds from the next gesture on.
   EditCanvasPolicy policy;
 
@@ -74,6 +77,8 @@ final class EditCanvasController {
   _Return? _return;
   // Whose the trackpad's gesture is.
   bool _toolTransforms = false;
+  // The gesture made of the shares of [scaleBy].
+  _Pinch? _pinch;
 
   /// How the result lies now; null before the first [layout]. It is the one
   /// the [tool] was given.
@@ -95,6 +100,7 @@ final class EditCanvasController {
     if (frame.size != _frame.size) {
       _center = frame.size.center(Offset.zero);
       _grip = null;
+      if (!_toolTransforms) _pinch = null;
       _return = null;
       _updateNeedsFrames();
     }
@@ -191,6 +197,7 @@ final class EditCanvasController {
   /// Brings the picture back whole: before a tool with a frame of its own,
   /// and when a tool that was zoomed into is left.
   void resetZoom() {
+    _endPinch();
     _grip = null;
     _ownPointers.clear();
     _returnTo(1, _frame.size.center(Offset.zero));
@@ -201,6 +208,10 @@ final class EditCanvasController {
   void advance(Duration elapsed) {
     final tool = _tool;
     if (tool?.needsFrames?.value ?? false) tool!.advance(elapsed);
+    if (_pinch case final pinch?) {
+      pinch.rested += elapsed;
+      if (pinch.rested >= _pinchRests) _endPinch();
+    }
     final way = _return;
     if (way == null) return;
     way.elapsed += elapsed;
@@ -241,6 +252,7 @@ final class EditCanvasController {
   ///
   /// Nothing is taken while the picture comes back inside its limits.
   bool pointerDown(CanvasPointer pointer, {bool pans = false}) {
+    _endPinch();
     if (_view.value == null || _return != null) return false;
     if (!pointer.position.isFinite) return false;
     final CanvasPointer(:id, :position) = pointer;
@@ -299,6 +311,7 @@ final class EditCanvasController {
 
   /// A trackpad gesture began at [focus]. Returns whether it is taken.
   bool startTransform(Offset focus) {
+    _endPinch();
     if (_view.value == null || _return != null || _grip != null) return false;
     if (_toolPointers.isNotEmpty || !focus.isFinite) return false;
     if (_tool?.startTransform(focus) ?? false) return _toolTransforms = true;
@@ -324,6 +337,7 @@ final class EditCanvasController {
 
   /// The trackpad gesture ended.
   void endTransform() {
+    _pinch = null;
     if (_toolTransforms) {
       _toolTransforms = false;
       _tool!.endTransform();
@@ -332,12 +346,37 @@ final class EditCanvasController {
     }
   }
 
+  /// One share of a pinch about [focus]: [scale] times as large as before it.
+  /// A browser tells a trackpad's pinch so, and never its end: it is over once
+  /// nothing more comes for a moment. Returns whether it is taken.
+  bool scaleBy(Offset focus, double scale) {
+    if (!scale.isFinite || scale <= 0) return false;
+    if (_pinch == null) {
+      if (!startTransform(focus)) return false;
+      _pinch = _Pinch();
+      _updateNeedsFrames();
+    }
+    final pinch = _pinch!
+      ..rested = Duration.zero
+      ..scale *= scale;
+    updateTransform(scale: pinch.scale);
+    return true;
+  }
+
+  void _endPinch() {
+    if (_pinch == null) return;
+    endTransform();
+    _updateNeedsFrames();
+  }
+
   /// A scroll by [delta] at [position]: up zooms in about it, down zooms out.
   /// Returns whether it is taken.
   bool scroll(Offset position, Offset delta) {
     final view = _view.value;
     if (view == null || _return != null || _grip != null) return false;
     if (_tool?.scroll(position, delta) ?? false) return true;
+    // Not under a finger that draws.
+    if (_toolPointers.isNotEmpty) return false;
     if (_toolPlacesPicture || policy.scrollStep == 1) return false;
     if (!position.isFinite || !delta.dy.isFinite || delta.dy == 0) return false;
     final notches = (-delta.dy / _notch).clamp(-1, 1);
@@ -477,6 +516,7 @@ final class EditCanvasController {
     if (view == null) {
       _toolPointers.clear();
       _toolTransforms = false;
+      _pinch = null;
       _ownPointers.clear();
       _grip = null;
       if (_return case final way?) {
@@ -493,7 +533,7 @@ final class EditCanvasController {
   void _updatePlacement() => _placement.value = _tool?.placement?.value;
 
   void _updateNeedsFrames() => _needsFrames.value =
-      _return != null || (_tool?.needsFrames?.value ?? false);
+      _return != null || _pinch != null || (_tool?.needsFrames?.value ?? false);
 }
 
 /// The hold of one or two fingers, or of a trackpad, on the picture.
@@ -514,6 +554,15 @@ final class _Grip {
 
   /// Where the hold is now.
   Offset focus;
+}
+
+/// A pinch that comes in shares.
+final class _Pinch {
+  /// All of them so far.
+  double scale = 1;
+
+  /// How long none has come.
+  Duration rested = Duration.zero;
 }
 
 /// The way back inside the limits.

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -221,5 +222,40 @@ void main() {
         greaterThan(5),
       );
     });
+  });
+
+  testWidgets('the brush under a mouse is a ring as large as its line', (
+    tester,
+  ) async {
+    final driver = PaintDriver(PaintPolicy.$Desktop)..paint.setSize(1);
+    driver.paint.hover(
+      const CanvasPointer(1, Offset(200, 150), kind: PointerDeviceKind.mouse),
+    );
+    await tester.show(
+      ColoredBox(
+        color: _back,
+        child: CustomPaint(
+          painter: PaintMarksPainter(driver.paint),
+          size: Size.infinite,
+        ),
+      ),
+    );
+    expect(await tester.marked(everything), greaterThan(60));
+    expect(
+      await tester.marked(
+        Rect.fromCenter(center: const Offset(200, 150), width: 16, height: 16),
+      ),
+      0,
+    );
+    expect(
+      await tester.marked(
+        Rect.fromCenter(center: const Offset(200, 150), width: 30, height: 30),
+      ),
+      await tester.marked(everything),
+    );
+
+    driver.paint.hover(null);
+    await tester.pump();
+    expect(await tester.marked(everything), 0);
   });
 }

@@ -364,6 +364,66 @@ void main() {
       expect(canvas.zoom, 3);
     });
 
+    test('a scroll does not move the picture under a stroke', () {
+      final canvas = _canvas(tool: FakeTool())
+        ..down(1, _center)
+        ..scroll(_center, const Offset(0, -500));
+      expect(canvas.zoom, 1);
+      canvas
+        ..up(1)
+        ..scroll(_center, const Offset(0, -500));
+      expect(canvas.zoom, moreOrLessEquals(1.15));
+    });
+
+    test('a pinch that comes in shares is one gesture until it rests', () {
+      final canvas = _canvas(tool: FakeTool());
+      expect(canvas.scaleBy(const Offset(100, 200), 2), isTrue);
+      expect(canvas.scaleBy(const Offset(100, 200), 2.5), isTrue);
+      expect(canvas.zoom, greaterThan(3));
+      expect(
+        canvas.view.value!.toSource(const Offset(100, 200)),
+        offsetMoreOrLessEquals(const Offset(200, 300)),
+      );
+      canvas.advance(const Duration(milliseconds: 100));
+      expect(canvas.zoom, moreOrLessEquals(5));
+      canvas.settle();
+      expect(canvas.zoom, 3);
+      expect(canvas.needsFrames.value, isFalse);
+    });
+
+    test('the tool may take it, and hears its end once', () {
+      final tool = FakeTool(takesTransform: true);
+      final canvas = _canvas(tool: tool)
+        ..scaleBy(_center, 1.1)
+        ..scaleBy(_center, 1.1)
+        ..settle();
+      expect(canvas.zoom, 1);
+      expect(tool.log.where((line) => !line.endsWith('ms')), [
+        'view',
+        'transform',
+        'transform end',
+      ]);
+
+      // A pointer ends it before it is told of itself.
+      tool.log.clear();
+      canvas
+        ..scaleBy(_center, 1.1)
+        ..down(1, _center);
+      expect(tool.log, ['transform', 'transform end', 'down 1']);
+      canvas.settle();
+      expect(tool.log.last, 'down 1');
+    });
+
+    test('a pinch of no size, or under a stroke, is none', () {
+      final canvas = _canvas(tool: FakeTool());
+      for (final scale in [0.0, -1.0, double.nan, double.infinity]) {
+        expect(canvas.scaleBy(_center, scale), isFalse);
+      }
+      canvas.down(1, _center);
+      expect(canvas.scaleBy(_center, 2), isFalse);
+      expect(canvas.zoom, 1);
+    });
+
     test('the tool may take a scroll', () {
       final canvas = _canvas(tool: FakeTool(takesScroll: true))
         ..scroll(_center, const Offset(0, -500));

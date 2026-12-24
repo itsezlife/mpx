@@ -312,8 +312,8 @@ void main() {
     expect(paint.value.paint, isNull);
   });
 
-  test('a stroke goes on when only the bars move, and ends when the picture '
-      'does', () {
+  test('a stroke goes on when only the bars move, and is kept as it is when '
+      'the picture does', () {
     driver.drag(const Offset(100, 150), const Offset(200, 150));
     final view = PaintDriver.view();
     paint.viewChanged(
@@ -326,9 +326,112 @@ void main() {
     );
     expect(driver.items, hasLength(1));
 
+    final drawn = driver.stroke;
     paint.viewChanged(PaintDriver.view(zoom: 2));
-    expect(driver.items, isEmpty);
-    expect(driver.events, isEmpty);
+    expect(driver.items, [drawn]);
+    expect(driver.steps, 1);
+
+    // The finger has another place of the picture under it now.
+    driver
+      ..move(const Offset(300, 150))
+      ..up(const Offset(300, 150));
+    expect(driver.items, [drawn]);
+    expect(driver.steps, 1);
+    driver.tap(const Offset(100, 150));
+    expect(driver.items, hasLength(2));
+  });
+
+  test(
+    'a finger that only came down leaves nothing when the picture moves',
+    () {
+      driver.down(const Offset(100, 150));
+      paint.viewChanged(PaintDriver.view(zoom: 2));
+      driver.up(const Offset(100, 150));
+      expect(driver.items, isEmpty);
+      expect(driver.events, isEmpty);
+    },
+  );
+
+  test('a shape being drawn, and one being moved, are kept when the picture '
+      'moves', () {
+    on(PaintPolicy.$Desktop);
+    paint.chooseShape(PaintShapeKind.rectangle);
+    driver.drag(const Offset(100, 150), const Offset(200, 220));
+    final drawn = driver.items.single;
+    paint.viewChanged(PaintDriver.view(zoom: 2));
+    expect(driver.items, [drawn]);
+    expect(paint.value.shape, drawn);
+    driver.up();
+
+    paint.viewChanged(PaintDriver.view());
+    driver.drag(const Offset(150, 185), const Offset(180, 185));
+    final moved = driver.items.single;
+    expect(moved, isNot(drawn));
+    paint.viewChanged(PaintDriver.view(zoom: 2));
+    expect(driver.items, [moved]);
+    expect(driver.steps, 2);
+    driver.up();
+    expect(driver.steps, 2);
+  });
+
+  test('a stroke that ends by itself is there at once when the picture '
+      'moves', () {
+    paint.setBrush(PaintBrush.arrow);
+    driver.draw(const Offset(100, 150), const Offset(200, 150));
+    expect(driver.steps, 0);
+    paint.viewChanged(PaintDriver.view(zoom: 2));
+    expect(driver.steps, 1);
+    expect(driver.stroke.brush, PaintBrush.arrow);
+  });
+
+  group('under a mouse the brush is shown where it would draw', () {
+    void hover(Offset? at) => paint.hover(
+      at == null ? null : CanvasPointer(1, at, kind: PointerDeviceKind.mouse),
+    );
+    setUp(() => on(PaintPolicy.$Desktop));
+
+    test('as wide as its line on the screen, at every size and zoom', () {
+      hover(const Offset(120, 180));
+      paint.setSize(1);
+      expect(
+        paint.brushMark.value,
+        Rect.fromCenter(center: const Offset(120, 180), width: 25, height: 25),
+      );
+      paint.viewChanged(PaintDriver.view(zoom: 2));
+      expect(paint.brushMark.value!.width, closeTo(25, 0.01));
+      paint.setSize(0);
+      expect(paint.brushMark.value!.width, closeTo(1, 0.01));
+    });
+
+    test('goes along with the stroke, and away with the mouse', () {
+      hover(const Offset(120, 180));
+      driver.down(const Offset(120, 180), kind: PointerDeviceKind.mouse);
+      driver.move(const Offset(160, 180), kind: PointerDeviceKind.mouse);
+      expect(paint.brushMark.value!.center, const Offset(160, 180));
+      driver.up(const Offset(160, 180));
+      hover(null);
+      expect(paint.brushMark.value, isNull);
+      hover(const Offset(10, 10));
+      paint.viewChanged(null);
+      expect(paint.brushMark.value, isNull);
+    });
+
+    test('not for a finger, nor where a shape is chosen or selected', () {
+      hover(const Offset(120, 180));
+      driver.tap(const Offset(120, 180));
+      expect(paint.brushMark.value, isNull);
+
+      hover(const Offset(120, 180));
+      expect(paint.brushMark.value, isNotNull);
+      paint.chooseShape(PaintShapeKind.star);
+      expect(paint.brushMark.value, isNull);
+      paint
+        ..disarmShape()
+        ..addShape(PaintShapeKind.star);
+      expect(paint.brushMark.value, isNull);
+      paint.releaseShape();
+      expect(paint.brushMark.value, isNotNull);
+    });
   });
 
   test('without a canvas pointers are not taken', () {
