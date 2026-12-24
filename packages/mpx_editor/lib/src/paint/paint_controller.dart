@@ -1196,7 +1196,10 @@ final class PaintController
       case (PaintHandle.turn || PaintHandle.point, _) when box != null:
         about = view.toCanvas(Offset(box.center.x, box.center.y));
         Offset wayIn(PaintShape shape) =>
-            view.toCanvas(PaintShapeEdit.handles(shape)[handle]!) - about;
+            switch (PaintShapeEdit.handles(shape)[handle]) {
+              final at? => view.toCanvas(at) - about,
+              null => Offset.zero,
+            };
         upright = wayIn(
           PaintShapeEdit.turn(
             shape,

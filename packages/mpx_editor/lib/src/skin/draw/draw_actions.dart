@@ -93,10 +93,11 @@ final class EditorDrawActions {
   }
 
   // On the screen.
-  static Rect _placeOf(BuildContext context) {
-    final button = context.findRenderObject()! as RenderBox;
-    return button.localToGlobal(Offset.zero) & button.size;
-  }
+  static Rect _placeOf(BuildContext context) => switch (context
+      .findRenderObject()) {
+    final RenderBox button => button.localToGlobal(Offset.zero) & button.size,
+    _ => Rect.zero,
+  };
 
   /// Adds a text and types into it. While the last one is empty it is that
   /// one: a burst of taps is one text.

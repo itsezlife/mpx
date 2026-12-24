@@ -309,6 +309,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
             maxSide: brief.workingSide,
             content: _content,
             plays: _canMove,
+            rest: (policy.videoHere ?? VideoEditPolicy.$Android).frameRest,
           ),
         );
     }

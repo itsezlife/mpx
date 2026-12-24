@@ -19,6 +19,7 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 /// | [clickSlop] | no click | no click | 10 |
 /// | [keepsQualityOpen] | no | no | yes |
 /// | [previewLength] | 5 s | 15 s | 15 s |
+/// | [frameRest] | 400 ms | 400 ms | 400 ms |
 /// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 | as iOS |
 ///
 /// macOS has [$Desktop]. Elsewhere a video is not edited.
@@ -42,6 +43,7 @@ final class VideoEditPolicy {
     this.clickSlop,
     this.keepsQualityOpen = false,
     this.previewLength = const Duration(seconds: 5),
+    this.frameRest = const Duration(milliseconds: 400),
     this.ladder = VideoLadder.$Android,
   });
 
@@ -154,6 +156,11 @@ final class VideoEditPolicy {
   /// show none. See `VideoQualityPreview`.
   final Duration? previewLength;
 
+  /// How long a paused video stands on a frame before that is read for the
+  /// colours, while none are changed yet: read at every stop of a finger on
+  /// the timeline, it would take the decoder from the seeks.
+  final Duration frameRest;
+
   /// The quality steps.
   final VideoLadder ladder;
 
@@ -180,6 +187,7 @@ final class VideoEditPolicy {
     bool? keepsQualityOpen,
     Duration? previewLength,
     bool withoutPreview = false,
+    Duration? frameRest,
     VideoLadder? ladder,
   }) => VideoEditPolicy(
     minTrim: minTrim ?? this.minTrim,
@@ -198,6 +206,7 @@ final class VideoEditPolicy {
     clickSlop: withoutClick ? null : clickSlop ?? this.clickSlop,
     keepsQualityOpen: keepsQualityOpen ?? this.keepsQualityOpen,
     previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
+    frameRest: frameRest ?? this.frameRest,
     ladder: ladder ?? this.ladder,
   );
 
@@ -220,6 +229,7 @@ final class VideoEditPolicy {
       other.clickSlop == clickSlop &&
       other.keepsQualityOpen == keepsQualityOpen &&
       other.previewLength == previewLength &&
+      other.frameRest == frameRest &&
       other.ladder == ladder;
 
   @override
@@ -240,6 +250,7 @@ final class VideoEditPolicy {
     clickSlop,
     keepsQualityOpen,
     previewLength,
+    frameRest,
     ladder,
   );
 }

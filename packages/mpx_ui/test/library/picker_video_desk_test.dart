@@ -68,7 +68,7 @@ void main() {
     for (final (policy, expected) in [
       (preset, VideoEditPolicy.$IOS),
       (
-        preset.copyWith(video: VideoEditPolicy.$Desktop),
+        preset.copyWith(video: () => VideoEditPolicy.$Desktop),
         VideoEditPolicy.$Desktop,
       ),
     ]) {

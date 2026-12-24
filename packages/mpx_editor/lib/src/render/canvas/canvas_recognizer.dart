@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
 
 /// Hands the pointers of the canvas to its controller, and wins the gesture
@@ -98,10 +99,8 @@ final class CanvasRecognizer extends OneSequenceGestureRecognizer {
         : null,
     isSecondary: event.buttons & kSecondaryButton != 0,
     isConstrained: HardwareKeyboard.instance.isShiftPressed,
-    isStretching: switch (defaultTargetPlatform) {
-      TargetPlatform.macOS ||
-      TargetPlatform.iOS => HardwareKeyboard.instance.isMetaPressed,
-      _ => HardwareKeyboard.instance.isControlPressed,
-    },
+    isStretching: EditEnvironment.hasAppleKeys
+        ? HardwareKeyboard.instance.isMetaPressed
+        : HardwareKeyboard.instance.isControlPressed,
   );
 }

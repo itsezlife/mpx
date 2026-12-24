@@ -123,12 +123,15 @@ final class EditSurfaceLayout$Window extends EditSurfaceLayout {
         fit: StackFit.expand,
         children: [
           regions.canvas,
-          if (controls != null && (metrics.panel?.extent ?? 0) > 0)
+          if ((controls, metrics.panel?.extent) case (
+            final controls?,
+            final extent?,
+          ) when extent > 0)
             floating(
               open,
               controls,
               bottom: _barsOf(metrics, 0) + gap,
-              height: metrics.panel!.extent,
+              height: extent,
             ),
           if (top != null)
             Positioned(

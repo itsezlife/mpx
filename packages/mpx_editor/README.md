@@ -407,7 +407,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 
 // The cover stays where it was when the play handle moves.
 EditPolicy change(EditPolicy preset) => preset.copyWith(
-  video: VideoEditPolicy.$Desktop.copyWith(coversByHead: false),
+  video: () => VideoEditPolicy.$Desktop.copyWith(coversByHead: false),
 );
 
 // A wider timeline, and a cover that flies slower.

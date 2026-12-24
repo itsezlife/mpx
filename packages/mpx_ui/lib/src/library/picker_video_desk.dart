@@ -260,7 +260,8 @@ final class PickerVideoDesk extends ChangeNotifier {
         onNotice(EditNotice$NotOpened(error));
       }
     }
-    if (session == null || _cancellation.isCancelled) {
+    final video = session?.video;
+    if (session == null || video == null || _cancellation.isCancelled) {
       session?.dispose();
       _opened.complete(false);
       _release();
@@ -268,7 +269,6 @@ final class PickerVideoDesk extends ChangeNotifier {
       return;
     }
     _session = session;
-    final video = session.video!;
     _savedRecipe = session.recipe.value;
     _savedStep = video.chosenStep;
     _controls = EditVideoControls.of(session, onNotice: onNotice, slots: slots);
@@ -337,10 +337,11 @@ final class PickerVideoDesk extends ChangeNotifier {
   // --- While it is open -------------------------------------------------------
 
   void _follow({bool isNews = false}) {
+    if (_isDisposed) return;
     final session = _session;
-    if (session == null || _isDisposed) return;
-    final recipe = session.recipe.value!;
-    final video = session.video!;
+    final recipe = session?.recipe.value;
+    final video = session?.video;
+    if (session == null || recipe == null || video == null) return;
     final value = video.value;
     final size = _isInTool && _size != null ? _size : EditFrame.of(recipe).size;
     final shown = (

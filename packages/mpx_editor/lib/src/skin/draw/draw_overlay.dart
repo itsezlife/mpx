@@ -307,7 +307,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
         if (_policy.showsAll &&
             index > 0 &&
             _isLook(command) != _isLook(menu.commands[index - 1]))
-          const EditorMenuEntry$Separator(),
+          const EditorMenuEntry.separator(),
         ..._entriesOf(command),
       ],
     ];
@@ -334,7 +334,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
       required bool isChecked,
       required VoidCallback set,
       EditorGlyph? glyph,
-    }) => EditorMenuEntry$Item(
+    }) => EditorMenuEntry.item(
       label: label,
       glyph: glyph,
       isChecked: isChecked,
@@ -348,7 +348,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
     final sign = showsAll ? glyphs.ofCommand(command) : null;
     final direction = Directionality.of(context);
     List<EditorMenuEntry> group(List<EditorMenuEntry> entries) => [
-      EditorMenuEntry$Group(label: label, glyph: sign, entries: entries),
+      EditorMenuEntry.group(label: label, glyph: sign, entries: entries),
     ];
     return switch (command) {
       EntityCommand.style => (showsAll ? _asTheyAre : group)([
@@ -369,7 +369,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
           ),
       ]),
       EntityCommand.align when showsAll => [
-        EditorMenuEntry$Item(
+        EditorMenuEntry.item(
           label: label,
           semantics: '$label, ${labels.nameOfAlign(text.align)}',
           glyph: glyphs.ofAlign(text.align, direction),
@@ -387,7 +387,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
           ),
       ]),
       _ => [
-        EditorMenuEntry$Item(
+        EditorMenuEntry.item(
           label: label,
           glyph: sign,
           shortcut: switch (command) {

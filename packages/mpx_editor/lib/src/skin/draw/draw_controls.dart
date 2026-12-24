@@ -59,15 +59,15 @@ class EditorDrawControls extends StatelessWidget {
         listenable: paint,
         entries: () => [
           for (final kind in shapes)
-            EditorMenuEntry$Item(
+            EditorMenuEntry.item(
               label: labels.nameOfShape(kind),
               glyph: glyphs.ofShape(kind, isFilled: paint.value.fillsShapes),
               onChosen: () => actions.takeShape(kind),
               onHeld: policy.holdsToFill ? turnFill : null,
             ),
-          if (policy.showsAll) const EditorMenuEntry$Separator(),
+          if (policy.showsAll) const EditorMenuEntry.separator(),
           if (!policy.holdsToFill)
-            EditorMenuEntry$Item(
+            EditorMenuEntry.item(
               label: labels.filled,
               glyph: glyphs.filled,
               isChecked: paint.value.fillsShapes,
@@ -75,9 +75,9 @@ class EditorDrawControls extends StatelessWidget {
               onChosen: turnFill,
             ),
           if (paint.value.shape != null) ...[
-            if (policy.showsAll) const EditorMenuEntry$Separator(),
+            if (policy.showsAll) const EditorMenuEntry.separator(),
             if (paint.policy.duplicate != null)
-              EditorMenuEntry$Item(
+              EditorMenuEntry.item(
                 label: labels.duplicate,
                 glyph: glyphs.duplicate,
                 shortcut: EditShortcut.duplicate.nameIn(
@@ -85,7 +85,7 @@ class EditorDrawControls extends StatelessWidget {
                 ),
                 onChosen: paint.duplicateShape,
               ),
-            EditorMenuEntry$Item(
+            EditorMenuEntry.item(
               label: labels.delete,
               glyph: glyphs.delete,
               shortcut: EditShortcut.delete.nameIn(surface.policy.shortcuts),
@@ -543,7 +543,7 @@ class _TextRow extends StatelessWidget {
         entries: () => [
           for (final (index, MapEntry(:key, :value))
               in entities.policy.typefaces.all.entries.indexed)
-            EditorMenuEntry$Item(
+            EditorMenuEntry.item(
               label: labels.nameOfTypeface(key, index: index),
               style: EditorDrawControls.lettersOf(value),
               isChecked: actions.text.typeface == key,

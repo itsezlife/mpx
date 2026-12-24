@@ -75,13 +75,15 @@ class EditorMenu extends StatefulWidget {
   /// Where the widget of [context] lies in the surface; null before it is
   /// laid out.
   static Rect? anchorOf(BuildContext context) {
-    final button = context.findRenderObject();
     final surface = Overlay.of(context).context.findRenderObject();
-    if (button is! RenderBox || !button.hasSize || surface == null) return null;
-    return MatrixUtils.transformRect(
-      button.getTransformTo(surface),
-      Offset.zero & button.size,
-    );
+    return switch (context.findRenderObject()) {
+      final RenderBox button when button.hasSize && surface != null =>
+        MatrixUtils.transformRect(
+          button.getTransformTo(surface),
+          Offset.zero & button.size,
+        ),
+      _ => null,
+    };
   }
 
   /// What the device's edges and the keyboard take of the surface.
@@ -93,8 +95,6 @@ class EditorMenu extends StatefulWidget {
           : viewPadding.bottom,
     );
   }
-
-  static const EditorGlyph _check = EditorGlyph.icon(Icons.check_rounded);
 
   /// What can be chosen.
   final List<EditorMenuEntry> entries;
@@ -184,8 +184,10 @@ class _EditorMenuState extends State<EditorMenu> {
   // [line] is the one that was chosen.
   void _openGroup(int index, BuildContext line) {
     if (_isOver || _group == index) return;
-    if (widget.opensBeside) {
-      final box = line.findRenderObject()! as RenderBox;
+    if ((widget.opensBeside, line.findRenderObject()) case (
+      true,
+      final RenderBox box,
+    )) {
       final place = MatrixUtils.transformRect(
         box.getTransformTo(context.findRenderObject()),
         Offset.zero & box.size,
@@ -281,9 +283,7 @@ class _EditorMenuState extends State<EditorMenu> {
                           _Line(
                             label: way.label,
                             semantics: widget.back,
-                            leading: const EditorGlyph.icon(
-                              Icons.arrow_back_rounded,
-                            ),
+                            leading: tokens.backSign,
                             tokens: tokens,
                             extent: widget.rowExtent,
                             isDimmed: true,
@@ -319,8 +319,10 @@ class _EditorMenuState extends State<EditorMenu> {
   }) {
     final tokens = widget.tokens;
     final checksAtStart = widget.check == EditorMenuCheck.start;
-    bool canBeOn(EditorMenuEntry entry) =>
-        entry is EditorMenuEntry$Item && entry.isChecked != null;
+    bool canBeOn(EditorMenuEntry entry) => switch (entry) {
+      EditorMenuEntry$Item(isChecked: _?) => true,
+      _ => false,
+    };
     // Where one has a glyph or a check, the words of all stand in line.
     final hasLeading =
         !isRow &&
@@ -336,9 +338,10 @@ class _EditorMenuState extends State<EditorMenu> {
     final hasTrailing =
         !isRow &&
         entries.any(
-          (entry) =>
-              entry is EditorMenuEntry$Group ||
-              !checksAtStart && canBeOn(entry),
+          (entry) => switch (entry) {
+            EditorMenuEntry$Group() => true,
+            _ => !checksAtStart && canBeOn(entry),
+          },
         );
     // The pointer on another line puts the group beside the menu away.
     Widget hovers(int index, Widget child, {required bool isGroup}) =>
@@ -351,7 +354,7 @@ class _EditorMenuState extends State<EditorMenu> {
               child: child,
             ),
           );
-    const check = EditorMenu._check;
+    final check = tokens.checkSign;
     Widget build(EditorMenuEntry entry, int index) => switch (entry) {
       EditorMenuEntry$Item(:final label, :final glyph, :final isChecked) =>
         _Line(
@@ -387,9 +390,7 @@ class _EditorMenuState extends State<EditorMenu> {
           label: label,
           leading: hasLeading ? glyph : null,
           keepsRoom: keepsRoom,
-          trailing: hasTrailing
-              ? const EditorGlyph.icon(Icons.chevron_right_rounded)
-              : null,
+          trailing: hasTrailing ? tokens.groupSign : null,
           hasTrailing: hasTrailing,
           isTrailingDimmed: true,
           tokens: tokens,
@@ -432,7 +433,10 @@ class _EditorMenuState extends State<EditorMenu> {
           child: hovers(
             index,
             build(entry, index),
-            isGroup: entry is EditorMenuEntry$Group,
+            isGroup: switch (entry) {
+              EditorMenuEntry$Group() => true,
+              _ => false,
+            },
           ),
         ),
     ];
@@ -516,9 +520,9 @@ class _Turns extends StatelessWidget {
                 ),
                 child: Center(
                   child: EditorGlyphView(
-                    EditorMenu._check,
+                    tokens.checkSign,
                     color: tokens.foreground,
-                    size: tokens.checkExtent * 0.7,
+                    size: tokens.checkSignExtent,
                   ),
                 ),
               ),
@@ -611,7 +615,7 @@ class _Line extends StatelessWidget {
                     ] else if (leading case final leading?) ...[
                       EditorGlyphView(
                         leading,
-                        color: leading == EditorMenu._check
+                        color: leading == tokens.checkSign
                             ? tokens.checked ?? color
                             : color,
                         size: glyph,
@@ -634,17 +638,18 @@ class _Line extends StatelessWidget {
                       SizedBox(width: gap),
                       SizedBox.square(
                         dimension: glyph,
-                        child: trailing == null
-                            ? null
-                            : EditorGlyphView(
-                                trailing!,
-                                size: glyph,
-                                color: isTrailingDimmed
-                                    ? tokens.dimmed
-                                    : trailing == EditorMenu._check
-                                    ? tokens.checked ?? tokens.foreground
-                                    : tokens.foreground,
-                              ),
+                        child: switch (trailing) {
+                          final trailing? => EditorGlyphView(
+                            trailing,
+                            size: glyph,
+                            color: isTrailingDimmed
+                                ? tokens.dimmed
+                                : trailing == tokens.checkSign
+                                ? tokens.checked ?? tokens.foreground
+                                : tokens.foreground,
+                          ),
+                          null => null,
+                        },
                       ),
                     ],
                   ],

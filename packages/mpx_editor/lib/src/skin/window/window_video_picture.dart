@@ -10,6 +10,13 @@ import 'package:mpx_editor/src/video/video.dart';
 /// Where the picture of [surface] lies in it, for what a window has over a
 /// video.
 extension type EditorWindowVideoPlace(EditSurfaceController surface) {
+  /// The video under edit; what a window has over a video is there only with
+  /// one.
+  VideoEditController get video => switch (surface.session.video) {
+    final video? => video,
+    null => throw StateError('The session edits no video.'),
+  };
+
   Listenable? get _changes => surface.value.mode == EditMode.crop
       ? surface.session.crop.scene
       : surface.canvas?.view;
@@ -48,7 +55,7 @@ class _EditorWindowVideoPictureState extends State<EditorWindowVideoPicture> {
   // The pointer that may still become a click, and where it came down.
   (int, Offset)? _press;
 
-  VideoEditController get _video => widget.surface.session.video!;
+  VideoEditController get _video => _place.video;
   EditorWindowVideoPlace get _place => EditorWindowVideoPlace(widget.surface);
 
   void _down(PointerDownEvent event) {

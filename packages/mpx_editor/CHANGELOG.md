@@ -16,6 +16,11 @@
   (`EditorPressTokens.$IOS`).
 - **Breaking:** `EditorPress.shape` (`EditorPressShape`: a circle with its
   radius, a row, a word) is in place of `radius` and `fills`.
+- `EditorMenuEntry` has a constructor per entry (`EditorMenuEntry.item`,
+  `.group`, `.separator`, `.text`, `.custom`), and the signs of a menu are
+  `EditorPopoverTokens.checkSign`, `backSign` and `groupSign`.
+- `ColorTokens.picker` (`ColorPickerTokens`): the sizes and signs of the colour
+  sheet.
 - `EditorPressTokens.builder`: a host's own press effect in every button, menu
   and sheet of the editor.
 - **Breaking:** `EditorPressTokens.ripple` is never null.
@@ -36,7 +41,10 @@
   `EditorMotion.cover`, the parts the `EditorWindowVideo…` widgets.
 - `VideoEditPolicy.$Desktop`, with `leastKept`, `handleInside`, `handleShare`,
   `movesRange`, `coversByHead`, `clickSlop` and `keepsQualityOpen`; and
-  `EditPolicy.video` for a behaviour of your own.
+  `EditPolicy.video` for a behaviour of your own (`copyWith(video: () => ...)`,
+  where null is the preset again).
+- `VideoEditPolicy.frameRest`: how long a paused video stands before its frame
+  is read, 400 ms.
 - `VideoEditController.togglePlay`, `stepChoices` and `VideoCoverMotion`.
 - `EditorVideoTimeline` and `EditorVideoTrackView` are public.
 - **Breaking:** macOS edits videos with `VideoEditPolicy.$Desktop`, and there a

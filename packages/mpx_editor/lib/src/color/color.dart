@@ -11,6 +11,7 @@ export 'color_memory.dart';
 export 'color_palette.dart';
 export 'color_picker_controller.dart';
 export 'color_picker_sheet.dart';
+export 'color_picker_tokens.dart';
 export 'color_samples.dart';
 export 'color_space.dart';
 export 'color_tokens.dart';

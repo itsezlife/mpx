@@ -6,7 +6,11 @@ abstract final class EditorFocus {
   /// heard where they were: a scope that has the focus by itself keeps it, or
   /// the editor would not hear its shortcuts any more.
   static void letGo() {
-    final focus = FocusManager.instance.primaryFocus;
-    if (focus is! FocusScopeNode) focus?.unfocus();
+    switch (FocusManager.instance.primaryFocus) {
+      case null || FocusScopeNode():
+        break;
+      case final focus:
+        focus.unfocus();
+    }
   }
 }

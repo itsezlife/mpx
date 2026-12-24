@@ -446,10 +446,10 @@ class _FieldState extends State<_Field>
     );
   }
 
-  Color _colorOf(EntityTextFormat format) =>
-      widget.text.text.isEmpty && !widget.framesHint
-      ? _emptyColor
-      : format.style.color!;
+  Color _colorOf(EntityTextFormat format) => switch (format.style.color) {
+    final color? when widget.framesHint || widget.text.text.isNotEmpty => color,
+    _ => _emptyColor,
+  };
 
   Widget _editable(EntityTextFormat format, double caret) {
     final color = _colorOf(format);

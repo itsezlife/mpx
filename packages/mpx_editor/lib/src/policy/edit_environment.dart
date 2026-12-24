@@ -100,6 +100,13 @@ final class EditEnvironment {
     input: EditInputClass.forPlatform(defaultTargetPlatform),
   );
 
+  /// Whether the keyboard is an Apple system's, where Cmd is what Ctrl is
+  /// elsewhere; in a browser that of the system under it.
+  static bool get hasAppleKeys => switch (defaultTargetPlatform) {
+    TargetPlatform.macOS || TargetPlatform.iOS => true,
+    _ => false,
+  };
+
   /// The platform.
   final EditPlatform platform;
 

@@ -59,9 +59,10 @@ final class EditorVideoTimeline implements EditorVideoTrackSource {
   };
 
   @override
-  bool get isPlaying =>
-      video.value.phase is! VideoEditPhase$Dragging &&
-      video.surface.state.value.playing;
+  bool get isPlaying => switch (video.value.phase) {
+    VideoEditPhase$Dragging() => false,
+    _ => video.surface.state.value.playing,
+  };
 
   @override
   List<EditorTrackHandle> get handles {

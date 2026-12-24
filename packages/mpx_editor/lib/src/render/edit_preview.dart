@@ -28,7 +28,7 @@ sealed class EditPreview extends ChangeNotifier {
       motion = PreviewMotion(isHeld: !plays);
 
   /// Shows [recipe] over the video on [surface], which stays its maker's; see
-  /// [EditPreview$Video] and, for [plays], [load].
+  /// [EditPreview$Video] and, for [plays], [load]. [rest] is `VideoEditPolicy.frameRest`.
   factory EditPreview.video(
     VideoSurface surface, {
     required EditRecipe recipe,
@@ -36,6 +36,7 @@ sealed class EditPreview extends ChangeNotifier {
     RenderContent content,
     PaintRaster? paintRaster,
     bool plays,
+    Duration rest,
   }) = EditPreview$Video._;
 
   /// Reads [source] at no more than [maxSide] pixels on its longer side, and
@@ -203,7 +204,7 @@ final class EditPreview$Photo extends EditPreview {
 /// A video whose colours were never changed is the surface alone: nothing is
 /// drawn twice, and nothing can differ. The frame is read all the same, to be
 /// there for the first move of a slider: the first one at once, one that comes
-/// after a seek or a pause once the surface has stood on it for [_rest].
+/// after a seek or a pause once the surface has stood on it for a rest.
 final class EditPreview$Video extends EditPreview {
   EditPreview$Video._(
     this.surface, {
@@ -212,7 +213,9 @@ final class EditPreview$Video extends EditPreview {
     RenderContent content = const RenderContent(),
     PaintRaster? paintRaster,
     super.plays = true,
-  }) : super._(recipe) {
+    Duration rest = const Duration(milliseconds: 400),
+  }) : _rest = rest,
+       super._(recipe) {
     _over = EditPicture(
       LoadedSource(image: _nothing(), size: sourceSize),
       pixels: sourceSize.within(math.max(1, maxSide)),
@@ -249,9 +252,8 @@ final class EditPreview$Video extends EditPreview {
   _FrameRequest? _request;
   Object? _readFailure;
 
-  // A frame nothing needs yet waits for this: read at every stop of a finger
-  // on the timeline, it would take the decoder from the seeks.
-  static const Duration _rest = Duration(milliseconds: 400);
+  // A frame nothing needs yet waits for this.
+  final Duration _rest;
   Timer? _resting;
   bool _hasStood = false;
 

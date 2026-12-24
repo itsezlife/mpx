@@ -335,10 +335,11 @@ final class VideoQualityPreview
   void _lookAiming(VideoTrim range, VideoSurface excerpt) {
     if (++_waited > _patience) return stop();
     if (_isOver(range, excerpt)) {
-      return _comesRound(range) &&
-              excerpt.state.value is! VideoSurfaceState$Failed
-          ? _waitForOriginal(excerpt)
-          : stop();
+      return switch (excerpt.state.value) {
+        VideoSurfaceState$Failed() => stop(),
+        _ when _comesRound(range) => _waitForOriginal(excerpt),
+        _ => stop(),
+      };
     }
     final (at, seen) = (_at, _lastSeen);
     final playing = _video.surface.state.value.playing;
@@ -348,7 +349,12 @@ final class VideoQualityPreview
     if (playing && seen != null && at <= seen) {
       return _waitForOriginal(excerpt);
     }
-    if (excerpt.state.value is! VideoSurfaceState$Ready) return;
+    switch (excerpt.state.value) {
+      case VideoSurfaceState$Ready():
+        break;
+      case VideoSurfaceState$Loading() || VideoSurfaceState$Failed():
+        return;
+    }
     final target = _target;
     if (target == null || playing != _isForPlaying) {
       return _aim(range, excerpt);

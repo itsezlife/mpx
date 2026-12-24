@@ -811,7 +811,7 @@ final class PickerEditor {
           scenario.frame.isLocked ||
           policy.session.videoHere != VideoEditPolicy.$Desktop
       ? policy
-      : policy.copyWith(video: VideoEditPolicy.$IOS);
+      : policy.copyWith(video: () => VideoEditPolicy.$IOS);
 
   EditSession _sessionOver(EditItem item, MediaKey key, EditPolicy policy) {
     final last = _results.value[key];

@@ -203,7 +203,7 @@ class EditorCropRatios extends StatelessWidget {
         listenable: crop,
         entries: () => [
           for (final ratio in crop.ratios)
-            EditorMenuEntry$Item(
+            EditorMenuEntry.item(
               label: labels.nameOfRatio(ratio),
               isChecked: _isOn(crop, ratio),
               // The one that is on would fit the frame anew.

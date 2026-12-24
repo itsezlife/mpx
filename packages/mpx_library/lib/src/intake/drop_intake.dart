@@ -125,11 +125,11 @@ final class DropOffer {
       listEquals(other.items, items);
 
   @override
-  int get hashCode => Object.hash(
-    Object.hashAll(types),
-    hasFiles,
-    items == null ? null : Object.hashAll(items!),
-  );
+  int get hashCode =>
+      Object.hash(Object.hashAll(types), hasFiles, switch (items) {
+        final items? => Object.hashAll(items),
+        null => null,
+      });
 
   @override
   String toString() =>

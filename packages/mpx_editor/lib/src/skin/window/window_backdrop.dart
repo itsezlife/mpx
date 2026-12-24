@@ -22,20 +22,19 @@ class EditorBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = look.tokens.window.backdrop;
     final share = EditOpening.of(context) ?? kAlwaysCompleteAnimation;
+    final end = switch (Theme.of(context).brightness) {
+      Brightness.dark => tokens.tint,
+      Brightness.light => tokens.tintOverLight,
+    };
     return TweenAnimationBuilder(
-      tween: ColorTween(
-        end: switch (Theme.of(context).brightness) {
-          Brightness.dark => tokens.tint,
-          Brightness.light => tokens.tintOverLight,
-        },
-      ),
+      tween: ColorTween(end: end),
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
           : look.motion.backdrop,
       builder: (context, tint, _) => ListenableBuilder(
         listenable: share,
         builder: (context, _) =>
-            _Blurred(share: share.value, tint: tint!, tokens: tokens),
+            _Blurred(share: share.value, tint: tint ?? end, tokens: tokens),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/crop/crop.dart';
+import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
@@ -44,7 +45,7 @@ class _EditorWindowVideoTimelineState extends State<EditorWindowVideoTimeline>
   late VideoCoverMotion _cover;
   Duration _last = Duration.zero;
 
-  VideoEditController get _video => widget.surface.session.video!;
+  VideoEditController get _video => _place.video;
   EditorWindowVideoPlace get _place => EditorWindowVideoPlace(widget.surface);
 
   @override
@@ -105,11 +106,18 @@ class _EditorWindowVideoTimelineState extends State<EditorWindowVideoTimeline>
 
   // The window and the picture in it, from the top left corner of [context].
   (Rect, Rect?)? _placesFrom(BuildContext context) {
-    final box = context.findRenderObject();
-    final window = widget.surface.place?.findRenderObject();
-    if (box is! RenderBox || window is! RenderBox || !window.hasSize) {
-      return null;
-    }
+    final both = switch ((
+      context.findRenderObject(),
+      widget.surface.place?.findRenderObject(),
+    )) {
+      (final RenderBox box, final RenderBox window) when window.hasSize => (
+        box,
+        window,
+      ),
+      _ => null,
+    };
+    if (both == null) return null;
+    final (box, window) = both;
     final shift = -box.localToGlobal(Offset.zero, ancestor: window);
     return (
       (Offset.zero & window.size).shift(shift),
@@ -262,7 +270,7 @@ class _CoverPainter extends CustomPainter {
   }) : super(
          repaint: Listenable.merge([
            surface.session.video,
-           surface.session.video!.strip,
+           EditorWindowVideoPlace(surface).video.strip,
            cover,
          ]),
        );
@@ -274,7 +282,11 @@ class _CoverPainter extends CustomPainter {
   /// The window, and the picture in it, in the painter's coordinates.
   final (Rect, Rect?)? Function() places;
 
-  VideoEditController get _video => surface.session.video!;
+  VideoEditController get _video => EditorWindowVideoPlace(surface).video;
+  EditPreview get _preview => switch (surface.session.preview) {
+    final preview? => preview,
+    null => throw StateError('The session has not loaded.'),
+  };
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -324,7 +336,7 @@ class _CoverPainter extends CustomPainter {
 
   // With the shape of the result, on the dot and inside the window.
   Rect _bubbleOver(double x, Rect? window) {
-    final frame = surface.session.preview!.frame.size;
+    final frame = _preview.frame.size;
     final size = frame * (tokens.bubble / frame.longestSide);
     final left = x - size.width / 2;
     return Rect.fromLTWH(
@@ -373,7 +385,7 @@ class _CoverPainter extends CustomPainter {
       ..clipPath(_shapeOf(rect))
       ..drawRect(rect, Paint()..color = tokens.track.empty)
       ..translate(rect.left, rect.top);
-    final preview = surface.session.preview!;
+    final preview = _preview;
     if (cover.frame?.image case final image?) {
       canvas.save();
       preview.frame.apply(canvas, rect.size);

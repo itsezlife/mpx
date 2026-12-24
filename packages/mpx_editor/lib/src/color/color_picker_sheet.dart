@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color_labels.dart';
 import 'package:mpx_editor/src/color/color_painting.dart';
 import 'package:mpx_editor/src/color/color_picker_controller.dart';
+import 'package:mpx_editor/src/color/color_picker_tokens.dart';
 import 'package:mpx_editor/src/color/color_space.dart';
 import 'package:mpx_editor/src/color/color_tokens.dart';
 import 'package:mpx_editor/src/surface/editor_focus.dart';
@@ -156,7 +157,7 @@ class ColorPickerSheet extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: controller,
     builder: (context, state, _) => Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: tokens.picker.padding,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,7 +229,7 @@ class ColorPickerSheet extends StatelessWidget {
                         label: labels.eyedropper,
                         onPressed: onEyedropper,
                         child: Icon(
-                          Icons.colorize_rounded,
+                          tokens.picker.eyedropper,
                           color: tokens.foreground,
                         ),
                       ),
@@ -252,7 +253,7 @@ class ColorPickerSheet extends StatelessWidget {
                         label: labels.done,
                         onPressed: onDone,
                         child: Icon(
-                          Icons.check_rounded,
+                          tokens.picker.done,
                           color: tokens.foreground,
                         ),
                       ),
@@ -264,7 +265,7 @@ class ColorPickerSheet extends StatelessWidget {
             OverflowBar(
               alignment: MainAxisAlignment.end,
               overflowAlignment: OverflowBarAlignment.end,
-              spacing: 8,
+              spacing: tokens.picker.buttonGap,
               children: [
                 _Word(labels.cancel, tokens: tokens, onPressed: onCancel),
                 _Word(
@@ -297,13 +298,13 @@ class _Word extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: const BorderRadius.all(Radius.circular(8)),
+    borderRadius: BorderRadius.circular(tokens.picker.buttonCorners),
     child: EditorPress(
       label: label,
       shape: const EditorPressShape.row(),
       onPressed: onPressed,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: tokens.picker.buttonPadding,
         child: Text(
           label,
           style: DefaultTextStyle.of(context).style
@@ -352,8 +353,8 @@ class _Tabs extends StatelessWidget {
                 tab.index / (ColorPickerTab.values.length - 1) * 2 - 1,
                 0,
               ),
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
+              duration: tokens.picker.tabChanges,
+              curve: tokens.picker.tabCurve,
               child: FractionallySizedBox(
                 widthFactor: 1 / ColorPickerTab.values.length,
                 heightFactor: 1,
@@ -440,21 +441,20 @@ class _Field extends StatelessWidget {
 class _GridPainter extends CustomPainter {
   _GridPainter(this.color, this.tokens);
 
-  static const Radius _radius = Radius.circular(10);
-  static const double _markWidth = 3;
-
   final EditColor color;
   final ColorTokens tokens;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final corners = Radius.circular(tokens.picker.corners);
+    final markWidth = tokens.picker.markWidth;
     final cell = Size(
       size.width / ColorGrid.columns,
       size.height / ColorGrid.rows,
     );
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(Offset.zero & size, _radius));
+      ..clipRRect(RRect.fromRectAndRadius(Offset.zero & size, corners));
     final fill = Paint()..isAntiAlias = false;
     for (var row = 0; row < ColorGrid.rows; row++) {
       for (var column = 0; column < ColorGrid.columns; column++) {
@@ -469,10 +469,10 @@ class _GridPainter extends CustomPainter {
     if (chosen == null) return;
     final (:row, :column) = chosen;
     Radius corner({required bool isOuter}) =>
-        isOuter ? _radius : const Radius.circular(1);
+        isOuter ? corners : const Radius.circular(1);
     canvas.drawRRect(
       RRect.fromRectAndCorners(
-        _rect(cell, row, column).deflate(_markWidth / 2),
+        _rect(cell, row, column).deflate(markWidth / 2),
         topLeft: corner(isOuter: row == 0 && column == 0),
         topRight: corner(isOuter: row == 0 && column == ColorGrid.columns - 1),
         bottomLeft: corner(isOuter: row == ColorGrid.rows - 1 && column == 0),
@@ -482,7 +482,7 @@ class _GridPainter extends CustomPainter {
       ),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = _markWidth
+        ..strokeWidth = markWidth
         ..color = ColorPainting.markOver(color.opaque, tokens),
     );
   }
@@ -511,7 +511,9 @@ class _SpectrumPainter extends CustomPainter {
         canvas.drawRect(rect, Paint()..shader = gradient.createShader(rect));
     canvas
       ..save()
-      ..clipRRect(RRect.fromRectAndRadius(rect, const Radius.circular(10)));
+      ..clipRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(tokens.picker.corners)),
+      );
     draw(
       const LinearGradient(
         begin: Alignment.topCenter,
@@ -544,6 +546,7 @@ class _SpectrumPainter extends CustomPainter {
       canvas,
       Offset(spot.dx * size.width, spot.dy * size.height),
       state.color.opaque,
+      tokens.picker,
     );
   }
 
@@ -552,19 +555,26 @@ class _SpectrumPainter extends CustomPainter {
       oldDelegate.state != state || oldDelegate.tokens != tokens;
 }
 
-/// A disc of a colour in a white ring with a shadow.
+/// A disc of a colour in a ring with a shadow.
 abstract final class _Knob {
-  static const double radius = 13;
-
-  static void paint(Canvas canvas, Offset center, EditColor color) => canvas
+  static void paint(
+    Canvas canvas,
+    Offset center,
+    EditColor color,
+    ColorPickerTokens tokens,
+  ) => canvas
     ..drawShadow(
-      Path()..addOval(Rect.fromCircle(center: center, radius: radius)),
-      const Color(0xFF000000),
-      2,
+      Path()..addOval(Rect.fromCircle(center: center, radius: tokens.knob)),
+      tokens.knobShadow,
+      tokens.knobElevation,
       false,
     )
-    ..drawCircle(center, radius, Paint()..color = const Color(0xFFFFFFFF))
-    ..drawCircle(center, radius - 3, Paint()..color = Color(color.argb));
+    ..drawCircle(center, tokens.knob, Paint()..color = tokens.knobRingColor)
+    ..drawCircle(
+      center,
+      tokens.knob - tokens.knobRing,
+      Paint()..color = Color(color.argb),
+    );
 }
 
 /// A slider over the colours it goes through.
@@ -605,8 +615,8 @@ class _Track extends StatelessWidget {
           final width = constraints.maxWidth;
           final isRtl = Directionality.of(context) == TextDirection.rtl;
           void slide(double dx) {
-            final part = ((dx - _Knob.radius) / (width - _Knob.radius * 2))
-                .clamp(0.0, 1.0);
+            final knob = tokens.picker.knob;
+            final part = ((dx - knob) / (width - knob * 2)).clamp(0.0, 1.0);
             onChanged(isRtl ? 1 - part : part);
           }
 
@@ -618,7 +628,7 @@ class _Track extends StatelessWidget {
             onHorizontalDragUpdate: (details) =>
                 slide(details.localPosition.dx),
             child: CustomPaint(
-              size: Size(width, 40),
+              size: Size(width, tokens.picker.trackReach),
               painter: _TrackPainter(
                 value: isRtl ? 1 - value : value,
                 from: isRtl ? to : from,
@@ -641,8 +651,6 @@ class _TrackPainter extends CustomPainter {
     required this.tokens,
   });
 
-  static const double _height = 12;
-
   final double value;
   final EditColor from;
   final EditColor to;
@@ -650,19 +658,18 @@ class _TrackPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final ColorPickerTokens(:knob, track: height) = tokens.picker;
     final bar = Rect.fromLTWH(
       0,
-      (size.height - _height) / 2,
+      (size.height - height) / 2,
       size.width,
-      _height,
+      height,
     );
     canvas
       ..save()
-      ..clipRRect(
-        RRect.fromRectAndRadius(bar, const Radius.circular(_height / 2)),
-      );
+      ..clipRRect(RRect.fromRectAndRadius(bar, Radius.circular(height / 2)));
     if (from.alpha < 255 || to.alpha < 255) {
-      ColorPainting.checker(canvas, bar, tokens, side: _height / 2);
+      ColorPainting.checker(canvas, bar, tokens, side: height / 2);
     }
     canvas
       ..drawRect(
@@ -670,18 +677,16 @@ class _TrackPainter extends CustomPainter {
         Paint()
           ..shader = LinearGradient(
             colors: [Color(from.argb), Color(to.argb)],
-          ).createShader(bar.deflate(_Knob.radius)),
+          ).createShader(bar.deflate(knob)),
       )
       ..restore();
     _Knob.paint(
       canvas,
-      Offset(
-        _Knob.radius + value * (size.width - _Knob.radius * 2),
-        size.height / 2,
-      ),
+      Offset(knob + value * (size.width - knob * 2), size.height / 2),
       EditColor(
         Color.lerp(Color(from.argb), Color(to.argb), value)!.toARGB32(),
       ).opaque,
+      tokens.picker,
     );
   }
 
@@ -879,9 +884,11 @@ class _EntryState extends State<_Entry> {
             filled: true,
             fillColor: widget.tokens.field,
             contentPadding: const EdgeInsets.symmetric(vertical: 9),
-            border: const OutlineInputBorder(
+            border: OutlineInputBorder(
               borderSide: BorderSide.none,
-              borderRadius: BorderRadius.all(Radius.circular(8)),
+              borderRadius: BorderRadius.circular(
+                widget.tokens.picker.entryCorners,
+              ),
             ),
           ),
         ),

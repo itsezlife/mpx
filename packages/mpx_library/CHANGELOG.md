@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `IntakeKind.isMedia`: a photo, a video or an animation.
 - `DropOffer.items`: how many things a drag carries, and per item its MIME
   type, name, size and whether it is a folder, as far as the platform tells
   (null where it does not). `DropOver.offer` brings what is learned while the

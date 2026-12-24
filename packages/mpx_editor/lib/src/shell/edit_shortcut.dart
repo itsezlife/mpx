@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
 
 /// What a key asks of the edit surface.
 ///
@@ -53,10 +54,7 @@ enum EditShortcut {
   final bool repeats;
 
   /// Whether the keyboard is an Apple system's, in a browser too.
-  static bool get isOnApple => switch (defaultTargetPlatform) {
-    TargetPlatform.macOS || TargetPlatform.iOS => true,
-    _ => false,
-  };
+  static bool get isOnApple => EditEnvironment.hasAppleKeys;
 
   /// What its first keys in [shortcuts] are called on this system; null when
   /// it has none.

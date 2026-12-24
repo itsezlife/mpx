@@ -285,6 +285,12 @@ class _SurfaceState extends State<_Surface>
     ),
   );
 
+  // The key was for this, whatever came of it.
+  static bool _taken(bool Function() run) {
+    run();
+    return true;
+  }
+
   // What has the focus hears it first: a text drops what was typed.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final shortcut = EditShortcut.of(
@@ -293,13 +299,14 @@ class _SurfaceState extends State<_Surface>
       isApple: EditShortcut.isOnApple,
       shortcuts: _surface.policy.shortcuts,
     );
-    // In a text they are the text's own.
     final isTaken = switch (shortcut) {
-      EditShortcut.back => _surface.back() || true,
+      EditShortcut.back => _taken(_surface.back),
       null => false,
+      // In a text they are the text's own.
       _ when _isInText => false,
-      EditShortcut.undo => _surface.offersUndo && (_surface.undo() || true),
-      EditShortcut.redo => _surface.offersUndo && (_surface.redo() || true),
+      // With nothing to undo the key is still the editor's.
+      EditShortcut.undo => _surface.offersUndo && _taken(_surface.undo),
+      EditShortcut.redo => _surface.offersUndo && _taken(_surface.redo),
       // A button that was gone to with the keyboard is pressed with Enter.
       EditShortcut.done when _isOnButton => false,
       EditShortcut.done => _surface.accept() || _surface.done(),
@@ -373,20 +380,22 @@ class _SurfaceState extends State<_Surface>
                   skin: skin,
                 ),
               ),
-              top: slots.top == null
-                  ? null
-                  : Focus(
-                      key: _topKey,
-                      focusNode: _slots,
-                      child: slots.top!.builder(context, _surface),
-                    ),
-              bottom: slots.bottom == null
-                  ? null
-                  : Focus(
-                      key: _bottomKey,
-                      focusNode: _bottomSlot,
-                      child: slots.bottom!.builder(context, _surface),
-                    ),
+              top: switch (slots.top) {
+                final slot? => Focus(
+                  key: _topKey,
+                  focusNode: _slots,
+                  child: slot.builder(context, _surface),
+                ),
+                null => null,
+              },
+              bottom: switch (slots.bottom) {
+                final slot? => Focus(
+                  key: _bottomKey,
+                  focusNode: _bottomSlot,
+                  child: slot.builder(context, _surface),
+                ),
+                null => null,
+              },
               toolRow: skin.buildToolRow(context, _surface),
               pageRow: widget.toolRow,
               modeBar: isOpen

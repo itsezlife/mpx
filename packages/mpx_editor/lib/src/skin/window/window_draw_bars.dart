@@ -103,13 +103,16 @@ class EditorWindowColours extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Flexible(
-          child: ColorLine.single(
-            palette: actions.surface.palette,
-            color: actions.colour!,
-            tokens: colourTokens,
-            labels: look.colours,
-            onPicked: actions.takeColour,
-          ),
+          child: switch (actions.colour) {
+            final colour? => ColorLine.single(
+              palette: actions.surface.palette,
+              color: colour,
+              tokens: colourTokens,
+              labels: look.colours,
+              onPicked: actions.takeColour,
+            ),
+            null => const SizedBox.shrink(),
+          },
         ),
         EditorPress(
           label: look.labels.allColours,

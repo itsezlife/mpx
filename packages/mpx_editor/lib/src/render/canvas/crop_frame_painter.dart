@@ -185,7 +185,10 @@ final class CropFramePainter extends CustomPainter {
   void _paintGrid(Canvas canvas, CropScene scene) {
     if (scene.gridOpacity == 0 || scene.grid.cells == 0) return;
     final frame = scene.frame;
-    final isCut = tokens.outlinesShape && scene.shape is! CropShape$Rect;
+    final isCut = switch (scene.shape) {
+      CropShape$Rect() => false,
+      _ => tokens.outlinesShape,
+    };
     if (isCut) {
       canvas
         ..save()

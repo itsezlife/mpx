@@ -211,7 +211,8 @@ final class EditPolicy {
     video: video,
   );
 
-  /// This policy with the given fields replaced.
+  /// This policy with the given fields replaced; a [video] that gives null
+  /// goes back to the preset.
   EditPolicy copyWith({
     EditEnvironment? environment,
     EditUndoScope? undo,
@@ -224,7 +225,7 @@ final class EditPolicy {
     bool? cancelsColours,
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
-    VideoEditPolicy? video,
+    VideoEditPolicy? Function()? video,
   }) => EditPolicy(
     environment: environment ?? this.environment,
     undo: undo ?? this.undo,
@@ -237,7 +238,7 @@ final class EditPolicy {
     cancelsColours: cancelsColours ?? this.cancelsColours,
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
-    video: video ?? this.video,
+    video: video == null ? this.video : video(),
   );
 
   static bool _sameKeys(

@@ -87,9 +87,10 @@ void main() {
       final policy = _on(platform);
       expect(policy.session.videoHere, preset, reason: platform.name);
 
-      final own = policy.copyWith(video: preset.copyWith(playSlop: 7));
+      final own = policy.copyWith(video: () => preset.copyWith(playSlop: 7));
       expect(own, isNot(policy));
       expect(own.session.videoHere?.playSlop, 7);
+      expect(own.copyWith(video: () => null), policy);
     }
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mpx_editor/src/color/color_picker_tokens.dart';
 import 'package:mpx_editor/src/surface/editor_sheet.dart';
 
 /// The look of the colour tools. Styles merge over the surface's text root.
@@ -8,6 +9,7 @@ final class ColorTokens {
   /// Creates tokens; the defaults are the preset look.
   const ColorTokens({
     this.sheet = const EditorSheetTokens(),
+    this.picker = const ColorPickerTokens(),
     this.foreground = const Color(0xFFFFFFFF),
     this.dimmed = const Color(0x99FFFFFF),
     this.field = const Color(0xFF303030),
@@ -40,6 +42,9 @@ final class ColorTokens {
 
   /// The picker's sheet.
   final EditorSheetTokens sheet;
+
+  /// The sizes and the signs in it.
+  final ColorPickerTokens picker;
 
   /// Words and glyphs.
   final Color foreground;
@@ -101,6 +106,7 @@ final class ColorTokens {
   /// These tokens with the given fields replaced.
   ColorTokens copyWith({
     EditorSheetTokens? sheet,
+    ColorPickerTokens? picker,
     Color? foreground,
     Color? dimmed,
     Color? field,
@@ -122,6 +128,7 @@ final class ColorTokens {
     Duration? changes,
   }) => ColorTokens(
     sheet: sheet ?? this.sheet,
+    picker: picker ?? this.picker,
     foreground: foreground ?? this.foreground,
     dimmed: dimmed ?? this.dimmed,
     field: field ?? this.field,
@@ -147,6 +154,7 @@ final class ColorTokens {
   bool operator ==(Object other) =>
       other is ColorTokens &&
       other.sheet == sheet &&
+      other.picker == picker &&
       other.foreground == foreground &&
       other.dimmed == dimmed &&
       other.field == field &&
@@ -168,8 +176,9 @@ final class ColorTokens {
       other.changes == changes;
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     sheet,
+    picker,
     foreground,
     dimmed,
     field,
@@ -189,5 +198,5 @@ final class ColorTokens {
     ring,
     ringGap,
     changes,
-  );
+  ]);
 }

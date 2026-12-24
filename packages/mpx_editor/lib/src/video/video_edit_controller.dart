@@ -235,6 +235,11 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   // --- Commands ---------------------------------------------------------------
 
   bool get _isIdle => _phase is VideoEditPhase$Idle;
+  // Nor while the steps are open: they lie beside the timeline.
+  bool get _isIdleOrChoosing => switch (_phase) {
+    VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => true,
+    VideoEditPhase$Dragging() || VideoEditPhase$PickingCover() => false,
+  };
 
   /// Turns the sound off, or on again.
   void toggleMute() {
@@ -267,7 +272,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   /// takes effect at once, so there is nothing to confirm.
   void selectStep(CompressionPreset step) {
     final quality = value.quality;
-    if ((!_isIdle && _phase is! VideoEditPhase$ChoosingQuality) ||
+    if (!_isIdleOrChoosing ||
         quality.access != VideoQualityAccess.open ||
         !quality.steps.contains(step) ||
         step == quality.step) {
@@ -405,7 +410,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   /// Plays the video, or pauses it. Dropped while a handle is held or a cover
   /// is picked.
   void togglePlay() {
-    if (!_isIdle && _phase is! VideoEditPhase$ChoosingQuality) return;
+    if (!_isIdleOrChoosing) return;
     isPlaying ? surface.pause() : surface.play();
   }
 

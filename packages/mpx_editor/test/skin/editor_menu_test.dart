@@ -7,7 +7,7 @@ import 'package:mpx_editor/testing.dart';
 const _screen = Size(320, 480);
 
 EditorMenuEntry _item(String label, List<String> log) =>
-    EditorMenuEntry$Item(label: label, onChosen: () => log.add(label));
+    EditorMenuEntry.item(label: label, onChosen: () => log.add(label));
 
 extension on WidgetTester {
   Future<void> showMenu(
@@ -130,14 +130,14 @@ void main() {
     var closed = 0;
     final log = <String>[];
     List<EditorMenuEntry> entries() => [
-      const EditorMenuEntry$Text('About'),
-      const EditorMenuEntry$Separator(),
-      EditorMenuEntry$Item(
+      const EditorMenuEntry.text('About'),
+      const EditorMenuEntry.separator(),
+      EditorMenuEntry.item(
         label: 'Go',
         shortcut: 'Ctrl+G',
         onChosen: () => log.add('Go'),
       ),
-      EditorMenuEntry$Custom(
+      EditorMenuEntry.custom(
         (context, close) => EditorPress(
           label: 'Own',
           onPressed: close,
@@ -176,7 +176,7 @@ void main() {
           key: ValueKey(check),
           entries: [
             for (final isOn in [true, false])
-              EditorMenuEntry$Item(
+              EditorMenuEntry.item(
                 label: isOn ? 'On' : 'Off',
                 glyph: const EditorGlyph.icon(Icons.star),
                 isChecked: isOn,
@@ -214,7 +214,7 @@ void main() {
                 child: Material(
                   child: EditorMenu(
                     entries: [
-                      EditorMenuEntry$Item(
+                      EditorMenuEntry.item(
                         label: 'Filled',
                         isChecked: isOn,
                         keepsOpen: true,
@@ -285,7 +285,7 @@ void main() {
         key: ValueKey(x),
         entries: [
           _item('One', log),
-          EditorMenuEntry$Group(label: 'More', entries: [_item('Inside', log)]),
+          EditorMenuEntry.group(label: 'More', entries: [_item('Inside', log)]),
         ],
         anchor: Offset(x, 200) & Size.zero,
         side: EditorPopoverSide.corner,
@@ -441,15 +441,15 @@ void main() {
       EditorMenu(
         entries: [
           _item('One', log),
-          EditorMenuEntry$Group(
+          EditorMenuEntry.group(
             label: 'More',
             entries: [
-              EditorMenuEntry$Item(
+              EditorMenuEntry.item(
                 label: 'On',
                 isChecked: true,
                 onChosen: () => log.add('On'),
               ),
-              EditorMenuEntry$Item(
+              EditorMenuEntry.item(
                 label: 'Off',
                 isChecked: false,
                 keepsOpen: true,

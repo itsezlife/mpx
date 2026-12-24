@@ -83,8 +83,10 @@ class _EntityMarksState extends State<EntityMarks>
     final isThere =
         box != null &&
         id != null &&
-        (widget.tokens.framesTyping ||
-            entities.value.phase is! EntitiesPhase$Editing);
+        switch (entities.value.phase) {
+          EntitiesPhase$Editing() => widget.tokens.framesTyping,
+          _ => true,
+        };
     if (isThere) {
       // Another entity's frame does not move over from the last one's.
       if (id != _frame?.id) _comes.value = 0;

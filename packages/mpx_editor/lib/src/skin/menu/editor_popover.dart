@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// Where a popover opens from its anchor.
@@ -89,6 +90,10 @@ final class EditorPopoverTokens {
     this.checkFill = const Color(0xFF40A7E3),
     this.checkExtent = 20,
     this.checkWidth = 2,
+    this.checkSign = const EditorGlyph.icon(Icons.check_rounded),
+    this.checkSignExtent = 14,
+    this.backSign = const EditorGlyph.icon(Icons.arrow_back_rounded),
+    this.groupSign = const EditorGlyph.icon(Icons.chevron_right_rounded),
     this.checks = const Duration(milliseconds: 160),
   });
 
@@ -237,6 +242,18 @@ final class EditorPopoverTokens {
   /// How thick its ring is.
   final double checkWidth;
 
+  /// Beside what is on, and on that mark.
+  final EditorGlyph checkSign;
+
+  /// How large it is on the mark.
+  final double checkSignExtent;
+
+  /// The way out of a group that took the place of the entries.
+  final EditorGlyph backSign;
+
+  /// At the end of an entry that opens a group.
+  final EditorGlyph groupSign;
+
   /// How long it takes to come and to go.
   final Duration checks;
 
@@ -279,6 +296,10 @@ final class EditorPopoverTokens {
     Color? checkFill,
     double? checkExtent,
     double? checkWidth,
+    EditorGlyph? checkSign,
+    double? checkSignExtent,
+    EditorGlyph? backSign,
+    EditorGlyph? groupSign,
     Duration? checks,
   }) => EditorPopoverTokens(
     fill: fill ?? this.fill,
@@ -318,6 +339,10 @@ final class EditorPopoverTokens {
     checkFill: checkFill ?? this.checkFill,
     checkExtent: checkExtent ?? this.checkExtent,
     checkWidth: checkWidth ?? this.checkWidth,
+    checkSign: checkSign ?? this.checkSign,
+    checkSignExtent: checkSignExtent ?? this.checkSignExtent,
+    backSign: backSign ?? this.backSign,
+    groupSign: groupSign ?? this.groupSign,
     checks: checks ?? this.checks,
   );
 
@@ -361,6 +386,10 @@ final class EditorPopoverTokens {
       other.checkFill == checkFill &&
       other.checkExtent == checkExtent &&
       other.checkWidth == checkWidth &&
+      other.checkSign == checkSign &&
+      other.checkSignExtent == checkSignExtent &&
+      other.backSign == backSign &&
+      other.groupSign == groupSign &&
       other.checks == checks;
 
   @override
@@ -402,6 +431,10 @@ final class EditorPopoverTokens {
     checkFill,
     checkExtent,
     checkWidth,
+    checkSign,
+    checkSignExtent,
+    backSign,
+    groupSign,
     checks,
   ]);
 }

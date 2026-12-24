@@ -5,9 +5,41 @@ import 'package:mpx_editor/src/skin/editor_glyph.dart';
 @immutable
 sealed class EditorMenuEntry {
   const EditorMenuEntry();
+
+  /// Does something.
+  const factory EditorMenuEntry.item({
+    required String label,
+    required VoidCallback onChosen,
+    EditorGlyph? glyph,
+    String? shortcut,
+    bool? isChecked,
+    bool keepsOpen,
+    VoidCallback? onHeld,
+    TextStyle? style,
+    String? semantics,
+  }) = EditorMenuEntry$Item;
+
+  /// Shows [entries] in place of the menu's own, with a way back, or in a menu
+  /// beside it (`EditorMenuPolicy.opensBeside`).
+  const factory EditorMenuEntry.group({
+    required String label,
+    required List<EditorMenuEntry> entries,
+    EditorGlyph? glyph,
+  }) = EditorMenuEntry$Group;
+
+  /// A line between what is above and below; nothing in a row of words.
+  const factory EditorMenuEntry.separator() = EditorMenuEntry$Separator;
+
+  /// Says something about the entries, and is not chosen.
+  const factory EditorMenuEntry.text(String text) = EditorMenuEntry$Text;
+
+  /// A line of the host's own; `close` puts the menu away.
+  const factory EditorMenuEntry.custom(
+    Widget Function(BuildContext context, VoidCallback close) builder,
+  ) = EditorMenuEntry$Custom;
 }
 
-/// Does something.
+/// See [EditorMenuEntry.item].
 final class EditorMenuEntry$Item extends EditorMenuEntry {
   /// Creates the entry.
   const EditorMenuEntry$Item({
@@ -50,8 +82,7 @@ final class EditorMenuEntry$Item extends EditorMenuEntry {
   final String? semantics;
 }
 
-/// Shows [entries] in place of the menu's own, with a way back, or in a menu
-/// beside it (`EditorMenuPolicy.opensBeside`).
+/// See [EditorMenuEntry.group].
 final class EditorMenuEntry$Group extends EditorMenuEntry {
   /// Creates the entry.
   const EditorMenuEntry$Group({
@@ -70,13 +101,13 @@ final class EditorMenuEntry$Group extends EditorMenuEntry {
   final List<EditorMenuEntry> entries;
 }
 
-/// A line between what is above and below; nothing in a row of words.
+/// See [EditorMenuEntry.separator].
 final class EditorMenuEntry$Separator extends EditorMenuEntry {
   /// Creates the entry.
   const EditorMenuEntry$Separator();
 }
 
-/// Says something about the entries, and is not chosen.
+/// See [EditorMenuEntry.text].
 final class EditorMenuEntry$Text extends EditorMenuEntry {
   /// Creates the entry.
   const EditorMenuEntry$Text(this.text);
@@ -85,7 +116,7 @@ final class EditorMenuEntry$Text extends EditorMenuEntry {
   final String text;
 }
 
-/// A line of the host's own.
+/// See [EditorMenuEntry.custom].
 final class EditorMenuEntry$Custom extends EditorMenuEntry {
   /// Creates the entry.
   const EditorMenuEntry$Custom(this.builder);
