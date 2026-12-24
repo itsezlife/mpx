@@ -3,8 +3,6 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the video export of stickers that move follows.
-
 ## Install
 
 Not published yet. Depend on it from git:
