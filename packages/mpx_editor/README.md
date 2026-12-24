@@ -4,8 +4,8 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop without its view and the render of the geometry; the other tools and
-> the editor itself follow.
+> crop and the colour tools without their views, and the render of both; the
+> other tools and the editor itself follow.
 
 ## Install
 
@@ -84,6 +84,17 @@ crop
 final geometry = crop.value.geometry;
 ```
 
+The colour tools work the same way. Draw what `shown` says and the picture
+follows every move of a slider:
+
+```dart
+final adjust = AdjustController(part: preview.recipe.adjust);
+adjust.addListener(() {
+  preview.recipe = preview.recipe.withAdjust(adjust.value.shown);
+});
+adjust.setValue(AdjustTool.contrast, 0.3);
+```
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -97,6 +108,9 @@ final geometry = crop.value.geometry;
 - `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
   wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
   presets per platform
+- `AdjustController`: exposure, contrast, saturation, warmth, fade,
+  highlights, shadows, vignette, grain and tints; sliders, hold to compare and
+  reset, with an `AdjustPolicy` preset per platform
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

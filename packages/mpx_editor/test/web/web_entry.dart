@@ -5,6 +5,7 @@ import 'package:mpx_editor/mpx_editor.dart';
 void main() {
   // ignore: avoid_print
   print([
+    AdjustController.new,
     EditScenario.attach,
     EditPolicy.$Web,
     EditPolicyScope.resolve,
