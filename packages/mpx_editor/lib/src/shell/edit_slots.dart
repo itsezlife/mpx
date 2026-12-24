@@ -5,6 +5,7 @@ import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
+import 'package:mpx_editor/src/shell/edit_text_panel.dart';
 
 /// What the host puts into the surface: its own bars around the picture, its
 /// content to lay over it, its face detector, and its say before changes are
@@ -17,6 +18,7 @@ final class EditSlots {
     this.bottom,
     this.hasOwnEnd = false,
     this.pickEntity,
+    this.textPanel,
     this.hasFace,
     this.segmenter,
     this.confirmDiscard,
@@ -37,6 +39,10 @@ final class EditSlots {
   /// Asks the user for content of the host's; null when there is none to give,
   /// and then the skin offers none.
   final Future<EntityPick?> Function(EditContentRequest request)? pickEntity;
+
+  /// The host's emoji for a text. Without one the skin has no button for them,
+  /// and a text has the letters of the keyboard only.
+  final EditTextPanel? textPanel;
 
   /// Whether a face is on the untouched photo. Asked once, when the photo is
   /// open; the answer may come late. Without a detector, or when it fails, the

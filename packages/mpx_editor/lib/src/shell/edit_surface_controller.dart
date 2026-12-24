@@ -7,6 +7,7 @@ import 'package:mpx_editor/src/adjust/adjust.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/cutout/cutout.dart';
+import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
@@ -64,6 +65,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
            canvasPolicy ??
            EditCanvasPolicy.forEnvironment(session.policy.environment) {
     session.addListener(_follow);
+    if (slots.textPanel != null) popups.addListener(_onPopup);
     if (session.value is EditSessionState$Loading) {
       unawaited(session.loaded.then((_) => _open()));
     } else {
@@ -230,7 +232,12 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       session.cutout
         ..removeEventListener(_onCutout)
         ..stopLooking();
+      if (slots.textPanel != null) {
+        session.entities.removeListener(_onEntities);
+        session.entities.wantsKeyboard.removeListener(_onKeyboard);
+      }
     }
+    closeTextPanel();
     popups.dispose();
     _canvas?.dispose();
     _colours?.dispose();
@@ -257,6 +264,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _colours = AdjustCanvas(session.adjust, source: recipe.source.size);
     session.paint.addEventListener(_onPaint);
     session.cutout.addEventListener(_onCutout);
+    if (slots.textPanel != null) {
+      session.entities.addListener(_onEntities);
+      session.entities.wantsKeyboard.addListener(_onKeyboard);
+    }
     if (slots.segmenter case final segmenter?
         when session.brief.tools.contains(EditTool.cutout)) {
       session.cutout.look(segmenter);
@@ -329,6 +340,32 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       case CutoutEvent$Step() || CutoutEvent$Picked():
         break;
     }
+  }
+
+  // The panel is the typed text's: it goes with the edit.
+  void _onEntities() {
+    if (!_isTypingText) closeTextPanel();
+  }
+
+  // The user tapped the text.
+  void _onKeyboard() {
+    if (session.entities.wantsKeyboard.value) _handOver();
+  }
+
+  void _onPopup() {
+    if (popups.value case final popup? when !popup.keepsKeyboard) {
+      closeTextPanel();
+    }
+  }
+
+  bool get _isTypingText =>
+      session.entities.value.phase is EntitiesPhase$Editing;
+
+  bool _handOver() {
+    final panel = slots.textPanel;
+    if (panel == null || !panel.isOpen.value) return false;
+    panel.close(toKeyboard: true);
+    return true;
   }
 
   // Gives the canvas the tool of the session, as long as the surface shows
@@ -448,8 +485,33 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     }
   }
 
+  /// Opens the host's panel for the text under edit
+  /// ([EditSlots.textPanel]), or gives its place back to the keyboard. False
+  /// when there is no panel or no text is typed.
+  ///
+  /// [anchor] is the button that was pressed, on the screen.
+  bool toggleTextPanel({Rect? anchor}) {
+    final panel = slots.textPanel;
+    if (panel == null || !_mayCommand || !_isTypingText) return false;
+    if (_handOver()) {
+      session.entities.showKeyboard();
+    } else {
+      panel.open(session.entities, anchor: anchor);
+    }
+    return true;
+  }
+
+  /// Closes the host's panel for a text, with nothing in its place. Returns
+  /// whether it was open.
+  bool closeTextPanel() {
+    final panel = slots.textPanel;
+    if (panel == null || !panel.isOpen.value) return false;
+    panel.close(toKeyboard: false);
+    return true;
+  }
+
   /// One level back, for the system's back and Escape: closes a popup, puts
-  /// the eyedropper away, takes finishing back, takes back the choice of a
+  /// the eyedropper away, takes finishing back, closes the panel of a text, takes back the choice of a
   /// shape to draw, ends what is selected or typed, ends the picking of an
   /// object, puts the cutout's brush away, closes a video's quality steps or
   /// the choice of its cover, leaves the tool, closes the edit; the first of
@@ -463,6 +525,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     if (session.value is EditSessionState$Finishing) {
       return session.cancelDone();
     }
+    if (closeTextPanel()) return true;
     if (!_isInTool || !_mayCommand) return close();
     if (value.mode == EditMode.draw) {
       if (session.paint.disarmShape() || session.entities.back()) return true;
@@ -488,6 +551,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   Future<void> _ask(EditDiscardReason reason, VoidCallback proceed) async {
     _isAsking = true;
     // As under a popup of its own.
+    closeTextPanel();
     FocusManager.instance.primaryFocus?.unfocus();
     final bool proceeds;
     try {
@@ -512,6 +576,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   ) async {
     final ask = slots.pickEntity;
     if (ask == null || !_mayCommand || value.mode != EditMode.draw) return null;
+    closeTextPanel();
     return session.entities.pick(() {
       FocusManager.instance.primaryFocus?.unfocus();
       return ask(

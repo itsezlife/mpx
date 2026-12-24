@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -289,7 +290,11 @@ class _SurfaceState extends State<_Surface>
   }
 
   Widget _buildEditor(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([_surface, _surface.session]),
+    listenable: Listenable.merge([
+      _surface,
+      _surface.session,
+      ?_surface.slots.textPanel?.extent,
+    ]),
     builder: (context, _) {
       final skin = widget.skin;
       final state = _surface.value;
@@ -300,7 +305,10 @@ class _SurfaceState extends State<_Surface>
       EditSurfaceMetrics metricsOf(EditPanelLayout? panel) =>
           EditSurfaceMetrics(
             safe: media.viewPadding,
-            keyboard: media.viewInsets.bottom,
+            keyboard: math.max(
+              media.viewInsets.bottom,
+              slots.textPanel?.extent.value ?? 0,
+            ),
             bar: skin.barExtent,
             top: slots.top?.extent ?? 0,
             bottom: slots.bottom?.extent ?? 0,
@@ -369,6 +377,8 @@ class _SurfaceState extends State<_Surface>
                     : null,
               ),
             ),
+            if (slots.textPanel case final textPanel?)
+              Builder(builder: textPanel.build),
             if (!isEditing)
               switch (skin.buildCover(context, _surface)) {
                 final cover

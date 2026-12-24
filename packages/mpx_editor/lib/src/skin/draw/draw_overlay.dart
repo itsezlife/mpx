@@ -58,6 +58,7 @@ class EditorDrawOverlay extends StatelessWidget {
           controller: entities,
           pictures: session.preview?.pictures,
           hint: draw.labels.textHint,
+          onEscape: surface.closeTextPanel,
         ),
         if (hasControls)
           EditorDrawSize(actions: EditorDrawActions(surface), look: draw),

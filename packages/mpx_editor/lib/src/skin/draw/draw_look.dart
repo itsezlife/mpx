@@ -151,6 +151,8 @@ final class EditorDrawLabels {
     this.arrow = 'Arrow',
     this.filled = 'Filled',
     this.addText = 'Add text',
+    this.emoji = 'Emoji',
+    this.keyboard = 'Keyboard',
     this.textHint = 'Text',
     this.style = 'Style',
     this.styleFilled = 'Filled',
@@ -237,6 +239,12 @@ final class EditorDrawLabels {
 
   /// Adds a text.
   final String addText;
+
+  /// Opens the host's emoji for a text.
+  final String emoji;
+
+  /// Goes back from them to the keyboard.
+  final String keyboard;
 
   /// In a text that is still empty.
   final String textHint;
@@ -392,6 +400,8 @@ final class EditorDrawGlyphs {
     this.styleFramed = const EditorGlyph.path(_Paths.letterInFrame),
     this.stylePlain = const EditorGlyph.path(_Paths.letter),
     this.typefaces = const EditorGlyph.icon(Icons.unfold_more_rounded),
+    this.emoji = const EditorGlyph.icon(Icons.emoji_emotions_outlined),
+    this.keyboard = const EditorGlyph.icon(Icons.keyboard_outlined),
   });
 
   /// [PaintBrush.pen].
@@ -474,6 +484,12 @@ final class EditorDrawGlyphs {
 
   /// Beside the name of the typeface: there are more.
   final EditorGlyph typefaces;
+
+  /// The host's emoji for a text.
+  final EditorGlyph emoji;
+
+  /// Back to the keyboard.
+  final EditorGlyph keyboard;
 
   /// The sign of [brush].
   EditorGlyph ofBrush(PaintBrush brush) => switch (brush) {

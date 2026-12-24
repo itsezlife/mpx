@@ -159,11 +159,26 @@ class EditorDrawColumn extends StatelessWidget {
     return [
       EditorColumnPart(
         look: look,
-        child: EditorCell(
-          look: look,
-          glyph: glyphs.add,
-          label: labels.addText,
-          onPressed: actions.addText,
+        child: EditorCells(
+          columns: actions.hasEmoji ? 2 : 1,
+          children: [
+            EditorCell(
+              look: look,
+              glyph: glyphs.add,
+              label: labels.addText,
+              onPressed: actions.addText,
+            ),
+            if (actions.hasEmoji)
+              Builder(
+                builder: (context) => EditorCell(
+                  look: look,
+                  glyph: glyphs.emoji,
+                  label: labels.emoji,
+                  isOn: actions.isEmojiOpen,
+                  onPressed: () => actions.toggleEmoji(context),
+                ),
+              ),
+          ],
         ),
       ),
       _Colours(actions: actions, look: look),

@@ -35,7 +35,12 @@ final class EditorDrawActions {
   Set<EditTool> get _tools => surface.session.brief.tools;
 
   /// What changes any of this.
-  Listenable get changes => Listenable.merge([surface, _paint, _entities]);
+  Listenable get changes => Listenable.merge([
+    surface,
+    _paint,
+    _entities,
+    ?surface.slots.textPanel?.isOpen,
+  ]);
 
   // --- Rows -------------------------------------------------------------------
 
@@ -233,4 +238,30 @@ final class EditorDrawActions {
 
   /// Puts the next style behind the letters.
   void nextStyle() => _entities.nextStyle();
+
+  /// Whether the host has emoji for a text.
+  bool get hasEmoji => surface.slots.textPanel != null;
+
+  /// Whether the host's emoji are there, in place of the keyboard.
+  bool get isEmojiOpen => surface.slots.textPanel?.isOpen.value ?? false;
+
+  /// Opens the host's emoji for the text that is typed, or goes back to the
+  /// keyboard. With none typed it is the selected one, else a new one.
+  ///
+  /// [context] is the button's.
+  void toggleEmoji(BuildContext context) {
+    if (_entities.value.phase is! EntitiesPhase$Editing) {
+      if (!surface.enter(EditTool.text)) return;
+      switch (_entities.selected) {
+        case EditEntity$Text(:final id):
+          _entities.startEdit(id);
+        case _:
+          _entities.addText();
+      }
+    }
+    final button = context.findRenderObject()! as RenderBox;
+    surface.toggleTextPanel(
+      anchor: button.localToGlobal(Offset.zero) & button.size,
+    );
+  }
 }

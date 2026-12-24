@@ -12,6 +12,7 @@ import 'edit_scenario_test.dart' as edit_scenario_test;
 import 'edit_shortcut_test.dart' as edit_shortcut_test;
 import 'edit_surface_controller_test.dart' as edit_surface_controller_test;
 import 'edit_surface_test.dart' as edit_surface_test;
+import 'edit_text_panel_test.dart' as edit_text_panel_test;
 import 'edit_tool_sets_test.dart' as edit_tool_sets_test;
 import 'switch_guard_table_test.dart' as switch_guard_table_test;
 
@@ -24,6 +25,7 @@ void main() {
   group('edit_policy_scope_test', edit_policy_scope_test.main);
   group('edit_scenario_test', edit_scenario_test.main);
   group('edit_shortcut_test', edit_shortcut_test.main);
+  group('edit_text_panel_test', edit_text_panel_test.main);
   group('edit_tool_sets_test', edit_tool_sets_test.main);
   group('switch_guard_table_test', switch_guard_table_test.main);
 }

@@ -506,6 +506,14 @@ class _TextRow extends StatelessWidget {
               actions.nextStyle,
             ),
           cell(glyphs.add, labels.addText, actions.addText),
+          if (actions.hasEmoji)
+            Builder(
+              builder: (context) => cell(
+                actions.isEmojiOpen ? glyphs.keyboard : glyphs.emoji,
+                actions.isEmojiOpen ? labels.keyboard : labels.emoji,
+                () => actions.toggleEmoji(context),
+              ),
+            ),
           const SizedBox(width: 4),
           Expanded(
             child: typefaces.length < 2
