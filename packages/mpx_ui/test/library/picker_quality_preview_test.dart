@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
@@ -142,6 +142,85 @@ void main() {
           if (name == 'with the editor') expect(d.lent, 0);
         });
       }
+    });
+  });
+
+  group('in an editor of its own, without a page', () {
+    Future<(PickerEditorDriver, EditSurfaceController)> open(
+      WidgetTester tester,
+    ) async {
+      final d = PickerEditorDriver(hasVideos: true, hasExcerpts: true);
+      _drivers.add(d);
+      late BuildContext page;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) {
+              page = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      d.editor.open(page, _video).ignore();
+      EditSurface? shown() =>
+          tester.widgetList<EditSurface>(find.byType(EditSurface)).firstOrNull;
+      await d.until(
+        tester,
+        () => shown()?.controller.session.value is EditSessionState$Editing,
+        hasWidget: true,
+      );
+      final surface = shown()!.controller;
+      expect(surface.enter(EditTool.trim), isTrue);
+      await d.until(tester, () => surface.value.isResting, hasWidget: true);
+      return (d, surface);
+    }
+
+    // Null without one.
+    bool? isShown(WidgetTester tester) =>
+        tester.widget<EditCanvas>(find.byType(EditCanvas)).excerpt?.isShown;
+
+    _test('a choice is shown over the picture, and its files go with it', (
+      tester,
+    ) async {
+      final (d, surface) = await open(tester);
+      final video = surface.session.video!;
+      expect(video.openQuality(), isTrue);
+      video.selectStep(video.value.quality.steps.first);
+      await d.until(tester, () => d.excerpts.made.isNotEmpty, hasWidget: true);
+      expect(
+        d.excerpts.last.edits.settings.videoStep,
+        video.value.quality.step,
+      );
+      expect(isShown(tester), isNull);
+
+      d.excerpts.last.complete();
+      await d.until(tester, () => isShown(tester) ?? false, hasWidget: true);
+
+      video.closeQuality();
+      await tester.pump();
+      expect(isShown(tester), isNull);
+      await d.until(tester, () => !d.excerpts.last.isHeld, hasWidget: true);
+      expect(d.excerptPlayers, isEmpty);
+
+      surface.session.discard();
+      await d.untilIdle(tester, hasWidget: true);
+      await d.until(tester, () => d.lent == 0, hasWidget: true);
+      expect(d.files.files, isEmpty);
+      expect(d.resultOf(_video), isNull);
+    });
+
+    _test('the original stays until the excerpt of an editor that closes has '
+        'gone', (tester) async {
+      final (d, surface) = await open(tester);
+      final video = surface.session.video!..openQuality();
+      video.selectStep(video.value.quality.steps.first);
+      await d.until(tester, () => d.excerpts.made.isNotEmpty, hasWidget: true);
+      surface.session.cancelTool();
+      expect(surface.session.done(), isTrue);
+      await d.until(tester, () => d.lent == 0, hasWidget: true);
+      expect(d.excerpts.last.isReleased, isTrue);
+      expect(d.excerpts.made, hasLength(1));
     });
   });
 

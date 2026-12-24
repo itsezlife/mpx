@@ -24,6 +24,7 @@ class EditCanvas extends StatefulWidget {
     this.padding = EdgeInsets.zero,
     this.clip,
     this.overlay,
+    this.excerpt,
     super.key,
   });
 
@@ -45,6 +46,11 @@ class EditCanvas extends StatefulWidget {
   /// in its coordinates. Where it takes pointers the canvas gets none, so put
   /// what is only painted under an [IgnorePointer].
   final Widget? overlay;
+
+  /// The finished result of a video as another surface shows it, laid where
+  /// the picture lies: over it, or beneath, where its frames come all the
+  /// same. Not while a tool places the whole picture itself.
+  final (VideoSurface surface, {bool isShown})? excerpt;
 
   /// The canvas's pixels as [controller] shows [preview] now, for an
   /// `Eyedropper` laid over it: the picture with every edit, over black. Not
@@ -225,6 +231,16 @@ class _EditCanvasState extends State<EditCanvas>
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = constraints.biggest;
+      final isOver = widget.excerpt?.isShown ?? false;
+      final excerpt = switch (widget.excerpt) {
+        (final surface, isShown: _) => ExcerptLayer(
+          key: ObjectKey(surface),
+          controller: _canvas,
+          surface: surface,
+          padding: widget.padding,
+        ),
+        null => null,
+      };
       if (size != _size) {
         _size = size;
         _tell();
@@ -233,7 +249,9 @@ class _EditCanvasState extends State<EditCanvas>
         alignment: Alignment.topLeft,
         fit: StackFit.expand,
         children: [
+          if (!isOver) ?excerpt,
           Listener(
+            key: const ValueKey('picture'),
             onPointerSignal: _onSignal,
             child: MouseRegion(
               cursor: _cursor,
@@ -272,6 +290,7 @@ class _EditCanvasState extends State<EditCanvas>
               ),
             ),
           ),
+          if (isOver) ?excerpt,
           ?widget.overlay,
         ],
       );

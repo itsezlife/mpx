@@ -47,6 +47,7 @@ void main() {
     EditPreview preview, {
     CanvasTool? tool,
     OutputClip? clip,
+    (VideoSurface, {bool isShown})? excerpt,
   }) async {
     final canvas = EditCanvasController(
       frame: preview.frame,
@@ -61,6 +62,7 @@ void main() {
         preview: preview,
         padding: const EdgeInsets.only(bottom: 40),
         clip: clip,
+        excerpt: excerpt,
       ),
     );
     return canvas;
@@ -102,6 +104,39 @@ void main() {
       expect(apart(await tester.shot(), photo), lessThan(0.04));
     });
   }
+
+  testWidgets('an excerpt fills the place of the finished picture, over it or '
+      'unseen beneath', (tester) async {
+    final recipe = RenderFixtures.recipe(
+      geometry: GeometryPart(
+        center: SourcePoint(0.25, 0.25),
+        size: SourceSize(0.5, 0.25),
+      ),
+    );
+    FakeVideoSurface excerptOf() {
+      final surface = FakeVideoSurface(
+        size: RenderFixtures.size,
+        picture: const SizedBox.expand(child: _Flat(0xFF00FFFF)),
+      );
+      addTearDown(surface.release);
+      return surface;
+    }
+
+    await show(tester, videoOf(recipe));
+    final alone = await tester.shot();
+    await show(tester, videoOf(recipe), excerpt: (excerptOf(), isShown: false));
+    expect(find.byKey(FakeVideoSurface.pictureKey), findsNWidgets(2));
+    expect(apart(await tester.shot(), alone), 0);
+
+    await show(tester, videoOf(recipe), excerpt: (excerptOf(), isShown: true));
+    final over = await tester.shot();
+    // The place has the excerpt's colour, all else is as it was.
+    for (var i = 0; i < over.rgba.length; i += 4) {
+      final isPlace = alone.rgba[i] == 0xFF && alone.rgba[i + 2] == 0;
+      final isExcerpt = over.rgba[i] == 0 && over.rgba[i + 1] == 0xFF;
+      expect(isExcerpt, isPlace, reason: 'pixel ${i ~/ 4}');
+    }
+  });
 
   testWidgets('is cut to the shape of the output', (tester) async {
     for (final clip in const [

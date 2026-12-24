@@ -524,6 +524,7 @@ final class PickerEditor {
           textLook: textLook,
           policy: policy,
           skin: skin,
+          qualityPreview: (session) => _previewIn(visit, session),
         );
         if (result != null) _take(visit, result);
       }
@@ -666,12 +667,26 @@ final class PickerEditor {
     return desk;
   }
 
+  // For an editor of its own, which has no desk.
+  SessionQualityPreview _previewIn(_Visit visit, EditSession session) =>
+      visit.preview = SessionQualityPreview(
+        session: session,
+        previewOf: (video) =>
+            PickerVideoDesk.previewOf(visit.video!, video, excerpts: excerpts)!,
+        editsOf: _editsIn,
+        onSaved: (result) => visit.made.addAll(result.files),
+      );
+
+  PreparationEdits? _editsOf(MediaKey key) => switch (_results.value[key]) {
+    final result? => _editsIn(result),
+    null => null,
+  };
+
   // Null in a browser, which has no paths.
-  PreparationEdits? _editsOf(MediaKey key) {
-    final result = _results.value[key];
+  PreparationEdits? _editsIn(EditResult result) {
     final name = RecipeAssetId('excerpt');
     final path = files.pathOf(name);
-    if (result == null || path == null) return null;
+    if (path == null) return null;
     return PreparationEdits(
       recipe: result.recipe,
       settings: result.settings,
@@ -736,6 +751,20 @@ final class PickerEditor {
     SchedulerBinding.instance
       ..addPostFrameCallback((_) => visit.dispose())
       ..scheduleFrame();
+    unawaited(_sweep(visit));
+  }
+
+  // What was made for a preview only; the item may have some of it.
+  Future<void> _sweep(_Visit visit) async {
+    final preview = visit.preview;
+    if (preview == null) return;
+    final kept = _results.value[visit.key]?.files;
+    await preview.close();
+    _delete(
+      visit.made
+          .difference(kept ?? const {})
+          .difference(_results.value[visit.key]?.files ?? const {}),
+    );
   }
 
   Future<EditItem> _itemOf(_Visit visit, EditSourceKind kind) async {
@@ -1035,6 +1064,10 @@ final class _Visit {
   EditSession? session;
   EditSurfaceController? surface;
 
+  // Of an editor of its own, with the files made for it.
+  SessionQualityPreview? preview;
+  final Set<RecipeAssetId> made = {};
+
   bool isHolding = false;
   bool isFinishing = false;
   bool endsItself = true;
@@ -1048,6 +1081,12 @@ final class _Visit {
     EditSessionState$Finishing() => desk == null,
     _ => false,
   };
+
+  // An excerpt reads the original.
+  Future<void> _giveBack(PickerEditVideo video) async {
+    if (preview case final preview?) await preview.close();
+    video.onRelease?.call();
+  }
 
   VoidCallback? _listener;
 
@@ -1072,7 +1111,7 @@ final class _Visit {
     session = null;
     source?.onRelease?.call();
     source = null;
-    video?.onRelease?.call();
+    if (video case final video?) unawaited(_giveBack(video));
     video = null;
   }
 }

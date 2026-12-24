@@ -467,6 +467,16 @@ final class QualityPreviewPlayer {
 @immutable
 sealed class QualityPreviewPhase {
   const QualityPreviewPhase();
+
+  /// The excerpt that is open, and whether it is drawn in place of the
+  /// original or beneath it, to be there at once; null while there is none.
+  (VideoSurface surface, {bool isShown})? get excerpt => switch (this) {
+    QualityPreviewPhase$Aiming(:final surface) => (surface, isShown: false),
+    QualityPreviewPhase$Showing(:final surface) => (surface, isShown: true),
+    QualityPreviewPhase$Idle() ||
+    QualityPreviewPhase$Chosen() ||
+    QualityPreviewPhase$Making() => null,
+  };
 }
 
 /// The original shows, and nothing is under way.
