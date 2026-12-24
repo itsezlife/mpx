@@ -30,6 +30,8 @@ export 'src/pool/testing/fake_frame_renderer.dart';
 export 'src/pool/testing/frame_renderer_contract.dart';
 export 'src/preparation/testing/fake_media_preparation.dart';
 export 'src/preparation/testing/media_preparation_contract.dart';
+export 'src/segmentation/testing/fake_subject_segmenter.dart';
+export 'src/segmentation/testing/subject_segmenter_contract.dart';
 export 'src/texture/testing/fake_frame_texture_host.dart';
 export 'src/texture/testing/fake_texture_frame_writer.dart';
 export 'src/texture/testing/frame_texture_host_contract.dart';

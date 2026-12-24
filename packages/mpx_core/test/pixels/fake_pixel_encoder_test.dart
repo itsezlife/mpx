@@ -72,6 +72,23 @@ void main() {
     });
   });
 
+  test('the contract reads real files with the engine', () async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(const ui.Color(0x800000FF), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(2, 1);
+    picture.dispose();
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+
+    final read = await PixelEncoderHarness(
+      encoder: FakePixelEncoder(),
+    ).decode(png!.buffer.asUint8List());
+
+    expect(read.size, const MediaDimensions(2, 1));
+    expect(read.rgba, [0, 0, 128, 128, 0, 0, 128, 128]);
+  });
+
   group('PixelImage', () {
     test('refuses pixels that are not of its size', () {
       expect(

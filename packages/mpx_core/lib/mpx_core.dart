@@ -24,6 +24,12 @@
 /// An edit of a picture or a video is an `EditRecipe`: a value of six parts
 /// over the untouched original, with its stored form, `EditRecipeCodec`.
 ///
+/// What an editor needs from a platform comes through seams with the native
+/// side in other packages: `PixelEncoder` (rendered pixels to a file),
+/// `VideoSurface` with its `VideoFrameReader` and `VideoEffectChain` (a video
+/// as an editor sees it), `SubjectSegmenter` (the subjects of a still) and
+/// `MediaPreparation`, whose input carries the edits of a video.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -106,6 +112,8 @@ export 'src/preparation/preparation_codec.dart';
 export 'src/preparation/preparation_edits.dart';
 export 'src/preparation/preparation_input.dart';
 export 'src/preparation/prepared_media.dart';
+export 'src/segmentation/segmented_still.dart';
+export 'src/segmentation/subject_segmenter.dart';
 export 'src/texture/frame_texture_host.dart';
 export 'src/texture/frame_texture_pool.dart';
 export 'src/texture/platform/frame_texture_natives.dart';
