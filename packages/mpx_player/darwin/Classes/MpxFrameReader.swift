@@ -90,15 +90,19 @@ final class MpxFrameReader {
   }()
 
   // The space to draw [image] in for the values the player's output gives,
-  // as measured against it: that output converts a wide-gamut video to
-  // BT.709 and hands every other one's values over as they are, whatever
-  // space it names or none. An HDR one lands near it, not on it: the two
-  // tone-map apart.
+  // as measured against it on a Mac and the iOS simulator. That output
+  // converts to BT.709, except what it hands over as it is: on both, a video
+  // that names no space; on a Mac, every one that is not wide-gamut. An HDR
+  // frame lands near the player's, not on it: the two tone-map apart.
   private static func space(of image: CGImage) -> CGColorSpace? {
-    guard let own = image.colorSpace, own.model == .rgb, !own.isWideGamutRGB else {
-      return videoSpace
-    }
-    return own
+    guard let own = image.colorSpace, own.model == .rgb else { return videoSpace }
+    #if os(macOS)
+      let isHandedOver = !own.isWideGamutRGB
+    #else
+      let isHandedOver =
+        own.name == CGColorSpace.sRGB || own.name == CGColorSpaceCreateDeviceRGB().name
+    #endif
+    return isHandedOver ? own : videoSpace
   }
 
   private static let microseconds: CMTimeScale = 1_000_000

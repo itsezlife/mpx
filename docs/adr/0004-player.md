@@ -195,8 +195,9 @@ Tickets 23-26, 28, 29 (2026-11-13).
   `AVAssetImageGenerator` with no tolerance. Nearby is the closest key frame
   within a second. Not Media3's frame extractor: it gives the first frame at
   or after a time, as a seeked `ExoPlayer` shows. Apple draws a frame in the
-  values the player's output gives (measured on macOS: narrow spaces as they
-  are, wide gamut converted to BT.709), so a paused picture and its frame
+  values the player's output gives, which differ by platform (measured on a
+  Mac and the iOS simulator, no iPhone): BT.709, but a video that names no
+  space as it is, and on a Mac every narrow one. So a paused picture and its frame
   agree within 3 of 255; an HDR frame is about 10 off (HLG bars).
 - **Picture in picture**: `PictureInPicture` on `PlayerBackend`; the pool
   counts the window as a view. Apple: a hidden one-point `AVPlayerLayer` on
