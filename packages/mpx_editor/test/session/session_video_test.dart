@@ -1,0 +1,229 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+import '../render/render_fixtures.dart';
+import 'session_driver.dart';
+
+const _tools = {
+  EditTool.frame,
+  EditTool.turn,
+  EditTool.mirror,
+  EditTool.brush,
+  EditTool.stickers,
+  EditTool.trim,
+  EditTool.mute,
+  EditTool.quality,
+  EditTool.cover,
+};
+
+final class _Video {
+  _Video({
+    VideoEditLimits limits = const VideoEditLimits(),
+    bool alwaysResult = false,
+    this.settings = const ExportSettings(),
+    this.surface,
+  }) : brief = EditBrief(
+         tools: _tools,
+         videoLimits: limits,
+         alwaysResult: alwaysResult,
+       );
+
+  static const size = MediaDimensions(1920, 1080);
+  static const duration = Duration(seconds: 60);
+
+  final EditBrief brief;
+  final ExportSettings settings;
+  final FakeVideoSurface? surface;
+
+  EditItem get item => EditItem.video(
+    surface: surface ?? FakeVideoSurface(size: size),
+    source: const SourceVideo(
+      dimensions: size,
+      duration: duration,
+      codec: SourceCodec.h264,
+      videoBitrate: 8000000,
+      frameRate: 25,
+      hasAudio: true,
+    ),
+  );
+
+  Future<SessionDriver> open() =>
+      SessionDriver.open(item: item, brief: brief, settings: settings);
+}
+
+void main() {
+  test('trim, mute and cover are steps of the one history, outside of any '
+      'tool', () async {
+    final driver = await _Video(
+      limits: const VideoEditLimits(hasCover: true),
+    ).open();
+    final (session, video) = (driver.session, driver.session.video!);
+    expect(session.preview, isNull);
+
+    video.moveHandle(VideoHandle.end, const Duration(seconds: 30));
+    session.crop.turn();
+    video.toggleMute();
+    video.openCover()!
+      ..moveTo(const Duration(seconds: 5))
+      ..confirm();
+    expect(driver.recipe.video!.cover, isNotNull);
+
+    session.undo();
+    expect(video.value.part!.cover, isNull);
+    session.undo();
+    expect(video.value.isMuted, isFalse);
+    expect(driver.recipe.geometry, isNotNull);
+    session.undo();
+    expect(driver.recipe.geometry, isNull);
+    session.undo();
+    expect(driver.recipe.isEmpty, isTrue);
+    expect(video.value.range.end, _Video.duration);
+  });
+
+  test('is not rendered: the result has the recipe, the settings with the '
+      'step that was shown, and no still', () async {
+    final driver = await _Video().open();
+    final video = driver.session.video!..toggleMute();
+    final step = video.value.quality.step;
+
+    final result = (await driver.finish())!;
+
+    expect(result.recipe.video!.muted, isTrue);
+    expect(result.settings.videoStep, step);
+    expect(result.still, isNull);
+    expect(result.files, isEmpty);
+    expect(driver.pixels.requests, isEmpty);
+  });
+
+  test('nothing changed is no result; another step alone is one', () async {
+    final unchanged = await _Video().open();
+    expect(await unchanged.finish(), isNull);
+    final kept = await _Video(
+      settings: const ExportSettings(videoStep: CompressionPreset.side1280),
+    ).open();
+    expect(await kept.finish(), isNull);
+
+    final driver = await _Video().open();
+    driver.session.video!.selectStep(CompressionPreset.side854);
+    expect(driver.editing.hasChanges, isFalse);
+    final result = (await driver.finish())!;
+    expect(result.recipe.isEmpty, isTrue);
+    expect(result.settings.videoStep, CompressionPreset.side854);
+  });
+
+  test('what is drawn over it becomes one image of the whole upright picture, '
+      'which preparation takes', () async {
+    final driver = await _Video().open();
+    driver.addSticker();
+    driver.session.crop.turn();
+    final result = (await driver.finish())!;
+
+    expect(result.files, {result.overlay});
+    expect(result.still, isNull);
+    final overlay = FakePixelEncoder.decode(
+      driver.fakeFiles.files[result.overlay]!,
+    );
+    // Neither the turn nor the video is in it.
+    expect(overlay.size, _Video.size);
+    expect(driver.pixels.requests.single.format, StillFormat.png);
+    expect(overlay.at(0, 0), [0, 0, 0, 0]);
+    expect(overlay.at(960, 540), [255, 0, 255, 255]);
+    expect(
+      PreparationEdits(
+        recipe: result.recipe,
+        settings: result.settings,
+        overlay: result.overlay,
+        directory: 'edits',
+      ).files,
+      hasLength(1),
+    );
+  });
+
+  test('what moves is not in that image; alone it makes none', () async {
+    void addMoving(SessionDriver driver) => driver.session.entities.add(
+      EntityPick.host(
+        content: const HostContentKey('moving'),
+        size: SourceSize(512, 512),
+        animated: true,
+      ),
+    );
+    final alone = await _Video().open();
+    addMoving(alone);
+    final none = (await alone.finish())!;
+    expect(none.overlay, isNull);
+    expect(none.recipe.entities!.entities, hasLength(1));
+
+    final driver = await _Video().open();
+    addMoving(driver);
+    driver.session.enter(EditTool.brush);
+    driver
+      ..holdStroke()
+      ..releaseStroke();
+    final overlay = (await driver.finish())!.overlay;
+    final image = FakePixelEncoder.decode(driver.fakeFiles.files[overlay]!);
+    expect(image.at(960, 540), [0, 0, 0, 0]);
+    expect(image.rgba.any((value) => value != 0), isTrue);
+  });
+
+  test('its size follows the other tools', () async {
+    final driver = await _Video().open();
+    final video = driver.session.video!;
+    final before = video.value.output.compression.size;
+    driver.session.crop.turn();
+
+    expect(
+      video.value.output.compression.size,
+      MediaDimensions(before.height, before.width),
+    );
+  });
+
+  test('Done is refused while a cover is picked and when the file would be '
+      'too large', () async {
+    final driver = await _Video(
+      limits: const VideoEditLimits(hasCover: true, uploadLimit: 1000),
+    ).open();
+    final video = driver.session.video!;
+    final cover = video.openCover()!;
+    expect(driver.editing.isBusy, isTrue);
+    expect(driver.session.done(), isFalse);
+    cover.confirm();
+
+    expect(driver.editing.isBusy, isFalse);
+    expect(video.value.refusal, isA<VideoEditRefusal$TooLarge>());
+    expect(driver.session.done(), isFalse);
+    expect(driver.session.value, isA<EditSessionState$Editing>());
+  });
+
+  test(
+    'the bounds of the brief hold from the start and are no change',
+    () async {
+      final driver = await _Video(
+        limits: const VideoEditLimits(
+          maxDuration: Duration(seconds: 10),
+          alwaysMuted: true,
+        ),
+        alwaysResult: true,
+      ).open();
+      expect(driver.editing.hasChanges, isFalse);
+
+      final result = (await driver.finish())!;
+      expect(result.recipe.video!.muted, isTrue);
+      expect(result.recipe.video!.trim!.end, const Duration(seconds: 10));
+    },
+  );
+
+  test('waits for its surface, and fails with it', () async {
+    final surface = FakeVideoSurface(size: _Video.size, autoReady: false);
+    final driver = SessionDriver(
+      item: _Video(surface: surface).item,
+      brief: const EditBrief(tools: _tools),
+    );
+    await SessionDriver.pump();
+    expect(driver.session.value, const EditSessionState$Loading());
+    surface.fail();
+
+    expect(await driver.session.loaded, isA<EditSessionState$Failed>());
+  });
+}

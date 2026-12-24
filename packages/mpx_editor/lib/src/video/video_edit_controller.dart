@@ -139,6 +139,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   ExportSettings settingsOver(ExportSettings settings) =>
       settings.withVideoStep(value.quality.step);
 
+  /// The step the item came with or the user selected; null while the ladder's
+  /// default holds.
+  CompressionPreset? get chosenStep => _step;
+
   /// What a transcoder reads from the file, as far as it is known.
   SourceVideo get source => _source;
 

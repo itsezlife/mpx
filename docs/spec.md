@@ -296,6 +296,10 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
 - The colour engine: `AdjustController` with `AdjustPolicy` presets offers what
   `AdjustReach` draws. The per-pixel tools are one shader over the core's
   `ToneValues`; `ToneReference` (`mpx_core/testing.dart`) is their formulas.
+- The session: `EditSession` over an `EditItem`, an `EditBrief` (what a
+  scenario comes to) and `EditFiles` (where results go). Sealed states, one
+  history with tool marks, and an `EditResult` that names every file it owns.
+  Nothing is written before Done.
 - The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
 
 ### mpx_segmentation

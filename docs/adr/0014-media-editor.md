@@ -152,6 +152,22 @@ the frame asset of an animated entity.
 - **An image is drawn over the picture with `RenderScope.paintImage` only.**
   Two image shaders in a row on one canvas crash Skia, on macOS for one, when
   an image came from `toImageSync`; the method keeps them apart.
+- **The session takes an `EditBrief`, not a scenario**: `shell` lies above
+  `session`. The shell resolves a scenario to a brief, and its undo scope to
+  `EditSessionPolicy.undoCrossesTools`.
+- **A tool's mark keeps the whole history as it was**, the steps that could be
+  redone included. A cancelled tool is then as if never entered, also where
+  undo went past the mark. The tools of one screen (`EditMode`) share a mark.
+- **History has no bound by default.** A thousand strokes with their thousand
+  steps took about 10 MB; `historyDepth` bounds it.
+- **Every attempt to finish has file names of its own.** An encoder that was
+  taken back still writes its file to the end; the session deletes that file
+  when it arrives, and it cannot be the next attempt's.
+- **A new asset stays in memory until Done**, so a discarded edit has nothing
+  to clean up. The files of an earlier result are only ever the host's to
+  delete.
+- **What a brief fixes is no change**: a fixed frame and a video's length limit
+  are in the recipe from the start and in what has-changes is held against.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
