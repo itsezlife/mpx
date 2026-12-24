@@ -29,6 +29,14 @@ environment:
   # The SDK CI pins (.github/workflows/check.yml); bump both together.
   flutter: 3.41.7
 
+hooks:
+  user_defines:
+    mpx_video_decoder:
+      # Off for an app that does not say so; the tests and the example need it.
+      # Until a release has its prebuilts it is built in the checkout with
+      # packages/mpx_video_decoder/native/encoder/build.sh.
+      animation_encoder: true
+
 dev_dependencies:
   # The lint set every package includes through analysis_options.yaml.
   flutter_lints: ^6.0.0

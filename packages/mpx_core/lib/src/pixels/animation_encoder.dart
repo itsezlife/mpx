@@ -143,9 +143,11 @@ final class AnimationEncodeFailed implements Exception {
   /// The [code] where there is no encoder ([AnimationEncoder.isAvailable]).
   static const String unavailable = 'unavailable';
 
-  /// The [code] of a loop that is not there, is damaged, or has frames the
-  /// encoder does not take.
+  /// The [code] of a loop that is not there or is damaged.
   static const String unreadableLoop = 'unreadableLoop';
+
+  /// The [code] of an animation larger or longer than the encoder takes.
+  static const String unsupported = 'unsupported';
 
   /// The [code] of an animation that is over its limit of bytes at the lowest
   /// quality.
