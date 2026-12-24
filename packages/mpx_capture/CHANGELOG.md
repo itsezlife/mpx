@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- iOS and macOS: a finished export lets go of its file and of the encoder. They
+  were kept until the app ended, and each next export was slower.
 - iOS and macOS: an edited video whose picture begins later than its sound is
   exported, black until its first frame; it used to fail.
 - Android: an HDR video is encoded on devices whose shaders cannot read it, by

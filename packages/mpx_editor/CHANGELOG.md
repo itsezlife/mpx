@@ -16,6 +16,8 @@
 - **Breaking:** `VideoHandle.range`, and `EditorLabels.play`, `pause` and
   `qualityWhole`.
 - `EditSurface.qualityPreview` shows in the crop too.
+- A chosen quality is shown when the video turned round its loop meanwhile; it
+  was given up.
 - The editor's window on macOS, Windows and Linux, at every width: bars that
   float over the page, which is blurred behind; the crop at rest, a second bar
   in a tool. `EditorLook.forEnvironment` picks it, and `MediaEditor.open` does

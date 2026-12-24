@@ -52,7 +52,9 @@ final class CaptureTranscoder {
   func enqueue(_ request: CompressionRequest) throws {
     let job = CompressionJob(request: request)
     job.emit = { [weak self] event in self?.emit(event) }
-    job.onFinish = { [weak self] in
+    // Weak: the job has this closure, and would keep itself and its encoder.
+    job.onFinish = { [weak self, weak job] in
+      guard let job else { return }
       DispatchQueue.main.async { self?.finished(job) }
     }
     pending.append(job)

@@ -124,10 +124,39 @@ func late(_ arguments: [String]) throws {
   try expect(after.black.allSatisfy { $0 < after.picture }, "black later on. \(told)")
 }
 
+/// The files under `folder` that this process has open.
+func opened(under folder: String) -> [String] {
+  (0..<getdtablesize()).compactMap { descriptor in
+    var path = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(descriptor, F_GETPATH, &path) != -1 else { return nil }
+    let name = String(cString: path)
+    return name.contains(folder) ? name : nil
+  }
+}
+
+/// What an export wrote with is let go of when it is done: a writer that stays
+/// holds its file and an encoder of the device, and the next ones are slower.
+func released(_ arguments: [String]) throws {
+  let source = URL(fileURLWithPath: arguments[0])
+  let folder = URL(fileURLWithPath: arguments[1])
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  for index in 0..<3 {
+    let output = folder.appendingPathComponent("\(index).mp4")
+    try export(source, to: output, start: 0, end: 1_000_000, frameRate: 30)
+  }
+  let limit = Date().addingTimeInterval(3)
+  while !opened(under: folder.lastPathComponent).isEmpty, Date() < limit {
+    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+  }
+  let left = opened(under: folder.lastPathComponent)
+  try expect(left.isEmpty, "still open: \(left)")
+}
+
 do {
   let arguments = Array(CommandLine.arguments.dropFirst())
   switch arguments.first {
   case "late": try late(Array(arguments.dropFirst()))
+  case "released": try released(Array(arguments.dropFirst()))
   default: throw Failed(message: "unknown: \(arguments)")
   }
 } catch {
