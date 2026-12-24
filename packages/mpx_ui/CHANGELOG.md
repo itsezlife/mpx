@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `PlayerVideoSurface`: the core's `VideoSurface` over a `PlayerPool`, which a
+  video editor shows and drives. It takes over the player a viewer already
+  has, loops inside a range, and gives the player's volume and loop setting
+  back on `release`. It draws no colour changes yet (`effects` is null).
 - `LibraryPicker.statusBuilder`: a host draws the states without a grid
   itself. It is given a sealed `LibraryPickerStatus`:
   `LibraryPickerDenied` (with `ask`, the platform's way of asking for

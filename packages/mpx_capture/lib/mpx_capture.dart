@@ -14,6 +14,7 @@ export 'src/camera/capture_surface_policy.dart';
 export 'src/camera/platform_camera_sessions.dart';
 export 'src/diagnostics/preparation_op.dart';
 export 'src/job/capture_job.dart';
+export 'src/pixels/platform_pixel_encoder.dart';
 export 'src/prepare/capture_media_preparation.dart';
 export 'src/prepare/media_preparer.dart';
 export 'src/prepare/platform_preparation_codec.dart';

@@ -29,6 +29,7 @@ import 'library/picker_selection_test.dart' as picker_selection_test;
 import 'library/picker_strip_controller_test.dart'
     as picker_strip_controller_test;
 import 'library/picker_viewer_test.dart' as picker_viewer_test;
+import 'video/player_video_surface_test.dart' as player_video_surface_test;
 import 'viewer/media_viewer_test.dart' as media_viewer_test;
 import 'viewer/origin_bridge_contract_test.dart' as origin_bridge_contract_test;
 import 'viewer/viewer_animated_text_test.dart' as viewer_animated_text_test;
@@ -76,6 +77,7 @@ void main() {
   group('edge_auto_scroll_test', edge_auto_scroll_test.main);
   group('picker_strip_controller_test', picker_strip_controller_test.main);
   group('picker_viewer_test', picker_viewer_test.main);
+  group('player_video_surface_test', player_video_surface_test.main);
   group('media_viewer_test', media_viewer_test.main);
   group('origin_bridge_contract_test', origin_bridge_contract_test.main);
   group('viewer_animated_text_test', viewer_animated_text_test.main);

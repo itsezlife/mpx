@@ -114,6 +114,26 @@ blobs as paths and answers outputs in memory (`PreparedMedia.bytes`):
 `createImageBitmap` decodes and resizes, `OffscreenCanvas` encodes, both off
 the main thread; pass `PreparationInput.byteSize` there.
 
+### Rendered pixels
+
+`PlatformPixelEncoder` is `mpx_core`'s `PixelEncoder`: it turns pixels the
+engine drew into a file, which the engine cannot do for a JPEG. An editor
+takes it to save a still.
+
+```dart
+const encoder = PlatformPixelEncoder();
+final encoded = await encoder.encode(
+  await PixelImage.read(image), // a ui.Image
+  format: encoder.formatFor(StillFormat.webp), // PNG where there is no WebP
+  alpha: true,
+  outputPath: '${tempDir.path}/sticker',
+);
+```
+
+JPEG and PNG everywhere; WebP on Android and in browsers that write it. iOS
+and macOS have no WebP encoder. Windows and Linux encode in Dart on an
+isolate of their own.
+
 ### Camera session
 
 A live camera a host shows small (a grid's camera slot) and hands to a
@@ -291,6 +311,8 @@ them against the platform:
 cd example
 flutter test integration_test/transcoder_test.dart -d macos
 flutter test integration_test/capture_cache_test.dart -d macos
+flutter test integration_test/pixel_encoder_test.dart -d macos
+flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
 ```
 

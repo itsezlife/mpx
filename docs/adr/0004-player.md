@@ -185,6 +185,20 @@ Tickets 23-26, 28, 29 (2026-11-13).
   containers only, so an HLS source is skipped for the next. DASH is not
   wired (another extension and no data type per request to tell manifest
   from segment).
+- **Single frames** (2026-12-24): `PlayerBackend.openFrames(key)` and
+  `PlayerPool.openFrames`, the core's `VideoFrameReader` with an owner. A
+  reader decodes beside the players and takes no part in the budget; its
+  queue is in Dart, one frame at a time on the platform. An exact frame is
+  the one that shows at the time, never the nearest: Android finds its time
+  with `MediaExtractor` (past reordered samples) and asks
+  `MediaMetadataRetriever` for that time, Apple uses
+  `AVAssetImageGenerator` with no tolerance. Nearby is the closest key frame
+  within a second. Not Media3's frame extractor: it gives the first frame at
+  or after a time, as a seeked `ExoPlayer` shows. Apple draws a frame in the
+  values the player's output gives, which differ by platform (measured on a
+  Mac and the iOS simulator, no iPhone): BT.709, but a video that names no
+  space as it is, and on a Mac every narrow one. So a paused picture and its frame
+  agree within 3 of 255; an HDR frame is about 10 off (HLG bars).
 - **Picture in picture**: `PictureInPicture` on `PlayerBackend`; the pool
   counts the window as a view. Apple: a hidden one-point `AVPlayerLayer` on
   the same player in the key window. Android: activity picture in picture

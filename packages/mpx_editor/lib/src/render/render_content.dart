@@ -1,0 +1,83 @@
+import 'dart:ui' as ui;
+
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/render/edit_render_failed.dart';
+import 'package:mpx_editor/src/render/edit_source.dart';
+
+/// Gives the picture of host content [key], no longer than [maxSide] pixels
+/// where the host can choose; the receiver disposes it. Null when the host
+/// has none.
+typedef EntityPicture =
+    Future<ui.Image?> Function(HostContentKey key, int maxSide);
+
+/// What a recipe only names and a render has to get from the host: the files
+/// it owns and the pictures of host content.
+final class RenderContent {
+  /// Creates the content from the host's answers. Without one, a recipe that
+  /// needs it fails the render.
+  const RenderContent({this.asset, this.entityPicture});
+
+  /// Assets as files in [directory], as a host stores them.
+  RenderContent.directory(String directory, {EntityPicture? entityPicture})
+    : this(
+        asset: (id) => EditSource.file('$directory/${id.value}'),
+        entityPicture: entityPicture,
+      );
+
+  /// Where the file of an asset is.
+  final EditSource Function(RecipeAssetId id)? asset;
+
+  /// The pictures of host content.
+  final EntityPicture? entityPicture;
+
+  /// The picture in the file [id], within [maxSide] pixels when given; the
+  /// caller disposes it. Fails with [EditRenderFailed.missingAsset].
+  Future<ui.Image> loadAsset(RecipeAssetId id, {int? maxSide}) async {
+    try {
+      final source = asset?.call(id);
+      if (source == null) {
+        throw const EditRenderFailed(EditRenderFailed.missingAsset);
+      }
+      final loaded = await source.load(
+        (size) => maxSide == null ? size : size.within(maxSide),
+      );
+      return loaded.image;
+    } on EditRenderFailed catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        EditRenderFailed(EditRenderFailed.missingAsset, cause: error.cause),
+        stackTrace,
+      );
+    }
+  }
+
+  /// The picture of host content [key]; the caller disposes it. Fails with
+  /// [EditRenderFailed.missingContent].
+  Future<ui.Image> loadEntity(HostContentKey key, int maxSide) async {
+    final ui.Image? picture;
+    try {
+      picture = await entityPicture?.call(key, maxSide);
+    } on Object catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        EditRenderFailed(EditRenderFailed.missingContent, cause: error),
+        stackTrace,
+      );
+    }
+    return picture ??
+        (throw const EditRenderFailed(EditRenderFailed.missingContent));
+  }
+}
+
+/// Sizes a picture is read or drawn at.
+extension RenderDimensions on MediaDimensions {
+  /// This size scaled by [scale] to whole pixels, at least one.
+  MediaDimensions scaled(double scale) => MediaDimensions(
+    (width * scale).round().clamp(1, 1 << 30),
+    (height * scale).round().clamp(1, 1 << 30),
+  );
+
+  /// This size, or the largest of its shape whose longer side is [maxSide].
+  MediaDimensions within(int maxSide) {
+    final longest = width > height ? width : height;
+    return longest <= maxSide ? this : scaled(maxSide / longest);
+  }
+}

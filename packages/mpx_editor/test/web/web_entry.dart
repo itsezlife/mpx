@@ -4,5 +4,11 @@ import 'package:mpx_editor/mpx_editor.dart';
 
 void main() {
   // ignore: avoid_print
-  print([EditScenario.attach, EditPolicy.$Web, EditPolicyScope.resolve]);
+  print([
+    EditScenario.attach,
+    EditPolicy.$Web,
+    EditPolicyScope.resolve,
+    EditRender.still,
+    EditPreview.load,
+  ]);
 }

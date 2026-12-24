@@ -18,6 +18,9 @@ import 'camera/fake_camera_session_contract_test.dart'
     as fake_camera_session_contract_test;
 import 'camera/platform_camera_session_test.dart'
     as platform_camera_session_test;
+import 'pixels/dart_pixel_encoder_contract_test.dart'
+    as dart_pixel_encoder_contract_test;
+import 'pixels/platform_pixel_encoder_test.dart' as platform_pixel_encoder_test;
 import 'prepare/capture_media_preparation_contract_test.dart'
     as capture_media_preparation_contract_test;
 import 'prepare/capture_media_preparation_test.dart'
@@ -54,6 +57,11 @@ void main() {
     fake_camera_session_contract_test.main,
   );
   group('platform_camera_session_test', platform_camera_session_test.main);
+  group(
+    'dart_pixel_encoder_contract_test',
+    dart_pixel_encoder_contract_test.main,
+  );
+  group('platform_pixel_encoder_test', platform_pixel_encoder_test.main);
   group('compression_preset_test', compression_preset_test.main);
   group('preparation_policy_test', preparation_policy_test.main);
   group(

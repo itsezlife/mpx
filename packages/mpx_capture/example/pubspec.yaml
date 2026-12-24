@@ -22,6 +22,9 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # An edited still, from the editor's render to this package's encoder.
+  mpx_editor:
+    path: ../../mpx_editor
 
 flutter:
   uses-material-design: true

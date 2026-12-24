@@ -87,6 +87,25 @@ the frame asset of an animated entity.
   row names it: the video chain has no second pass.
 - **`EditorTextRoot` is a copy of `MpxTextRoot`.** The editor cannot import
   `mpx_ui`, and the core has no surface of its own to keep a root for.
+- **The player-backed surface shares the pool's player** (`PlayerVideoSurface`
+  in `mpx_ui`): a video goes on in the editor where the viewer had it, and
+  the pool stays the one sound owner. A range loops by a timer aimed at its
+  end, so a frame or two past the end can show; it turns round 60 ms before
+  the video's own end, where the pass would end and the sound owner give the
+  platform's sound away. It has no edge to `mpx_editor`.
+- **The render is a fixed list of steps** (`mpx_editor`'s `render/steps`), one
+  file per tool, each drawing the picture below it with its own part applied.
+  The preview and the still run the same list over the same source space at
+  different sizes. A step that needs a file, a host's picture or a read-back
+  gets ready first and shows its last state meanwhile; the last value asked
+  for is never dropped. An edit that cannot be drawn fails the still.
+- **The geometry is not a step**: it moves the finished picture (`EditFrame`),
+  and the crop view, hit tests and the still share that one map.
+- **A still without alpha lies over white**, as an unedited still does when it
+  is prepared. A source is decoded at the size the result shows it in, and at
+  no more than 24 megapixels.
+- **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
+  PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
 - **Segmentation answers by trying.** On Apple `prepare` runs the model once
   over a blank tile: the system version says the request exists, not that it

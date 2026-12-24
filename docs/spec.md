@@ -289,6 +289,10 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   out what the engines cannot do there. `EditPolicy.$Android`, `$IOS`,
   `$Desktop`, `$Web` hold the behaviour, chosen by a live `EditEnvironment`
   (platform, width class, input class); `EditPolicyScope` is the host's way in.
+- The render: `EditRender.still` makes a file from an `EditSource`, a recipe
+  and an `OutputSpec` through the core's `PixelEncoder`, without a widget;
+  `EditPreview` draws the same picture live. Both run one fixed list of steps,
+  one per tool; `EditFrame` maps source space to the result.
 - The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
 
 ### mpx_segmentation
@@ -333,7 +337,8 @@ facts, by a **preparation policy** (`PreparationPolicy.$Android` /
 (`CameraSessions.open`, one per process) gives a preview texture, photos,
 videos, a camera switch, a flash, pause and a frame-rate cap; the minimal
 **capture surface** (`CameraCaptureSurface`) takes the running session
-over from a small preview and gives it back without a restart. Output seam reports bytes written, final size and a header-rewritten
+over from a small preview and gives it back without a restart.
+`PlatformPixelEncoder` implements the core's `PixelEncoder` (ADR 0014). Output seam reports bytes written, final size and a header-rewritten
 signal; the result lands in `http_bytes_cache` as a local resource under a
 `MediaKey.local` key. The finished file is uploaded by `mpx_transfer` or by
 the host's own uploader; the server key is aliased to it after publish, with

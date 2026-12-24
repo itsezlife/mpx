@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
+  platform, and as WebP on Android and in browsers that have it: the
+  implementation of `mpx_core`'s `PixelEncoder`.
 - Edited videos on Android, iOS and macOS: `MediaPreparer` applies
   `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
   quarter turns, mirror and the overlay image are applied, HDR is reduced to

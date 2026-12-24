@@ -94,6 +94,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
           progressive: args["progressive"] as? Bool ?? false,
           output: args["output"] as? String)
       }
+    case "pixelsEncode":
+      PixelCodec.handle(args, result: result)
     case "videoThumbnail":
       prepare(result) {
         try StillCodec.videoThumbnail(
