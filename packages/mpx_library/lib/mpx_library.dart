@@ -10,7 +10,8 @@
 /// access, and the levels of the walked ones by page; `PlatformFileSource`
 /// is the platform's. `RecentFiles` offers files without browsing, the
 /// device's or the host's own, and `RecentFilesFallback` puts several in
-/// order. `MediaSaver` saves photos,
+/// order. `FileSearchSource` is the host's own search for files, and
+/// `FileNameMatcher` finds the ones at hand by name. `MediaSaver` saves photos,
 /// videos and files into the gallery, the user's Downloads or a place the
 /// user picks, a batch as one `SaveJob` with progress, cancel and a result
 /// per item, asking for its own `SaveAccess` (add-only on Apple);
@@ -28,7 +29,9 @@ export 'src/files/combined_file_source.dart';
 export 'src/files/directory_file_source.dart';
 export 'src/files/file_cursor.dart';
 export 'src/files/file_entry.dart';
+export 'src/files/file_name_matcher.dart';
 export 'src/files/file_root.dart';
+export 'src/files/file_search.dart';
 export 'src/files/file_sort.dart';
 export 'src/files/file_source.dart';
 export 'src/files/files_op.dart';

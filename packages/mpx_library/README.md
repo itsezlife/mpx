@@ -118,6 +118,9 @@ for (final root in await source.roots()) {
   by name (`FileSort`). `PlatformRecentFiles` is the device's Downloads on
   Android; a host implements it for files the user sent before, and
   `RecentFilesFallback([local, sent])` takes the first that has files.
+- `FileSearchSource`: the seam for a host's own search, by page, in sections
+  the host names. `FileNameMatcher` finds the files at hand by name with
+  nothing asked, ignoring case and across Cyrillic and Latin letters.
 - `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
   nested enters counted, a 500 ms watchdog, files only, a size ceiling;
   the pointer's position local to the region while hovering and at the
@@ -443,10 +446,10 @@ originals), `FakeFileIntake` (scripted picks and captures),
 `FakeDropSource`, `FakeClipboardReader`, `FakeMediaSaver` (a settable
 `SaveAccess`), `FakeFileOpener` (records opens and reveals, a scripted
 result), `FakeFileSource` (scripted roots, levels, access and removed
-volumes), `FakeRecentFiles`, and the `MediaLibraryContract`, `FileIntakeContract`,
-`FileSourceContract`, `RecentFilesContract`,
-`DropSourceContract`, `ClipboardReaderContract` and `MediaSaverContract`
-suites every implementation meets. The web routes have
+volumes), `FakeRecentFiles`, `FakeFileSearchSource`, and the
+`MediaLibraryContract`, `FileIntakeContract`, `FileSourceContract`,
+`RecentFilesContract`, `FileSearchContract`, `DropSourceContract`,
+`ClipboardReaderContract` and `MediaSaverContract` suites every implementation meets. The web routes have
 browser tests: `flutter test --platform chrome test/web`.
 
 ## Docs

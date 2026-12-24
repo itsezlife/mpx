@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'fetch/library_fetcher_test.dart' as library_fetcher_test;
 import 'files/directory_file_source_test.dart' as directory_file_source_test;
+import 'files/file_search_test.dart' as file_search_test;
 import 'files/file_source_contract_test.dart' as file_source_contract_test;
 import 'files/folder_recent_files_test.dart' as folder_recent_files_test;
 import 'files/recent_files_test.dart' as recent_files_test;
@@ -42,6 +43,7 @@ import 'save/save_diagnostics_test.dart' as save_diagnostics_test;
 void main() {
   group('library_fetcher_test', library_fetcher_test.main);
   group('directory_file_source_test', directory_file_source_test.main);
+  group('file_search_test', file_search_test.main);
   group('file_source_contract_test', file_source_contract_test.main);
   group('folder_recent_files_test', folder_recent_files_test.main);
   group('recent_files_test', recent_files_test.main);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `FileSearchSource`: the seam for a host's own file search, a
+  `FileSearchQuery` and a `FileCursor` in, a `FileSearchOutcome` (a page of
+  sections, nothing, failed) out. `FileNameMatcher` finds the files at hand
+  by name, ignoring case and across Cyrillic and Latin letters.
+  `FakeFileSearchSource` and `FileSearchContract` are in `testing.dart`.
 - `RecentFiles`: files offered without browsing, by page, with a typed
   `RecentFilesOutcome` (a page, nothing, failed) and a kind (local, sent).
   `PlatformRecentFiles.create(folders:)` lists Android's Downloads, newest
