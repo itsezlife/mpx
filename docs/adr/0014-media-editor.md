@@ -238,7 +238,12 @@ the frame asset of an animated entity.
   anything to offer.
 - **Popups are layers of the surface**, not routes, so nothing shows behind it.
   `EditorSheet` is a route over the editor and starts from `EditorTextRoot`
-  too.
+  too. A popup closes the keyboard, except one that changes the text being
+  typed (`keepsKeyboard`).
+- **One menu for the editor** (`EditorMenu`): entries are data, the form and the
+  place are policy. A group opens inside of the menu, on every platform: a
+  second menu beside the first has no room on a phone. The entity's menu is
+  open as long as the engine says, not a popup.
 
 ## Rejected
 

@@ -25,7 +25,10 @@ class EditorDrawPanel extends EditModePanel {
     return EditPanelLayout(
       extent: tokens.pillExtent + 2 * tokens.margin,
       margin: EdgeInsets.only(
-        top: surface.offersUndo ? EditorDrawOverlay.topExtent : 0,
+        // Undo is away while something is typed, when room is short.
+        top: surface.offersUndo && MediaQuery.viewInsetsOf(context).bottom == 0
+            ? EditorDrawOverlay.topExtent
+            : 0,
       ),
     );
   }

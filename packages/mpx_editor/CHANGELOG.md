@@ -54,5 +54,12 @@
   `EditSlots` holds the host's bars, content picker and face detector;
   `EditSkin` and `EditModePanel` are what a look fills in, and `EditorSkin` is
   the shipped one, with plain controls for now.
+- Drawing, texts and stickers in the shipped look: the brushes, their size,
+  colours and shapes, a text's letters and style, undo, and the frame and
+  handles on the picture (`EntityMarks`, `PaintMarksPainter`). `EditorLook.draw`
+  holds their words, signs and tokens.
+- `EditorMenu` is the editor's one menu, a row or a column by the platform's
+  `EditorMenuPolicy`; `EditPopups.show(keepsKeyboard: true)` leaves an open
+  keyboard as it is.
 - The example opens the whole editor and shows a host's own screen over the
   session.

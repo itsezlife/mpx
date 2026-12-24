@@ -575,6 +575,10 @@ class _TypefaceButton extends StatelessWidget {
                 name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                // As large as the pill has room for.
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.3),
                 style: DefaultTextStyle.of(context).style
                     .merge(tokens.word)
                     .merge(style)

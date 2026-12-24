@@ -388,7 +388,7 @@ final class EditorDrawGlyphs {
     ),
     this.alignRight = const EditorGlyph.icon(Icons.format_align_right_rounded),
     this.styleFilled = const EditorGlyph.path(_Paths.letterOutOfPlate),
-    this.styleSemi = const EditorGlyph.path(_Paths.letterOnHalf),
+    this.styleSemi = const EditorGlyph.path(_Paths.letterInCorners),
     this.styleFramed = const EditorGlyph.path(_Paths.letterInFrame),
     this.stylePlain = const EditorGlyph.path(_Paths.letter),
     this.typefaces = const EditorGlyph.icon(Icons.unfold_more_rounded),
@@ -584,21 +584,19 @@ abstract final class _Paths {
     return path;
   }
 
-  // The lower half of the plate is there, the upper one is only its edge.
-  static Path letterOnHalf() {
-    final plate = Path()..addRRect(_plate(0));
-    final hollow = Path.combine(
-      PathOperation.intersect,
-      Path()..addRRect(_plate(1.7)),
-      Path()..addRect(const Rect.fromLTRB(0, 0, 24, 12)),
-    );
-    final half = Path.combine(PathOperation.difference, plate, hollow);
+  // Of the frame only the corners: it is there, and seen through.
+  static Path letterInCorners() {
+    final sides = Path()
+      ..addRect(const Rect.fromLTRB(9, 0, 15, 24))
+      ..addRect(const Rect.fromLTRB(0, 9, 24, 15));
+    final frame = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(_plate(0))
+      ..addRRect(_plate(1.7));
     return Path.combine(
-      PathOperation.xor,
-      half,
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addPath(_small(), Offset.zero),
+      PathOperation.union,
+      Path.combine(PathOperation.difference, frame, sides),
+      _small(),
     );
   }
 

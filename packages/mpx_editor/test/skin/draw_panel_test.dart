@@ -469,5 +469,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(text().typeface, const TypefaceKey('mono'));
     });
+
+    testWidgets('back closes it, then the selection, then the tool', (
+      tester,
+    ) async {
+      final driver = await select(tester, EditPlatform.iOS, _sticker());
+      final entities = driver.session.session.entities
+        ..restore(EntitiesPart([_sticker(), _text()]))
+        ..select(const EntityId('sticker'))
+        ..openMenu();
+      await tester.pumpAndSettle();
+      // Above the frame, which it leaves in sight.
+      expect(
+        tester.getRect(find.byType(SingleChildScrollView).last).bottom,
+        lessThan(entities.scene.value!.selection!.bounds.top - 12),
+      );
+      expect(find.text(_labels.bringForward), findsOneWidget);
+      expect(driver.surface.back(), isTrue);
+      await tester.pumpAndSettle();
+      expect(entities.value.selected, isNotNull);
+      expect(find.text(_labels.delete).hitTestable(), findsNothing);
+      driver.surface.back();
+      expect(entities.value.selected, isNull);
+      expect(driver.surface.value.tool, EditTool.text);
+    });
   });
 }

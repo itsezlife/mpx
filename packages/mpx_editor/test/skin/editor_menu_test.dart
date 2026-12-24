@@ -144,6 +144,21 @@ void main() {
     const middle = Offset(160, 200);
     expect((await at(middle, TextDirection.ltr)).topLeft, middle);
     expect((await at(middle, TextDirection.rtl)).topRight, middle);
+    // Too wide for either side: it moves only as far as the edge.
+    const wide = Offset(180, 200);
+    await tester.pumpWidget(const SizedBox());
+    await tester.showMenu(
+      EditorMenu(
+        entries: [_item('Very long words', [])],
+        anchor: wide & Size.zero,
+        side: EditorPopoverSide.corner,
+        label: 'Menu',
+        back: 'Back',
+        onClose: () {},
+      ),
+    );
+    expect(tester.plate.right, 312);
+    expect(tester.plate.top, 200);
     const corner = Offset(300, 460);
     expect((await at(corner, TextDirection.ltr)).bottomRight, corner);
     const left = Offset(20, 200);

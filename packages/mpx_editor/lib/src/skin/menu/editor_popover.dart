@@ -343,11 +343,16 @@ class _Place extends SingleChildLayoutDelegate {
         final below = anchor.bottom + gap;
         y = above >= room.top || below + height > room.bottom ? above : below;
       case EditorPopoverSide.corner:
-        final isBefore = direction == TextDirection.ltr
-            ? anchor.right + width > room.right
-            : anchor.left - width >= room.left;
-        x = isBefore ? anchor.left - width : anchor.right;
-        y = anchor.bottom + height > room.bottom
+        final isLtr = direction == TextDirection.ltr;
+        final hasAfter = anchor.right + width <= room.right;
+        final hasBefore = anchor.left - width >= room.left;
+        // Turned only where it fits then; else it is moved, by as little as
+        // it takes.
+        final isAfter = isLtr ? hasAfter || !hasBefore : !hasBefore && hasAfter;
+        x = isAfter ? anchor.right : anchor.left - width;
+        y =
+            anchor.bottom + height > room.bottom &&
+                anchor.top - height >= room.top
             ? anchor.top - height
             : anchor.bottom;
     }
