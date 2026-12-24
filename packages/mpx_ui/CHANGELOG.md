@@ -22,6 +22,17 @@
   policy says about each tap. The host hears `FileBrowserEvent`s: a pick
   delivered, a refusal with its reason, selecting begun and ended, a level
   lost.
+- `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
+  browser drawn, in an Android and an iOS look by its policy. Roots, a host's
+  own rows (`FileBrowserAction`), recent files, folders and search results on
+  cards; placeholders while files load; empty, no-results and no-access states
+  a host may replace; both levels drawn while one gives way to the other, and
+  each opened where it was scrolled to. The gallery level is built by the
+  host. `FileBrowserSkin` holds the host's `FileBrowserLabels`,
+  `FileBrowserTokens`, glyphs and press feedback.
+- `FileBrowserPolicy` holds the measures of the header, the search field, the
+  sections, the folder rows, the placeholders and the notices; the iOS row is
+  59 high, and an iOS level is pushed in half a second.
 - `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
   a library item taken as a file), with `OrderedFileSelection` as the default
   and `FileBrowserSelectionContract` in `testing.dart`. `FileFilter` says

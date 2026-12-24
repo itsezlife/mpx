@@ -248,6 +248,40 @@ final browser = FileBrowserController(
   listenable of its own.
 - A host with a selection of its own implements `FileBrowserSelection`.
 
+The widgets draw it, in the look of its policy:
+
+```dart
+final skin = FileBrowserSkin(
+  labels: labels,                       // a FileBrowserLabels
+  tokens: tokens,                       // a FileBrowserTokens
+  press: (context, press) => MyInk(     // optional: the host's own ink
+    onTap: press.onTap,
+    onLongPress: press.onLongPress,
+    borderRadius: press.radius,
+    child: press.child,
+  ),
+);
+Column(children: [
+  FileBrowserHeader(controller: browser, skin: skin, onBack: close),
+  Expanded(
+    child: FileBrowserList(
+      controller: browser,
+      skin: skin,
+      scrollController: sheetScroll,    // and physics, both optional
+      actions: [FileBrowserAction(label: 'Scan', glyph: icon, onTap: scan)],
+      gallery: (context, level) => MyGallery(level),
+      onOfferSelect: (file, row) => showMenuAt(row, file),
+    ),
+  ),
+]);
+```
+
+- Where the policy puts the search at the bottom (`$IOS`), stand a
+  `FileBrowserSearchField` over the keyboard; it shows itself while the search
+  is open.
+- A search field needs an `Overlay` and Material's localizations above it; a
+  thumbnail needs an `AssetCacheProvider`.
+
 ## Docs
 
 - [Spec](../../docs/spec.md)

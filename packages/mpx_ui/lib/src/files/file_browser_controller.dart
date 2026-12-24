@@ -56,6 +56,7 @@ final class FileBrowserController {
     FileSearchSource? search,
     FileSort sort = FileSort.date,
   }) : assert(pageSize > 0, 'A page holds at least one entry.'),
+       recentsKind = recents.firstOrNull?.kind,
        _recents = FileRecentsReader(recents, pageSize: pageSize),
        _sort = ValueNotifier(sort),
        _selecting = ValueNotifier(!selection.isEmpty) {
@@ -88,6 +89,10 @@ final class FileBrowserController {
 
   /// Which files may be picked.
   final FileFilter filter;
+
+  /// Where the preferred source of recent files has them from, for a header
+  /// shown before they are read; null without a source.
+  final RecentFilesKind? recentsKind;
 
   /// Whether the browser was opened for one file.
   final bool singleSelect;
