@@ -1,12 +1,10 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:mpx_core/src/edit/adjust_part.dart';
+import 'package:mpx_core/src/edit/testing/picture_reference.dart';
+import 'package:mpx_core/src/edit/tone_curve_table.dart';
 import 'package:mpx_core/src/edit/tone_values.dart';
 import 'package:mpx_core/src/identity/media_descriptor.dart';
-import 'package:mpx_core/src/pixels/pixel_image.dart';
-
-/// A colour of three channels, 0 to 1, not premultiplied, in sRGB.
-typedef ToneColor = ({double r, double g, double b});
 
 /// The formulas of the per-pixel tools, one method each, in Dart.
 ///
@@ -17,21 +15,26 @@ typedef ToneColor = ({double r, double g, double b});
 /// The order is fixed (see [colorAt]). Each tool is skipped at the value that
 /// changes nothing. Colours are worked on as they are stored, without going
 /// to linear light.
-final class ToneReference {
-  /// The formulas with [values] over a picture whose upright original is
-  /// [source]: only grain asks for its size.
-  ToneReference(this.values, {required MediaDimensions source})
-    : _cells = ToneValues.grainCells(source);
+final class ToneReference extends PictureReference {
+  /// The formulas with [values] and [curves] over a picture whose upright
+  /// original is [source]: only grain asks for its size.
+  ToneReference(
+    this.values, {
+    required MediaDimensions source,
+    ToneCurves curves = ToneCurves.linear,
+  }) : _cells = ToneValues.grainCells(source),
+       _curves = curves.isIdentity ? null : ToneCurveTable.of(curves);
 
   /// The values of the tools.
   final ToneValues values;
 
   final ({double x, double y}) _cells;
+  final ToneCurveTable? _curves;
 
-  /// What [color] becomes at [u], [v]: its place in the picture before the
-  /// crop, 0 to 1 from the left and the top.
+  @override
   ToneColor colorAt(ToneColor color, double u, double v) {
-    var result = _shadowsHighlights(color);
+    var result = _curve(color);
+    result = _shadowsHighlights(result);
     result = _contrast(result);
     result = _fade(result);
     result = _saturation(result);
@@ -44,31 +47,37 @@ final class ToneReference {
     return _map(result, _unit);
   }
 
-  /// [image], the whole picture before the crop, with the tools applied;
-  /// alpha stays.
-  PixelImage apply(PixelImage image) {
-    final MediaDimensions(:width, :height) = image.size;
-    final from = image.rgba;
-    final to = Uint8List(from.length);
-    for (var y = 0; y < height; y++) {
-      for (var x = 0; x < width; x++) {
-        final index = (y * width + x) * 4;
-        final alpha = from[index + 3];
-        if (alpha == 0) continue;
-        double channel(int offset) =>
-            math.min(1, from[index + offset] / alpha).toDouble();
-        final color = colorAt(
-          (r: channel(0), g: channel(1), b: channel(2)),
-          (x + 0.5) / width,
-          (y + 0.5) / height,
-        );
-        to[index] = (color.r * alpha).round();
-        to[index + 1] = (color.g * alpha).round();
-        to[index + 2] = (color.b * alpha).round();
-        to[index + 3] = alpha;
-      }
+  // The curve of all channels moves the lightness, not the channels, so the hue
+  // stays; colour fades out of the darkest and the lightest tones on the way.
+  // Then each channel has its own curve.
+  ToneColor _curve(ToneColor color) {
+    final curves = _curves;
+    if (curves == null) return color;
+    final (:r, :g, :b) = color;
+    final most = math.max(r, math.max(g, b));
+    final least = math.min(r, math.min(g, b));
+    final range = most - least;
+    final light = (most + least) / 2;
+    final lit = curves.valueOf(CurveChannel.all, light);
+    // A grey has no hue; black and white are greys, so nothing is divided by
+    // zero below.
+    var result = (r: lit, g: lit, b: lit);
+    if (range > 0) {
+      final full = light < 0.5 ? most + least : 2 - most - least;
+      final saturation =
+          range /
+          full *
+          _smooth(light / 0.1) *
+          (1 - _smooth((light - 0.8) / 0.2));
+      // How far the channels reach to either side of the lightness.
+      final reach = (lit < 0.5 ? lit : 1 - lit) * saturation;
+      result = _map(color, (c) => lit + reach * (2 * (c - least) / range - 1));
     }
-    return PixelImage(size: image.size, rgba: to);
+    return (
+      r: curves.valueOf(CurveChannel.red, result.r),
+      g: curves.valueOf(CurveChannel.green, result.g),
+      b: curves.valueOf(CurveChannel.blue, result.b),
+    );
   }
 
   // Lifts the dark and lowers the light by one factor for the three channels,
