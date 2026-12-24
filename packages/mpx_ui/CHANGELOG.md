@@ -3,7 +3,11 @@
 ## Unreleased
 
 - A hand on a video's timeline leaves the play button as it was: there over a
-  paused video, away over one that plays (`ViewerVideoHost.isHeldPlaying`).
+  paused video, away over one that plays. The button, a click on the picture and
+  the keys for it do nothing until the hand is gone.
+- **Breaking:** `ViewerVideoHost.holdOf` takes the place of `hidesPlay`, and
+  `ViewerVideoControls.hold` that of `hasPlay`: one `ViewerVideoHold`, or null.
+  `PickerVideoDesk.hold` takes the place of `isLooking`.
 - On desktops the picker's tools have the look of the editor's window. A video's
   quick controls behave there as before; `EditPolicy.video` changes that.
 - **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is

@@ -11,6 +11,7 @@ import 'package:mpx_ui/src/text/mpx_text_root.dart';
 import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 import 'package:mpx_ui/src/viewer/viewer_seek.dart';
 import 'package:mpx_ui/src/viewer/viewer_tokens.dart';
+import 'package:mpx_ui/src/viewer/viewer_video_host.dart';
 
 /// One quality of a video the host offers: a label ("720p", "Auto") and the
 /// media that plays it. Choosing one moves the player to [key] at the same
@@ -387,20 +388,17 @@ class ViewerVideoControls extends StatefulWidget {
     this.playPauseIcon,
     this.settingsIcon,
     this.hasBar = true,
-    this.hasPlay = true,
-    this.isHeldPlaying = false,
+    this.hold,
   });
 
   /// Whether the seek bar is there; not where the host shows a timeline of its
   /// own.
   final bool hasBar;
 
-  /// Whether the button in the centre is there; it fades as it comes and goes.
-  final bool hasPlay;
-
-  /// Whether the video only stands still for the moment, under a hand on its
-  /// timeline, and plays on after it: the button is as while it plays.
-  final bool isHeldPlaying;
+  /// How the host holds the video still for the moment; null while it does
+  /// not. The button in the centre is as before the hold, or fades away with
+  /// [ViewerVideoHold.hidesPlay], and a tap on it does nothing.
+  final ViewerVideoHold? hold;
 
   /// The play button's icon in both states, built with the play state; it
   /// takes the place of [playIcon] and [pauseIcon], which it overrides. It
@@ -610,6 +608,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
   }
 
   void _togglePlay() {
+    if (widget.hold != null) return;
     widget.onInteraction();
     final lease = widget.lease;
     if (lease.state.value.playing) {
@@ -641,7 +640,9 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
     );
   }
 
-  bool _isPlaying(PlayerState state) => state.playing || widget.isHeldPlaying;
+  bool _isPlaying(PlayerState state) => widget.hold?.isPlaying ?? state.playing;
+
+  bool get _hasPlay => !(widget.hold?.hidesPlay ?? false);
 
   // The play button, faded out by as much as another control takes the
   // centre: the one centre control is either the spinner or
@@ -679,7 +680,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
       final top = widget.captionTop;
       if (top == null) {
         return TweenAnimationBuilder<double>(
-          tween: Tween(end: widget.hasPlay ? 0 : 1),
+          tween: Tween(end: _hasPlay ? 0 : 1),
           duration: const Duration(milliseconds: 150),
           builder: (context, away, _) => faded(spinner, away),
         );
@@ -689,7 +690,7 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
         builder: (context, captionTop, _) {
           final foot = centreY + ViewerVideoControls.playButtonSize / 2;
           return TweenAnimationBuilder<double>(
-            tween: Tween(end: captionTop < foot || !widget.hasPlay ? 1 : 0),
+            tween: Tween(end: captionTop < foot || !_hasPlay ? 1 : 0),
             duration: const Duration(milliseconds: 150),
             builder: (context, overlap, _) => faded(spinner, overlap),
           );

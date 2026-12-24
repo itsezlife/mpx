@@ -1026,7 +1026,11 @@ class MediaViewerState extends State<MediaViewer>
 
   // The item the session plays, for the host.
   void _syncLed() {
-    if (_session case final session?) session.isLed = _isLed(session.item);
+    if (_session case final session?) {
+      session
+        ..isLed = _isLed(session.item)
+        ..isHeld = _hold != null;
+    }
   }
 
   bool get _hasSeekBar => switch (_session?.item) {
@@ -1034,14 +1038,9 @@ class MediaViewerState extends State<MediaViewer>
     null => false,
   };
 
-  bool get _hidesPlay => switch (_session?.item) {
-    final item? => widget.videoHost?.hidesPlay(item) ?? false,
-    null => false,
-  };
-
-  bool get _isHeldPlaying => switch (_session?.item) {
-    final item? => widget.videoHost?.isHeldPlaying(item) ?? false,
-    null => false,
+  ViewerVideoHold? get _hold => switch (_session?.item) {
+    final item? => widget.videoHost?.holdOf(item),
+    null => null,
   };
 
   // Plays the item on screen when it is a video (or prepares it, paused,
@@ -2046,8 +2045,7 @@ class MediaViewerState extends State<MediaViewer>
                     playPauseIcon: widget.chrome?.playPauseIcon,
                     settingsIcon: widget.chrome?.settingsIcon,
                     hasBar: _hasSeekBar,
-                    hasPlay: !_hidesPlay,
-                    isHeldPlaying: _isHeldPlaying,
+                    hold: _hold,
                   ),
                 ),
               ),

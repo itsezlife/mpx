@@ -1,6 +1,34 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 
+/// The host holds a video still for a moment: a hand is on its timeline, or the
+/// user looks for a frame of it.
+///
+/// The viewer leaves its play button as it was before, and whatever plays or
+/// pauses the video by hand (the button, a click on the picture, a key) does
+/// nothing until the host lets go.
+@immutable
+final class ViewerVideoHold {
+  /// Creates the hold.
+  const ViewerVideoHold({required this.isPlaying, this.hidesPlay = false});
+
+  /// Whether the video plays on after it: the play button is as over one that
+  /// plays, though the player stands still.
+  final bool isPlaying;
+
+  /// Whether the picture is free of the play button meanwhile.
+  final bool hidesPlay;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ViewerVideoHold &&
+      other.isPlaying == isPlaying &&
+      other.hidesPlay == hidesPlay;
+
+  @override
+  int get hashCode => Object.hash(isPlaying, hidesPlay);
+}
+
 /// A host's hand on the videos a `MediaViewer` plays: an editor, whose
 /// controls lie over the page and whose surface shares the item's player.
 ///
@@ -20,13 +48,8 @@ abstract interface class ViewerVideoHost {
   /// Whether the host shows [item]'s timeline: the viewer's seek bar is away.
   bool hasTimeline(GalleryItem item);
 
-  /// Whether [item]'s picture is free of the play button now, while the user
-  /// looks for a frame of it.
-  bool hidesPlay(GalleryItem item);
-
-  /// Whether [item] only stands still for the moment, held by the host, and
-  /// plays on after it: the play button is as over a video that plays.
-  bool isHeldPlaying(GalleryItem item);
+  /// How the host holds [item] still now; null while it does not.
+  ViewerVideoHold? holdOf(GalleryItem item);
 
   /// What is shown in the box of [item]'s picture in place of what its player
   /// shows; null for the player's own.

@@ -772,6 +772,54 @@ void main() {
       expect(play(), 1);
     });
 
+    testWidgets('nothing plays or pauses the video while a handle is held: not '
+        'the play button, not a key, not a click', (tester) async {
+      final h = await open(tester);
+      final tools = h.edit.tools;
+      final track = tester.getRect(find.byType(EditorVideoControls));
+      Future<TestGesture> hold(double beside) async {
+        final finger = await tester.startGesture(
+          track.topLeft +
+              Offset(tools.xOf(tools.value.range.end)! + beside, 65),
+        );
+        await finger.moveBy(const Offset(-30, 0));
+        await h.frames(4);
+        expect(tools.value.phase, isA<VideoEditPhase$Dragging>());
+        return finger;
+      }
+
+      Future<void> tryAll() async {
+        final button = find.byKey(const ValueKey('mpx-viewer-play'));
+        final before = tools.surface.state.value.playing;
+        await tester.tap(button, warnIfMissed: false, pointer: 7);
+        // Past the wait for a second tap, where the picture took it.
+        await h.frames(8);
+        expect(tools.surface.state.value.playing, before);
+        for (final key in [LogicalKeyboardKey.space, LogicalKeyboardKey.keyK]) {
+          await tester.sendKeyEvent(key);
+          await h.frames(1);
+          expect(tools.surface.state.value.playing, before, reason: '$key');
+        }
+      }
+
+      var finger = await hold(4);
+      expect(find.byKey(const ValueKey('mpx-viewer-play')), findsOneWidget);
+      await tryAll();
+      await finger.up();
+      await h.frames(6);
+      expect(tools.isPlaying, isFalse);
+
+      tools.togglePlay();
+      await h.frames(6);
+      finger = await hold(-60);
+      await tryAll();
+      await finger.up();
+      await h.frames(6);
+      expect(tools.isPlaying, isTrue);
+      tools.togglePlay();
+      await h.frames(6);
+    });
+
     testWidgets('its controls are away while the user types', (tester) async {
       final focus = FocusNode();
       final text = TextEditingController();

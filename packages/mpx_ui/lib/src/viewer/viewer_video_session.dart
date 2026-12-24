@@ -71,6 +71,10 @@ final class ViewerVideoSession extends ChangeNotifier {
     _onState();
   }
 
+  /// Whether someone who shares the player holds it still for the moment:
+  /// [togglePlay] does nothing meanwhile.
+  bool isHeld = false;
+
   late PlayerLease _lease;
   ViewerQuality? _quality;
   bool? _loopChoice;
@@ -234,8 +238,9 @@ final class ViewerVideoSession extends ChangeNotifier {
     interacted();
   }
 
-  /// Plays a paused video, pauses a playing one.
+  /// Plays a paused video, pauses a playing one. Nothing while [isHeld].
   void togglePlay() {
+    if (isHeld) return;
     if (_lease.state.value.playing) {
       _lease.pause();
     } else {

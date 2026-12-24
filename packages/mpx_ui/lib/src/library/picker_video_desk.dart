@@ -99,7 +99,7 @@ final class PickerEditVideo {
 ///
 /// It tells when it is open or has failed, when a tool is entered or left,
 /// when the size of the picture is another, and when what [leads], [refusal],
-/// [isLooking], [isChanged] or [excerpt] say is.
+/// [hold], [isChanged] or [excerpt] say is.
 ///
 /// A `PickerEditor` makes it (`PickerEditor.desk`).
 final class PickerVideoDesk extends ChangeNotifier {
@@ -198,29 +198,26 @@ final class PickerVideoDesk extends ChangeNotifier {
   Size? get size => _size;
 
   /// Whether the picture itself is edited, so the player's own does not do.
-  bool get isChanged => _shown.$1;
+  bool get isChanged => _shown.isChanged;
 
   /// Whether the edit says how the video plays: in a tool, while something of
   /// the controls is open or held, cut, or without its sound.
-  bool get leads => _shown.$2;
+  bool get leads => _shown.leads;
 
   /// Why the video cannot be sent as it is, or null.
-  VideoEditRefusal$TooLarge? get refusal => _shown.$3;
+  VideoEditRefusal$TooLarge? get refusal => _shown.refusal;
 
-  /// Whether the user looks for a cover: nothing lies over the picture then.
-  bool get isLooking => _shown.$4;
+  /// How a held handle, or the choice of a cover, holds the video still; null
+  /// while neither does. Nothing lies over the picture while a cover is chosen.
+  ViewerVideoHold? get hold => _shown.hold;
 
-  /// Whether the video plays on once a held handle, or the choice of a cover,
-  /// lets it go.
-  bool get isHeldPlaying => _shown.$5;
-
-  (bool, bool, VideoEditRefusal$TooLarge?, bool, bool) _shown = (
-    false,
-    false,
-    null,
-    false,
-    false,
-  );
+  ({
+    bool isChanged,
+    bool leads,
+    VideoEditRefusal$TooLarge? refusal,
+    ViewerVideoHold? hold,
+  })
+  _shown = (isChanged: false, leads: false, refusal: null, hold: null);
 
   /// The video in the quality the user chose, and whether it is shown in place
   /// of the picture. Until then it lies beneath, to be there at once. Null
@@ -343,27 +340,34 @@ final class PickerVideoDesk extends ChangeNotifier {
     final session = _session;
     if (session == null || _isDisposed) return;
     final recipe = session.recipe.value!;
-    final value = session.video!.value;
+    final video = session.video!;
+    final value = video.value;
     final size = _isInTool && _size != null ? _size : EditFrame.of(recipe).size;
     final shown = (
-      _isInTool ||
+      isChanged:
+          _isInTool ||
           recipe.geometry != null ||
           recipe.adjust != null ||
           recipe.paint != null ||
           recipe.entities != null,
-      _isInTool ||
+      leads:
+          _isInTool ||
           value.phase is! VideoEditPhase$Idle ||
           recipe.video?.trim != null ||
           value.isMuted,
-      switch (value.refusal) {
+      refusal: switch (value.refusal) {
         final VideoEditRefusal$TooLarge refusal => refusal,
         _ => null,
       },
-      value.phase is VideoEditPhase$PickingCover,
-      switch (value.phase) {
-        VideoEditPhase$Dragging() ||
-        VideoEditPhase$PickingCover() => session.video!.isPlaying,
-        VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => false,
+      hold: switch (value.phase) {
+        VideoEditPhase$Dragging() => ViewerVideoHold(
+          isPlaying: video.isPlaying,
+        ),
+        VideoEditPhase$PickingCover() => ViewerVideoHold(
+          isPlaying: video.isPlaying,
+          hidesPlay: true,
+        ),
+        VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => null,
       },
     );
     final wasRefused = refusal != null;
@@ -634,10 +638,7 @@ final class PickerVideoHost implements ViewerVideoHost {
   };
 
   @override
-  bool hidesPlay(GalleryItem item) => _deskOf(item)?.isLooking ?? false;
-
-  @override
-  bool isHeldPlaying(GalleryItem item) => _deskOf(item)?.isHeldPlaying ?? false;
+  ViewerVideoHold? holdOf(GalleryItem item) => _deskOf(item)?.hold;
 
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>
