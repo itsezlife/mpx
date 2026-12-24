@@ -47,7 +47,14 @@ final class EditCanvasController {
   bool reducesMotion = false;
 
   final ValueNotifier<CanvasView?> _view = ValueNotifier(null);
+  final ValueNotifier<Float64List?> _placement = ValueNotifier(null);
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
+  bool _isDisposed = false;
+
+  // The canvas that drives a tool. When a layout moves the canvas to another
+  // place of the tree, the new one has the tool before the old one goes, and
+  // the old one must not take it away.
+  static final Expando<EditCanvasController> _drivers = Expando();
 
   EditFrame _frame;
   Size? _size;
@@ -72,13 +79,17 @@ final class EditCanvasController {
   /// the [tool] was given.
   ValueListenable<CanvasView?> get view => _view;
 
+  /// Where the [tool] puts the whole picture, from source space to the canvas;
+  /// null while the result is shown as [view] says.
+  ValueListenable<Float64List?> get placement => _placement;
+
   /// Whether time moves something: while true, call [advance] every frame.
   ValueListenable<bool> get needsFrames => _needsFrames;
 
   /// The shape of the result and where the picture lies in it: the preview's.
   EditFrame get frame => _frame;
   set frame(EditFrame frame) {
-    if (frame == _frame) return;
+    if (_isDisposed || frame == _frame) return;
     // Another crop is another picture: a place in the old result means
     // nothing in it, unless it only moved.
     if (frame.size != _frame.size) {
@@ -98,25 +109,38 @@ final class EditCanvasController {
   /// It calls the tool's listeners, so set it outside of a build.
   CanvasTool? get tool => _tool;
   set tool(CanvasTool? tool) {
-    if (tool == _tool) return;
+    if (tool == _tool || _isDisposed) return;
     final old = _tool;
     _cancelToolPointers();
     if (_toolTransforms) endTransform();
-    old?.needsFrames?.removeListener(_updateNeedsFrames);
-    _tool = tool;
-    if (_view.value case final view?) {
-      old?.viewChanged(null);
-      tool?.viewChanged(view);
+    _unlisten();
+    if (old != null && _drives(old)) {
+      _drivers[old] = null;
+      if (_view.value != null) old.viewChanged(null);
     }
-    tool?.needsFrames?.addListener(_updateNeedsFrames);
+    _tool = tool;
+    if (tool != null) {
+      _drivers[tool] = this;
+      tool.needsFrames?.addListener(_updateNeedsFrames);
+      tool.placement?.addListener(_updatePlacement);
+      if (_view.value case final view?) tool.viewChanged(view);
+    }
     _updateNeedsFrames();
+    _updatePlacement();
+  }
+
+  bool _drives(CanvasTool tool) => identical(_drivers[tool], this);
+
+  void _unlisten() {
+    _tool?.needsFrames?.removeListener(_updateNeedsFrames);
+    _tool?.placement?.removeListener(_updatePlacement);
   }
 
   /// Gives the canvas's [size], and the [padding] that bars cover; null when
   /// it is gone. It calls the tool's listeners, so call it outside of a
   /// build.
   void layout(Size? size, {EdgeInsets padding = EdgeInsets.zero}) {
-    if (size == _size && padding == _padding) return;
+    if (_isDisposed || size == _size && padding == _padding) return;
     _size = size;
     _padding = padding;
     _publish();
@@ -186,10 +210,15 @@ final class EditCanvasController {
     _publish();
   }
 
-  /// Releases the canvas; the tool stays its owner's.
+  /// Releases the canvas. The [tool] is its owner's, and is not told: set it
+  /// to null first when it lives on.
   void dispose() {
-    tool = null;
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _unlisten();
+    if (_tool case final tool? when _drives(tool)) _drivers[tool] = null;
     _view.dispose();
+    _placement.dispose();
     _needsFrames.dispose();
   }
 
@@ -447,8 +476,10 @@ final class EditCanvasController {
       _updateNeedsFrames();
     }
     _view.value = view;
-    _tool?.viewChanged(view);
+    if (_tool case final tool? when _drives(tool)) tool.viewChanged(view);
   }
+
+  void _updatePlacement() => _placement.value = _tool?.placement?.value;
 
   void _updateNeedsFrames() => _needsFrames.value =
       _return != null || (_tool?.needsFrames?.value ?? false);
