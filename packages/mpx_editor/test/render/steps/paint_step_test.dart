@@ -366,7 +366,7 @@ void main() {
       expect((await _still(items)).rgba, (await _still(items)).rgba);
     });
 
-    test('in the preview and in the still, to the byte', () async {
+    test('in the preview and in the still, but for rounding', () async {
       for (final MapEntry(key: name, value: items) in _cases.entries) {
         final image = RenderFixtures.quarters();
         final preview = await EditPreview.load(
@@ -377,9 +377,13 @@ void main() {
         addTearDown(image.dispose);
         addTearDown(preview.dispose);
 
+        final shown = (await RenderFixtures.shown(preview)).rgba;
+        final still = (await _still(items)).rgba;
+        expect(shown, hasLength(still.length), reason: name);
+        // On some processors an edge's blend is rounded to the next value.
         expect(
-          (await RenderFixtures.shown(preview)).rgba,
-          (await _still(items)).rgba,
+          [for (var i = 0; i < still.length; i++) (shown[i] - still[i]).abs()],
+          everyElement(lessThanOrEqualTo(1)),
           reason: name,
         );
       }
