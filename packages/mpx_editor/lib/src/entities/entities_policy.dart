@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/canvas/canvas_snapping.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
-import 'package:mpx_editor/src/entities/entity_snapping.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 
 /// What opens the menu of an entity.
@@ -44,7 +44,7 @@ final class EntitiesPolicy {
     this.longPress = const Duration(milliseconds: 500),
     this.doubleTapEdits = false,
     this.raisesOnSelect = true,
-    this.snapping = const EntitySnapping(),
+    this.snapping = const CanvasSnapping(),
     this.minScale = 0.1,
     this.maxScale = 100,
     this.textStyles = EntityTextStyle.values,
@@ -71,7 +71,7 @@ final class EntitiesPolicy {
       EntityCommand.duplicate,
     ],
     raisesOnSelect: false,
-    snapping: EntitySnapping.$IOS,
+    snapping: CanvasSnapping.$IOS,
   );
 
   /// The behaviour of macOS, Windows and Linux.
@@ -144,7 +144,7 @@ final class EntitiesPolicy {
   final bool raisesOnSelect;
 
   /// How an entity snaps to places and angles.
-  final EntitySnapping snapping;
+  final CanvasSnapping snapping;
 
   /// The smallest scale.
   final double minScale;
@@ -189,7 +189,7 @@ final class EntitiesPolicy {
     Duration? longPress,
     bool? doubleTapEdits,
     bool? raisesOnSelect,
-    EntitySnapping? snapping,
+    CanvasSnapping? snapping,
     double? minScale,
     double? maxScale,
     List<EntityTextStyle>? textStyles,

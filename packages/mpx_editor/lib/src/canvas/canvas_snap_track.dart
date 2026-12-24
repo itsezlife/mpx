@@ -4,11 +4,11 @@ import 'package:flutter/animation.dart';
 /// where the finger asks it to be, and where it is.
 ///
 /// [G] names a place; its position may move while it holds. The rules are
-/// `EntitySnapping`'s, already in this quantity's unit.
-final class EntitySnapTrack<G extends Object> {
+/// `CanvasSnapping`'s, already in this quantity's unit.
+final class CanvasSnapTrack<G extends Object> {
   /// Creates the track at [value]. A place of [places] it already stands on
   /// holds it when [startsHeld], else is passed over until it is left.
-  EntitySnapTrack(
+  CanvasSnapTrack(
     double value,
     Map<G, double> places, {
     required this.reach,
@@ -29,7 +29,7 @@ final class EntitySnapTrack<G extends Object> {
     }
   }
 
-  // Rounding in the recipe leaves a caught entity this far off at most.
+  // Rounding in the recipe leaves a caught thing this far off at most.
   static const double _onIt = 0.05;
 
   /// How near a place catches.

@@ -5,11 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/canvas/canvas_snap_track.dart';
 import 'package:mpx_editor/src/entities/entities_policy.dart';
 import 'package:mpx_editor/src/entities/entities_scene.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
 import 'package:mpx_editor/src/entities/entity_pick.dart';
-import 'package:mpx_editor/src/entities/entity_snap_track.dart';
 import 'package:mpx_editor/src/entities/entity_text_look.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
@@ -790,10 +790,10 @@ final class EntitiesController
     final snapping = _policy.snapping;
     final width = _shown.result.width;
     final reach = math.max(snapping.reach, snapping.reachShare * width);
-    EntitySnapTrack<EntityGuide> side(
+    CanvasSnapTrack<EntityGuide> side(
       double value,
       Map<EntityGuide, double> places,
-    ) => EntitySnapTrack(
+    ) => CanvasSnapTrack(
       value,
       places,
       reach: reach,
@@ -815,7 +815,7 @@ final class EntitiesController
       selectedBefore: selectedBefore,
       x: side(box.center.dx, _placesAcross(box)),
       y: side(box.center.dy, _placesDown(box)),
-      angle: EntitySnapTrack(
+      angle: CanvasSnapTrack(
         box.degrees,
         _anglesNear(box.degrees),
         reach: snapping.angleReach,
@@ -1498,9 +1498,9 @@ final class _Gesture {
   final List<EditEntity> before;
   final EntityId? selectedBefore;
 
-  final EntitySnapTrack<EntityGuide> x;
-  final EntitySnapTrack<EntityGuide> y;
-  final EntitySnapTrack<int> angle;
+  final CanvasSnapTrack<EntityGuide> x;
+  final CanvasSnapTrack<EntityGuide> y;
+  final CanvasSnapTrack<int> angle;
 
   Offset baseFocus = Offset.zero;
   double baseSpan = 1;
