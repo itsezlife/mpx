@@ -10,8 +10,11 @@
   widget; `EditPreview` draws the same picture while the recipe changes. The
   geometry is drawn; a recipe with another edit fails with
   `EditRenderFailed.unsupportedEdit` until its tool is there.
-- The crop without its view: `CropController`, its `CropPolicy` and
-  `CropMotion` presets, and the `CropScene` a canvas draws.
+- The crop: `CropController` with its `CropPolicy` and `CropMotion` presets,
+  and `CropView`, which shows it and takes the gestures.
+- `EditCanvas` shows the result, zooms it, and gives the gestures to the active
+  tool, which meets `CanvasTool`.
+- An example app with the crop on its own.
 - The video tools without their view: `VideoEditController` trims, mutes,
   picks a quality step, a cover and the still of an avatar on a
   `VideoSurface`, with the frames of its timeline (`VideoStrip`) and

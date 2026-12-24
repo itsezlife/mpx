@@ -72,8 +72,8 @@ the frame asset of an animated entity.
 
 ## Settled in implementation
 
-- **Folders of `mpx_editor`**, bottom up: `policy` and `text`; the engines
-  `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
+- **Folders of `mpx_editor`**, bottom up: `policy`, `text` and `canvas`; the
+  engines `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
   `session`; `shell`; `skin`. A folder imports only the layers under its own;
   an engine imports no widgets, so its view on the canvas lives in `render`.
   The package's structure test holds this.
@@ -82,6 +82,12 @@ the frame asset of an animated entity.
   The session names tools and each engine picks its own policy preset by the
   environment, so neither may need the shell. The scenarios and `EditPolicy`,
   the shell's own behaviour, are in `shell`.
+- **`CanvasTool`, in `canvas` under the engines, is what an engine meets to be
+  worked by hand**; `EditCanvas` in `render` drives it. A pointer, a
+  trackpad's gesture and a scroll are offered to the tool first. A second
+  finger the tool does not take cancels its first one and moves the picture.
+  A tool that places the picture itself (the crop) keeps every gesture. The
+  look of what a tool draws over the picture stays in `render`.
 - ***Can* is two values**: a scenario's row and `EditReach`, what the engines
   do per platform and kind of source. A host's scenario is read through the
   same reach. `EditStage.landed` says how far the video work has come; a
