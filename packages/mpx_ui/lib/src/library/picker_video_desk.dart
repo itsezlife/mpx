@@ -6,6 +6,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_ui/src/library/excerpt_player_sources.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
 import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/video/player_video_surface.dart';
@@ -21,6 +22,8 @@ final class PickerEditVideo {
     required this.surface,
     required this.source,
     this.sourceBytes,
+    this.path,
+    this.players,
     this.onRelease,
   });
 
@@ -33,6 +36,14 @@ final class PickerEditVideo {
 
   /// The file's size, when it is known.
   final int? sourceBytes;
+
+  /// The path of the untouched original until [onRelease], and the [players]
+  /// its excerpts play on. With both, and `PickerEditor.excerpts`, the user
+  /// sees the quality that is chosen.
+  final String? path;
+
+  /// See [path].
+  final PlayerPool? players;
 
   /// Gives back what holds it.
   final VoidCallback? onRelease;
@@ -61,6 +72,8 @@ final class PickerEditVideo {
         surface: surface,
         source: source,
         sourceBytes: asset.byteSize,
+        path: lease.path,
+        players: players,
         onRelease: () {
           surface.release();
           unawaited(lease.release());
@@ -80,9 +93,13 @@ final class PickerEditVideo {
 /// moment after the last change ([quiet]), when a tool is left and when the
 /// page goes, and stays until they are made, so nothing is lost by leaving.
 ///
+/// With `excerpts` a quality the user chooses is shown once its files are made
+/// ([excerpt], `VideoQualityPreview`). Entering a tool, turning the page and
+/// closing the steps end that, and nothing waits for it.
+///
 /// It tells when it is open or has failed, when a tool is entered or left,
 /// when the size of the picture is another, and when what [leads], [refusal],
-/// [isLooking] or [isChanged] say is.
+/// [isLooking], [isChanged] or [excerpt] say is.
 ///
 /// A `PickerEditor` makes it (`PickerEditor.desk`).
 final class PickerVideoDesk extends ChangeNotifier {
@@ -96,6 +113,8 @@ final class PickerVideoDesk extends ChangeNotifier {
     required this.onSaved,
     required this.onNotice,
     this.slots = const EditSlots(),
+    this.excerpts,
+    this.editsOf,
   }) {
     unawaited(_open(open, sessionOf));
   }
@@ -118,12 +137,19 @@ final class PickerVideoDesk extends ChangeNotifier {
   /// The host's content, for a cover of its own.
   final EditSlots slots;
 
+  /// Makes a range of the video as it would be sent; null to show none.
+  final VideoExcerpts? excerpts;
+
+  /// What sending the last result would apply; null where it cannot be told.
+  final PreparationEdits? Function()? editsOf;
+
   final CancellationToken _cancellation = CancellationToken();
   final Completer<bool> _opened = Completer();
   final Completer<void> _closed = Completer();
   PickerEditVideo? _video;
   EditSession? _session;
   EditVideoControls? _controls;
+  VideoQualityPreview? _preview;
   bool _hasFailed = false;
   bool _isInTool = false;
   bool _isDisposed = false;
@@ -159,6 +185,7 @@ final class PickerVideoDesk extends ChangeNotifier {
   set isInTool(bool value) {
     if (value == _isInTool || _isDisposed) return;
     _isInTool = value;
+    if (value) _preview?.stop();
     _follow(isNews: true);
     // What was accepted is made at once: the user is done with it.
     if (!value) unawaited(save());
@@ -190,6 +217,12 @@ final class PickerVideoDesk extends ChangeNotifier {
     null,
     false,
   );
+
+  /// The video in the quality the user chose, and whether it is shown in place
+  /// of the picture. Until then it lies beneath, to be there at once. Null
+  /// while there is none.
+  (VideoSurface surface, {bool isShown})? get excerpt => _excerpt;
+  (VideoSurface surface, {bool isShown})? _excerpt;
 
   /// What will be sent; null until [isOpen].
   VideoOutput? get output => _session?.video?.value.output;
@@ -241,12 +274,61 @@ final class PickerVideoDesk extends ChangeNotifier {
     ) when !_video!.surface.state.value.playing) {
       _video!.surface.seekTo(start);
     }
+    _preview = _previewOf(video);
     session.addListener(_follow);
     session.recipe.addListener(_follow);
     video.addListener(_follow);
     _opened.complete(true);
     _follow(isNews: true);
   }
+
+  VideoQualityPreview? _previewOf(VideoEditController video) {
+    final PickerEditVideo(:path, :players) = _video!;
+    final excerpts = this.excerpts;
+    if (excerpts == null || path == null || players == null) return null;
+    return VideoQualityPreview(
+      video: video,
+      path: path,
+      excerpts: excerpts,
+      open: (file) {
+        final surface = PlayerVideoSurface.companion(
+          pool: players,
+          key: ExcerptPlayerSources.keyOf(file),
+        );
+        return QualityPreviewPlayer(
+          surface: surface,
+          // The frame without it comes first.
+          release: () => _afterFrame(surface.release),
+        );
+      },
+    )..addListener(_onPreview);
+  }
+
+  void _onPreview() {
+    final excerpt = switch (_preview!.value) {
+      QualityPreviewPhase$Aiming(:final surface) => (surface, isShown: false),
+      QualityPreviewPhase$Showing(:final surface) => (surface, isShown: true),
+      QualityPreviewPhase$Idle() ||
+      QualityPreviewPhase$Chosen() ||
+      QualityPreviewPhase$Making() => null,
+    };
+    if (excerpt == _excerpt) return;
+    _excerpt = excerpt;
+    if (!_isDisposed) notifyListeners();
+  }
+
+  static Future<void> _afterFrame(VoidCallback call) {
+    final done = Completer<void>();
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        call();
+        done.complete();
+      })
+      ..scheduleFrame();
+    return done.future;
+  }
+
+  bool get _isPreviewWaiting => _preview?.value is QualityPreviewPhase$Chosen;
 
   // --- While it is open -------------------------------------------------------
 
@@ -285,13 +367,20 @@ final class PickerVideoDesk extends ChangeNotifier {
       onNotice(EditNotice$VideoRefused(refusal));
     }
     _quiet?.cancel();
-    if (isUnsaved) _quiet = Timer(quiet, _saveAtRest);
+    if (isUnsaved || _isPreviewWaiting) _quiet = Timer(quiet, _saveAtRest);
   }
 
   void _saveAtRest() {
     final state = _session?.value;
     // The end of what is going on tells again.
-    if (state is EditSessionState$Editing && !state.isBusy) unawaited(save());
+    if (state is! EditSessionState$Editing || state.isBusy) return;
+    unawaited(
+      save().then((isSaved) {
+        // Later changes ask again.
+        if (!isSaved || isUnsaved || !_isPreviewWaiting) return;
+        if (editsOf?.call() case final edits?) _preview!.begin(edits);
+      }),
+    );
   }
 
   /// Closes the quality steps or the choice of a cover, whichever is open;
@@ -378,16 +467,19 @@ final class PickerVideoDesk extends ChangeNotifier {
       ..removeListener(_follow)
       ..recipe.removeListener(_follow)
       ..video!.removeListener(_follow);
+    final preview = _preview?..dispose();
+    _preview = null;
     _session = null;
     _controls = null;
     if (!_isDisposed) notifyListeners();
     // The widgets on it go with the next frame, and before it.
-    SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
-        session.dispose();
+    unawaited(
+      _afterFrame(session.dispose).then((_) async {
+        // It reads the original.
+        await preview?.released;
         _release();
-      })
-      ..scheduleFrame();
+      }),
+    );
   }
 
   void _release() {
@@ -455,6 +547,35 @@ class _PickerDeskPictureState extends State<PickerDeskPicture> {
   }
 }
 
+// The picture of a desk and its excerpt, the one that shows on top. Both are
+// always drawn: a player's frames may come only while they are.
+class _DeskPicture extends StatelessWidget {
+  const _DeskPicture(this.desk);
+
+  final PickerVideoDesk desk;
+
+  @override
+  Widget build(BuildContext context) {
+    final PickerVideoDesk(:excerpt, :session) = desk;
+    final own = KeyedSubtree(
+      key: const ValueKey('own'),
+      child: desk.isChanged
+          ? PickerDeskPicture(session: session!)
+          : session!.video!.surface.buildPicture(context),
+    );
+    if (excerpt == null) return Stack(fit: StackFit.expand, children: [own]);
+    final (surface, :isShown) = excerpt;
+    final other = KeyedSubtree(
+      key: ObjectKey(surface),
+      child: IgnorePointer(child: surface.buildPicture(context)),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: isShown ? [own, other] : [other, own],
+    );
+  }
+}
+
 /// The [PickerEditor] of a picker as the viewer's [ViewerVideoHost]: the
 /// player of the video on the page is shared with its desk, and an edited one
 /// shows edited.
@@ -506,8 +627,8 @@ final class PickerVideoHost implements ViewerVideoHost {
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>
       switch (_deskOf(item)) {
-        PickerVideoDesk(isChanged: true, :final session?) => PickerDeskPicture(
-          session: session,
+        final desk? when desk.isChanged || desk.excerpt != null => _DeskPicture(
+          desk,
         ),
         _ => null,
       };

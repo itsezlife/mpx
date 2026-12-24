@@ -173,11 +173,18 @@ final class VideoQualityPreview
     _next?.cancel();
     // The original shows before its stand-in goes.
     _phase.value = phase;
-    player?.release();
     if (excerpt == null) return;
-    final release = excerpt.release();
+    final release = _giveBack(player, excerpt);
     _releases.add(release);
     release.whenComplete(() => _releases.remove(release)).ignore();
+  }
+
+  static Future<void> _giveBack(
+    QualityPreviewPlayer? player,
+    VideoExcerpt excerpt,
+  ) async {
+    await player?.release();
+    await excerpt.release();
   }
 
   Future<void> _watch(VideoExcerpt excerpt, VideoTrim range) async {
@@ -447,8 +454,9 @@ final class QualityPreviewPlayer {
   /// stands still on.
   final VideoSurface surface;
 
-  /// Gives the [surface] back, before the file goes.
-  final VoidCallback release;
+  /// Gives the [surface] back; the file goes once it completes. It may wait
+  /// until nothing draws the surface any more.
+  final Future<void> Function() release;
 }
 
 /// Where a [VideoQualityPreview] stands.

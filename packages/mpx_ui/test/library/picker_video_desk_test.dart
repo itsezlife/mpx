@@ -13,8 +13,6 @@ final LibraryAsset _video = PickerEditorDriver.video();
 final LibraryAsset _other = PickerEditorDriver.video(1);
 final MediaKey _key = PickerEditorDriver.keyOf(_video);
 
-typedef _Act = void Function(PickerEditorDriver d);
-
 /// What the user did that is not saved yet.
 enum _Change {
   none,
@@ -270,24 +268,25 @@ void main() {
     testWidgets('says so when its change is lost, and only then', (
       tester,
     ) async {
-      for (final (name, act, isLost) in <(String, _Act, bool)>[
-        ('a change in the tool', (d) => d.draw(), true),
-        ('nothing changed', (d) {}, false),
-        (
-          'accepted, on its way out',
-          (d) => d
-            ..draw()
-            ..surface.accept(),
-          false,
-        ),
-        (
-          'taken back',
-          (d) => d
-            ..draw()
-            ..surface.session.undo(),
-          false,
-        ),
-      ]) {
+      for (final (name, act, isLost)
+          in <(String, void Function(PickerEditorDriver), bool)>[
+            ('a change in the tool', (d) => d.draw(), true),
+            ('nothing changed', (d) {}, false),
+            (
+              'accepted, on its way out',
+              (d) => d
+                ..draw()
+                ..surface.accept(),
+              false,
+            ),
+            (
+              'taken back',
+              (d) => d
+                ..draw()
+                ..surface.session.undo(),
+              false,
+            ),
+          ]) {
         // Whichever the host tells of first.
         for (final isDeskFirst in [false, true]) {
           final d = PickerEditorDriver(hasVideos: true);

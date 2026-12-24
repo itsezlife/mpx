@@ -45,6 +45,7 @@ export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
 export 'src/library/edge_auto_scroll.dart';
 export 'src/library/edited_keys.dart';
 export 'src/library/edited_mark.dart';
+export 'src/library/excerpt_player_sources.dart';
 export 'src/library/library_album_menu.dart';
 export 'src/library/library_album_switcher.dart';
 export 'src/library/library_grid.dart';

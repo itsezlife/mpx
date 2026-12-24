@@ -428,6 +428,7 @@ final class PlayerPool {
   }
 
   void _forget(_Player player) {
+    if (player.isCompanion) _busyOffScreen.remove(player.key);
     if (identical(_players[player.key], player)) _players.remove(player.key);
     player.dispose();
   }

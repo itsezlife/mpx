@@ -236,7 +236,9 @@ Future<PlayerPool?> _players(
   final backend = NativePlayerBackend(
     readers: readers,
     // A library video (the picker's viewer) plays its file in place.
-    sourcesOf: (key) => LibraryFetcher.handles(key)
+    sourcesOf: (key) => ExcerptPlayerSources.handles(key)
+        ? ExcerptPlayerSources.of(key)
+        : LibraryFetcher.handles(key)
         ? LibraryPlayerSources.of(deviceLibrary, key)
         : key is MediaKey$Local
         // A shot of the camera: the store has all of it.

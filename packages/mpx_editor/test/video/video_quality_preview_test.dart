@@ -49,7 +49,7 @@ final class _Driver {
     open.add(surface);
     return QualityPreviewPlayer(
       surface: surface,
-      release: () {
+      release: () async {
         open.remove(surface);
         surface.release();
       },
@@ -101,7 +101,8 @@ final class _Driver {
   }
 
   /// Everything the preview holds is given back.
-  void expectNothingHeld() {
+  Future<void> expectNothingHeld() async {
+    await pumpEventQueue();
     expect(excerpts.held, isEmpty, reason: 'files and encoder');
     expect(open, isEmpty, reason: 'players');
     expect(video.timers.pending, 0, reason: 'timers');
@@ -243,10 +244,10 @@ void main() {
           await act(d);
           final name = _nameOf(d.preview.value);
           expect(name, to == '-' ? from.name : to);
-          if (name == 'idle' || name == 'chosen') d.expectNothingHeld();
+          if (name == 'idle' || name == 'chosen') await d.expectNothingHeld();
           d.preview.dispose();
           await d.preview.released;
-          d.expectNothingHeld();
+          await d.expectNothingHeld();
         });
       }
     }
@@ -388,7 +389,7 @@ void main() {
       await d.make();
       d.pass(_s * 7);
       expect(d.preview.value, const QualityPreviewPhase$Idle());
-      d.expectNothingHeld();
+      await d.expectNothingHeld();
     });
   });
 
@@ -433,7 +434,7 @@ void main() {
         expect(d.original.position, lessThan(d.range.end));
         expect(d.original.position, greaterThan(d.range.end - _ms * 250));
         expect(d.original.state.value.playing, isTrue);
-        d.expectNothingHeld();
+        await d.expectNothingHeld();
       },
     );
 
@@ -447,7 +448,7 @@ void main() {
       d.pass(_s * 5);
       expect(d.preview.value, const QualityPreviewPhase$Idle());
       expect(d.phases.whereType<QualityPreviewPhase$Showing>(), hasLength(1));
-      d.expectNothingHeld();
+      await d.expectNothingHeld();
     });
 
     test('is moved with the original, over which it goes meanwhile', () async {
@@ -492,7 +493,7 @@ void main() {
     await d.preview.released;
     d.choose(1);
     d.pass(_s);
-    d.expectNothingHeld();
+    await d.expectNothingHeld();
     expect(d.phases.map(_nameOf), ['idle']);
     expect(d.preview, isA<Listenable>());
   });
