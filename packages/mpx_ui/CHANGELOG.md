@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- On desktops the picker's tools have the look of the editor's window.
+- On desktops the picker's tools have the look of the editor's window. A video's
+  quick controls behave there as before; `EditPolicy.video` changes that.
 - **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is
   the platform's.
 - A video this device cannot encode is told of once and offers no tools.

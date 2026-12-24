@@ -520,4 +520,38 @@ void main() {
     expect(d.phases.map(_nameOf), ['idle']);
     expect(d.preview, isA<Listenable>());
   });
+
+  group('where the steps are always at hand', () {
+    Future<_Driver> shown() async {
+      final d = _Driver(policy: VideoEditPolicy.$Desktop)
+        ..video.tools.closeQuality()
+        ..choose()
+        ..begin();
+      await d.make();
+      d.pass(_s);
+      return d;
+    }
+
+    test('a choice shows with nothing opened', () async {
+      final d = await shown();
+      expect(d.video.value.phase, const VideoEditPhase$Idle());
+      expect(d.isShowing, isTrue);
+      d.preview.dispose();
+      await d.expectNothingHeld();
+    });
+
+    test('a held handle and a mute show the original', () async {
+      for (final act in <void Function(_Driver d)>[
+        (d) => d.video.tools.moveHandle(VideoHandle.end, _s * 8),
+        (d) => d.video.tools.toggleMute(),
+      ]) {
+        final d = await shown();
+        expect(d.isShowing, isTrue);
+        act(d);
+        expect(d.preview.value, const QualityPreviewPhase$Idle());
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      }
+    });
+  });
 }

@@ -40,10 +40,11 @@ import 'package:mpx_editor/src/video/video_seeker.dart';
 /// | showing | chosen | | | | idle | idle | idle |
 ///
 /// A step that sends the video as it is has nothing to show and leads to
-/// idle. Where the steps are always at hand
-/// ([VideoEditPolicy.keepsQualityOpen]) a held handle and a mute close them. A
-/// failure is not told: the original is still there. A moved
-/// playhead, a start and a pause are followed, over the original.
+/// idle. A failure is not told: the original is still there. A moved playhead,
+/// a start and a pause are followed, over the original.
+///
+/// Where the steps are always at hand ([VideoEditPolicy.keepsQualityOpen]) a
+/// held handle and a mute close them.
 ///
 /// [VideoEditPolicy.previewLength] is the length of the range; without one the
 /// preview stays idle.

@@ -335,6 +335,37 @@ final bytes = video.value.output.estimatedBytes;
 final refusal = video.value.refusal; // null when it can be finished
 ```
 
+`VideoEditPolicy.$Desktop` is for a mouse: a press beside the handles moves the
+kept part, the play handle chooses the cover, and the quality steps are always
+there. In an editor, give one with `EditPolicy.video`:
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+// The cover stays where it was when the play handle moves.
+EditPolicy change(EditPolicy preset) => preset.copyWith(
+  video: VideoEditPolicy.$Desktop.copyWith(coversByHead: false),
+);
+
+// A wider timeline, and a cover that flies slower.
+const look = EditorLook.$Desktop;
+final skin = EditorSkin(
+  look.copyWith(
+    tokens: look.tokens.copyWith(
+      window: look.tokens.window.copyWith(
+        video: look.tokens.window.video.copyWith(barWidth: 560),
+      ),
+    ),
+    motion: look.motion.copyWith(
+      cover: look.motion.cover.copyWith(
+        flight: const Duration(milliseconds: 600),
+      ),
+    ),
+  ),
+);
+```
+
 `EditorSkin.buildVideoControls` is the view of it, for any page. A timeline of
 your own calls `layout` with the place of its strip, draws `strip` and the
 handles at `xOf`, and passes pointers on.

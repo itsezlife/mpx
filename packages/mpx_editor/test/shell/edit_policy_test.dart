@@ -77,4 +77,19 @@ void main() {
     expect(tools, isNot(contains(EditTool.trim)));
     expect(tools, isNot(contains(EditTool.stickers)));
   });
+
+  test('the video tools behave as the platform does, or as the host says', () {
+    for (final (platform, preset) in [
+      (EditPlatform.android, VideoEditPolicy.$Android),
+      (EditPlatform.iOS, VideoEditPolicy.$IOS),
+      (EditPlatform.macOS, VideoEditPolicy.$Desktop),
+    ]) {
+      final policy = _on(platform);
+      expect(policy.session.videoHere, preset, reason: platform.name);
+
+      final own = policy.copyWith(video: preset.copyWith(playSlop: 7));
+      expect(own, isNot(policy));
+      expect(own.session.videoHere?.playSlop, 7);
+    }
+  });
 }

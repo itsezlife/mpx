@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- A video in the editor's window: a timeline with its times and size, the cover
+  chosen with the play handle, the quality steps with their names, and a click
+  that plays and pauses. The look is `EditorWindowVideoTokens`, the movement
+  `EditorMotion.cover`, the parts the `EditorWindowVideo…` widgets.
+- `VideoEditPolicy.$Desktop`, with `leastKept`, `handleInside`, `handleShare`,
+  `movesRange`, `coversByHead`, `clickSlop` and `keepsQualityOpen`; and
+  `EditPolicy.video` for a behaviour of your own.
+- `VideoEditController.togglePlay`, `stepChoices` and `VideoCoverMotion`.
+- `EditorVideoTimeline` and `EditorVideoTrackView` are public.
+- **Breaking:** macOS edits videos with `VideoEditPolicy.$Desktop`, and there a
+  video rests in the crop.
+- **Breaking:** `VideoHandle.range`, and `EditorLabels.play`, `pause` and
+  `qualityWhole`.
+- `EditSurface.qualityPreview` shows in the crop too.
 - The editor's window on macOS, Windows and Linux, at every width: bars that
   float over the page, which is blurred behind; the crop at rest, a second bar
   in a tool. `EditorLook.forEnvironment` picks it, and `MediaEditor.open` does
