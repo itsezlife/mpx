@@ -17,7 +17,8 @@ import 'package:mpx_core/testing.dart';
 /// `tones.mp4` is 320 x 180, 3 s at 25 frames a second, H.264 Main in BT.709:
 /// hue over the width, lightness over the height, greys on the right, nothing
 /// an encoder has trouble with. `tones_turned.mp4` is the same samples with a
-/// quarter turn on the track, `tones_0.png` the first frame. The app must stay
+/// quarter turn on the track, `tones_0.png` the first frame, `tones_hlg.mp4`
+/// 2 s of the like in HLG. The app must stay
 /// in front: in the background Flutter draws nothing.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -52,8 +53,8 @@ void main() {
   });
   tearDownAll(() => temp.deleteSync(recursive: true));
 
-  Future<String> export(
-    String name, {
+  Future<String> exportFile(
+    String path, {
     MediaDimensions of = size,
     AdjustPart? adjust,
     GeometryPart? geometry,
@@ -71,7 +72,7 @@ void main() {
     final output = await transcoder
         .compress(
           TranscodeRequest(
-            sourcePath: await asset(name),
+            sourcePath: path,
             outputPath: '${temp.path}/out_${outputs++}.mp4',
             preset: null,
             edits: PreparationEdits(
@@ -90,6 +91,22 @@ void main() {
     expect(output.reencoded, isTrue);
     return output.path;
   }
+
+  Future<String> export(
+    String name, {
+    MediaDimensions of = size,
+    AdjustPart? adjust,
+    GeometryPart? geometry,
+    ui.Image? overlay,
+    VideoPart? video,
+  }) async => exportFile(
+    await asset(name),
+    of: of,
+    adjust: adjust,
+    geometry: geometry,
+    overlay: overlay,
+    video: video,
+  );
 
   // A JPEG without its colour profile (its APP2 segments): a video's still
   // names BT.709, and decoding by that would change the stored values.
@@ -167,7 +184,15 @@ void main() {
     test('is the formula: $name', () async {
       if (!applies) return markTestSkipped('no colour changes here');
       final frame = await firstFrame(await export('tones.mp4', adjust: adjust));
-      expectIs(frame, VideoToneParity.expected(source, adjust), name);
+      final expected = VideoToneParity.expected(source, adjust);
+      expectIs(frame, expected, name);
+      final missing = VideoToneParity.missing(
+        frame,
+        frame: source,
+        expected: expected,
+      );
+      debugPrint('VIDEO_TONE   missing ${missing.toStringAsFixed(2)}');
+      expect(missing, lessThan(0.9), reason: '$name is drawn at all');
     });
   }
 
@@ -263,7 +288,6 @@ void main() {
   // SDR is the platform's.
   test('an HDR video is changed after it is brought to SDR', () async {
     if (!applies) return markTestSkipped('no colour changes here');
-    const of = MediaDimensions(640, 360);
     // Encoded for its trim alone.
     final trim = VideoPart(
       trim: VideoTrim(
@@ -271,17 +295,10 @@ void main() {
         const Duration(milliseconds: 1500),
       ),
     );
-    final plain = await firstFrame(
-      await export('pattern_hlg.mp4', of: of, video: trim),
-    );
+    final plain = await firstFrame(await export('tones_hlg.mp4', video: trim));
     for (final name in ['exposure -0.6', 'all together']) {
       final adjust = VideoToneParity.cases[name]!;
-      final path = await export(
-        'pattern_hlg.mp4',
-        of: of,
-        video: trim,
-        adjust: adjust,
-      );
+      final path = await export('tones_hlg.mp4', video: trim, adjust: adjust);
       expect((await transcoder.probe(path)).codec, SourceCodec.h264);
       expectIs(
         await firstFrame(path),
@@ -289,5 +306,33 @@ void main() {
         'hdr, $name',
       );
     }
+  });
+
+  // A platform may bring the first frame to SDR in another way than the rest:
+  // a flash. The same moment as a first frame and as a later one.
+  test('the first frame of an HDR video is as the others', () async {
+    if (!applies) return markTestSkipped('no colour changes here');
+    VideoPart from(int milliseconds) => VideoPart(
+      trim: VideoTrim(
+        Duration(milliseconds: milliseconds),
+        Duration(milliseconds: milliseconds + 1000),
+      ),
+    );
+    final first = await firstFrame(
+      await export('tones_hlg.mp4', video: from(600)),
+    );
+    final whole = await export('tones_hlg.mp4', video: from(200));
+    final later = await firstFrame(
+      await exportFile(
+        whole,
+        video: VideoPart(
+          trim: VideoTrim(
+            const Duration(milliseconds: 400),
+            const Duration(milliseconds: 900),
+          ),
+        ),
+      ),
+    );
+    expectIs(first, later, 'hdr, the first frame');
   });
 }

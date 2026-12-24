@@ -82,6 +82,15 @@ abstract final class VideoToneParity {
     return sum / (a.rgba.length ~/ 4 * 3);
   }
 
+  /// What of the change from [frame] to [expected] is missing in [actual], as
+  /// a share: 0 when all of it is there, 1 when none is. A gentle tool can be
+  /// within [tolerance] without being drawn at all; this tells.
+  static double missing(
+    PixelImage actual, {
+    required PixelImage frame,
+    required PixelImage expected,
+  }) => difference(actual, expected) / difference(frame, expected);
+
   static AdjustTint _tint(int argb, double intensity) =>
       AdjustTint(EditColor(argb), intensity: intensity);
 }

@@ -98,6 +98,16 @@ void main() {
       shown.surface.effects!.setAdjust(adjust);
       shown.surface.seekTo(at(number));
       await shown.expectShows(at(number), adjust, name);
+      final frame = await shown.frameAt(at(number));
+      expect(
+        VideoToneParity.missing(
+          await shown.picture(),
+          frame: frame,
+          expected: VideoToneParity.expected(frame, adjust),
+        ),
+        lessThan(0.1),
+        reason: '$name is drawn at all',
+      );
     }
   });
 
@@ -226,32 +236,30 @@ void main() {
     await shown.expectShows(at(33), adjust, 'taken over');
   });
 
-  testWidgets('an HDR video is changed as it is shown, in SDR', (tester) async {
+  // The first frame is the one a platform may bring to SDR in its own way.
+  testWidgets('an HDR video is changed in SDR, its first frame too', (
+    tester,
+  ) async {
     if (isMissing()) return;
-    final shown = await show(
-      tester,
-      LocalMedia.hdr,
-      size: const Size(640, 360),
-    );
-    const position = Duration(milliseconds: 1017);
-    shown.surface.seekTo(position);
-    await shown.wait(1000);
-    final untouched = await shown.picture();
-    final frame = await shown.frameAt(position);
-    debugPrint(
-      'EFFECT_CHAIN hdr, untouched against the frame read: '
-      '${VideoToneParity.difference(untouched, frame).toStringAsFixed(2)}',
-    );
-    for (final name in ['exposure -0.6', 'all together']) {
-      final adjust = VideoToneParity.cases[name]!;
-      shown.surface.effects!.setAdjust(adjust);
-      // Away and back: a seek to where it is draws nothing.
-      shown.surface.seekTo(Duration.zero);
-      await shown.wait(400);
-      shown.surface.seekTo(position);
-      await shown.expectPicture([
-        VideoToneParity.expected(untouched, adjust),
-      ], 'hdr, $name');
+    final adjust = VideoToneParity.cases['all together']!;
+    for (final (name, start, value) in [
+      ('untouched', Duration.zero, null),
+      ('untouched, sought at once', at(25), null),
+      ('changed', at(25), adjust),
+    ]) {
+      final surface = PlayerVideoSurface(
+        pool: poolOf(),
+        key: LocalMedia.tonesHdr,
+        effects: true,
+      );
+      surface.effects!.setAdjust(value);
+      if (start > Duration.zero) surface.seekTo(start);
+      final shown = _Shown(tester, surface, const Size(320, 180));
+      await shown.mount();
+      await shown.expectShows(start, value, 'hdr, $name');
+      surface.seekTo(at(10));
+      await shown.expectShows(at(10), value, 'hdr, $name, later');
+      surface.release();
     }
   });
 }

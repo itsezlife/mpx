@@ -43,8 +43,9 @@ flutter:
     # example has the same two files.
     - assets/tones.mp4
     - assets/tones_turned.mp4
-    # 2 s, 640x360 HEVC Main 10 in HLG, also from mpx_capture's example.
-    - assets/hdr.mp4
+    # 2 s of the like in HLG, 320x180 HEVC Main 10; also in mpx_capture's
+    # example.
+    - assets/tones_hlg.mp4
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/
