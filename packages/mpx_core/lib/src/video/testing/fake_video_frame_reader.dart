@@ -62,6 +62,9 @@ final class FakeVideoFrameReader implements VideoFrameReader {
 
   bool _released = false;
 
+  /// The time of the frame that shows at [position].
+  Duration timeAt(Duration position) => _exact(position);
+
   /// The colour of the frame that shows at [position].
   ui.Color colorAt(Duration position) => ui.Color(
     0xFF000000 |

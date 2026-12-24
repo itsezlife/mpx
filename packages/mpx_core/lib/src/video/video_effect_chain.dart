@@ -26,6 +26,8 @@ abstract interface class VideoEffectChain {
   ///
   /// It may be called for every move of a slider. While the video plays the
   /// next frame shows it. While it is paused the picture may stay as it was:
-  /// the editor then reads the frame untouched and draws it itself.
+  /// the editor then reads the frame untouched and draws it itself. Every
+  /// frame after that one, played or sought, has it: none that was drawn ahead
+  /// with an older value is shown.
   void setAdjust(AdjustPart? adjust);
 }
