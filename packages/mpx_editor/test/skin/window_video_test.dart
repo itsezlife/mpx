@@ -37,6 +37,7 @@ final class _Window {
     VideoEditLimits limits = const VideoEditLimits(hasCover: true),
     EditorSkin skin = const EditorSkin(EditorLook.$Desktop),
     CropFrame frame = const CropFrame.free(),
+    OutputSpec? hdOutput,
     ValueNotifier<QualityPreviewPhase>? quality,
   }) async {
     final player = FakeVideoSurface(size: size);
@@ -55,7 +56,12 @@ final class _Window {
               hasAudio: true,
             ),
           ),
-          brief: EditBrief(tools: tools, videoLimits: limits, frame: frame),
+          brief: EditBrief(
+            tools: tools,
+            videoLimits: limits,
+            frame: frame,
+            hdOutput: hdOutput,
+          ),
         ),
         policy: EditPolicy.$Desktop,
       ),
@@ -189,6 +195,14 @@ void main() {
     expect(find.byType(EditorWindowVideoQuality), findsNothing);
     expect(findPress('Mute').hitTestable(), findsOneWidget);
     expect(window.bar.bottom, 780 - 16);
+  });
+
+  testWidgets('a photo\'s quality is not offered beside the steps', (
+    tester,
+  ) async {
+    await _Window.open(tester, hdOutput: const OutputSpec());
+    expect(find.byType(EditorWindowVideoQuality), findsOneWidget);
+    expect(find.byType(EditorPhotoQuality), findsNothing);
   });
 
   testWidgets('from a drawing it comes back to the timeline', (tester) async {

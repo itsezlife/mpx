@@ -48,7 +48,9 @@ class EditorWindowToolBar extends StatelessWidget {
             look: look,
             onPressed: () => surface.enter(first),
           ),
-      if (session.brief.hdOutput != null &&
+      // A video has its quality steps.
+      if (session.video == null &&
+          session.brief.hdOutput != null &&
           session.brief.tools.contains(EditTool.quality))
         SizedBox(
           width: look.tokens.window.button,

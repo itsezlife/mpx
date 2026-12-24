@@ -41,7 +41,9 @@ import 'package:mpx_editor/src/video/video_seeker.dart';
 ///
 /// A step that sends the video as it is has nothing to show and leads to
 /// idle. A failure is not told: the original is still there. A moved playhead,
-/// a start and a pause are followed, over the original.
+/// a start and a pause are followed, over the original. An excerpt of all that
+/// plays which is not there yet when the original turns round its loop is
+/// shown in the next round; one that was seen until then goes.
 ///
 /// Where the steps are always at hand ([VideoEditPolicy.keepsQualityOpen]) a
 /// held handle and a mute close them.
@@ -276,6 +278,8 @@ final class VideoQualityPreview
 
   // Where the excerpt waits, in the source's time; null to aim anew.
   Duration? _target;
+  // Where the playing original was at the last look.
+  Duration? _lastSeen;
   bool _isForPlaying = false;
   int _landed = 0;
   bool _isRunning = false;
@@ -309,10 +313,42 @@ final class VideoQualityPreview
         _at > end;
   }
 
+  // Whether the original comes back to the start of [range] at its end: the
+  // excerpt has all that plays, and can be met in the next round.
+  bool _comesRound(VideoTrim range) {
+    final VideoTrim(:start, :end) = _video.value.range;
+    return _video.surface.state.value.playing &&
+        range.start <= start &&
+        range.end >= end;
+  }
+
+  // Until the original goes on from another place: it is aimed anew then, and
+  // what was tried before says nothing.
+  void _waitForOriginal(VideoSurface excerpt) {
+    _next?.cancel();
+    _isRunning = false;
+    _target = null;
+    _tries = 0;
+    excerpt.pause();
+  }
+
   void _lookAiming(VideoTrim range, VideoSurface excerpt) {
-    if (_isOver(range, excerpt) || ++_waited > _patience) return stop();
-    if (excerpt.state.value is! VideoSurfaceState$Ready) return;
+    if (++_waited > _patience) return stop();
+    if (_isOver(range, excerpt)) {
+      return _comesRound(range) &&
+              excerpt.state.value is! VideoSurfaceState$Failed
+          ? _waitForOriginal(excerpt)
+          : stop();
+    }
+    final (at, seen) = (_at, _lastSeen);
     final playing = _video.surface.state.value.playing;
+    _lastSeen = playing ? at : null;
+    // It turned round, or stands still though it plays: a player may set its
+    // clock right after a turn.
+    if (playing && seen != null && at <= seen) {
+      return _waitForOriginal(excerpt);
+    }
+    if (excerpt.state.value is! VideoSurfaceState$Ready) return;
     final target = _target;
     if (target == null || playing != _isForPlaying) {
       return _aim(range, excerpt);
@@ -340,6 +376,7 @@ final class VideoQualityPreview
 
   void _await() {
     _target = null;
+    _lastSeen = null;
     _waited = 0;
     _isRunning = false;
     _next?.cancel();
@@ -353,8 +390,10 @@ final class VideoQualityPreview
     _isForPlaying = _video.surface.state.value.playing;
     final target = _target = _isForPlaying ? _at + _lead : _at;
     if (_isForPlaying) {
+      if (target > range.end - _endMargin) {
+        return _comesRound(range) ? _waitForOriginal(excerpt) : stop();
+      }
       _tries++;
-      if (target > range.end - _endMargin) return stop();
     }
     excerpt
       ..pause()
@@ -390,6 +429,9 @@ final class VideoQualityPreview
     _next = _startTimer(_startup + _settleTime, () {
       if (!_video.surface.state.value.playing || _isOver(range, excerpt)) {
         return _await();
+      }
+      if (_lastSeen case final seen? when _at < seen) {
+        return _waitForOriginal(excerpt);
       }
       final ahead = _aheadOf(range, excerpt);
       // Finer at first: how long a start takes is learnt from each.
@@ -441,8 +483,11 @@ final class VideoQualityPreview
       if (!_isSameFrame(at, _target ?? last)) _aimAgain(range, excerpt);
       return;
     }
-    // Round the loop's end: past the range, though inside of it again.
-    if (at + _frame < last) return stop();
+    if (at + _frame < last) {
+      // Round the loop's end: past the range, though inside of it again.
+      // Before the end it only set its clock right.
+      return last > range.end - _leadTo ? stop() : _aimAgain(range, excerpt);
+    }
     // Both start at their own pace; a moment decides nothing.
     if (++_landed * _tickTime.inMilliseconds < _settleTime.inMilliseconds) {
       return;

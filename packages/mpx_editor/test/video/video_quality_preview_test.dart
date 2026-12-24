@@ -86,11 +86,14 @@ final class _Driver {
     await pumpEventQueue();
   }
 
+  /// How much longer the original stands still though it plays.
+  Duration stall = Duration.zero;
+
   /// Lets time pass for the two players and the timers.
   void pass(Duration time) {
     const step = Duration(milliseconds: 5);
     for (var left = time; left > Duration.zero; left -= step) {
-      original.advance(step);
+      stall > Duration.zero ? stall -= step : original.advance(step);
       for (final player in open.toList()) {
         if (!player.state.value.playing) {
           _delays.remove(player);
@@ -471,6 +474,71 @@ void main() {
       d.pass(_s * 5);
       expect(d.preview.value, const QualityPreviewPhase$Idle());
       expect(d.phases.whereType<QualityPreviewPhase$Showing>(), hasLength(1));
+      await d.expectNothingHeld();
+    });
+
+    // The original comes to its loop's end while the excerpt is brought to it.
+    for (final left in [0, 60, 130, 200, 350, 450, 600, 900]) {
+      test('of all that plays shows in the next round when it is made $left ms '
+          'before the end', () async {
+        final d = _Driver(duration: _s * 4)
+          ..startup = _ms * 150
+          ..original.play();
+        d.original.seekTo(_s * 4 - _ms * left);
+        d
+          ..choose()
+          ..begin();
+        await d.make();
+        for (var i = 0; i < 100 && !d.isShowing; i++) {
+          d.pass(_ms * 25);
+        }
+        expect(d.isShowing, isTrue);
+        expect(d.gap.abs(), lessThan(_ms * 60));
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+    }
+
+    // A player may set its clock right after it turned round.
+    for (final ran in [100, 300, 500, 650, 900]) {
+      test(
+        'meets an original that falls back $ran ms after its turn',
+        () async {
+          final d = _Driver(policy: VideoEditPolicy.$IOS, duration: _s * 12)
+            ..startup = _ms * 150
+            ..original.play();
+          d.original.seekTo(_s * 12 - _ms * 700);
+          d
+            ..choose()
+            ..begin();
+          await d.make();
+          while (d.original.position > _s) {
+            d.pass(_ms * 5);
+          }
+          d.pass(_ms * ran);
+          d.original.seekTo(Duration.zero);
+          d
+            ..stall = _ms * 200
+            ..pass(_s * 3);
+          expect(d.isShowing, isTrue);
+          expect(d.gap.abs(), lessThan(_ms * 60));
+          d.preview.dispose();
+          await d.expectNothingHeld();
+        },
+      );
+    }
+
+    test('of a part of what plays is given up at its end', () async {
+      final d = _Driver();
+      d.original.play();
+      d
+        ..choose()
+        ..begin();
+      d.original.seekTo(d.range.end - _ms * 200);
+      await d.make();
+      d.pass(_s * 2);
+      expect(d.preview.value, const QualityPreviewPhase$Idle());
+      expect(d.phases.whereType<QualityPreviewPhase$Showing>(), isEmpty);
       await d.expectNothingHeld();
     });
 
