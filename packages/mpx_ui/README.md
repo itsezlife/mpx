@@ -1,6 +1,6 @@
 # mpx_ui
 
-Optional media UI for mpx: a fullscreen media viewer and feed list and pager widgets.
+Optional media UI for mpx: a fullscreen media viewer, feed list and pager widgets, a library grid and a file browser.
 
 > Early: the API may still change before the first release.
 
@@ -225,13 +225,15 @@ FileRow(
 
 ## File browser
 
-`FileBrowserController` is the browser without its widgets:
+A screen to pick files in the app: the roots the device and the host offer,
+folders level by level, recent files, search, and the photo library as files.
+`FileBrowser` is the whole of it, for a route or a panel:
 
 ```dart
-final browser = FileBrowserController(
-  source: files,                        // a FileSource
+final browser = FileBrowserController(  // the host disposes it
+  source: files,                        // a FileSource of mpx_library
   intake: intake,                       // the system file picker
-  selection: OrderedFileSelection(cap: 10),
+  selection: selection,                 // OrderedFileSelection(cap: 10)
   recents: recents,                     // the preferred source first
   search: hostSearch,                   // a FileSearchSource, optional
   policy: FileBrowserPolicy.forPlatform(defaultTargetPlatform),
@@ -241,7 +243,36 @@ final browser = FileBrowserController(
     _ => null,
   },
 );
+
+AssetCacheProvider(
+  scope: scope,                         // its fetcher a LibraryFetcher
+  child: FileBrowser(
+    controller: browser,
+    skin: FileBrowserSkin(labels: labels, tokens: tokens),
+    onBack: close,
+    onOfferSelect: (file, row) => showMenuAt(row, file),
+    gallery: FileBrowserGallery(
+      library: library,                 // a MediaLibrary
+      labels: gridLabels,
+      stateLabels: stateLabels,
+    ),
+  ),
+);
 ```
+
+- `FileBrowserPolicy.$Android` and `$IOS` say how it behaves and what it
+  measures: a tap toggles or delivers, the search sits in the header or over
+  the keyboard, one level slides or is pushed over the other. `copyWith`
+  changes any of it.
+- The system's back closes the search, leaves a level, then leaves the route.
+- The browser needs an `Overlay` and Material's localizations above it for
+  the search field.
+- Nothing is asked of the user before a root that needs access is opened; the
+  photo library is asked for on its own level.
+
+### The controller
+
+`FileBrowserController` is the browser without its widgets.
 
 - `open` a root, `enter` a folder, `back` out: it closes the search, then
   leaves a level, and answers false when back is the host's.
@@ -253,29 +284,44 @@ final browser = FileBrowserController(
   listenable of its own.
 - A host with a selection of its own implements `FileBrowserSelection`.
 
-The widgets draw it, in the look of its policy:
+### The pieces
+
+A host with a header or a back of its own (a sheet) places the pieces itself
+and calls `browser.back()`:
 
 ```dart
-final skin = FileBrowserSkin(
-  labels: labels,                       // a FileBrowserLabels
-  tokens: tokens,                       // a FileBrowserTokens
-  press: (context, press) => MyInk(     // optional: the host's own ink
-    onTap: press.onTap,
-    onLongPress: press.onLongPress,
-    borderRadius: press.radius,
-    child: press.child,
-  ),
-);
+final albums = LibraryAlbumChoice();    // one per browser; the host disposes it
+
 Column(children: [
-  FileBrowserHeader(controller: browser, skin: skin, onBack: close),
+  FileBrowserHeader(
+    controller: browser,
+    skin: skin,
+    onBack: close,
+    title: (context, level) => switch (level) {
+      FileBrowserLevel$Gallery() => FileGalleryTitle(
+        albums: albums,
+        labels: stateLabels,
+        policy: browser.policy.grid,
+        child: FileBrowserTitle(
+          controller: browser, skin: skin, level: level,
+        ),
+      ),
+      _ => null,                        // the level's name
+    },
+  ),
   Expanded(
     child: FileBrowserList(
       controller: browser,
       skin: skin,
       scrollController: sheetScroll,    // and physics, both optional
       actions: [FileBrowserAction(label: 'Scan', glyph: icon, onTap: scan)],
-      gallery: (context, level) => galleryLevel, // see below
-      onOfferSelect: (file, row) => showMenuAt(row, file),
+      gallery: (context, level) => FileGalleryLevel(
+        controller: browser,
+        library: library,
+        albums: albums,
+        labels: gridLabels,
+        stateLabels: stateLabels,
+      ),
     ),
   ),
 ]);
@@ -283,34 +329,14 @@ Column(children: [
 
 - Where the policy puts the search at the bottom (`$IOS`), stand a
   `FileBrowserSearchField` over the keyboard; it shows itself while the search
-  is open.
-- A search field needs an `Overlay` and Material's localizations above it; a
-  thumbnail needs an `AssetCacheProvider`.
-
-The gallery level (`FileBrowserLevel$Gallery`) is `FileGalleryLevel`: the
-library grid under the browser's own header, its items picked as files.
-
-```dart
-final albums = LibraryAlbumChoice();    // the host disposes it
-
-// In the header, as the level's title:
-FileGalleryTitle(albums: albums, labels: words, child: Text(galleryName));
-
-// In the level's place:
-FileGalleryLevel(
-  controller: browser,
-  library: library,                     // a MediaLibrary
-  albums: albums,
-  labels: gridWords,
-  stateLabels: words,
-  policy: LibraryGridPolicy.forPlatform(defaultTargetPlatform),
-);
-```
-
+  is open. The list then keeps `policy.searchField.outerHeight` of its
+  `padding` free.
+- `FileBrowserSkin.press` puts the host's own ink on every row and button.
+- `FileGalleryLevel` asks for library access when it is built, so build it for
+  the gallery level only, and give it no scroll controller another list holds.
+  Without `albums` its album switcher stands over the grid.
 - A tap on a picture or its check toggles the item in the browser's
   selection; its number counts the files picked too.
-- Library access is asked for when the level is built, and its states show
-  there. Without `albums` the album switcher stands over the grid.
 
 ## Docs
 

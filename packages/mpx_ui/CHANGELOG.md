@@ -23,6 +23,14 @@
   delivered, a refusal with its reason, selecting begun and ended, a level
   lost. `resumePicking` takes picks again after a deliver the host could not
   finish.
+- `FileBrowser`: the whole file browser as one widget, for a route or a panel:
+  header, list and search field placed by the policy, the photo library behind
+  its gallery root (`FileBrowserGallery`) with the album switcher in the
+  header, the system's back handled, clear of the safe area and the keyboard.
+- `FileBrowserPolicy.grid`: the platform form of the gallery level's grid, so
+  it follows the browser's; `FileGalleryLevel` takes it when given no policy.
+  `FileBrowserTitle` is a level's plain title, for a title slot to fall back
+  on.
 - `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
   browser drawn, in an Android and an iOS look by its policy. Roots, a host's
   own rows (`FileBrowserAction`), recent files, folders and search results on

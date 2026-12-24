@@ -97,7 +97,8 @@ A host with its own wiring takes the fetch adapter alone:
 
 [example/](example/) draws a still, an animated WebP, a Lottie and a video
 loop through one stack, opens them in the fullscreen viewer with save and
-share, and runs a feed list gated by the device signals.
+share, and runs a feed list gated by the device signals. On Android and iOS it
+also has the media picker and the file browser.
 
 ## Docs
 

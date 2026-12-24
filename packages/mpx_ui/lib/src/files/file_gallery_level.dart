@@ -34,7 +34,7 @@ class FileGalleryLevel extends StatefulWidget {
     required this.labels,
     required this.stateLabels,
     this.albums,
-    this.policy = LibraryGridPolicy.$Android,
+    this.policy,
     this.tokens = const LibraryGridTokens(),
     this.albumMenu,
     this.physics,
@@ -60,8 +60,9 @@ class FileGalleryLevel extends StatefulWidget {
   /// owns it. Null for a switcher over the grid.
   final LibraryAlbumChoice? albums;
 
-  /// The grid's platform values.
-  final LibraryGridPolicy policy;
+  /// The grid's platform values; null for those of the browser's policy
+  /// (`FileBrowserPolicy.grid`).
+  final LibraryGridPolicy? policy;
 
   /// The grid's colours and text styles.
   final LibraryGridTokens tokens;
@@ -118,7 +119,7 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
       selection: _selection,
       labels: widget.labels,
       stateLabels: widget.stateLabels,
-      policy: widget.policy,
+      policy: widget.policy ?? widget.controller.policy.grid,
       tokens: widget.tokens,
       albumChoice: widget.albums,
       albumMenu: widget.albumMenu,
@@ -138,7 +139,8 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
 /// [FileGalleryLevel].
 ///
 /// While there is no album to choose (the library is still read, or may not
-/// be) it shows [child], the level's plain title. It takes the width it is
+/// be) it shows [child], the level's plain title
+/// (`FileBrowserTitle`). It takes the width it is
 /// given, which must be bounded.
 class FileGalleryTitle extends StatelessWidget {
   /// Creates the title.

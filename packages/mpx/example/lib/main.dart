@@ -11,6 +11,7 @@ import 'package:mpx/native.dart';
 import 'package:mpx_core/frame_pool.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_example/feed_page.dart';
+import 'package:mpx_example/files/files_page.dart';
 import 'package:mpx_example/gallery.dart';
 import 'package:mpx_example/journal/data/diagnostics_journal.dart';
 import 'package:mpx_example/journal/data/environment_specific/host_environment.dart'
@@ -613,7 +614,7 @@ class _MediaAppState extends State<MediaApp> {
                     ),
                   ),
                   // The device library is on Android and iOS only.
-                  if (Platform.isAndroid || Platform.isIOS)
+                  if (Platform.isAndroid || Platform.isIOS) ...[
                     ListTile(
                       title: const Text('Media picker'),
                       subtitle: const Text('Library, camera, selection'),
@@ -630,6 +631,23 @@ class _MediaAppState extends State<MediaApp> {
                         ),
                       ),
                     ),
+                    ListTile(
+                      title: const Text('File browser'),
+                      subtitle: const Text(
+                        'Folders, recent files, search, selection',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          settings: const RouteSettings(name: 'files'),
+                          builder: (_) => FilesPage(
+                            library: deviceLibrary,
+                            clock: widget.stack.scope.clock,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   _SignalTile(label: 'Network', listenable: signals.network),
                   _SignalTile(

@@ -121,7 +121,7 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
               alignment: style.centresTitle
                   ? Alignment.center
                   : AlignmentDirectional.centerStart,
-              child: _title(context, style, skin, browser.level),
+              child: _title(context, skin, browser.level),
             ),
           );
     return Stack(
@@ -209,21 +209,14 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
 
   Widget _title(
     BuildContext context,
-    FileHeaderStyle style,
     FileBrowserSkin skin,
     FileBrowserLevel level,
   ) {
     if (widget.title?.call(context, level) case final title?) return title;
-    final name = skin.labels.titleOf(level);
-    return Semantics(
-      container: true,
-      header: true,
-      child: Text(
-        name,
-        style: style.titleStyle.copyWith(color: skin.tokens.title),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+    return FileBrowserTitle(
+      controller: widget.controller,
+      skin: skin,
+      level: level,
     );
   }
 
@@ -265,4 +258,40 @@ class _FileBrowserHeaderState extends State<FileBrowserHeader> {
         },
     ];
   }
+}
+
+/// The name of a level as a `FileBrowserHeader` draws it, for a host's own
+/// title of that level to fall back on (the gallery's before its albums are
+/// read).
+class FileBrowserTitle extends StatelessWidget {
+  /// Creates the title of [level].
+  const FileBrowserTitle({
+    required this.controller,
+    required this.skin,
+    required this.level,
+    super.key,
+  });
+
+  /// The browser.
+  final FileBrowserController controller;
+
+  /// The words and the colour.
+  final FileBrowserSkin skin;
+
+  /// The level named.
+  final FileBrowserLevel level;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    header: true,
+    child: Text(
+      skin.labels.titleOf(level),
+      style: controller.policy.header.titleStyle.copyWith(
+        color: skin.tokens.title,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
 }

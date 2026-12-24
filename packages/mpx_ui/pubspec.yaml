@@ -1,7 +1,7 @@
 name: mpx_ui
 description: >
   Optional media UI for mpx: a fullscreen media viewer, feed list and pager
-  widgets, and a library grid with an ordered picker selection.
+  widgets, a library grid with an ordered selection, and a file browser.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_ui

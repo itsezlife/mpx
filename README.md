@@ -16,7 +16,8 @@ published yet.
 | [`mpx_lottie`](packages/mpx_lottie) | Vector animation decoder |
 | [`mpx_video_decoder`](packages/mpx_video_decoder) | Software decoder for silent video loops |
 | [`mpx_player`](packages/mpx_player) | Hardware video player and feed playback |
-| [`mpx_ui`](packages/mpx_ui) | Optional fullscreen viewer and feed widgets |
+| [`mpx_ui`](packages/mpx_ui) | Optional fullscreen viewer, feed widgets, library grid and file browser |
+| [`mpx_library`](packages/mpx_library) | Optional device media library, file intake, file sources and media saver |
 | [`mpx_capture`](packages/mpx_capture) | Optional compression and round video |
 | [`mpx`](packages/mpx) | Composition root |
 
