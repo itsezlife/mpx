@@ -777,6 +777,130 @@ class NativeStill {
   }
 }
 
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+class NativeFrameRequest {
+  NativeFrameRequest({
+    required this.readerId,
+    required this.positionUs,
+    required this.exact,
+    this.maxSide,
+  });
+
+  int readerId;
+
+  int positionUs;
+
+  bool exact;
+
+  int? maxSide;
+
+  List<Object?> _toList() {
+    return <Object?>[readerId, positionUs, exact, maxSide];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeFrameRequest decode(Object result) {
+    result as List<Object?>;
+    return NativeFrameRequest(
+      readerId: result[0]! as int,
+      positionUs: result[1]! as int,
+      exact: result[2]! as bool,
+      maxSide: result[3] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeFrameRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(readerId, other.readerId) &&
+        _deepEquals(positionUs, other.positionUs) &&
+        _deepEquals(exact, other.exact) &&
+        _deepEquals(maxSide, other.maxSide);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeFrameRequest(readerId: $readerId, positionUs: $positionUs, exact: $exact, maxSide: $maxSide)';
+  }
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+class NativeFrame {
+  NativeFrame({
+    required this.positionUs,
+    required this.width,
+    required this.height,
+    required this.rgba,
+  });
+
+  int positionUs;
+
+  int width;
+
+  int height;
+
+  Uint8List rgba;
+
+  List<Object?> _toList() {
+    return <Object?>[positionUs, width, height, rgba];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeFrame decode(Object result) {
+    result as List<Object?>;
+    return NativeFrame(
+      positionUs: result[0]! as int,
+      width: result[1]! as int,
+      height: result[2]! as int,
+      rgba: result[3]! as Uint8List,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeFrame || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(positionUs, other.positionUs) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(rgba, other.rgba);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeFrame(positionUs: $positionUs, width: $width, height: $height, rgba: $rgba)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -817,6 +941,12 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is NativeStill) {
       buffer.putUint8(139);
       writeValue(buffer, value.encode());
+    } else if (value is NativeFrameRequest) {
+      buffer.putUint8(140);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeFrame) {
+      buffer.putUint8(141);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -850,6 +980,10 @@ class _PigeonCodec extends StandardMessageCodec {
         return NativeStillRequest.decode(readValue(buffer)!);
       case 139:
         return NativeStill.decode(readValue(buffer)!);
+      case 140:
+        return NativeFrameRequest.decode(readValue(buffer)!);
+      case 141:
+        return NativeFrame.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -873,7 +1007,8 @@ class PlayerHostApi {
 
   final String pigeonVar_messageChannelSuffix;
 
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   Future<void> reset() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.mpx_player.PlayerHostApi.reset$pigeonVar_messageChannelSuffix';
@@ -1251,6 +1386,114 @@ class PlayerStillHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[requestId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+}
+
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+class PlayerFrameHostApi {
+  /// Constructor for [PlayerFrameHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  PlayerFrameHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  Future<int> openFrames(NativePlayerSource source) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.openFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[source],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  Future<NativeFrame?> readFrame(NativeFrameRequest request) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.readFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[request],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as NativeFrame?;
+  }
+
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  Future<void> cancelFrame(int readerId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.cancelFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[readerId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  Future<void> closeFrames(int readerId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.closeFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[readerId],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

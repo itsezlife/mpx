@@ -59,7 +59,11 @@ void main() {
     ),
   );
 
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.macOS]) {
+  for (final platform in [
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+    TargetPlatform.macOS,
+  ]) {
     test('sends the plan and the paths on $platform', () async {
       debugDefaultTargetPlatformOverride = platform;
       final job = start();
@@ -79,11 +83,7 @@ void main() {
     });
   }
 
-  for (final platform in [
-    TargetPlatform.android,
-    TargetPlatform.windows,
-    TargetPlatform.linux,
-  ]) {
+  for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
     test('refuses an edited video on $platform before it starts', () async {
       debugDefaultTargetPlatformOverride = platform;
       await expectLater(
@@ -100,11 +100,14 @@ void main() {
     });
   }
 
-  test('edits that change nothing are compressed on Android', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    final job = start(edited: false);
-    await pumpEventQueue();
-    expect(compressions.single.arguments, containsPair('edited', false));
-    await job.cancel();
-  });
+  test(
+    'edits that change nothing are compressed where none are applied',
+    () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final job = start(edited: false);
+      await pumpEventQueue();
+      expect(compressions.single.arguments, containsPair('edited', false));
+      await job.cancel();
+    },
+  );
 }
