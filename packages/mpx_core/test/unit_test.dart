@@ -41,6 +41,7 @@ import 'edit/edit_recipe_test.dart' as edit_recipe_test;
 import 'edit/entities_part_test.dart' as entities_part_test;
 import 'edit/geometry_part_test.dart' as geometry_part_test;
 import 'edit/paint_part_test.dart' as paint_part_test;
+import 'edit/tone_values_test.dart' as tone_values_test;
 import 'feed/device_inputs_test.dart' as device_inputs_test;
 import 'feed/staged_preload_test.dart' as staged_preload_test;
 import 'feed/visible_fraction_test.dart' as visible_fraction_test;
@@ -153,6 +154,7 @@ void main() {
   group('entities_part_test', entities_part_test.main);
   group('geometry_part_test', geometry_part_test.main);
   group('paint_part_test', paint_part_test.main);
+  group('tone_values_test', tone_values_test.main);
   group('device_inputs_test', device_inputs_test.main);
   group('media_badge_test', media_badge_test.main);
   group('media_status_control_test', media_status_control_test.main);
