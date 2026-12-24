@@ -1,11 +1,9 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
+import '../../test_fonts.dart';
 import '../render_fixtures.dart';
 import 'entity_text_parity.dart';
 
@@ -25,20 +23,11 @@ const _typefaces = EntityTypefaces({
 });
 
 Future<void> _loadFonts() async {
-  final fonts =
-      '${Platform.environment['FLUTTER_ROOT']}'
-      '/bin/cache/artifacts/material_fonts';
-  for (final (family, files) in [
-    ('Parity Roboto', ['Roboto-Medium', 'Roboto-MediumItalic']),
-    ('Parity Condensed', ['RobotoCondensed-Bold']),
-  ]) {
-    final loader = FontLoader(family);
-    for (final file in files) {
-      final bytes = File('$fonts/$file.ttf').readAsBytesSync();
-      loader.addFont(Future.value(ByteData.sublistView(bytes)));
-    }
-    await loader.load();
-  }
+  await TestFonts.load('Parity Roboto', [
+    'Roboto-Medium',
+    'Roboto-MediumItalic',
+  ]);
+  await TestFonts.load('Parity Condensed', ['RobotoCondensed-Bold']);
 }
 
 void main() {
