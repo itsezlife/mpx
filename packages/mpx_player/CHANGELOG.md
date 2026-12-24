@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `PlayerEngine.seekTo` says what quick seeks do, and the contract holds it.
 - Android: seeks of a paused player wait for each other's frame, and only the
   last one asked for meanwhile is made. In a quick row of them no frame reached
   the screen, and the picture could stay on an old one. A seek that waits for

@@ -56,6 +56,12 @@ abstract interface class VideoSurface {
   /// Moves the playhead to [position], clamped to the video. While paused it
   /// may leave the loop, to show the frame a trim handle is at; while playing
   /// it is clamped to the loop too.
+  ///
+  /// Call it with every move of a handle: the last place asked for is where
+  /// the playhead ends. Those before it may be left out, and never come after
+  /// it; while a finger moves, frames on the way keep showing as fast as the
+  /// player has them. [play] goes on from the last place, whether its frame
+  /// was shown or not.
   void seekTo(Duration position);
 
   /// Loops inside [range], clamped to the video, or over the whole video when

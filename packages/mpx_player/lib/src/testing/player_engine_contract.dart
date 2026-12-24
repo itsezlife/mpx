@@ -131,6 +131,27 @@ abstract final class PlayerEngineContract {
         expect(engine.position, engine.state.value.duration);
       });
 
+      test('of quick seeks the last counts, and none comes after it', () async {
+        final engine = await prepared();
+        for (var tenth = 1; tenth <= 40; tenth++) {
+          engine.seekTo(Duration(milliseconds: tenth * 100));
+        }
+        for (var i = 0; i < 5; i++) {
+          await harness.settle();
+          expect(engine.position, const Duration(seconds: 4));
+        }
+
+        engine
+          ..seekTo(const Duration(seconds: 1))
+          ..seekTo(const Duration(seconds: 2))
+          ..play();
+        await until(engine, (state) => state.playing);
+        expect(
+          engine.position,
+          greaterThanOrEqualTo(const Duration(seconds: 2)),
+        );
+      });
+
       test('a seek while preparing applies once ready', () async {
         final engine = engineFor(harness.playable)
           ..prepare()

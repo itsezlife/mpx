@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `VideoSurface.seekTo` says what quick seeks do, and the contract holds it: the
+  last place counts, and none comes after it.
 - `ExportSettings.cornerRadius` and `ExportSettings.outputOf`: the corners the
   user chose for a picture that is cut to a rounded rectangle.
 - `PixelImage.straight`: its colours without the alpha multiplied in.

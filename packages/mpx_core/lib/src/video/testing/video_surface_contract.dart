@@ -156,6 +156,27 @@ abstract final class VideoSurfaceContract {
         await until(() => isAt(Duration.zero), 'the start');
       });
 
+      test('of quick seeks the last counts, and none comes after it', () async {
+        await ready();
+        for (var tenth = 1; tenth <= 30; tenth++) {
+          surface.seekTo(Duration(milliseconds: tenth * 100));
+        }
+        await until(() => isAt(const Duration(seconds: 3)), 'the last seek');
+        for (var i = 0; i < 5; i++) {
+          await harness.settle();
+          expect(isAt(const Duration(seconds: 3)), isTrue);
+        }
+
+        surface
+          ..seekTo(const Duration(seconds: 1))
+          ..seekTo(const Duration(seconds: 2))
+          ..play();
+        await until(
+          () => isJustAfter(const Duration(seconds: 2)),
+          'a start from the last seek',
+        );
+      });
+
       test('loops inside its range', () async {
         await ready();
         surface

@@ -78,6 +78,13 @@ abstract interface class PlayerEngine {
   void pause();
 
   /// Moves the playhead to [position], clamped to the media.
+  ///
+  /// It is called with every move of a finger, faster than frames are decoded.
+  /// The last place counts: those before it may be left out, and never come
+  /// after it. While paused a seek that is under way shows its frame before the
+  /// next begins, or nothing would show until the finger rests; one that never
+  /// ends blocks neither the next nor [play], which goes on from the last
+  /// place.
   void seekTo(Duration position);
 
   /// Sets the playback rate; positive.
