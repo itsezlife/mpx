@@ -38,10 +38,10 @@ hosted and SDK dependencies, and forbids unpublishing after 48 hours.
 | Fallback | Building from source stays available through a user-define |
 | Licences | Each package has its own LICENSE and NOTICE: FFmpeg LGPL 2.1 shared libraries, libvpx BSD-3 + WebM patent grant, tlottie MIT plus the Rust crate's dependencies. Hosts inherit the notice duties |
 | Test helpers | `testing.dart` stays inside each package; `flutter_test` remains a regular dependency (pub accepts it) |
-| Plugins | Single packages: `mpx_core`, `mpx_player`, `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`; Swift Package Manager support |
+| Plugins | Single packages: `mpx_core`, `mpx_player`, `mpx_library`, `mpx_segmentation`, `mpx_capture`, `mpx_transfer`, `mpx`; Swift Package Manager support |
 | Natives | Built by hooks inside the package that uses them: `mpx_lottie`, `mpx_video_decoder`; no native-only packages |
 | Versioning | melos over the pub workspace; `melos version` bumps dependents |
-| Order | Publish in dependency order with hosted constraints, no path dependencies: `http_bytes_cache`, `mpx_core`, `mpx_lottie` and `mpx_video_decoder`, `mpx_player`, `mpx_editor`, `mpx_ui`, `mpx_capture`, `mpx_transfer`, `mpx`. `mpx_transfer` depends on nothing else in the set, so any place after `http_bytes_cache` and `mpx_core` holds |
+| Order | Publish in dependency order with hosted constraints, no path dependencies: `http_bytes_cache`, `mpx_core`, `mpx_lottie` and `mpx_video_decoder`, `mpx_player`, `mpx_editor`, `mpx_segmentation`, `mpx_ui`, `mpx_capture`, `mpx_transfer`, `mpx`. `mpx_transfer` depends on nothing else in the set, so any place after `http_bytes_cache` and `mpx_core` holds |
 | First release | Each package's first version by hand, then GitHub Actions OIDC publishing with one tag pattern per package |
 | LGPL in App Store apps | Waits on the maintainer's legal review before the native video packages publish |
 

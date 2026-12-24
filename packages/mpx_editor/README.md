@@ -3,8 +3,9 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: this version holds the scenarios, the tool policy and the tokens;
-> the tools and the editor itself follow.
+> Early: this version holds the scenarios, the tool policy, the tokens, the
+> crop without its view and the render of the geometry; the other tools and
+> the editor itself follow.
 
 ## Install
 
@@ -34,6 +35,28 @@ final banner = EditScenario.avatarCropOnly.copyWith(
 );
 ```
 
+A recipe becomes a file without any widget. The encoder is a seam of
+`mpx_core`, implemented by `mpx_capture`:
+
+```dart
+final still = await EditRender.still(
+  source: EditSource.file(path),
+  recipe: recipe,
+  output: const OutputSpec(maxSide: 800),
+  encoder: const PlatformPixelEncoder(), // package:mpx_capture
+  outputPath: '${directory.path}/edited.jpg',
+);
+// still.format, still.size, still.path
+```
+
+`EditPreview` draws the same picture while the recipe changes:
+
+```dart
+final preview = await EditPreview.load(EditSource.file(path), maxSide: 1200);
+preview.recipe = preview.recipe.withGeometry(geometry); // notifies
+preview.paint(canvas, size); // in a painter; keep the shape of preview.frame
+```
+
 A policy says how the editor behaves on the platform. Turn tools on or off
 for every editor below:
 
@@ -47,6 +70,20 @@ EditPolicyScope(
 );
 ```
 
+A tool is a controller that needs no widget. The crop takes and gives the
+recipe's geometry:
+
+```dart
+final crop = CropController(
+  source: const MediaDimensions(4000, 3000),
+  frame: const CropFrame.locked(ratio: 1, shape: CropShape.ellipse()),
+);
+crop
+  ..turn()
+  ..mirror();
+final geometry = crop.value.geometry;
+```
+
 ## Features
 
 - Scenarios: `attach`, `replace`, `avatar`, `avatarCropOnly`, `sticker`,
@@ -55,6 +92,11 @@ EditPolicyScope(
   within what works there
 - `EditPolicy` presets for Android, iOS, desktop and web; the web's follows
   the window's width and what the user points with
+- `EditRender.still`: SDR sRGB, 2560 on the longer side unless the spec says
+  otherwise, with progress and cancellation; `EditPreview` for the screen
+- `CropController`: a free or a fixed frame, pan, zoom, handles, an angle
+  wheel, quarter turns, mirror and ratios, with `CropPolicy` and `CropMotion`
+  presets per platform
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs

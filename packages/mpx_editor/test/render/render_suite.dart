@@ -1,5 +1,37 @@
-/// The tests of `lib/src/render`: each `*_test.dart` beside this file is
-/// imported here and its `main` called in a group of its own.
+/// The tests of `lib/src/render`: each `*_test.dart` beside this file and in
+/// `steps` is imported here and its `main` called in a group of its own.
 library;
 
-void main() {}
+import 'package:flutter_test/flutter_test.dart';
+
+import 'edit_frame_test.dart' as edit_frame_test;
+import 'edit_picture_test.dart' as edit_picture_test;
+import 'edit_preview_test.dart' as edit_preview_test;
+import 'edit_render_test.dart' as edit_render_test;
+import 'geometry_golden_test.dart' as geometry_golden_test;
+import 'render_content_test.dart' as render_content_test;
+import 'steps/cutout_step_test.dart' as cutout_step_test;
+import 'steps/enhance_step_test.dart' as enhance_step_test;
+import 'steps/entities_step_test.dart' as entities_step_test;
+import 'steps/paint_step_test.dart' as paint_step_test;
+import 'steps/regional_blur_step_test.dart' as regional_blur_step_test;
+import 'steps/sharpen_step_test.dart' as sharpen_step_test;
+import 'steps/skin_step_test.dart' as skin_step_test;
+import 'steps/tone_step_test.dart' as tone_step_test;
+
+void main() {
+  group('edit_frame_test', edit_frame_test.main);
+  group('edit_picture_test', edit_picture_test.main);
+  group('edit_preview_test', edit_preview_test.main);
+  group('edit_render_test', edit_render_test.main);
+  group('geometry_golden_test', geometry_golden_test.main);
+  group('render_content_test', render_content_test.main);
+  group('cutout_step_test', cutout_step_test.main);
+  group('enhance_step_test', enhance_step_test.main);
+  group('entities_step_test', entities_step_test.main);
+  group('paint_step_test', paint_step_test.main);
+  group('regional_blur_step_test', regional_blur_step_test.main);
+  group('sharpen_step_test', sharpen_step_test.main);
+  group('skin_step_test', skin_step_test.main);
+  group('tone_step_test', tone_step_test.main);
+}

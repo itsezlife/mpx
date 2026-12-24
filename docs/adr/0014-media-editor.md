@@ -55,7 +55,8 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 | `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow. |
 | `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
 
-The transcode plan is not here: `mpx_capture` builds it from the edits.
+The transcode plan is not here: `mpx_capture` builds it from the edits
+(`TranscodePlan`, ADR 0007).
 
 ### Provisional
 
@@ -92,7 +93,29 @@ the frame asset of an animated entity.
   end, so a frame or two past the end can show; it turns round 60 ms before
   the video's own end, where the pass would end and the sound owner give the
   platform's sound away. It has no edge to `mpx_editor`.
+- **The render is a fixed list of steps** (`mpx_editor`'s `render/steps`), one
+  file per tool, each drawing the picture below it with its own part applied.
+  The preview and the still run the same list over the same source space at
+  different sizes. A step that needs a file, a host's picture or a read-back
+  gets ready first and shows its last state meanwhile; the last value asked
+  for is never dropped. An edit that cannot be drawn fails the still.
+- **The geometry is not a step**: it moves the finished picture (`EditFrame`),
+  and the crop view, hit tests and the still share that one map.
+- **A still without alpha lies over white**, as an unedited still does when it
+  is prepared. A source is decoded at the size the result shows it in, and at
+  no more than 24 megapixels.
+- **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
+  PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.
+- **Segmentation answers by trying.** On Apple `prepare` runs the model once
+  over a blank tile: the system version says the request exists, not that it
+  computes (an iOS simulator has it and fails every run). That run also loads
+  the model for the real one.
+- **The Android model is fetched at the first `prepare`**, through Play
+  services' module installer, which gives the progress. The manifest entry
+  that fetches it at the app's install is the host's to add. A fetch that
+  fell through stays *preparing*, so the caller's repeat tries again; no Play
+  services is *unavailable*.
 
 ## Rejected
 
