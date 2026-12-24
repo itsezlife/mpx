@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `EditorEndSlot`, the second value of `EditorSkin`: a host's own button beside
+  the one that finishes the edit, with a place in every form.
 - The editor's window on macOS, Windows and Linux, at every width: bars that
   float over the page, which is blurred behind; the crop at rest, a second bar
   in a tool. `EditorLook.forEnvironment` picks it, and `MediaEditor.open` does

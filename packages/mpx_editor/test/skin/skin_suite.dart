@@ -12,6 +12,7 @@ import 'editor_glyphs_test.dart' as editor_glyphs_test;
 import 'editor_labels_test.dart' as editor_labels_test;
 import 'editor_look_test.dart' as editor_look_test;
 import 'editor_menu_test.dart' as editor_menu_test;
+import 'end_slot_test.dart' as end_slot_test;
 import 'media_editor_test.dart' as media_editor_test;
 import 'skin_bars_test.dart' as skin_bars_test;
 import 'skin_colour_test.dart' as skin_colour_test;
@@ -32,6 +33,7 @@ void main() {
   group('editor_labels_test', editor_labels_test.main);
   group('editor_look_test', editor_look_test.main);
   group('editor_menu_test', editor_menu_test.main);
+  group('end_slot_test', end_slot_test.main);
   group('media_editor_test', media_editor_test.main);
   group('skin_bars_test', skin_bars_test.main);
   group('skin_colour_test', skin_colour_test.main);

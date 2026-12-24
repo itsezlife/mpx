@@ -10,6 +10,7 @@ import 'package:mpx_editor/src/skin/cutout_panel.dart';
 import 'package:mpx_editor/src/skin/draw_panel.dart';
 import 'package:mpx_editor/src/skin/editor_bars.dart';
 import 'package:mpx_editor/src/skin/editor_cover.dart';
+import 'package:mpx_editor/src/skin/editor_end_slot.dart';
 import 'package:mpx_editor/src/skin/editor_entry_row.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_notice.dart';
@@ -43,10 +44,13 @@ import 'package:mpx_editor/src/surface/surface.dart';
 /// ```
 class EditorSkin extends EditSkin {
   /// Creates the skin.
-  const EditorSkin([this.look = const EditorLook()]);
+  const EditorSkin([this.look = const EditorLook(), this.end]);
 
   /// The colours, the words and the movements.
   final EditorLook look;
+
+  /// The host's own button beside the one that finishes the edit.
+  final EditorEndSlot? end;
 
   @override
   Color get background => look.tokens.background;
@@ -138,13 +142,24 @@ class EditorSkin extends EditSkin {
       for (final mode in EditMode.values)
         if (panelOf(mode).isOffered(surface)) mode,
     ];
+    final end = this.end?.builder(context, surface);
     switch (look.formOf(surface)) {
       case EditorForm.column:
         return EditorColumnTools(surface: surface, look: look, modes: modes);
       case EditorForm.window when surface.home != null:
-        return EditorWindowCropBar(surface: surface, look: look, modes: modes);
+        return EditorWindowCropBar(
+          surface: surface,
+          look: look,
+          modes: modes,
+          end: end,
+        );
       case EditorForm.window:
-        return EditorWindowToolBar(surface: surface, look: look, modes: modes);
+        return EditorWindowToolBar(
+          surface: surface,
+          look: look,
+          modes: modes,
+          end: end,
+        );
       case EditorForm.phone:
         break;
     }
@@ -156,6 +171,7 @@ class EditorSkin extends EditSkin {
       homeActions: isCropHome
           ? EditorCropPanel(look).buildHomeActions(surface)
           : const [],
+      end: end,
     );
     return isCropHome
         ? ListenableBuilder(
@@ -213,10 +229,13 @@ class EditorSkin extends EditSkin {
   }
 
   @override
-  Widget? buildEnds(BuildContext context, EditSurfaceController surface) =>
-      _isColumn(surface) && (!surface.slots.hasOwnEnd || surface.offersUndo)
-      ? EditorColumnEnds(surface: surface, look: look)
-      : null;
+  Widget? buildEnds(BuildContext context, EditSurfaceController surface) {
+    if (!_isColumn(surface)) return null;
+    final end = this.end?.builder(context, surface);
+    return surface.slots.hasOwnEnd && !surface.offersUndo && end == null
+        ? null
+        : EditorColumnEnds(surface: surface, look: look, end: end);
+  }
 
   @override
   Widget buildCover(BuildContext context, EditSurfaceController surface) =>

@@ -114,6 +114,27 @@ final skin = OwnSkin(
 
 `EditorLook.form` holds the parts in one form whatever the width is.
 
+A second way to finish the edit, beside the button that does, is an
+`EditorEndSlot`. Each form has its own place for it: outside of that button on a
+phone and in the column, on the bar in a window.
+
+```dart
+import 'package:mpx_editor/mpx_editor.dart';
+
+const look = EditorLook.$Desktop;
+final skin = EditorSkin(
+  look,
+  EditorEndSlot(
+    (context, surface) => EditorWindowGlyph(
+      glyph: look.glyphs.done,
+      label: 'Save a copy',
+      look: look,
+      onPressed: surface.done,
+    ),
+  ),
+);
+```
+
 A scenario says what an edit is for. It is const data, so a host makes its
 own, or changes a shipped one:
 

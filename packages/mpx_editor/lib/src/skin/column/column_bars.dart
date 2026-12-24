@@ -4,6 +4,7 @@ import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_bars.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
+import 'package:mpx_editor/src/skin/editor_end_slot.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 
 /// The tools at the top of the column of a wide window. They stay while one of
@@ -93,6 +94,7 @@ class EditorColumnEnds extends StatelessWidget {
   const EditorColumnEnds({
     required this.surface,
     required this.look,
+    this.end,
     super.key,
   });
 
@@ -102,41 +104,54 @@ class EditorColumnEnds extends StatelessWidget {
   /// The look.
   final EditorLook look;
 
+  /// The host's button beside the one that finishes; see [EditorEndSlot].
+  final Widget? end;
+
   @override
   Widget build(BuildContext context) {
     final EditorLook(:labels, :tokens) = look;
     final hasEnds = !surface.slots.hasOwnEnd;
+    final ends = Row(
+      mainAxisAlignment: hasEnds
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.center,
+      children: [
+        if (hasEnds)
+          EditorRoundButton(
+            width: tokens.column.button,
+            height: tokens.column.button,
+            look: look,
+            label: labels.cancel,
+            onPressed: surface.close,
+          ),
+        if (surface.offersUndo)
+          EditorPill(
+            tokens: tokens,
+            child: EditorUndo(surface: surface, look: look),
+          ),
+        if (hasEnds)
+          EditorRoundButton(
+            width: tokens.column.mainButton,
+            height: tokens.column.button,
+            look: look,
+            label: labels.done,
+            isMain: true,
+            onPressed: surface.done,
+          ),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: tokens.column.edge),
-      child: Row(
-        mainAxisAlignment: hasEnds
-            ? MainAxisAlignment.spaceBetween
-            : MainAxisAlignment.center,
-        children: [
-          if (hasEnds)
-            EditorRoundButton(
-              width: tokens.column.button,
-              height: tokens.column.button,
-              look: look,
-              label: labels.cancel,
-              onPressed: surface.close,
-            ),
-          if (surface.offersUndo)
-            EditorPill(
-              tokens: tokens,
-              child: EditorUndo(surface: surface, look: look),
-            ),
-          if (hasEnds)
-            EditorRoundButton(
-              width: tokens.column.mainButton,
-              height: tokens.column.button,
-              look: look,
-              label: labels.done,
-              isMain: true,
-              onPressed: surface.done,
-            ),
-        ],
-      ),
+      child: switch (end) {
+        null => ends,
+        final end => Row(
+          children: [
+            Expanded(child: ends),
+            SizedBox(width: tokens.column.edge),
+            end,
+          ],
+        ),
+      },
     );
   }
 }

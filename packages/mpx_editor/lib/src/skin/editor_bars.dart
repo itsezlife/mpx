@@ -5,6 +5,7 @@ import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
+import 'package:mpx_editor/src/skin/editor_end_slot.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
@@ -19,6 +20,7 @@ class EditorToolRow extends StatelessWidget {
     required this.look,
     this.modes = EditMode.values,
     this.homeActions = const [],
+    this.end,
     super.key,
   });
 
@@ -40,6 +42,9 @@ class EditorToolRow extends StatelessWidget {
   /// What the tool the surface rests in offers here: glyph buttons, each as
   /// wide as its place.
   final List<Widget> homeActions;
+
+  /// The host's button beside the one that finishes; see [EditorEndSlot].
+  final Widget? end;
 
   /// The photo's quality in the settings of [session], among the tools.
   static Widget qualityOf(EditSession session, EditorLook look) =>
@@ -103,6 +108,7 @@ class EditorToolRow extends StatelessWidget {
                 isMain: true,
                 onPressed: surface.done,
               ),
+            if (end case final end?) ...[const SizedBox(width: _gap), end],
           ],
         ),
       ),
