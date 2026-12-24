@@ -34,7 +34,8 @@ final class FileBrowserState {
   /// Whether a level change runs.
   final bool transitioning;
 
-  /// Whether the browser has reported its deliver.
+  /// Whether the browser has reported its deliver, and the host has not
+  /// resumed picking since.
   final bool delivered;
 
   /// Whether a tap marks files whatever the policy's tap action is: a file
@@ -189,7 +190,8 @@ enum FileBrowserOutcome {
   /// Toggle the file in the selection.
   toggle,
 
-  /// Report the pick to the host as finished; once per browser.
+  /// Report the pick to the host as finished; once, until the host
+  /// resumes picking.
   deliver,
 
   /// Offer "Select" for the file, in a menu the host shows.

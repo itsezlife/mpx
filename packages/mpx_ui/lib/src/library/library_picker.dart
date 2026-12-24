@@ -69,6 +69,7 @@ class LibraryPicker extends StatefulWidget {
     this.viewerBottomBuilder,
     this.players,
     this.headerBuilder,
+    this.albumChoice,
     this.albumMenu,
     this.decorationBuilder,
     this.highQuality = false,
@@ -76,6 +77,8 @@ class LibraryPicker extends StatefulWidget {
     this.controller,
     this.lookup,
     this.gridBuilder,
+    this.tapSelects = false,
+    this.swipeSelects = true,
     this.chromeOverGrid = EdgeInsets.zero,
     this.active = true,
     this.captures,
@@ -197,6 +200,11 @@ class LibraryPicker extends StatefulWidget {
   /// the top when null.
   final Widget Function(BuildContext context, Widget switcher)? headerBuilder;
 
+  /// The album choice handed to a header outside the picker: with it the
+  /// picker draws no switcher and no header of its own, and
+  /// [headerBuilder] is not asked. The host owns it.
+  final LibraryAlbumChoice? albumChoice;
+
   /// Presents the album switcher's list in the host's own look; the
   /// package's own list when null ([LibraryAlbumSwitcher.presentMenu]).
   final LibraryAlbumMenuPresenter? albumMenu;
@@ -222,6 +230,13 @@ class LibraryPicker extends StatefulWidget {
   /// thumb, say), below the header and banners; null shows the grid as is.
   final Widget Function(BuildContext context, Widget grid)? gridBuilder;
 
+  /// Whether a tap on a picture toggles it, as one on its check does; no
+  /// viewer opens then, and [onOpen] is not called.
+  final bool tapSelects;
+
+  /// Whether a swipe across the cells selects them.
+  final bool swipeSelects;
+
   /// The host's chrome drawn over the grid's edges (a bar pinned over its
   /// top), besides the bars over its bottom that come as its bottom
   /// padding. The viewer's flight shows above the chrome only where the
@@ -234,6 +249,54 @@ class LibraryPicker extends StatefulWidget {
 
   @override
   State<LibraryPicker> createState() => LibraryPickerState();
+}
+
+/// The albums a [LibraryPicker] offers and the one it shows, for an album
+/// switcher that stands outside the picker (in the title of a host's own
+/// header).
+///
+/// The host makes one, hands it to the picker ([LibraryPicker.albumChoice])
+/// and disposes it. It speaks for the picker it is attached to: with none,
+/// or while the library cannot be read, there are no albums. Its listeners
+/// are told when an answer may have changed.
+final class LibraryAlbumChoice extends ChangeNotifier {
+  LibraryPickerState? _picker;
+  bool _disposed = false;
+
+  /// The albums, in the library's order; null while there are none to
+  /// choose from.
+  List<LibraryAlbum>? get albums => _picker?._offered;
+
+  /// The album shown; null exactly when [albums] is, or is empty.
+  LibraryAlbum? get selected => albums == null ? null : _picker?._album;
+
+  /// Shows [album], one of [albums]; nothing with no picker attached.
+  void choose(LibraryAlbum album) => _picker?._choose(album);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  void _attach(LibraryPickerState picker) {
+    _picker = picker;
+    _tellLater();
+  }
+
+  void _detach(LibraryPickerState picker) {
+    if (!identical(_picker, picker)) return;
+    _picker = null;
+    _tellLater();
+  }
+
+  void _tell() => notifyListeners();
+
+  // For a change made while the tree is built or torn down, when a listener
+  // may not rebuild.
+  void _tellLater() => scheduleMicrotask(() {
+    if (!_disposed) notifyListeners();
+  });
 }
 
 /// The state of a [LibraryPicker]; public for tests.
@@ -325,6 +388,7 @@ class LibraryPickerState extends State<LibraryPicker> {
   @override
   void initState() {
     super.initState();
+    widget.albumChoice?._attach(this);
     widget.library.access.addListener(_onAccess);
     widget.captures?.addListener(_onCaptures);
     _captureCount = widget.captures?.value.length ?? 0;
@@ -377,6 +441,10 @@ class LibraryPickerState extends State<LibraryPicker> {
   @override
   void didUpdateWidget(LibraryPicker oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.albumChoice, widget.albumChoice)) {
+      oldWidget.albumChoice?._detach(this);
+      widget.albumChoice?._attach(this);
+    }
     if (!identical(oldWidget.captures, widget.captures)) {
       oldWidget.captures?.removeListener(_onCaptures);
       widget.captures?.addListener(_onCaptures);
@@ -390,6 +458,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       _changes = widget.library.changes.listen(_onChange);
       _bind(null);
       _albums = null;
+      widget.albumChoice?._tellLater();
       _onAccess();
     }
   }
@@ -397,6 +466,7 @@ class LibraryPickerState extends State<LibraryPicker> {
   @override
   void dispose() {
     _flight.dispose();
+    widget.albumChoice?._detach(this);
     widget.library.access.removeListener(_onAccess);
     widget.captures?.removeListener(_onCaptures);
     unawaited(_changes?.cancel());
@@ -416,6 +486,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       unawaited(reload());
     } else if (mounted) {
       setState(() {});
+      widget.albumChoice?._tellLater();
     }
   }
 
@@ -438,6 +509,7 @@ class LibraryPickerState extends State<LibraryPicker> {
         _bind(albums.firstOrNull);
       }
     });
+    widget.albumChoice?._tell();
   }
 
   void _bind(LibraryAlbum? album) {
@@ -452,7 +524,16 @@ class LibraryPickerState extends State<LibraryPicker> {
         : LibraryGallerySource(_pages!, captures: widget.captures);
   }
 
-  void _choose(LibraryAlbum album) => setState(() => _bind(album));
+  void _choose(LibraryAlbum album) {
+    setState(() => _bind(album));
+    widget.albumChoice?._tell();
+  }
+
+  // The albums a switcher may offer now: none while the grid is not shown.
+  List<LibraryAlbum>? get _offered =>
+      widget.mediaAllowed && widget.library.access.value.canRead
+      ? _albums
+      : null;
 
   Future<void> _open(
     LibraryAsset asset,
@@ -494,6 +575,24 @@ class LibraryPickerState extends State<LibraryPicker> {
       _changeHeld = false;
       _onChange(const LibraryChange.reload());
     }
+  }
+
+  Widget _header(
+    BuildContext context,
+    List<LibraryAlbum> albums,
+    LibraryAlbum album,
+  ) {
+    final switcher = LibraryAlbumSwitcher(
+      albums: albums,
+      selected: album,
+      onSelected: _choose,
+      labels: widget.stateLabels,
+      policy: widget.policy,
+      tokens: widget.tokens,
+      presentMenu: widget.albumMenu,
+    );
+    return widget.headerBuilder?.call(context, switcher) ??
+        Align(alignment: AlignmentDirectional.centerStart, child: switcher);
   }
 
   // The text root: the grid and its states draw text of their own, and a
@@ -570,18 +669,9 @@ class LibraryPickerState extends State<LibraryPicker> {
         ],
       );
     }
-    final switcher = LibraryAlbumSwitcher(
-      albums: albums,
-      selected: album,
-      onSelected: _choose,
-      labels: labels,
-      policy: widget.policy,
-      tokens: tokens,
-      presentMenu: widget.albumMenu,
-    );
-    final header =
-        widget.headerBuilder?.call(context, switcher) ??
-        Align(alignment: AlignmentDirectional.centerStart, child: switcher);
+    final header = widget.albumChoice == null
+        ? _header(context, albums, album)
+        : null;
     final grid = LibraryGrid(
       key: ValueKey('mpx-grid-${album.id.value}'),
       library: widget.library,
@@ -603,6 +693,8 @@ class LibraryPickerState extends State<LibraryPicker> {
       physics: widget.physics,
       controller: widget.controller,
       lookup: widget.lookup,
+      tapSelects: widget.tapSelects,
+      swipeSelects: widget.swipeSelects,
       viewerOpen: _viewerOpen,
       active: widget.active,
     );
@@ -610,7 +702,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       color: tokens.background,
       child: Column(
         children: [
-          header,
+          ?header,
           ...banners,
           Expanded(
             child:

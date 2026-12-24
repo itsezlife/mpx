@@ -32,6 +32,7 @@ class LibraryGridCell extends StatelessWidget {
     this.decoration,
     this.originIndex,
     this.highQuality = false,
+    this.tapSelects = false,
     super.key,
   });
 
@@ -80,6 +81,10 @@ class LibraryGridCell extends StatelessWidget {
 
   /// Whether the checked photo goes in high quality: its badge says so.
   final bool highQuality;
+
+  /// Whether [onOpen] selects the asset instead of opening it: a screen
+  /// reader says so.
+  final bool tapSelects;
 
   bool get _selected => order != null;
 
@@ -143,7 +148,7 @@ class LibraryGridCell extends StatelessWidget {
           label: labels.describe(asset),
           selected: _selected,
           button: true,
-          onTapHint: labels.open,
+          onTapHint: tapSelects ? labels.select : labels.open,
           onTap: onOpen,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,

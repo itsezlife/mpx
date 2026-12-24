@@ -146,6 +146,8 @@ class LibraryGrid extends StatefulWidget {
     this.pages,
     this.captures,
     this.lookup,
+    this.tapSelects = false,
+    this.swipeSelects = true,
     super.key,
   });
 
@@ -228,6 +230,14 @@ class LibraryGrid extends StatefulWidget {
   /// Answers what the grid holds at a scroll offset, for the host; null for
   /// none. The host owns it.
   final LibraryGridLookup? lookup;
+
+  /// Whether a tap on a picture toggles it, as one on its check does, in
+  /// place of [onOpen]: a grid that only picks.
+  final bool tapSelects;
+
+  /// Whether a swipe across the cells selects them; false where one item is
+  /// picked by its tap.
+  final bool swipeSelects;
 
   @override
   State<LibraryGrid> createState() => LibraryGridState();
@@ -684,7 +694,7 @@ class LibraryGridState extends State<LibraryGrid>
           final scope = AssetCacheProvider.maybeOf(context);
           final count = _items.total + (camera ? 1 : 0);
           return RawGestureDetector(
-            gestures: _gestures(size.width),
+            gestures: widget.swipeSelects ? _gestures(size.width) : const {},
             child: CustomScrollView(
               controller: _controller,
               physics: _swiping
@@ -789,8 +799,11 @@ class LibraryGridState extends State<LibraryGrid>
       onToggle: () {
         if (asset != null) _toggle(asset);
       },
+      tapSelects: widget.tapSelects,
       onOpen: () {
-        if (asset != null) widget.onOpen?.call(asset, index);
+        if (asset == null) return;
+        if (widget.tapSelects) return _toggle(asset);
+        widget.onOpen?.call(asset, index);
       },
     );
   }
