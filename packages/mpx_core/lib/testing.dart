@@ -19,6 +19,8 @@ export 'src/pipeline/testing/fake_media_resolver.dart';
 export 'src/pipeline/testing/fake_preview_store.dart';
 export 'src/pipeline/testing/manual_clock.dart';
 export 'src/pipeline/testing/media_resolver_contract.dart';
+export 'src/pixels/testing/fake_pixel_encoder.dart';
+export 'src/pixels/testing/pixel_encoder_contract.dart';
 export 'src/playback/testing/manual_playback_lifecycle_source.dart';
 export 'src/playback/testing/manual_playback_tick_source.dart';
 export 'src/playback/testing/manual_timers.dart';

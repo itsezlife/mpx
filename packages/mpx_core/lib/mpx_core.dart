@@ -89,6 +89,8 @@ export 'src/pipeline/content_fetcher.dart';
 export 'src/pipeline/decoder.dart';
 export 'src/pipeline/media_resolver.dart';
 export 'src/pipeline/preview_store.dart';
+export 'src/pixels/pixel_encoder.dart';
+export 'src/pixels/pixel_image.dart';
 export 'src/playback/playback_activity.dart';
 export 'src/playback/playback_clock.dart'
     show PlaybackClock, PlaybackSubscription;
