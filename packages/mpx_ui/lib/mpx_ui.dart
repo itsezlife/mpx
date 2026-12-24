@@ -35,8 +35,9 @@
 /// host's units.
 ///
 /// `FileBrowserPolicy` (`$Android`, `$IOS`) holds how a file browser behaves
-/// on a platform, `FileBrowserStyle` how it looks there. The policy's `outcomeOf` answers what a tap, a long press, a
-/// returned system pick or back does in a `FileBrowserState`.
+/// on a platform, `FileBrowserStyle` how it looks there. The policy's
+/// `outcomeOf` answers what a tap, a long press, a returned system pick or
+/// back does in a `FileBrowserState`.
 /// `FileBrowserController` is the headless browser over a file source, recent
 /// files and a host's search: the stack of levels, the search, the sort and
 /// what is picked, each a listenable of its own. The picks go into a
