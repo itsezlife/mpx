@@ -24,13 +24,17 @@ class EditorCropPanel extends EditModePanel {
   /// The look.
   final EditorLook look;
 
+  // Where the surface rests in the crop and there is no wheel, the turn and
+  // the mirror are among the tools.
+  static bool _hasRow(EditSurfaceController surface) =>
+      surface.home == null || surface.session.crop.hasWheel;
+
   @override
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
   ) => EditPanelLayout(
-    // At home the turn and the mirror are among the tools.
-    extent: surface.value.isHome ? 0 : look.tokens.wheel.extent,
+    extent: _hasRow(surface) ? look.tokens.wheel.extent : 0,
     margin: const EdgeInsets.all(_margin),
   );
 
@@ -48,7 +52,7 @@ class EditorCropPanel extends EditModePanel {
 
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) {
-    if (surface.value.isHome) return null;
+    if (!_hasRow(surface)) return null;
     final crop = surface.session.crop;
     final tools = surface.session.brief.tools;
     final EditorLook(:tokens, :labels, :glyphs) = look;
@@ -91,15 +95,15 @@ class EditorCropPanel extends EditModePanel {
   Widget buildActions(BuildContext context, EditSurfaceController surface) =>
       _Actions(surface: surface, look: look);
 
-  /// The turn and the mirror for the row of tools, where the crop is what the
-  /// surface rests in. It follows `surface.session.crop`.
+  /// The turn and the mirror where they are not beside a wheel, and the reset:
+  /// for the row of tools, where the crop is what the surface rests in. It follows `surface.session.crop`.
   List<Widget> buildHomeActions(EditSurfaceController surface) {
     final crop = surface.session.crop;
     final tools = surface.session.brief.tools;
     final geometry = crop.value.geometry;
     final EditorLook(:tokens, :labels, :glyphs) = look;
     return [
-      if (tools.contains(EditTool.turn))
+      if (!_hasRow(surface) && tools.contains(EditTool.turn))
         EditorGlyphButton(
           glyph: glyphs.turn,
           label: labels.turn,
@@ -108,7 +112,7 @@ class EditorCropPanel extends EditModePanel {
           width: double.infinity,
           onPressed: crop.turn,
         ),
-      if (tools.contains(EditTool.mirror))
+      if (!_hasRow(surface) && tools.contains(EditTool.mirror))
         EditorGlyphButton(
           glyph: glyphs.mirror,
           label: labels.mirror,
@@ -116,6 +120,14 @@ class EditorCropPanel extends EditModePanel {
           isAccented: geometry?.mirrored ?? false,
           width: double.infinity,
           onPressed: crop.mirror,
+        ),
+      if (crop.value.reset case final reset when reset != CropReset.none)
+        EditorGlyphButton(
+          glyph: glyphs.reset,
+          label: reset == CropReset.auto ? labels.auto : labels.reset,
+          tokens: tokens,
+          width: double.infinity,
+          onPressed: crop.reset,
         ),
     ];
   }

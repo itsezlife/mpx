@@ -227,12 +227,14 @@ final class AdjustScenePainter extends CustomPainter {
       );
     }
 
-    final table = ToneCurveTable.of(curves);
-    const steps = 200;
+    // Curves nobody touched change nothing. For the others it is the line of
+    // the table that is applied, at a distance that hides its 8-bit steps.
+    final table = curves.isIdentity ? null : ToneCurveTable.of(curves);
+    const steps = 64;
     final path = Path();
     for (var i = 0; i <= steps; i++) {
       final x = i / steps;
-      final y = table.valueOf(channel, x);
+      final y = table?.valueOf(channel, x) ?? x;
       final point = Offset(
         area.left + area.width * x,
         area.bottom - area.height * y,

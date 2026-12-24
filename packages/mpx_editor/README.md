@@ -3,9 +3,8 @@
 Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
-> Early: the whole editor opens for photos, on narrow layouts and with plain
-> controls. Its designed panels, a wide layout, the video tools' timeline and
-> the cutout follow.
+> Early: the whole editor opens for photos, on narrow layouts. A wide layout,
+> the video tools' timeline and the cutout follow.
 
 ## Install
 
@@ -306,7 +305,9 @@ store.
 - `MediaEditor.open`: the editor in a route, one at a time per navigator
 - `EditSurface`: the editor as a widget, with the host's slots, its own prompts
   and notices, and a guarded way between tools; `EditSkin` is what draws it
-- `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
+- `EditorTokens`, `EditorLabels`, `EditorGlyphs` and `EditorMotion` for the look;
+  the signs are of the Material icon font, so an app has
+  `uses-material-design: true`
 
 ## Docs
 

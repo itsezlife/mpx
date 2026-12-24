@@ -24,6 +24,7 @@ class EditorSlider extends StatefulWidget {
     required this.onMove,
     required this.onUp,
     required this.onCancel,
+    this.largest = 100,
     this.isSigned = false,
     this.grip = AdjustGrip.thumb,
     this.hasReadout = true,
@@ -33,9 +34,6 @@ class EditorSlider extends StatefulWidget {
     super.key,
   });
 
-  /// How far a screen reader moves the number at a time.
-  static const int step = 10;
-
   /// The look.
   final EditorLook look;
 
@@ -44,6 +42,9 @@ class EditorSlider extends StatefulWidget {
 
   /// The number it is at.
   final int number;
+
+  /// The number at the end of the slider.
+  final int largest;
 
   /// Where the thumb's centre is on a track.
   final double Function(AdjustTrack track) thumbOf;
@@ -78,7 +79,7 @@ class EditorSlider extends StatefulWidget {
   /// second one.
   final VoidCallback? onDoubleTap;
 
-  /// A screen reader asks for [step] more (1) or less (-1).
+  /// A screen reader asks for a tenth of [largest] more (1) or less (-1).
   final ValueChanged<int>? onStep;
 
   /// The width of the names in a row of [width]: more with a larger text, and
@@ -122,9 +123,12 @@ class _EditorSliderState extends State<EditorSlider> {
     end(_drag);
   }
 
-  String? _afterStep(int direction) => widget.onStep == null
-      ? null
-      : '${(widget.number + direction * EditorSlider.step).clamp(widget.isSigned ? -100 : 0, 100)}';
+  String? _afterStep(int direction) {
+    if (widget.onStep == null) return null;
+    final EditorSlider(:number, :largest, :isSigned) = widget;
+    final after = number + direction * (largest / 10).round();
+    return '${after.clamp(isSigned ? -largest : 0, largest)}';
+  }
 
   Map<Type, GestureRecognizerFactory> get _gestures => {
     _HoldRecognizer: GestureRecognizerFactoryWithHandlers<_HoldRecognizer>(
@@ -227,10 +231,10 @@ class _EditorSliderState extends State<EditorSlider> {
                   ),
                   if (!widget.hasReadout)
                     PositionedDirectional(
-                      end: 8,
+                      end: 16,
                       top: 0,
                       bottom: 0,
-                      width: number + tokens.end - 16,
+                      width: number + tokens.end - 32,
                       child: _Number(
                         slider: widget,
                         color: widget.look.tokens.foreground,

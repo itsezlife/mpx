@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
+import 'package:mpx_editor/src/canvas/canvas.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
@@ -46,13 +48,17 @@ class EditorColourPanel extends EditModePanel {
           duration: look.motion.bars,
           child: child,
         ),
-        child: CustomPaint(
-          painter: AdjustScenePainter(
-            surface.colours!,
-            textStyle: DefaultTextStyle.of(context).style,
-            tokens: look.tokens.adjustScene,
+        // The bars let what is behind them through: not under them.
+        child: ClipRect(
+          clipper: _AboveControls(surface.canvas!.view),
+          child: CustomPaint(
+            painter: AdjustScenePainter(
+              surface.colours!,
+              textStyle: DefaultTextStyle.of(context).style,
+              tokens: look.tokens.adjustScene,
+            ),
+            size: Size.infinite,
           ),
-          size: Size.infinite,
         ),
       ),
     );
@@ -102,8 +108,26 @@ class EditorColourPanel extends EditModePanel {
       _Controls(
         adjust: surface.session.adjust,
         look: look,
-        isWeb: surface.policy.environment.platform == EditPlatform.web,
+        isWeb: surface.session.policy.environment.platform == EditPlatform.web,
       );
+}
+
+/// From the top to where the controls begin.
+class _AboveControls extends CustomClipper<Rect> {
+  const _AboveControls(this.view) : super(reclip: view);
+
+  final ValueListenable<CanvasView?> view;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(
+    0,
+    0,
+    size.width,
+    (view.value?.area.bottom ?? size.height) + EditorColourPanel._margin,
+  );
+
+  @override
+  bool shouldReclip(_AboveControls oldClipper) => oldClipper.view != view;
 }
 
 class _Controls extends StatefulWidget {
@@ -319,6 +343,7 @@ class _AdjustRow extends StatelessWidget {
     onDoubleTap: adjust.policy.doubleTapResets
         ? () => adjust.doubleTap(slider)
         : null,
+    largest: adjust.policy.scale.numberOf(1, slider),
     onStep: _step,
   );
 }

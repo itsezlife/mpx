@@ -256,6 +256,10 @@ class EditorModeBar extends StatelessWidget {
   // Kept for each of the words.
   static const double _end = 56;
 
+  // The bar is not higher with a larger text, and the two words are to be as
+  // large as each other.
+  static const double _maxText = 1.3;
+
   /// The surface.
   final EditSurfaceController surface;
 
@@ -272,42 +276,45 @@ class EditorModeBar extends StatelessWidget {
       color: tokens.barFill,
       child: SafeArea(
         top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: EditorButton(
-                    label: labels.cancel,
-                    tokens: tokens,
-                    padding: 20,
-                    isCapital: tokens.barCapitals,
-                    onPressed: surface.cancel,
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: _maxText,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: EditorButton(
+                      label: labels.cancel,
+                      tokens: tokens,
+                      padding: 20,
+                      isCapital: tokens.barCapitals,
+                      onPressed: surface.cancel,
+                    ),
                   ),
                 ),
-              ),
-              if (actions case final actions?)
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(0, constraints.maxWidth - 2 * _end),
+                if (actions case final actions?)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: math.max(0, constraints.maxWidth - 2 * _end),
+                    ),
+                    child: actions,
                   ),
-                  child: actions,
-                ),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: EditorButton(
-                    label: labels.done,
-                    tokens: tokens,
-                    padding: 20,
-                    isCapital: tokens.barCapitals,
-                    isAccented: true,
-                    onPressed: surface.accept,
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: EditorButton(
+                      label: labels.done,
+                      tokens: tokens,
+                      padding: 20,
+                      isCapital: tokens.barCapitals,
+                      isAccented: true,
+                      onPressed: surface.accept,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
