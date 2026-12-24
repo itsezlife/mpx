@@ -65,7 +65,8 @@ AssetCacheProvider(
   downloads and uploads per key, `ContentFileLease`), which an
   `AssetCacheScope` takes for the downloads of surfaces with a status
   control, and `MediaPreparation` with its values (`PreparationInput`,
-  `PreparationIntent`, `CompressionPreset`, `PreparedMedia`) and their
+  `PreparationIntent`, `CompressionPreset`, `PreparedMedia`; `VideoOutput`
+  for what a compressed or edited video comes to) and their
   stored form, `PreparationInputCodec`, `PreparationIntentCodec` and
   `PreparedMediaCodec`.
 - `EditRecipe`: every edit of a picture or a video as one value over the

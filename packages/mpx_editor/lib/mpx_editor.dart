@@ -29,5 +29,6 @@ export 'src/render/render.dart';
 export 'src/session/session.dart';
 export 'src/shell/shell.dart';
 export 'src/skin/skin.dart';
+export 'src/stroke/stroke.dart';
 export 'src/text/text.dart';
 export 'src/video/video.dart';

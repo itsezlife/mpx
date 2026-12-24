@@ -94,6 +94,7 @@ import 'preparation/fake_media_preparation_test.dart'
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
 import 'preparation/preparation_edits_test.dart' as preparation_edits_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
+import 'preparation/video_output_test.dart' as video_output_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
@@ -235,6 +236,7 @@ void main() {
   group('adjust_support_test', adjust_support_test.main);
   group('fake_pixel_encoder_test', fake_pixel_encoder_test.main);
   group('preparation_edits_test', preparation_edits_test.main);
+  group('video_output_test', video_output_test.main);
   group('fake_subject_segmenter_test', fake_subject_segmenter_test.main);
   group('fake_video_effect_chain_test', fake_video_effect_chain_test.main);
   group('fake_video_frame_reader_test', fake_video_frame_reader_test.main);

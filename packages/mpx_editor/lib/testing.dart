@@ -4,4 +4,6 @@
 /// never imports them.
 library;
 
+export 'src/testing/editor_memory_contract.dart';
 export 'src/testing/editor_text_check.dart';
+export 'src/testing/fake_editor_memory.dart';

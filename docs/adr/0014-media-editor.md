@@ -56,7 +56,10 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 | `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
 
 The transcode plan is not here: `mpx_capture` builds it from the edits
-(`TranscodePlan`, ADR 0007).
+(`TranscodePlan`, ADR 0007). Its arithmetic is: `VideoOutput` in `mpx_core`
+says how large and how long the result is, whether samples are copied and
+about how many bytes it takes, and both the plan and the editor's estimate are
+read off it.
 
 ### Provisional
 
@@ -99,6 +102,17 @@ the frame asset of an animated entity.
   end, so a frame or two past the end can show; it turns round 60 ms before
   the video's own end, where the pass would end and the sound owner give the
   platform's sound away. It has no edge to `mpx_editor`.
+- **Four steps joined `CompressionPreset` for the editor on Android**
+  (`side480` to `side1920`), as the reference's editor uses other sides and
+  bitrates than its picker's default. Their bitrate follows the short side.
+  Preparation policies offer what they did before.
+- **One step keeps the source's size.** The reference offers one step up to a
+  long side of 640 and then does not scale; the ladder picks the first step
+  that holds the source.
+- **A playhead resting on a trim handle yields it from the end outwards**, where
+  the handle is drawn; the reference gives the play handle there.
+- **The editor remembers through `EditorMemory`**, in `mpx_editor`'s `policy`,
+  so that any engine may use it.
 - **The render is a fixed list of steps** (`mpx_editor`'s `render/steps`), one
   file per tool, each drawing the picture below it with its own part applied.
   The preview and the still run the same list over the same source space at
@@ -127,6 +141,17 @@ the frame asset of an animated entity.
 - **A still without alpha lies over white**, as an unedited still does when it
   is prepared. A source is decoded at the size the result shows it in, and at
   no more than 24 megapixels.
+- **`stroke` lies under the engines**: a line of pointer samples and its
+  outline, for the brushes and for a cut-out's mask strokes alike. An outline
+  is cut into runs that all wind the same way and filled non-zero, so a stroke
+  that crosses itself has no hole and no darker spot.
+- **Finished strokes are images only in a picture drawn again and again.** The
+  first draw is always strokes, so a still has each at its own size. The
+  images hold all but the last item, are made while nothing changes, and
+  leave checkpoints for undo; their size and number are policy (`PaintRaster`).
+- **An image is drawn over the picture with `RenderScope.paintImage` only.**
+  Two image shaders in a row on one canvas crash Skia, on macOS for one, when
+  an image came from `toImageSync`; the method keeps them apart.
 - **No WebP from Apple**: ImageIO writes none, so a sticker made there is a
   PNG. Windows and Linux encode JPEG and PNG in Dart.
 - **Narrow is up to 800 logical pixels**, the web reference's own bound.

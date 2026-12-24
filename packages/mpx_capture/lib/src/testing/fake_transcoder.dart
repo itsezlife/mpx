@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpx_capture/src/job/capture_job.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
+import 'package:mpx_core/mpx_core.dart' show SourceVideo;
 
 /// A [Transcoder] over videos it is told about, writing stand-in files.
 ///

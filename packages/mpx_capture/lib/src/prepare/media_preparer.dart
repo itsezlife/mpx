@@ -8,7 +8,6 @@ import 'package:mpx_capture/src/prepare/preparation_policy.dart';
 import 'package:mpx_capture/src/prepare/prepared_files_io.dart'
     if (dart.library.js_interop) 'package:mpx_capture/src/prepare/prepared_files_web.dart'
     as files;
-import 'package:mpx_capture/src/preset/compression_preset.dart';
 import 'package:mpx_capture/src/transcode/transcode_plan.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart';

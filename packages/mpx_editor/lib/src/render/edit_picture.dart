@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
@@ -21,6 +22,7 @@ final class EditPicture {
   EditPicture(
     LoadedSource source, {
     RenderContent content = const RenderContent(),
+    PaintRaster? paintRaster,
     List<RenderStep<Object>>? steps,
     this.onChanged,
   }) : _source = source.image,
@@ -31,6 +33,7 @@ final class EditPicture {
          sourceSize: source.size,
          pixels: MediaDimensions(source.image.width, source.image.height),
          content: content,
+         paintRaster: paintRaster,
        );
 
   /// The sizes it is drawn at.
@@ -206,25 +209,9 @@ final class EditPicture {
 
   void _paint(ui.Canvas canvas, int end) {
     final index = _top(end);
-    if (index < 0) return _paintSource(canvas);
+    if (index < 0) return scope.paintImage(canvas, _source);
     final slot = _slots[index];
     slot.step.paint(canvas, slot.shown!, scope, _StepsBelow(this, index));
-  }
-
-  void _paintSource(ui.Canvas canvas) {
-    final shader = ui.ImageShader(
-      _source,
-      ui.TileMode.clamp,
-      ui.TileMode.clamp,
-      Float64List(16)
-        ..[0] = scope.sourceSize.width / _source.width
-        ..[5] = scope.sourceSize.height / _source.height
-        ..[10] = 1
-        ..[15] = 1,
-      filterQuality: ui.FilterQuality.medium,
-    );
-    canvas.drawRect(scope.fill, ui.Paint()..shader = shader);
-    shader.dispose();
   }
 
   Object _key(int end) => _PictureKey([

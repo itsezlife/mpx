@@ -4,9 +4,9 @@ Optional photo and video editor for mpx: headless tools over an edit recipe,
 a render layer, and a ready editor with scenarios.
 
 > Early: this version holds the scenarios, the tool policy, the tokens, the
-> crop with its view, the canvas, the colour tools and the entities without
-> their views, and the render of all three; the other tools and the editor
-> itself follow.
+> crop with its view, the canvas, the colour tools, the paint, the entities and
+> the video tools without their views, and the render of the crop, the colours,
+> the paint and the entities; the other tools and the editor itself follow.
 
 ## Install
 
@@ -121,6 +121,21 @@ adjust.addListener(() {
 adjust.setValue(AdjustTool.contrast, 0.3);
 ```
 
+The paint is a tool of the canvas, so there one finger draws
+and two zoom:
+
+```dart
+final paint = PaintController(source: const MediaDimensions(4000, 3000));
+paint
+  ..setBrush(PaintBrush.marker)
+  ..setSize(0.6)
+  ..addShape(PaintShapeKind.arrow)
+  ..addEventListener((event) {
+    if (event case PaintEvent$Step(:final paint)) history.add(paint);
+  });
+final painted = paint.value.paint;
+```
+
 Texts, the host's stickers and photos are one more controller. The host
 names its content by a key and gives its picture when the render asks:
 
@@ -136,6 +151,31 @@ final content = RenderContent(
   entityPicture: (key, maxSide) => stickerImage(key.value, maxSide),
 );
 ```
+
+The video tools work on a `VideoSurface` and what a transcoder read from the
+file:
+
+```dart
+final video = VideoEditController(
+  surface: surface, // package:mpx_ui: PlayerVideoSurface
+  source: await transcoder.probe(path), // package:mpx_capture
+  sourceBytes: await File(path).length(),
+  policy: VideoEditPolicy.$Android,
+  limits: const VideoEditLimits(uploadLimit: 2000 * 1024 * 1024),
+  memory: memory, // your key-value store behind EditorMemory
+);
+video
+  ..toggleMute()
+  ..moveHandle(VideoHandle.end, const Duration(seconds: 8));
+
+final part = video.value.part; // for the recipe
+final settings = video.settingsOver(const ExportSettings());
+final bytes = video.value.output.estimatedBytes;
+final refusal = video.value.refusal; // null when it can be finished
+```
+
+A timeline calls `layout` with the place of its strip, draws `strip` and the
+handles at `xOf`, and passes pointers on.
 
 ## Features
 
@@ -158,9 +198,15 @@ final content = RenderContent(
 - `AdjustController`: exposure, contrast, saturation, warmth, fade,
   highlights, shadows, vignette, grain and tints; sliders, hold to compare and
   reset, with an `AdjustPolicy` preset per platform
+- `PaintController`: pen, arrow, marker, neon and eraser, each with its own
+  colour and size, a stylus's pressure, and shapes with handles, with
+  `PaintPolicy` presets per platform. The blur brush is not drawn yet
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform
+- `VideoEditController`: trim with three handles, a strip that zooms in,
+  playback inside the trim, mute, quality steps, cover and avatar still, and
+  the size of the result against an upload limit
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs
