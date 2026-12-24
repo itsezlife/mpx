@@ -92,9 +92,9 @@ import 'pool/list_frame_page_memory_test.dart' as list_frame_page_memory_test;
 import 'pool/pixel_upload_test.dart' as pixel_upload_test;
 import 'preparation/fake_media_preparation_test.dart'
     as fake_media_preparation_test;
+import 'preparation/fake_video_excerpts_test.dart' as fake_video_excerpts_test;
 import 'preparation/preparation_codec_test.dart' as preparation_codec_test;
 import 'preparation/preparation_edits_test.dart' as preparation_edits_test;
-import 'preparation/fake_video_excerpts_test.dart' as fake_video_excerpts_test;
 import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
 import 'preparation/video_output_test.dart' as video_output_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;

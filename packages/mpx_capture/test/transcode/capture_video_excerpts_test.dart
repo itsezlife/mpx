@@ -67,12 +67,23 @@ void main() {
   test(
     'gives way to an export without a file or an error of its own',
     () async {
+      // Slow enough to be under way when the export comes.
+      transcoder = FakeTranscoder(
+        sources: {'/clip.mp4': _source},
+        stepDelay: const Duration(milliseconds: 20),
+      );
+      excerpts = CaptureVideoExcerpts(
+        transcoder: transcoder,
+        outputDirectory: excerpts.outputDirectory,
+      );
       final excerpt = excerpts.make(
         '/clip.mp4',
         edits: edits,
         range: VideoTrim(Duration.zero, const Duration(seconds: 1)),
       );
-      await pumpEventQueue(times: 3);
+      while (transcoder.requests.isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
       final export = transcoder.compress(
         TranscodeRequest(
           sourcePath: '/clip.mp4',

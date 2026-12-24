@@ -48,7 +48,8 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 
 | Seam | Implemented by | Rules |
 | --- | --- | --- |
-| `PreparationInput.edits` (`PreparationEdits`) | `mpx_capture` | The recipe, the overlay image, the export settings and their directory. Edits are applied whole or the item fails with `unsupportedEdits`. An edited input is stored as version 2, so an older build refuses it instead of sending the original; its digest joins the reuse key. |
+| `PreparationInput.edits` (`PreparationEdits`) | `mpx_capture` | The recipe, the overlay image, the still its thumbnail is made from, the export settings and their directory. Edits are applied whole or the item fails with `unsupportedEdits`. An edited input is stored as version 2, so an older build refuses it instead of sending the original; its digest joins the reuse key. |
+| `VideoExcerpts` | `mpx_capture` | A range of a video as its export would make it, for looking at. Gives way to every export; released, it leaves no file. |
 | `PixelEncoder` | `mpx_capture` | Premultiplied RGBA in, JPEG / PNG always, WebP where there is an encoder; the caller falls back to PNG. |
 | `VideoSurface` | `mpx_ui` over the player | Always loops inside a range; whoever made it releases it, never the editor. `standingAt` is the frame its picture stands on, until it has another. |
 | `VideoFrameReader` | `mpx_player` | An exact or a nearby frame, upright, without effects, answered in order. |
