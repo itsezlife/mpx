@@ -44,6 +44,7 @@ final class EditorMenuPolicy {
     this.check = EditorMenuCheck.end,
     this.opensBeside = false,
     this.buttonSide = EditorPopoverSide.above,
+    this.showsAll = false,
   });
 
   /// Android: a row of words over what is selected.
@@ -64,6 +65,7 @@ final class EditorMenuPolicy {
     check: EditorMenuCheck.start,
     opensBeside: true,
     buttonSide: EditorPopoverSide.aboveEnd,
+    showsAll: true,
   );
 
   /// The browser: a list at the pointer or the finger, high enough for
@@ -108,6 +110,12 @@ final class EditorMenuPolicy {
   /// Where the menu of a button opens.
   final EditorPopoverSide buttonSide;
 
+  /// Whether the menu of something selected has everything in sight: a sign
+  /// for each entry, the styles of a text one under the other, its alignment
+  /// as one entry that goes to the next while the menu stays, and a line
+  /// between the look and the rest. Else the look is in groups.
+  final bool showsAll;
+
   /// This policy with the given fields replaced.
   EditorMenuPolicy copyWith({
     EditorMenuForm? form,
@@ -117,6 +125,7 @@ final class EditorMenuPolicy {
     EditorMenuCheck? check,
     bool? opensBeside,
     EditorPopoverSide? buttonSide,
+    bool? showsAll,
   }) => EditorMenuPolicy(
     form: form ?? this.form,
     place: place ?? this.place,
@@ -125,6 +134,7 @@ final class EditorMenuPolicy {
     check: check ?? this.check,
     opensBeside: opensBeside ?? this.opensBeside,
     buttonSide: buttonSide ?? this.buttonSide,
+    showsAll: showsAll ?? this.showsAll,
   );
 
   @override
@@ -136,7 +146,8 @@ final class EditorMenuPolicy {
       other.holdsToFill == holdsToFill &&
       other.check == check &&
       other.opensBeside == opensBeside &&
-      other.buttonSide == buttonSide;
+      other.buttonSide == buttonSide &&
+      other.showsAll == showsAll;
 
   @override
   int get hashCode => Object.hash(
@@ -147,5 +158,6 @@ final class EditorMenuPolicy {
     check,
     opensBeside,
     buttonSide,
+    showsAll,
   );
 }

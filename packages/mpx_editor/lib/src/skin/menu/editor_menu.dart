@@ -94,6 +94,8 @@ class EditorMenu extends StatefulWidget {
     );
   }
 
+  static const EditorGlyph _check = EditorGlyph.icon(Icons.check_rounded);
+
   /// What can be chosen.
   final List<EditorMenuEntry> entries;
 
@@ -259,38 +261,48 @@ class _EditorMenuState extends State<EditorMenu> {
       entries: entries.length,
       isOpen: widget.isOpen,
       onOutdated: widget.closesOnResize && !isBeside ? _close : null,
-      builder: (context, share) => SingleChildScrollView(
-        key: ValueKey(way == null ? null : _group),
-        scrollDirection: isRow ? Axis.horizontal : Axis.vertical,
-        padding: isRow
-            ? EdgeInsets.symmetric(horizontal: tokens.wordsPadding)
-            : EdgeInsets.symmetric(vertical: tokens.listPadding),
-        child: isRow
-            ? Row(mainAxisSize: MainAxisSize.min, children: lines(share))
-            : IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (way != null)
-                      _Line(
-                        label: way.label,
-                        semantics: widget.back,
-                        leading: const EditorGlyph.icon(
-                          Icons.arrow_back_rounded,
-                        ),
-                        tokens: tokens,
-                        extent: widget.rowExtent,
-                        isDimmed: true,
-                        onPressed: _closeGroup,
-                      ),
-                    ...lines(share),
-                  ],
+      builder: (context, share) => _pressed(
+        SingleChildScrollView(
+          key: ValueKey(way == null ? null : _group),
+          scrollDirection: isRow ? Axis.horizontal : Axis.vertical,
+          padding: isRow
+              ? EdgeInsets.symmetric(horizontal: tokens.wordsPadding)
+              : EdgeInsets.symmetric(vertical: tokens.listPadding),
+          child: isRow
+              ? Row(mainAxisSize: MainAxisSize.min, children: lines(share))
+              : ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: tokens.leastWidth),
+                  child: IntrinsicWidth(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (way != null)
+                          _Line(
+                            label: way.label,
+                            semantics: widget.back,
+                            leading: const EditorGlyph.icon(
+                              Icons.arrow_back_rounded,
+                            ),
+                            tokens: tokens,
+                            extent: widget.rowExtent,
+                            isDimmed: true,
+                            onPressed: _closeGroup,
+                          ),
+                        ...lines(share),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }
+
+  Widget _pressed(Widget child) => switch (widget.tokens.press) {
+    null => child,
+    final press => EditorPressScope(tokens: press, child: child),
+  };
 
   List<Widget> _lines(
     List<EditorMenuEntry> entries,
@@ -333,11 +345,13 @@ class _EditorMenuState extends State<EditorMenu> {
               child: child,
             ),
           );
-    const check = EditorGlyph.icon(Icons.check_rounded);
+    const check = EditorMenu._check;
     Widget build(EditorMenuEntry entry, int index) => switch (entry) {
       EditorMenuEntry$Item(:final label, :final glyph, :final isChecked) =>
         _Line(
           label: label,
+          semantics: entry.semantics,
+          turns: checksAtStart && entry.keepsOpen ? isChecked : null,
           leading: switch (hasLeading) {
             false => null,
             true when checksAtStart && (isChecked ?? false) => check,
@@ -454,6 +468,61 @@ class _Arriving extends StatelessWidget {
   );
 }
 
+/// The mark of what is turned on and off while the menu stays: a ring, over
+/// which a full one with its check comes.
+class _Turns extends StatelessWidget {
+  const _Turns({required this.isOn, required this.tokens});
+
+  final bool isOn;
+  final EditorPopoverTokens tokens;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: isOn ? 1 : 0),
+    duration: MediaQuery.maybeDisableAnimationsOf(context) ?? false
+        ? Duration.zero
+        : tokens.checks,
+    builder: (context, share, _) => SizedBox.square(
+      dimension: tokens.checkExtent,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (share < 1)
+            Opacity(
+              opacity: 1 - share,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: tokens.dimmed,
+                    width: tokens.checkWidth,
+                  ),
+                ),
+              ),
+            ),
+          if (share > 0)
+            Opacity(
+              opacity: share,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: tokens.checkFill,
+                ),
+                child: Center(
+                  child: EditorGlyphView(
+                    EditorMenu._check,
+                    color: tokens.foreground,
+                    size: tokens.checkExtent * 0.7,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _Line extends StatelessWidget {
   const _Line({
     required this.label,
@@ -462,6 +531,7 @@ class _Line extends StatelessWidget {
     required this.onPressed,
     this.semantics,
     this.leading,
+    this.turns,
     this.keepsRoom = false,
     this.trailing,
     this.shortcut,
@@ -477,6 +547,8 @@ class _Line extends StatelessWidget {
   final String label;
   final String? semantics;
   final EditorGlyph? leading;
+  // For what is turned on and off: a mark that does the same, in its place.
+  final bool? turns;
   // For a sign the entry has not, beside others that have one.
   final bool keepsRoom;
   final EditorGlyph? trailing;
@@ -522,8 +594,22 @@ class _Line extends StatelessWidget {
                 padding: tokens.entryPadding,
                 child: Row(
                   children: [
-                    if (leading case final leading?) ...[
-                      EditorGlyphView(leading, color: color, size: glyph),
+                    if (turns case final isOn?) ...[
+                      SizedBox.square(
+                        dimension: glyph,
+                        child: Center(
+                          child: _Turns(isOn: isOn, tokens: tokens),
+                        ),
+                      ),
+                      SizedBox(width: gap),
+                    ] else if (leading case final leading?) ...[
+                      EditorGlyphView(
+                        leading,
+                        color: leading == EditorMenu._check
+                            ? tokens.checked ?? color
+                            : color,
+                        size: glyph,
+                      ),
                       SizedBox(width: gap),
                     ] else if (keepsRoom)
                       SizedBox(width: glyph + gap),
@@ -549,6 +635,8 @@ class _Line extends StatelessWidget {
                                 size: glyph,
                                 color: isTrailingDimmed
                                     ? tokens.dimmed
+                                    : trailing == EditorMenu._check
+                                    ? tokens.checked ?? tokens.foreground
                                     : tokens.foreground,
                               ),
                       ),

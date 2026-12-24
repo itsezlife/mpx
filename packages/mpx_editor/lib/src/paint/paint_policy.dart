@@ -22,6 +22,8 @@ import 'package:mpx_editor/src/stroke/stroke.dart';
 /// | [snapping]: a shape moved or turned | stays free | snaps | stays free | stays free |
 /// | [duplicate]: a copy lies | there is none | 10 % of the result away | a third of itself away | a third of itself away |
 /// | [drawsShapes]: a chosen shape | is put in the middle | is put in the middle | is drawn from corner to corner | is drawn by a mouse, put for a finger |
+/// | [keepsShape]: a corner of a shape | stretches it | stretches it | keeps its proportions without Ctrl | stretches it |
+/// | [handleStep]: Shift on a handle | nothing | nothing | turns by 45° | nothing |
 /// | [arrowHead]: the head of an arrow | grows in 240 ms | 200 ms | is there | 120 ms |
 @immutable
 final class PaintPolicy {
@@ -55,6 +57,8 @@ final class PaintPolicy {
     this.snapping,
     this.duplicate,
     this.drawsShapes = false,
+    this.keepsShape = false,
+    this.handleStep,
     this.arrowHead = const PaintMotion(Duration(milliseconds: 240)),
   });
 
@@ -97,6 +101,8 @@ final class PaintPolicy {
     recognition: null,
     duplicate: PaintDuplicate(1 / 3, PaintDuplicateUnit.shape),
     drawsShapes: true,
+    keepsShape: true,
+    handleStep: 45,
     arrowHead: PaintMotion.none,
   );
 
@@ -196,6 +202,15 @@ final class PaintPolicy {
   /// click is; else it is put in the middle at once.
   final bool drawsShapes;
 
+  /// Whether a corner keeps the proportions of a shape, and only with Ctrl, on
+  /// an Apple system Cmd, width and height go apart; else they always do.
+  final bool keepsShape;
+
+  /// At which angles a handle that turns stops while Shift is held, in degrees
+  /// between them as seen: a star only turns then, an arrow's end stays as far
+  /// as the pointer. Null where the key says nothing.
+  final double? handleStep;
+
   /// How the arrow brush's head grows once the finger lifts.
   final PaintMotion arrowHead;
 
@@ -222,6 +237,8 @@ final class PaintPolicy {
     CanvasSnapping? Function()? snapping,
     PaintDuplicate? Function()? duplicate,
     bool? drawsShapes,
+    bool? keepsShape,
+    double? Function()? handleStep,
     PaintMotion? arrowHead,
   }) => PaintPolicy(
     sizes: sizes ?? this.sizes,
@@ -241,6 +258,8 @@ final class PaintPolicy {
     snapping: snapping == null ? this.snapping : snapping(),
     duplicate: duplicate == null ? this.duplicate : duplicate(),
     drawsShapes: drawsShapes ?? this.drawsShapes,
+    keepsShape: keepsShape ?? this.keepsShape,
+    handleStep: handleStep == null ? this.handleStep : handleStep(),
     arrowHead: arrowHead ?? this.arrowHead,
   );
 
@@ -265,6 +284,8 @@ final class PaintPolicy {
           other.snapping == snapping &&
           other.duplicate == duplicate &&
           other.drawsShapes == drawsShapes &&
+          other.keepsShape == keepsShape &&
+          other.handleStep == handleStep &&
           other.arrowHead == arrowHead;
 
   @override
@@ -286,6 +307,8 @@ final class PaintPolicy {
     snapping,
     duplicate,
     drawsShapes,
+    keepsShape,
+    handleStep,
     arrowHead,
   );
 }

@@ -142,13 +142,24 @@ final class EntitiesDriver {
     }
   }
 
-  CanvasPointer _pointer(int id, Offset at, {bool isSecondary = false}) =>
-      CanvasPointer(id, at, time: _now, isSecondary: isSecondary);
+  CanvasPointer _pointer(
+    int id,
+    Offset at, {
+    bool isSecondary = false,
+    bool shift = false,
+  }) => CanvasPointer(
+    id,
+    at,
+    time: _now,
+    isSecondary: isSecondary,
+    isConstrained: shift,
+  );
 
   bool down(Offset at, {int id = 1, bool isSecondary = false}) =>
       tool.pointerDown(_pointer(id, at, isSecondary: isSecondary));
 
-  void move(Offset at, {int id = 1}) => tool.pointerMove(_pointer(id, at));
+  void move(Offset at, {int id = 1, bool shift = false}) =>
+      tool.pointerMove(_pointer(id, at, shift: shift));
 
   void up(Offset at, {int id = 1}) => tool.pointerUp(_pointer(id, at));
 

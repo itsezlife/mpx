@@ -98,5 +98,10 @@ final class CanvasRecognizer extends OneSequenceGestureRecognizer {
         : null,
     isSecondary: event.buttons & kSecondaryButton != 0,
     isConstrained: HardwareKeyboard.instance.isShiftPressed,
+    isStretching: switch (defaultTargetPlatform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.iOS => HardwareKeyboard.instance.isMetaPressed,
+      _ => HardwareKeyboard.instance.isControlPressed,
+    },
   );
 }

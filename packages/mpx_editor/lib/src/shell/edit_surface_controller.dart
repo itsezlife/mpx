@@ -20,6 +20,7 @@ import 'package:mpx_editor/src/shell/edit_slots.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
 import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
 import 'package:mpx_editor/src/shell/edit_video_controls.dart';
+import 'package:mpx_editor/src/surface/surface.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// The edit surface without its widget: which tool is open, the way from one
@@ -40,6 +41,8 @@ import 'package:mpx_editor/src/video/video.dart';
 /// | [cancel] | | | yes | | | | |
 /// | [undo], [redo] | | yes (2, 3) | yes (2, 3) | | | | |
 /// | [delete], [duplicate], [flip] | | | yes (2, 4) | | | | |
+/// | [paste] | | yes (2, 5) | yes (2, 5) | | | | |
+/// | [openColours] | | | yes (6) | | | | |
 /// | [done] | | yes (2) | | | | | |
 /// | [close] | yes | yes | | | | | yes |
 /// | [back] | yes | yes | yes | | yes | yes | yes |
@@ -49,6 +52,10 @@ import 'package:mpx_editor/src/video/video.dart';
 ///    content, which refuses [cancel] too.
 /// 3. Where the policy offers it ([offersUndo]).
 /// 4. With something selected that it is for, and no text typed.
+/// 5. Outside of the tools or while the user draws, where the host has a
+///    [EditSlots.paste] and the brief its stickers, with no text typed and
+///    nothing asked for already.
+/// 6. While the user draws.
 ///
 /// On the way nothing is taken, unless the way is one that may be interrupted
 /// ([EditSwitchTiming.isInterruptible]): then [enter], and in a tool that is
@@ -130,6 +137,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   final ValueNotifier<bool> _needsFrames = ValueNotifier(false);
   final ValueNotifier<EditNotice?> _notice = ValueNotifier(null);
   final ValueNotifier<ColorSamples?> _samples = ValueNotifier(null);
+  final ValueNotifier<bool> _isColoursOpen = ValueNotifier(false);
   final Completer<EditResult?> _ended = Completer();
   bool _isDisposed = false;
 
@@ -150,6 +158,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // Between a command that asks and the user's answer, which a host may take
   // its time for without a popup of the surface's.
   bool _isAsking = false;
+  // Between the wish to paste and the host's answer.
+  bool _isPasting = false;
   // Between the wish to take a colour from the picture and the colour.
   Completer<EditColor?>? _sampling;
   Object? _failure;
@@ -192,6 +202,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// The picture as it is seen, while a colour is taken from it; the surface
   /// shows an `Eyedropper` over it then.
   ValueListenable<ColorSamples?> get samples => _samples;
+
+  /// Whether the colours are there in place of the brushes, where the skin
+  /// keeps them on its bar: [openColours], and one level [back].
+  ValueListenable<bool> get isColoursOpen => _isColoursOpen;
 
   /// Whether it is over: [ended] has completed.
   bool get isOver => _ended.isCompleted;
@@ -277,6 +291,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _needsFrames.dispose();
     _notice.dispose();
     _samples.dispose();
+    _isColoursOpen.dispose();
   }
 
   // --- The session ------------------------------------------------------------
@@ -439,6 +454,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// at once; else the way there runs first ([EditSurfaceState.phase]).
   bool enter(EditTool tool) {
     if (!_mayGo || isTyping || !session.enter(tool)) return false;
+    closeColours();
     final mode = EditMode.of(tool);
     if (mode == EditMode.colour) {
       session.adjust.open(switch (tool) {
@@ -533,6 +549,67 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     return command != null;
   }
 
+  /// Asks the host for what there is to paste ([EditSlots.paste]) and lays it
+  /// over the picture. From outside of the tools the user draws once it is
+  /// there; with nothing to paste all stays as it is. While the host is asked
+  /// another request is dropped, and so is an answer that comes where nothing
+  /// can be pasted any more.
+  ///
+  /// Returns whether it was taken, not whether something came.
+  bool paste() {
+    final ask = slots.paste;
+    if (ask == null || !_mayPaste) return false;
+    unawaited(_paste(ask));
+    return true;
+  }
+
+  bool get _mayPaste =>
+      _mayCommand &&
+      !_isPasting &&
+      !isTyping &&
+      !_isTypingText &&
+      !session.entities.value.isPicking &&
+      session.brief.tools.contains(EditTool.stickers) &&
+      (value.mode == EditMode.draw || !_isInTool);
+
+  Future<void> _paste(
+    Future<EntityPick?> Function(EditPasteRequest request) ask,
+  ) async {
+    _isPasting = true;
+    final EntityPick? pick;
+    try {
+      pick = await ask(
+        EditPasteRequest(
+          context: (place?.mounted ?? false) ? place : null,
+          addPhoto: session.addAsset,
+        ),
+      );
+    } on Object catch (error, stackTrace) {
+      // Nothing to paste; the edit goes on.
+      EditOp.hostFailed.report(error, stackTrace, what: 'paste');
+      return;
+    } finally {
+      _isPasting = false;
+    }
+    if (pick == null || !_mayPaste || !enter(EditTool.stickers)) return;
+    session.entities.add(pick);
+  }
+
+  /// Puts the colours in place of the brushes, while the user draws. A colour
+  /// that is taken, another tool and [back] close them; the picture does not.
+  bool openColours() {
+    if (!_mayCommand || value.mode != EditMode.draw) return false;
+    _isColoursOpen.value = true;
+    return true;
+  }
+
+  /// Puts the colours away. Returns whether they were there.
+  bool closeColours() {
+    final wasOpen = _isColoursOpen.value;
+    _isColoursOpen.value = false;
+    return wasOpen;
+  }
+
   /// Finishes the edit, from outside of the tools or from [home]. What comes
   /// of it is in [ended]; a failure is a [notice] and the edit goes on.
   bool done() {
@@ -590,8 +667,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   }
 
   /// One level back, for the system's back and Escape: closes a popup, puts
-  /// the eyedropper away, takes finishing back, closes the panel of a text, takes back the choice of a
-  /// shape to draw, ends what is selected or typed, ends the picking of an
+  /// the eyedropper away, takes finishing back, closes the panel of a text,
+  /// puts the colours away, takes back the choice of a shape to draw, ends what is selected or typed, ends the picking of an
   /// object, puts the cutout's brush away, closes a video's quality steps or
   /// the choice of its cover, leaves the tool, closes the edit; the first of
   /// them there is.
@@ -604,7 +681,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     if (session.value is EditSessionState$Finishing) {
       return session.cancelDone();
     }
-    if (closeTextPanel()) return true;
+    if (closeTextPanel() || closeColours()) return true;
     if (!_isInTool || !_mayGo) return close();
     if (!value.isResting) return cancel();
     if (value.mode == EditMode.draw) {
@@ -632,7 +709,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _isAsking = true;
     // As under a popup of its own.
     closeTextPanel();
-    FocusManager.instance.primaryFocus?.unfocus();
+    EditorFocus.letGo();
     final bool proceeds;
     try {
       proceeds = await switch ((slots.confirmDiscard, place)) {
@@ -649,20 +726,23 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// the user draws. Completes with the new entity, or with null when nothing
   /// came of it. While one is asked for, another request is dropped.
   ///
-  /// [context] is a place inside of the surface.
+  /// [context] is a place inside of the surface, [anchor] the button that was
+  /// pressed, on the screen.
   Future<EntityId?> pickEntity(
     BuildContext context,
-    EditContentKind kind,
-  ) async {
+    EditContentKind kind, {
+    Rect? anchor,
+  }) async {
     final ask = slots.pickEntity;
     if (ask == null || !_mayCommand || value.mode != EditMode.draw) return null;
     closeTextPanel();
     return session.entities.pick(() {
-      FocusManager.instance.primaryFocus?.unfocus();
+      EditorFocus.letGo();
       return ask(
         EditContentRequest(
           context: context,
           kind: kind,
+          anchor: anchor,
           addPhoto: session.addAsset,
         ),
       );
@@ -743,6 +823,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // One that comes on the way goes on from there: what leaves comes back when
   // it is what is wanted again, and what arrives leaves.
   void _go(EditTool? next) {
+    closeColours();
     final isLeaving = value.phase == EditSurfacePhase.leaving;
     _next = next;
     if (isLeaving && _modeOf(next) == value.mode) return _arrive();

@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:mpx_editor/src/skin/window/window_size_tokens.dart';
 
 /// The measures of the window form: where the picture and the bars lie, and
 /// what is on a bar. The bars' colours and height are those of `EditorTokens`.
@@ -28,6 +29,7 @@ final class EditorWindowTokens {
     this.wordInset = 4,
     this.wordScale = 1.3,
     this.wordHover = const Color(0x18000000),
+    this.size = const EditorWindowSizeTokens(),
     this.backdrop = const EditorBackdropTokens(),
   });
 
@@ -95,6 +97,9 @@ final class EditorWindowTokens {
   /// The plate of a word under a pointer.
   final Color wordHover;
 
+  /// The line for the size of a brush or a text.
+  final EditorWindowSizeTokens size;
+
   /// What is behind the picture where the background lets it through.
   final EditorBackdropTokens backdrop;
 
@@ -120,6 +125,7 @@ final class EditorWindowTokens {
     double? wordInset,
     double? wordScale,
     Color? wordHover,
+    EditorWindowSizeTokens? size,
     EditorBackdropTokens? backdrop,
   }) => EditorWindowTokens(
     around: around ?? this.around,
@@ -142,6 +148,7 @@ final class EditorWindowTokens {
     wordInset: wordInset ?? this.wordInset,
     wordScale: wordScale ?? this.wordScale,
     wordHover: wordHover ?? this.wordHover,
+    size: size ?? this.size,
     backdrop: backdrop ?? this.backdrop,
   );
 
@@ -168,6 +175,7 @@ final class EditorWindowTokens {
       other.wordInset == wordInset &&
       other.wordScale == wordScale &&
       other.wordHover == wordHover &&
+      other.size == size &&
       other.backdrop == backdrop;
 
   @override
@@ -192,6 +200,7 @@ final class EditorWindowTokens {
     wordInset,
     wordScale,
     wordHover,
+    size,
     backdrop,
   ]);
 }

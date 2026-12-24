@@ -283,7 +283,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(actions.size, 1);
 
-      await tester.tap(find.byType(ColorLine));
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ColorLine),
+              matching: find.byType(EditorPress),
+            )
+            .at(3),
+      );
       final colour = actions.colour;
       expect(driver.surface.palette.value.colors, contains(colour));
 

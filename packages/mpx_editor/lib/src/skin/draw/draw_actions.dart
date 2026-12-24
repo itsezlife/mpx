@@ -39,6 +39,7 @@ final class EditorDrawActions {
     surface,
     _paint,
     _entities,
+    surface.isColoursOpen,
     ?surface.slots.textPanel?.isOpen,
   ]);
 
@@ -71,7 +72,7 @@ final class EditorDrawActions {
 
   /// Goes to [section] by its tab: a text to type into, the host's stickers.
   ///
-  /// [context] is a place inside of the surface.
+  /// [context] is the button's.
   void open(EditorDrawSection section, BuildContext context) {
     switch (section) {
       case EditorDrawSection.paint:
@@ -84,10 +85,17 @@ final class EditorDrawActions {
     }
   }
 
-  /// Asks the host for [kind].
+  /// Asks the host for [kind]. [context] is the button's: a panel of the
+  /// host's opens beside it.
   void pick(EditContentKind kind, BuildContext context) {
     if (!surface.enter(EditTool.stickers)) return;
-    surface.pickEntity(context, kind).ignore();
+    surface.pickEntity(context, kind, anchor: _placeOf(context)).ignore();
+  }
+
+  // On the screen.
+  static Rect _placeOf(BuildContext context) {
+    final button = context.findRenderObject()! as RenderBox;
+    return button.localToGlobal(Offset.zero) & button.size;
   }
 
   /// Adds a text and types into it. While the last one is empty it is that
@@ -117,6 +125,7 @@ final class EditorDrawActions {
 
   /// Takes [brush].
   void takeBrush(PaintBrush brush) {
+    surface.closeColours();
     if (this.brush == brush && surface.value.tool == EditTool.brush) return;
     if (surface.enter(EditTool.brush)) _paint.setBrush(brush);
   }
@@ -125,6 +134,9 @@ final class EditorDrawActions {
   void takeShape(PaintShapeKind kind) {
     if (surface.enter(EditTool.shapes)) _paint.chooseShape(kind);
   }
+
+  /// Takes back the choice of a shape to draw. Returns whether there was one.
+  bool putShapeAway() => _paint.disarmShape();
 
   // The tool a shape is made with, under a brush that has no colour.
   PaintBrush get _ink {
@@ -146,6 +158,16 @@ final class EditorDrawActions {
       _ => _entities.look.color,
     },
   };
+
+  /// Whether the colours are on the bar in place of the row; not while there is
+  /// nothing they are for.
+  bool get isChoosingColour => surface.isColoursOpen.value && colour != null;
+
+  /// Takes [colour] from the bar, which has its row again.
+  void takeColour(EditColor colour) {
+    setColour(colour);
+    surface.closeColours();
+  }
 
   /// Sets [colour]; more of the same change comes until it [isDone].
   void setColour(EditColor colour, {bool isDone = true}) {
@@ -259,9 +281,6 @@ final class EditorDrawActions {
           _entities.addText();
       }
     }
-    final button = context.findRenderObject()! as RenderBox;
-    surface.toggleTextPanel(
-      anchor: button.localToGlobal(Offset.zero) & button.size,
-    );
+    surface.toggleTextPanel(anchor: _placeOf(context));
   }
 }

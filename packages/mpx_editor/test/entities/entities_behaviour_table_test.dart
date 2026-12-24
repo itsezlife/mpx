@@ -141,7 +141,7 @@ void main() {
     'the menu of a text',
     android: 'delete edit duplicate',
     iOS: 'delete edit bringForward duplicate',
-    desktop: 'delete edit duplicate style typeface align',
+    desktop: 'style typeface align edit duplicate delete',
     web: 'delete edit duplicate style typeface align',
     webTouch: 'delete edit duplicate style typeface align',
     read: (on) => _menuOf(on, text),
@@ -369,7 +369,8 @@ void main() {
     android: 12,
     // The slop of the handle.
     iOS: 2,
-    desktop: 12,
+    // Its handle is nearer to the middle, on the entity.
+    desktop: 11,
     web: 12,
     webTouch: 12,
     read: (on) {

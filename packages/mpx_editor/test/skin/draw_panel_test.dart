@@ -474,10 +474,10 @@ void main() {
       expect(entities.value.part, isNull);
     });
 
-    testWidgets('at the pointer it has the look of a text in groups', (
+    testWidgets('on a desktop the look of a text lies open in it', (
       tester,
     ) async {
-      const at = Offset(90, 400);
+      const at = Offset(90, 300);
       final driver = await select(
         tester,
         EditPlatform.desktop,
@@ -486,11 +486,23 @@ void main() {
       );
       final entities = driver.session.session.entities;
       EditEntity$Text text() => entities.selected! as EditEntity$Text;
+      final menu = find.byType(SingleChildScrollView).last;
+      expect(tester.getRect(menu).topLeft, at);
+      double top(String word) => tester.getTopLeft(find.text(word).last).dy;
+      final words = [
+        for (final style in EntityTextStyle.values) _labels.nameOfStyle(style),
+        _labels.typeface,
+        _labels.align,
+        _labels.edit,
+        _labels.duplicate,
+        _labels.delete,
+      ];
+      expect(words.map(top), orderedEquals([...words.map(top)]..sort()));
+      // The line lies between the look and the rest.
       expect(
-        tester.getRect(find.byType(SingleChildScrollView).last).topLeft,
-        at,
+        top(_labels.edit) - top(_labels.align),
+        greaterThan(top(_labels.align) - top(_labels.typeface)),
       );
-      await tester.tapNamed(_labels.style);
       await tester.tapNamed(_labels.styleFramed);
       expect(text().style, EntityTextStyle.framed);
       expect(entities.value.phase, const EntitiesPhase$Idle());
@@ -502,6 +514,44 @@ void main() {
       await tester.tap(find.text('Monospace'));
       await tester.pumpAndSettle();
       expect(text().typeface, const TypefaceKey('mono'));
+    });
+
+    testWidgets('the alignment goes to the next while the menu stays, and '
+        'each is a step', (tester) async {
+      final driver = await select(
+        tester,
+        EditPlatform.desktop,
+        _text(),
+        at: const Offset(90, 300),
+      );
+      final entities = driver.session.session.entities;
+      final before = (entities.selected! as EditEntity$Text).align;
+      final seen = <EntityTextAlign>{before};
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text(_labels.align).last);
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(entities.value.phase, isA<EntitiesPhase$Menu>());
+        seen.add((entities.selected! as EditEntity$Text).align);
+      }
+      expect(seen, EntityTextAlign.values.toSet());
+      expect((entities.selected! as EditEntity$Text).align, before);
+      await tester.pumpAndSettle();
+      expect(find.text(_labels.align).hitTestable(), findsWidgets);
+      driver.surface.undo();
+      expect((entities.selected! as EditEntity$Text).align, isNot(before));
+    });
+
+    testWidgets('in the browser the look of a text is in groups', (
+      tester,
+    ) async {
+      const at = Offset(90, 400);
+      final driver = await select(tester, EditPlatform.web, _text(), at: at);
+      final entities = driver.session.session.entities;
+      EditEntity$Text text() => entities.selected! as EditEntity$Text;
+      await tester.tapNamed(_labels.style);
+      await tester.tapNamed(_labels.styleFramed);
+      expect(text().style, EntityTextStyle.framed);
+      expect(entities.value.phase, const EntitiesPhase$Idle());
     });
 
     testWidgets('back closes it, then the selection, then the tool', (

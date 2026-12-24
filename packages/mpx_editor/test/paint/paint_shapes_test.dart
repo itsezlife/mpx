@@ -38,6 +38,120 @@ void main() {
     PaintShape$Arrow() => throw StateError('An arrow has no box'),
   };
   PaintShape$Arrow arrow() => paint.value.shape! as PaintShape$Arrow;
+
+  group('the keys of a desktop', () {
+    Offset handle(PaintHandle handle) => paint.handles.value[handle]!;
+    double turnOf(ShapeBox box) => box.angle.degrees.remainder(360);
+
+    for (final (name, policy, stretch, keeps) in [
+      ('desktop', PaintPolicy.$Desktop, false, true),
+      ('desktop with Ctrl', PaintPolicy.$Desktop, true, false),
+      ('web', PaintPolicy.$Web, false, false),
+      ('Android', PaintPolicy.$Android, false, false),
+    ]) {
+      test('a corner on $name ${keeps ? 'keeps the' : 'changes'} '
+          'proportions', () {
+        on(policy);
+        paint.addShape(PaintShapeKind.rectangle);
+        final before = box();
+        final corner = handle(PaintHandle.bottomRight);
+        final opposite = handle(PaintHandle.topLeft);
+        driver
+          ..down(corner)
+          ..move(corner + const Offset(60, 0), stretch: stretch);
+        final after = box();
+        expect(after.radiusX, greaterThan(before.radiusX));
+        expect(
+          after.radiusX / after.radiusY,
+          keeps
+              ? closeTo(before.radiusX / before.radiusY, 1e-6)
+              : greaterThan(before.radiusX / before.radiusY * 1.1),
+        );
+        expect(
+          handle(PaintHandle.topLeft),
+          within(distance: 0.01, from: opposite),
+        );
+      });
+    }
+
+    test('pulled over the other corner it goes on from there, and never '
+        'is flat', () {
+      on(PaintPolicy.$Desktop);
+      paint.addShape(PaintShapeKind.rectangle);
+      final from = handle(PaintHandle.bottomRight);
+      final opposite = handle(PaintHandle.topLeft);
+      driver
+        ..down(from)
+        ..move(opposite);
+      expect(box().radiusX, greaterThanOrEqualTo(1));
+      expect(box().radiusY, greaterThanOrEqualTo(1));
+      driver.move(opposite - (from - opposite) / 2);
+      expect(
+        handle(PaintHandle.topLeft).dx,
+        closeTo((opposite - (from - opposite) / 2).dx, 0.01),
+      );
+    });
+
+    test('Shift turns a box by its handle at multiples of 45 degrees', () {
+      on(PaintPolicy.$Desktop);
+      paint.addShape(PaintShapeKind.rectangle);
+      final before = box();
+      final top = handle(PaintHandle.turn);
+      final center = Offset(before.center.x / 10, before.center.y / 10 + 100);
+      driver
+        ..down(top)
+        ..move(center + const Offset(50, -40), shift: true);
+      expect(turnOf(box()), closeTo(45, 0.01));
+      driver.move(center + const Offset(50, -40));
+      expect(turnOf(box()), closeTo(51.34, 0.01));
+      expect(box().radiusX, before.radiusX);
+    });
+
+    test('and a star, which keeps its size, also on a picture that is turned '
+        'and mirrored', () {
+      for (final (degrees, mirrored) in [
+        (0.0, false),
+        (90.0, false),
+        (90.0, true),
+      ]) {
+        on(PaintPolicy.$Desktop);
+        paint
+          ..viewChanged(PaintDriver.view(degrees: degrees, mirrored: mirrored))
+          ..addShape(PaintShapeKind.star);
+        final before = box();
+        final from = handle(PaintHandle.point);
+        const center = Offset(200, 200);
+        final way = from - center;
+        driver
+          ..down(from)
+          ..move(
+            center +
+                Offset.fromDirection(way.direction + math.pi / 180 * 50, 90),
+            shift: true,
+          );
+        final now = handle(PaintHandle.point) - center;
+        expect(now.distance, closeTo(way.distance, 0.01));
+        expect(
+          now.direction - way.direction,
+          closeTo(math.pi / 4, 0.001),
+          reason: '$degrees $mirrored',
+        );
+        expect(box().radiusX, closeTo(before.radiusX, 0.1));
+      }
+    });
+
+    test("and an arrow's end around the other", () {
+      on(PaintPolicy.$Desktop);
+      paint.addShape(PaintShapeKind.arrow);
+      final tail = handle(PaintHandle.tail);
+      driver
+        ..down(handle(PaintHandle.tip))
+        ..move(tail + const Offset(60, 50), shift: true);
+      final way = handle(PaintHandle.tip) - tail;
+      expect(way.direction, closeTo(math.pi / 4, 0.001));
+      expect(way.distance, closeTo(const Offset(60, 50).distance, 0.01));
+    });
+  });
   Offset at(PaintHandle handle) => paint.handles.value[handle]!;
 
   Matcher near(double x, double y) => isA<SourcePoint>()

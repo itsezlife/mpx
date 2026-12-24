@@ -199,8 +199,14 @@ abstract final class PaintShapeEdit {
         _offset(box.center) + _turn(Offset(0, -box.radiusY), box.angle.radians),
   };
 
-  /// [shape] with [handle] brought to [to].
-  static PaintShape drag(PaintShape shape, PaintHandle handle, Offset to) {
+  /// [shape] with [handle] brought to [to]. With [keepsShape] a corner keeps
+  /// the proportions of its box and is as near to [to] as that lets it.
+  static PaintShape drag(
+    PaintShape shape,
+    PaintHandle handle,
+    Offset to, {
+    bool keepsShape = false,
+  }) {
     switch (shape) {
       case PaintShape$Figure(:final box):
         if (handle == PaintHandle.point) {
@@ -215,7 +221,7 @@ abstract final class PaintShapeEdit {
             ),
           );
         }
-        final next = _dragBox(box, handle, to);
+        final next = _dragBox(box, handle, to, keepsShape: keepsShape);
         return _figure(
           shape,
           box: next,
@@ -225,7 +231,7 @@ abstract final class PaintShapeEdit {
         if (handle == PaintHandle.tail) {
           return _bubble(shape, tail: _outside(box, to));
         }
-        final next = _dragBox(box, handle, to);
+        final next = _dragBox(box, handle, to, keepsShape: keepsShape);
         return _bubble(
           shape,
           box: next,
@@ -237,7 +243,12 @@ abstract final class PaintShapeEdit {
     }
   }
 
-  static ShapeBox _dragBox(ShapeBox box, PaintHandle handle, Offset to) {
+  static ShapeBox _dragBox(
+    ShapeBox box,
+    PaintHandle handle,
+    Offset to, {
+    required bool keepsShape,
+  }) {
     final center = _offset(box.center);
     final angle = box.angle.radians;
     if (handle == PaintHandle.turn) {
@@ -251,7 +262,16 @@ abstract final class PaintShapeEdit {
     final opposite =
         center -
         _turn(_cornerOf(handle).scale(box.radiusX, box.radiusY), angle);
-    final diagonal = _turn(to - opposite, -angle);
+    var diagonal = _turn(to - opposite, -angle);
+    if (keepsShape) {
+      final whole = _cornerOf(handle).scale(2 * box.radiusX, 2 * box.radiusY);
+      final share =
+          (diagonal.dx * whole.dx + diagonal.dy * whole.dy) /
+          whole.distanceSquared;
+      // Neither side gets thinner than a side can be.
+      final least = 2 / math.min(whole.dx.abs(), whole.dy.abs());
+      diagonal = whole * (share.abs() < least ? least : share);
+    }
     // Pulled over the opposite corner, the box goes on from its other side.
     final radiusX = math.max(1, diagonal.dx.abs() / 2);
     final radiusY = math.max(1, diagonal.dy.abs() / 2);

@@ -559,7 +559,7 @@ final class PaintController
       case final _Draft gesture:
         _moveDraft(gesture, pointer, view);
       case final _Reshape gesture:
-        _reshape(gesture, view, pointer.time);
+        _reshape(gesture, view, pointer);
       case _Swallowed() || _Finish() || null:
         return;
     }
@@ -1150,10 +1150,10 @@ final class PaintController
     );
   }
 
-  void _reshape(_Reshape gesture, CanvasView view, Duration time) {
+  void _reshape(_Reshape gesture, CanvasView view, CanvasPointer pointer) {
     final (from, anchor) = gesture.from;
     final to = view.toSource(_pointers.values.first);
-    _snapTo(gesture, time, switch (gesture.handle) {
+    _snapTo(gesture, pointer.time, switch (gesture.handle) {
       _ when gesture.isPinch => PaintShapeEdit.pinch(
         gesture.shape,
         from: gesture.from,
@@ -1164,9 +1164,56 @@ final class PaintController
       final handle => PaintShapeEdit.drag(
         gesture.shape,
         handle,
-        anchor + to - from,
+        pointer.isConstrained
+            ? _steady(gesture, handle, anchor + to - from, view)
+            : anchor + to - from,
+        keepsShape: _policy.keepsShape && !pointer.isStretching,
       ),
     });
+  }
+
+  // Where [handle] goes instead of [to] while Shift is held: to the nearest of
+  // the policy's angles around what stays, as they are seen.
+  Offset _steady(
+    _Reshape gesture,
+    PaintHandle handle,
+    Offset to,
+    CanvasView view,
+  ) {
+    final shape = gesture.shape;
+    final degrees = _policy.handleStep;
+    if (degrees == null) return to;
+    final box = PaintShapeEdit.boxOf(shape);
+    final Offset about;
+    // The way to the handle of a shape that is upright, and how far it is.
+    var upright = 0.0;
+    double? length;
+    switch ((handle, shape)) {
+      case (PaintHandle.tail, PaintShape$Arrow(:final tip)):
+        about = view.toCanvas(Offset(tip.x, tip.y));
+      case (PaintHandle.tip, PaintShape$Arrow(:final tail)):
+        about = view.toCanvas(Offset(tail.x, tail.y));
+      case (PaintHandle.turn || PaintHandle.point, _) when box != null:
+        about = view.toCanvas(Offset(box.center.x, box.center.y));
+        Offset wayIn(PaintShape shape) =>
+            view.toCanvas(PaintShapeEdit.handles(shape)[handle]!) - about;
+        upright = wayIn(
+          PaintShapeEdit.turn(
+            shape,
+            PaintShapeSight.upright(view).radians - box.angle.radians,
+            withTail: false,
+          ),
+        ).direction;
+        length = wayIn(_items[gesture.index] as PaintShape).distance;
+      case _:
+        return to;
+    }
+    final way = view.toCanvas(to) - about;
+    final step = degrees * math.pi / 180;
+    final angle = ((way.direction - upright) / step).round() * step + upright;
+    return view.toSource(
+      about + Offset.fromDirection(angle, length ?? way.distance),
+    );
   }
 
   // The fingers ask for [free]; the shape goes where it is caught.

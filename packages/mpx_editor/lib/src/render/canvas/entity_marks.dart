@@ -9,8 +9,8 @@ import 'package:mpx_editor/src/render/canvas/canvas_marks.dart';
 /// snapped to, for `EditCanvas.overlay`. It takes no pointers.
 ///
 /// The frame comes and goes with the selection, and makes room while two
-/// fingers hold the entity, for then they cover its handles. A round one is
-/// around a sticker or an emoji.
+/// fingers hold the entity, for then they cover its handles. Around a sticker
+/// or an emoji it is round, where the look says so.
 class EntityMarks extends StatefulWidget {
   /// Shows the marks of [controller].
   const EntityMarks({
@@ -84,7 +84,11 @@ class _EntityMarksState extends State<EntityMarks>
     if (isThere) {
       // Another entity's frame does not move over from the last one's.
       if (id != _frame?.id) _comes.value = 0;
-      _frame = _Frame(id, box, isRound: _isRound(entities.selected, box));
+      _frame = _Frame(
+        id,
+        box,
+        isRound: widget.tokens.frameRounds && _isRound(entities.selected, box),
+      );
     }
     _run(_comes, widget.tokens.comes, isOn: isThere);
     _run(
@@ -171,7 +175,7 @@ class _EntityPainter extends CustomPainter {
       _line(place, isRound: frame.isRound),
       tokens,
       width: tokens.frameWidth,
-      cap: StrokeCap.round,
+      cap: tokens.frameCap,
       opacity: opacity,
     );
     for (final side in [place.centerLeft, place.centerRight]) {
@@ -199,6 +203,7 @@ class _EntityPainter extends CustomPainter {
               RRect.fromRectAndRadius(place, Radius.circular(radius)),
             )),
       tokens.frameDash,
+      gap: tokens.frameGap,
     );
   }
 

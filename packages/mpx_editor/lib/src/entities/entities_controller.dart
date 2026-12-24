@@ -533,7 +533,8 @@ final class EntitiesController
   /// Changes how the selected text looks, and how the next one will.
   ///
   /// One step each; while a text is edited, a part of that step. A control
-  /// that is dragged passes [isDone] false until it is let go.
+  /// that is dragged passes [isDone] false until it is let go. [keepsMenu]
+  /// leaves an open menu open, for an entry of it that may be chosen again.
   void restyle({
     EntityTextStyle? style,
     EditColor? color,
@@ -541,8 +542,11 @@ final class EntitiesController
     EntityTextAlign? align,
     double? size,
     bool isDone = true,
+    bool keepsMenu = false,
   }) {
+    final menu = keepsMenu ? _menu : null;
     if (!_takesCommand()) return;
+    _menu = menu;
     final fontSize = size == null ? null : _textSize(size);
     _look = _look.copyWith(
       style: style,
@@ -580,6 +584,17 @@ final class EntitiesController
       _ => _look.style,
     };
     restyle(style: styles[(styles.indexOf(now) + 1) % styles.length]);
+  }
+
+  /// Gives the selected text, or the next one, the next of the sides its lines
+  /// can stand at. An open menu stays, so that it can be done again.
+  void nextAlign() {
+    const sides = EntityTextAlign.values;
+    final now = switch (selected) {
+      EditEntity$Text(:final align) => align,
+      _ => _look.align,
+    };
+    restyle(align: sides[(now.index + 1) % sides.length], keepsMenu: true);
   }
 
   // --- The canvas -------------------------------------------------------------
@@ -735,7 +750,7 @@ final class EntitiesController
     final gesture = _gesture;
     if (gesture != null && gesture.pointers.containsKey(id)) {
       gesture.pointers[id] = position;
-      _followPointers(gesture, pointer.time);
+      _followPointers(gesture, pointer);
     }
     _publish();
   }
@@ -934,7 +949,8 @@ final class EntitiesController
     )..rebase();
   }
 
-  void _followPointers(_Gesture gesture, Duration time) {
+  void _followPointers(_Gesture gesture, CanvasPointer pointer) {
+    final time = pointer.time;
     switch (gesture.grip) {
       case EntityGrip.drag:
         _transform(gesture, pan: gesture.focus - gesture.baseFocus, time: time);
@@ -947,10 +963,18 @@ final class EntitiesController
           time: time,
         );
       case EntityGrip.handle:
+        final turn = gesture.turned();
+        final step = pointer.isConstrained ? _policy.handleStep : null;
         _transform(
           gesture,
-          factor: gesture.span / gesture.baseSpan,
-          turn: gesture.turned(),
+          factor: step == null
+              ? gesture.span / gesture.baseSpan
+              : gesture.scale / gesture.baseScale,
+          turn: step == null
+              ? turn
+              : ((gesture.baseDegrees + turn) / step).round() * step -
+                    gesture.baseDegrees,
+          snaps: step == null,
           time: time,
         );
     }
@@ -963,6 +987,7 @@ final class EntitiesController
     Offset pan = Offset.zero,
     double factor = 1,
     double turn = 0,
+    bool snaps = true,
     Duration time = Duration.zero,
   }) {
     final (center, degrees) = (gesture.center, gesture.degrees);
@@ -983,14 +1008,17 @@ final class EntitiesController
     gesture.time = time;
     double speed(double from, double to) =>
         seconds > 0 ? (to - from) / seconds : 0;
-    final snaps =
-        gesture.grip != EntityGrip.pinch || _policy.snapping.whilePinching;
+    final isCatching =
+        snaps &&
+        (gesture.grip != EntityGrip.pinch || _policy.snapping.whilePinching);
 
     var isCaught = false;
     if (gesture.grip != EntityGrip.drag) {
       isCaught = gesture.angle.moveTo(
         gesture.degrees,
-        snaps ? _anglesNear(gesture.degrees, gesture.angle.held) : const {},
+        isCatching
+            ? _anglesNear(gesture.degrees, gesture.angle.held)
+            : const {},
         speed: speed(degrees, gesture.degrees),
       );
     }
@@ -999,12 +1027,12 @@ final class EntitiesController
       final box = _boxOf(_find(gesture.id)!);
       final byX = gesture.x.moveTo(
         gesture.center.dx,
-        snaps ? _placesAcross(box) : const {},
+        isCatching ? _placesAcross(box) : const {},
         speed: speed(center.dx, gesture.center.dx),
       );
       final byY = gesture.y.moveTo(
         gesture.center.dy,
-        snaps ? _placesDown(box) : const {},
+        isCatching ? _placesDown(box) : const {},
         speed: speed(center.dy, gesture.center.dy),
       );
       isCaught = isCaught || byX || byY;
@@ -1263,7 +1291,10 @@ final class EntitiesController
     if (entity == null || _edit != null) return;
     final isTopmost = _entities.last.id == entity.id;
     final commands = [
-      for (final command in _policy.menu)
+      for (final command in switch (entity) {
+        EditEntity$Text() => _policy.textMenu ?? _policy.menu,
+        _ => _policy.menu,
+      })
         if (command.isFor(entity) &&
             !(command == EntityCommand.bringForward && isTopmost) &&
             !(command == EntityCommand.duplicate && !canAdd))

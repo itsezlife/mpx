@@ -28,6 +28,8 @@ enum EditUndoScope {
 /// | Asks when a changed editor is closed | no | yes | no | yes |
 /// | A photo rests in the crop | no | no | yes | no |
 /// | Keys | standard | standard | desktop | standard |
+/// | One tap away | presets, the last ones made | the same | ten colours | as Android |
+/// | All colours can be cancelled | no | no | yes | no |
 ///
 /// Only behaviour differs between them: what it looks like, and how the parts
 /// lie, is the skin's. An engine's own rules (gestures,
@@ -45,6 +47,7 @@ final class EditPolicy {
     this.shortcuts = EditShortcut.standard,
     this.colours = ColorPalette.standardPresets,
     this.recentColours = ColorPalette.standardRecents,
+    this.cancelsColours = false,
     this.turnedOn = const {},
     this.turnedOff = const {},
   });
@@ -93,6 +96,9 @@ final class EditPolicy {
     asksOnClose: false,
     restsInCrop: true,
     shortcuts: EditShortcut.desktop,
+    colours: ColorPalette.desktopPresets,
+    recentColours: [],
+    cancelsColours: true,
   );
 
   /// A browser's behaviour, on a phone or a computer: which of the two it is
@@ -149,6 +155,11 @@ final class EditPolicy {
   /// none there are only [colours].
   final List<EditColor> recentColours;
 
+  /// Whether all colours are tried and then kept or given back: a way out that
+  /// gives back the colour there was. Else what was picked last stays,
+  /// whichever way they are closed.
+  final bool cancelsColours;
+
   /// The tools the host turns on beside the defaults.
   final Set<EditTool> turnedOn;
 
@@ -203,6 +214,7 @@ final class EditPolicy {
     Map<EditShortcut, List<EditKeys>>? shortcuts,
     List<EditColor>? colours,
     List<EditColor>? recentColours,
+    bool? cancelsColours,
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
   }) => EditPolicy(
@@ -214,6 +226,7 @@ final class EditPolicy {
     shortcuts: shortcuts ?? this.shortcuts,
     colours: colours ?? this.colours,
     recentColours: recentColours ?? this.recentColours,
+    cancelsColours: cancelsColours ?? this.cancelsColours,
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
   );
@@ -236,6 +249,7 @@ final class EditPolicy {
       _sameKeys(other.shortcuts, shortcuts) &&
       listEquals(other.colours, colours) &&
       listEquals(other.recentColours, recentColours) &&
+      other.cancelsColours == cancelsColours &&
       setEquals(other.turnedOn, turnedOn) &&
       setEquals(other.turnedOff, turnedOff);
 
@@ -249,6 +263,7 @@ final class EditPolicy {
     Object.hashAllUnordered(shortcuts.keys),
     Object.hashAll(colours),
     Object.hashAll(recentColours),
+    cancelsColours,
     Object.hashAllUnordered(turnedOn),
     Object.hashAllUnordered(turnedOff),
   );

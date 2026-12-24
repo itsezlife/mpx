@@ -1,9 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
 import 'package:mpx_editor/src/skin/draw/draw_look.dart';
+import 'package:mpx_editor/src/skin/draw/draw_size_controller.dart';
 
 /// The size of the brush or the text: a line at the left edge that opens
 /// under a finger. The finger moves the knob by as much as it moves, and the
@@ -24,11 +24,11 @@ class EditorDrawSize extends StatefulWidget {
 
 class _EditorDrawSizeState extends State<EditorDrawSize>
     with SingleTickerProviderStateMixin {
-  static const double _step = 0.1;
-
+  late final EditorDrawSizeController _size = EditorDrawSizeController(
+    widget.actions,
+  )..addListener(_run);
   late final AnimationController _open;
-  // Where the finger is, not where the size stopped at an end.
-  double? _dragged;
+  bool _isOpen = false;
 
   // Not where it is first used: there may be no size to show until the end.
   @override
@@ -38,58 +38,30 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
   }
 
   @override
+  void didUpdateWidget(EditorDrawSize oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _size.actions = widget.actions;
+  }
+
+  @override
   void dispose() {
-    // Taken away under a finger the size stays. Not at once: what listens may
-    // not be built now.
-    if (_dragged case final dragged?) {
-      final actions = widget.actions;
-      scheduleMicrotask(() {
-        if (!actions.surface.isOver) actions.setSize(dragged);
-      });
-    }
+    _size.dispose();
     _open.dispose();
     super.dispose();
   }
 
-  void _run({required bool isOpen}) {
+  void _run() {
+    if (_isOpen == _size.isOpen) return;
+    _isOpen = _size.isOpen;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : widget.look.tokens.sizeOpens;
-    (isOpen ? _open.animateTo : _open.animateBack)(
-      isOpen ? 1 : 0,
+    (_isOpen ? _open.animateTo : _open.animateBack)(
+      _isOpen ? 1 : 0,
       duration: duration,
       curve: widget.look.tokens.curve,
     );
   }
-
-  void _start() {
-    _dragged = widget.actions.size;
-    _run(isOpen: true);
-  }
-
-  void _move(double by) {
-    final dragged = _dragged;
-    if (dragged == null) return;
-    _dragged = dragged - by;
-    widget.actions.setSize(_dragged!, isDone: false);
-  }
-
-  void _end() {
-    final dragged = _dragged;
-    if (dragged == null) return;
-    _dragged = null;
-    _run(isOpen: false);
-    widget.actions.setSize(dragged);
-  }
-
-  // A tap, or a touch another gesture took: nothing was set.
-  void _drop() {
-    if (_dragged == null) return;
-    _dragged = null;
-    _run(isOpen: false);
-  }
-
-  static String _percent(double size) => '${(size * 100).round()}%';
 
   @override
   Widget build(BuildContext context) {
@@ -145,22 +117,19 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
               top: view.area.center.dy - height / 2,
               width: tokens.sizeWidth,
               height: height,
-              child: Semantics(
-                slider: true,
+              child: EditorDrawSizeSemantics(
+                actions: actions,
+                size: size,
                 label: labels.size,
-                value: _percent(size),
-                increasedValue: _percent(math.min(1, size + _step)),
-                decreasedValue: _percent(math.max(0, size - _step)),
-                onIncrease: () => actions.setSize(size + _step),
-                onDecrease: () => actions.setSize(size - _step),
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   excludeFromSemantics: true,
-                  onVerticalDragDown: (_) => _start(),
-                  onVerticalDragUpdate: (details) =>
-                      _move(details.delta.dy / (height - tokens.sizeWidth)),
-                  onVerticalDragEnd: (_) => _end(),
-                  onVerticalDragCancel: _drop,
+                  onVerticalDragDown: (_) => _size.hold(),
+                  onVerticalDragUpdate: (details) => _size.moveBy(
+                    -details.delta.dy / (height - tokens.sizeWidth),
+                  ),
+                  onVerticalDragEnd: (_) => _size.letGo(),
+                  onVerticalDragCancel: _size.drop,
                   child: CustomPaint(
                     painter: _SizePainter(_open, size: size, tokens: tokens),
                   ),
