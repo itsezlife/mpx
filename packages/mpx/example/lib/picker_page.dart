@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_ui/mpx_ui.dart';
@@ -13,7 +14,8 @@ import 'package:mpx_ui/mpx_ui.dart';
 /// live camera in its camera slot (`mpx_capture`'s `CameraSlotPreview`,
 /// expanding into the capture surface on a tap), the system camera on a
 /// long press or when the session is unavailable, and captured items first
-/// in the selection.
+/// in the selection. Photos are edited on the viewer's page (`PickerEditor`);
+/// what comes of it lives as long as the page.
 class PickerPage extends StatefulWidget {
   /// Creates the page over [library]; captures land in [store] under local
   /// keys; videos play on [players].
@@ -48,8 +50,22 @@ class _PickerPageState extends State<PickerPage> {
   // library and the first one opens the viewer.
   final ValueNotifier<List<PickerCapture>> _captures = ValueNotifier([]);
   late final CaptureCache _cache = CaptureCache(store: widget.store);
+  late final EditFiles _editFiles = EditFiles.directory(
+    '${Directory.systemTemp.path}/mpx_example_edits',
+  );
+  late final PickerEditor _editor = PickerEditor(
+    sourceOf: _originalOf,
+    files: _editFiles,
+    encoder: const PlatformPixelEncoder(),
+    onChanged: (key, result) {
+      // An edited photo is one the user means to send.
+      if (result != null && _selection.orderOf(key) == null) {
+        _selection.toggle(key);
+      }
+    },
+  );
   late final AssetPipeline _pipeline = AssetPipeline(
-    fetcher: LibraryFetcher(_library),
+    fetcher: _PickerFetcher(_library, widget.store, _editFiles),
     decoders: DecoderRegistry()
       ..register(MediaKind.still, const ImageCodecDecoder())
       ..register(MediaKind.animatedImage, const ImageCodecDecoder()),
@@ -95,7 +111,21 @@ class _PickerPageState extends State<PickerPage> {
   @override
   void initState() {
     super.initState();
+    // Nothing is stored, so what a run before left is nobody's.
+    unawaited(_editFiles.sweep(keep: const {}));
     unawaited(_start());
+  }
+
+  Future<PickerEditSource> _originalOf(
+    LibraryAsset asset,
+    CancellationToken cancellation,
+  ) async {
+    if (PickerCaptureKeys.keyOf(asset) case final MediaKey$Local shot) {
+      final bytes = await widget.store.read(CaptureCache.cacheKeyOf(shot));
+      if (bytes == null) throw StateError('$shot is gone');
+      return PickerEditSource(EditSource.bytes(bytes));
+    }
+    return PickerEditSource.ofLibrary(_library, asset, cancellation);
   }
 
   Future<void> _start() async {
@@ -110,6 +140,7 @@ class _PickerPageState extends State<PickerPage> {
 
   @override
   void dispose() {
+    _editor.dispose();
     unawaited(_camera?.dispose());
     _scope.dispose();
     _pipeline.dispose();
@@ -187,6 +218,7 @@ class _PickerPageState extends State<PickerPage> {
         library: _library,
         selection: _selection,
         captures: _captures,
+        editor: _editor,
         players: widget.players,
         labels: _gridLabels,
         stateLabels: _stateLabels,
@@ -236,4 +268,29 @@ class _PickerPageState extends State<PickerPage> {
       ),
     ),
   );
+}
+
+/// The library's pictures, the camera's shots and the edited ones.
+final class _PickerFetcher implements ContentFetcher {
+  _PickerFetcher(MediaLibrary library, this._shots, EditFiles edits)
+    : _library = LibraryFetcher(library),
+      _edits = EditedFetcher(edits);
+
+  final LibraryFetcher _library;
+  final IBytesStore _shots;
+  final EditedFetcher _edits;
+
+  @override
+  Future<FetchedContent> fetch(FetchRequest request) async {
+    final key = request.descriptor.key;
+    if (EditedFetcher.handles(key)) return _edits.fetch(request);
+    if (key is! MediaKey$Local) return _library.fetch(request);
+    final bytes = await _shots.read(CaptureCache.cacheKeyOf(key));
+    if (bytes == null) throw FetchFailure.permanent('no shot $key');
+    return FetchedContent.bytes(bytes);
+  }
+
+  @override
+  bool needsDownload(MediaKey key) =>
+      LibraryFetcher.handles(key) && _library.needsDownload(key);
 }

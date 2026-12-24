@@ -54,5 +54,8 @@
   `EditSlots` holds the host's bars, content picker and face detector;
   `EditSkin` and `EditModePanel` are what a look fills in, and `EditorSkin` is
   the shipped one, with plain controls for now.
+- `EditEntryRow`, drawn by `EditSkin.buildEntryRow`: the tools on a host's page
+  before an edit is open. `EditSurface` takes the page's `background`, its own
+  `toolRow`, and a `coverDelay` for a finish too short to be told of.
 - The example opens the whole editor and shows a host's own screen over the
   session.

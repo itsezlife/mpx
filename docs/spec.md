@@ -82,7 +82,7 @@ mpx_library              ---> mpx_core                    (plugin: media library
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
 mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
-                              mpx_library                 library grid)
+                              mpx_library, mpx_editor     library grid, the picker's editor)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
 mpx_transfer             ---> mpx_core, http_bytes_cache  (plugin: transfer jobs, journal, upload transports,
                                                            publish jobs, OS envelope)
@@ -517,7 +517,7 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and
   `mpx_transfer` are optional.
   Nothing below them imports them, and none imports another except
-  `mpx_ui -> mpx_library`; they meet at seams in `mpx_core` (ADR 0012).
+  `mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor`; they meet at seams in `mpx_core` (ADR 0012).
 - No citations of the source clients (file names, line numbers, client names) in
   code, tests, READMEs or CHANGELOGs. Provenance lives in ADRs and planning
   scratch only.

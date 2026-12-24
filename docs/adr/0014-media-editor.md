@@ -240,6 +240,29 @@ the frame asset of an animated entity.
   `EditorSheet` is a route over the editor and starts from `EditorTextRoot`
   too.
 
+### In the picker's viewer
+
+- **A visit to a tool is a session of its own.** `PickerEditor` (`mpx_ui`)
+  opens the untouched original with the item's last recipe when a tool is
+  tapped, and leaving the tool finishes it. Outside a tool the page shows real
+  files, so paging, the grid and a send button need not know of an open edit.
+  The price: an undo does not reach back past the visit, and paging waits for
+  the still to be written.
+- **The picture changes hands without a cross-fade.** The surface lies over the
+  viewer's page with the same place, size and ground, and goes only once the
+  page has the new picture decoded and has drawn it. Measured on macOS over
+  every frame: at most 0.4 points apart while the picture rests, a wide and a
+  tall photo, edited or not.
+- **An edited still has a key of its own** (`EditedKeys`) named by its file, so
+  no cache holds an old one. It is the shown picture only: the selection keeps
+  the item's key.
+- **The page is held, not disabled.** `ViewerController.hold` ends paging, the
+  dismiss and the zoom, and sends what would close the viewer to the editor.
+  It is refused while the page moves, which is also the guard against a tap
+  into a swipe.
+- **An edit that could not be finished stays open** with the editor's own row,
+  so the user tries again or discards it.
+
 ## Rejected
 
 | Alternative | Why not |

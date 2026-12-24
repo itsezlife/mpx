@@ -306,6 +306,8 @@ store.
 - `MediaEditor.open`: the editor in a route, one at a time per navigator
 - `EditSurface`: the editor as a widget, with the host's slots, its own prompts
   and notices, and a guarded way between tools; `EditSkin` is what draws it
+- `EditEntryRow`: the row of tools for a page of the host's that shows a photo
+  with no edit open
 - `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
 
 ## Docs
