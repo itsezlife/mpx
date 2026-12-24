@@ -72,6 +72,7 @@ final class RenderScope {
     required this.sourceSize,
     required this.pixels,
     this.content = const RenderContent(),
+    this.sampling = ui.FilterQuality.medium,
     PaintRaster? paintRaster,
   }) : paintRaster = paintRaster ?? PaintRaster.platform;
 
@@ -84,6 +85,11 @@ final class RenderScope {
 
   /// What the recipe only names.
   final RenderContent content;
+
+  /// How the picture is reduced to the size it is seen at. Another one than
+  /// the default only where it has to look as something else does that shows
+  /// the same picture.
+  final ui.FilterQuality sampling;
 
   /// How finished strokes are kept between frames.
   final PaintRaster paintRaster;
@@ -120,7 +126,7 @@ final class RenderScope {
         ..[5] = sourceSize.height / image.height
         ..[10] = 1
         ..[15] = 1,
-      filterQuality: ui.FilterQuality.medium,
+      filterQuality: sampling,
     );
     canvas
       ..drawRect(fill, ui.Paint()..shader = shader)

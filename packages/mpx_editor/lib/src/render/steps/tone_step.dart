@@ -54,7 +54,7 @@ final class ToneStep extends RenderStep<AdjustPart> {
   ) {
     final cells = ToneValues.grainCells(scope.sourceSize);
     final curves = part.curves;
-    final picture = (below.image, ui.FilterQuality.medium);
+    final picture = (below.image, scope.sampling);
     _shader.draw(
       canvas,
       scope.fill,
