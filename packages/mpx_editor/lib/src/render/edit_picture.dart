@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
@@ -21,6 +22,7 @@ final class EditPicture {
   EditPicture(
     LoadedSource source, {
     RenderContent content = const RenderContent(),
+    PaintRaster? paintRaster,
     List<RenderStep<Object>>? steps,
     this.onChanged,
   }) : _source = source.image,
@@ -31,6 +33,7 @@ final class EditPicture {
          sourceSize: source.size,
          pixels: MediaDimensions(source.image.width, source.image.height),
          content: content,
+         paintRaster: paintRaster,
        );
 
   /// The sizes it is drawn at.

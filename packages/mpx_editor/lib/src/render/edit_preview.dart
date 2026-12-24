@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_frame.dart';
 import 'package:mpx_editor/src/render/edit_picture.dart';
 import 'package:mpx_editor/src/render/edit_source.dart';
@@ -19,21 +20,28 @@ final class EditPreview extends ChangeNotifier {
     LoadedSource source, {
     required EditRecipe? recipe,
     required RenderContent content,
+    required PaintRaster? paintRaster,
   }) : _recipe = recipe ?? EditRecipe(source: RecipeSource(source.size)) {
-    _picture = EditPicture(source, content: content, onChanged: notifyListeners)
-      ..show(_recipe);
+    _picture = EditPicture(
+      source,
+      content: content,
+      paintRaster: paintRaster,
+      onChanged: notifyListeners,
+    )..show(_recipe);
   }
 
   /// Reads [source] at no more than [maxSide] pixels on its longer side, and
   /// shows [recipe], or the source as it is without one.
   ///
   /// [maxSide] is the longer side of the place it is shown in, in physical
-  /// pixels. Fails with an `EditRenderFailed` when the source cannot be read.
+  /// pixels. [paintRaster] says how finished strokes are kept; the platform's
+  /// when null. Fails with an `EditRenderFailed` when the source cannot be read.
   static Future<EditPreview> load(
     EditSource source, {
     required int maxSide,
     EditRecipe? recipe,
     RenderContent content = const RenderContent(),
+    PaintRaster? paintRaster,
   }) async {
     final loaded = await source.load(
       (size) => size.within(math.max(1, maxSide)),
@@ -45,6 +53,7 @@ final class EditPreview extends ChangeNotifier {
       ),
       recipe: recipe,
       content: content,
+      paintRaster: paintRaster,
     );
   }
 

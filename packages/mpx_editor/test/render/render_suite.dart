@@ -13,6 +13,7 @@ import 'render_content_test.dart' as render_content_test;
 import 'steps/cutout_step_test.dart' as cutout_step_test;
 import 'steps/enhance_step_test.dart' as enhance_step_test;
 import 'steps/entities_step_test.dart' as entities_step_test;
+import 'steps/paint_layers_test.dart' as paint_layers_test;
 import 'steps/paint_step_test.dart' as paint_step_test;
 import 'steps/regional_blur_step_test.dart' as regional_blur_step_test;
 import 'steps/sharpen_step_test.dart' as sharpen_step_test;
@@ -29,6 +30,7 @@ void main() {
   group('cutout_step_test', cutout_step_test.main);
   group('enhance_step_test', enhance_step_test.main);
   group('entities_step_test', entities_step_test.main);
+  group('paint_layers_test', paint_layers_test.main);
   group('paint_step_test', paint_step_test.main);
   group('regional_blur_step_test', regional_blur_step_test.main);
   group('sharpen_step_test', sharpen_step_test.main);

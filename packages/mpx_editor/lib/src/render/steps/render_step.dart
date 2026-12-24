@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
@@ -72,7 +73,8 @@ final class RenderScope {
     required this.sourceSize,
     required this.pixels,
     this.content = const RenderContent(),
-  });
+    PaintRaster? paintRaster,
+  }) : paintRaster = paintRaster ?? PaintRaster.platform;
 
   /// The upright size of the original: the extent of source space.
   final MediaDimensions sourceSize;
@@ -83,6 +85,9 @@ final class RenderScope {
 
   /// What the recipe only names.
   final RenderContent content;
+
+  /// How finished strokes are kept between frames.
+  final PaintRaster paintRaster;
 
   /// The picture in source space.
   late final ui.Rect bounds = ui.Rect.fromLTWH(
