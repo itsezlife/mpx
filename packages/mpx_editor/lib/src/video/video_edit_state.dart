@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 
-/// The three handles of the timeline.
+/// What a pointer holds on the timeline.
 enum VideoHandle {
   /// Where the video starts.
   start,
@@ -11,6 +11,9 @@ enum VideoHandle {
 
   /// Where it plays.
   play,
+
+  /// All that is kept, held about its middle (`VideoEditPolicy.movesRange`).
+  range,
 }
 
 /// What the video tools are at, for the controls: it changes with what the

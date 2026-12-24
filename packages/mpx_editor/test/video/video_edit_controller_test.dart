@@ -145,6 +145,46 @@ void main() {
     });
   });
 
+  group('play', () {
+    test('a burst of taps plays and pauses, one for one', () {
+      final driver = VideoDriver();
+      final seen = [
+        for (var tap = 0; tap < 3; tap++)
+          (driver..tools.togglePlay()).tools.isPlaying,
+      ];
+      expect(seen, [true, false, true]);
+      expect(driver.surface.state.value.playing, isTrue);
+    });
+
+    test('a held handle takes no tap, and tells what comes after it', () {
+      final driver = VideoDriver()..tools.togglePlay();
+      driver
+        ..hold(60, 30)
+        ..tools.togglePlay();
+      expect(driver.surface.state.value.playing, isFalse);
+      expect(driver.tools.isPlaying, isTrue);
+      driver.tools.pointerUp(1);
+      expect(driver.surface.state.value.playing, isTrue);
+    });
+  });
+
+  test('each step tells the size it would make, after the crop', () {
+    final driver = VideoDriver(policy: VideoEditPolicy.$IOS)
+      ..tools.setPicture(
+        geometry: GeometryPart(
+          center: SourcePoint(500, 500),
+          size: SourceSize(800, 800),
+        ),
+      );
+    expect(
+      [
+        for (final step in driver.value.quality.steps)
+          driver.tools.outputAt(step).compression.size.height,
+      ],
+      [480, 640, 800, 800, 800],
+    );
+  });
+
   group('the size', () {
     test('follows the trim, the sound and the crop as the export does', () {
       final driver = VideoDriver();

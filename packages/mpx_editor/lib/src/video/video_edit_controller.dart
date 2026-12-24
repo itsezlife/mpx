@@ -344,6 +344,27 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
         .fittedTo(size);
   }
 
+  /// What sending the video at [step], one of the offered, would make of it:
+  /// for a name of the step.
+  VideoOutput outputAt(CompressionPreset step) => _outputOf(step, _part);
+
+  // --- Playing ----------------------------------------------------------------
+
+  /// Whether the video plays, or goes on once what holds it lets go: not when
+  /// the user paused it.
+  bool get isPlaying => switch (_phase) {
+    VideoEditPhase$Dragging() || VideoEditPhase$PickingCover() => _wasPlaying,
+    VideoEditPhase$Idle() ||
+    VideoEditPhase$ChoosingQuality() => surface.state.value.playing,
+  };
+
+  /// Plays the video, or pauses it. Dropped while a handle is held or a cover
+  /// is picked.
+  void togglePlay() {
+    if (!_isIdle && _phase is! VideoEditPhase$ChoosingQuality) return;
+    isPlaying ? surface.pause() : surface.play();
+  }
+
   // --- The timeline -----------------------------------------------------------
 
   VideoTrack? _track;
@@ -403,16 +424,19 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     if (track == null) return null;
     final (start, end) = (track.xOf(_start), track.xOf(_end));
     final isInside = x > start && x < end;
-    if ((isInside || !value.canTrim) &&
-        (x - track.xOf(playhead)).abs() <= policy.playSlop) {
+    final VideoEditPolicy(:playSlop, handleSlop: outside) = policy;
+    if (playSlop > 0 &&
+        (isInside || !value.canTrim) &&
+        (x - track.xOf(playhead)).abs() <= playSlop) {
       return VideoHandle.play;
     }
     if (!value.canTrim) return null;
-    final slop = policy.handleSlop;
-    if (x >= start - slop && x <= math.min(start + slop, end)) {
-      return VideoHandle.start;
-    }
-    return (x - end).abs() <= slop ? VideoHandle.end : null;
+    final inside = math.min(
+      policy.handleInside ?? outside,
+      (end - start) * policy.handleShare,
+    );
+    if (x >= start - outside && x <= start + inside) return VideoHandle.start;
+    return x >= end - inside && x <= end + outside ? VideoHandle.end : null;
   }
 
   int? _pointer;
@@ -427,16 +451,18 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   double _holdX = 0;
 
   /// A pointer came down at [x]. It takes the handle there; elsewhere inside
-  /// the trim it brings the play handle to it. Returns whether it was taken;
-  /// a second pointer is not.
+  /// the trim it brings the play handle to it, and beside it the trim itself
+  /// where [VideoEditPolicy.movesRange]. Returns whether it was taken; a second
+  /// pointer is not.
   bool pointerDown(int pointer, double x) {
     final track = _shownTrack;
     if (track == null || !_isIdle || !x.isFinite) return false;
     final handle = handleAt(x);
-    if (handle == null && (x < track.xOf(_start) || x > track.xOf(_end))) {
+    final isBeside = x < track.xOf(_start) || x > track.xOf(_end);
+    if (handle == null && isBeside && !policy.movesRange) return false;
+    if (!_grab(handle ?? (isBeside ? VideoHandle.range : VideoHandle.play))) {
       return false;
     }
-    if (!_grab(handle ?? VideoHandle.play)) return false;
     _pointer = pointer;
     if (handle == null) {
       _grip = 0;
@@ -476,13 +502,15 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   Duration get _heldTime => switch (_phase) {
     VideoEditPhase$Dragging(handle: VideoHandle.start) => _start,
     VideoEditPhase$Dragging(handle: VideoHandle.end) => _end,
+    VideoEditPhase$Dragging(handle: VideoHandle.range) =>
+      _start + (_end - _start) ~/ 2,
     _ => playhead,
   };
 
   void _moveTo(Duration time) {
     final VideoEditPhase$Dragging(:handle) = _phase as VideoEditPhase$Dragging;
     final max = limits.maxDuration;
-    final min = _shortest;
+    final min = _leastOfDrag;
     final shown = _held;
     switch (handle) {
       case VideoHandle.start:
@@ -497,6 +525,18 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
       case VideoHandle.play:
         _held = _clamp(time, _start, _end);
         if (limits.hasAvatarStart) _avatarStart = _inside(_held);
+        if (value.canCover && policy.coversByHead) {
+          _cover = VideoCover.frame(_inside(_held));
+        }
+      case VideoHandle.range:
+        final length = _end - _start;
+        _start = _clamp(
+          time - length ~/ 2,
+          Duration.zero,
+          _source.duration - length,
+        );
+        _end = _start + length;
+        _held = _start;
     }
     if (handle != VideoHandle.play) _keepStillsInside();
     if (_held != shown) _seeker.seek(_held);
@@ -705,6 +745,14 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     return least < _source.duration ? least : _source.duration;
   }
 
+  // The same while a pointer drags one of them.
+  Duration get _leastOfDrag {
+    final (track, least) = (_shownTrack, _shortest);
+    if (track == null || _pointer == null) return least;
+    final wide = track.window.duration * (policy.leastKept / track.rect.width);
+    return wide > least && wide <= _end - _start ? wide : least;
+  }
+
   bool get _canTrim {
     final max = limits.maxDuration;
     if (max != null && _source.duration > max) return true;
@@ -774,20 +822,23 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     }
   }
 
+  VideoOutput _outputOf(CompressionPreset step, VideoPart? part) =>
+      VideoOutput.of(
+        _source,
+        step: step,
+        recipe: EditRecipe(
+          source: RecipeSource(_source.dimensions, duration: _source.duration),
+          geometry: _geometry,
+          video: part,
+        ),
+        overlaid: _isDrawnOver,
+        sourceBytes: _sourceBytes,
+      );
+
   VideoEditState _buildState() {
     final part = _part;
     final quality = _quality;
-    final output = VideoOutput.of(
-      _source,
-      step: quality.step,
-      recipe: EditRecipe(
-        source: RecipeSource(_source.dimensions, duration: _source.duration),
-        geometry: _geometry,
-        video: part,
-      ),
-      overlaid: _isDrawnOver,
-      sourceBytes: _sourceBytes,
-    );
+    final output = _outputOf(quality.step, part);
     return VideoEditState(
       part: part,
       range: VideoTrim(_start, _end),

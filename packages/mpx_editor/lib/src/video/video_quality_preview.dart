@@ -40,7 +40,9 @@ import 'package:mpx_editor/src/video/video_seeker.dart';
 /// | showing | chosen | | | | idle | idle | idle |
 ///
 /// A step that sends the video as it is has nothing to show and leads to
-/// idle. A failure is not told: the original is still there. A moved
+/// idle. Where the steps are always at hand
+/// ([VideoEditPolicy.keepsQualityOpen]) a held handle and a mute close them. A
+/// failure is not told: the original is still there. A moved
 /// playhead, a start and a pause are followed, over the original.
 ///
 /// [VideoEditPolicy.previewLength] is the length of the range; without one the
@@ -151,7 +153,12 @@ final class VideoQualityPreview
 
   void _onVideo() {
     final step = _video.chosenStep;
-    final isChoosing = _video.value.phase is VideoEditPhase$ChoosingQuality;
+    final VideoEditState(:phase, :quality) = _video.value;
+    final isChoosing =
+        phase is VideoEditPhase$ChoosingQuality ||
+        _video.policy.keepsQualityOpen &&
+            phase is VideoEditPhase$Idle &&
+            quality.access == VideoQualityAccess.open;
     final isNew = step != _seen;
     _seen = step;
     if (!isChoosing || _video.policy.previewLength == null) return stop();

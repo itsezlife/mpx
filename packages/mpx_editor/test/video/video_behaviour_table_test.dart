@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 
 import 'video_driver.dart';
@@ -25,17 +26,19 @@ enum _On {
   );
 }
 
-/// One row: what a trigger gives where a video is edited. macOS is as iOS.
+/// One row: what a trigger gives where a video is edited. macOS is as iOS
+/// unless [macOS] says otherwise.
 void _row<T>(
   String trigger, {
   required T android,
   required T iOS,
   required T Function(VideoEditPolicy policy) read,
+  T? macOS,
 }) {
   for (final (on, expected) in [
     (_On.android, android),
     (_On.iOS, iOS),
-    (_On.macOS, iOS),
+    (_On.macOS, macOS ?? iOS),
   ]) {
     test('$trigger: ${on.name}', () => expect(read(on.policy!), expected));
   }
@@ -50,6 +53,22 @@ const _limitsOfSticker = VideoEditLimits(
   minDuration: Duration(milliseconds: 800),
   maxDuration: Duration(seconds: 3),
 );
+
+VideoDriver _kept(VideoEditPolicy policy, double start, double end) =>
+    VideoDriver(
+      policy: policy,
+      part: VideoPart(trim: VideoDriver.trim(start, end)),
+    );
+
+/// What a press at [x] holds. The playhead is out of the way, at the end.
+VideoHandle? _heldAt(VideoDriver driver, double x) {
+  driver.surface.seekTo(driver.value.range.end);
+  driver.tools.pointerDown(1, x);
+  return switch (driver.value.phase) {
+    VideoEditPhase$Dragging(:final handle) => handle,
+    _ => null,
+  };
+}
 
 void main() {
   test('no tools where a video goes unedited', () {
@@ -68,12 +87,15 @@ void main() {
     'the shortest a trim leaves (one frame at least)',
     android: (0.0, 0.04),
     iOS: (0.0, 1.0),
+    // 15 points of the strip.
+    macOS: (0.0, 1.5),
     read: (policy) => (VideoDriver(policy: policy)..drag(60, 0)).range,
   );
   _row(
     'the same from the other end',
     android: (59.96, 60.0),
     iOS: (59.0, 60.0),
+    macOS: (58.5, 60.0),
     read: (policy) => (VideoDriver(policy: policy)..drag(0, 62)).range,
   );
   _row(
@@ -109,11 +131,135 @@ void main() {
     'a sticker has the shortest of its own',
     android: ((0.0, 3.0), (0.0, 0.8)),
     iOS: ((0.0, 3.0), (0.0, 0.8)),
+    macOS: ((0.0, 3.0), (0.0, 1.5)),
     read: (policy) {
       final driver = VideoDriver(policy: policy, limits: _limitsOfSticker);
       final opened = driver.range;
       driver.drag(3, 0);
       return (opened, driver.range);
+    },
+  );
+
+  // --- What a press takes ---
+
+  // The kept part is from 20 s to 40 s: from x 300 to x 500.
+  _row(
+    'a press at x 276, 277, 312, 313, 400, 487, 488, 523 and 524',
+    android: <VideoHandle?>[
+      null,
+      null,
+      VideoHandle.start,
+      VideoHandle.start,
+      VideoHandle.play,
+      VideoHandle.end,
+      VideoHandle.end,
+      null,
+      null,
+    ],
+    iOS: <VideoHandle?>[
+      null,
+      null,
+      VideoHandle.start,
+      VideoHandle.start,
+      VideoHandle.play,
+      VideoHandle.end,
+      VideoHandle.end,
+      null,
+      null,
+    ],
+    macOS: <VideoHandle?>[
+      VideoHandle.range,
+      VideoHandle.start,
+      VideoHandle.start,
+      VideoHandle.play,
+      VideoHandle.play,
+      VideoHandle.play,
+      VideoHandle.end,
+      VideoHandle.end,
+      VideoHandle.range,
+    ],
+    read: (policy) => [
+      for (final x in [276, 277, 312, 313, 400, 487, 488, 523, 524])
+        _heldAt(_kept(policy, 20, 40), x.toDouble()),
+    ],
+  );
+  _row(
+    'the same with a kept part of 3 s: the handles leave its middle third',
+    android: <VideoHandle?>[
+      VideoHandle.start,
+      VideoHandle.start,
+      VideoHandle.end,
+    ],
+    iOS: <VideoHandle?>[VideoHandle.start, VideoHandle.start, VideoHandle.end],
+    macOS: <VideoHandle?>[VideoHandle.start, VideoHandle.play, VideoHandle.end],
+    read: (policy) => [
+      for (final x in [309.0, 315.0, 321.0]) _heldAt(_kept(policy, 20, 23), x),
+    ],
+  );
+  _row(
+    'a press beside a kept part of 20 s, at 55 s, and a drag on to 25 s',
+    android: [(20.0, 40.0), (20.0, 40.0)],
+    iOS: [(20.0, 40.0), (20.0, 40.0)],
+    macOS: [(40.0, 60.0), (15.0, 35.0)],
+    read: (policy) {
+      final driver = _kept(policy, 20, 40)..hold(55, 55);
+      final pressed = driver.range;
+      driver.tools
+        ..pointerMove(1, driver.xAt(25))
+        ..pointerUp(1);
+      return [pressed, driver.range];
+    },
+  );
+  _row(
+    'the play handle dragged to 30 s, where the host has covers: the cover',
+    android: null,
+    iOS: null,
+    macOS: 30,
+    read: (policy) {
+      final driver = VideoDriver(
+        policy: policy,
+        limits: const VideoEditLimits(hasCover: true),
+      )..drag(10, 30);
+      return switch (driver.value.part?.cover) {
+        VideoCover$Frame(:final time) => VideoDriver.seconds(time),
+        _ => null,
+      };
+    },
+  );
+  _row(
+    'the least a drag leaves of an hour, in points',
+    android: 0,
+    iOS: 0,
+    macOS: 15,
+    read: (policy) {
+      final driver = VideoDriver(
+        policy: policy,
+        duration: const Duration(hours: 1),
+      )..drag(3600, 0);
+      final VideoTrim(:start, :end) = driver.value.range;
+      return (driver.tools.xOf(end)! - driver.tools.xOf(start)!).round();
+    },
+  );
+  _row(
+    'a step is chosen without opening the steps, and shown',
+    android: [true, false],
+    iOS: [true, false],
+    macOS: [true, true],
+    read: (policy) {
+      final driver = VideoDriver(policy: policy);
+      final preview = VideoQualityPreview(
+        video: driver.tools,
+        path: 'video.mp4',
+        excerpts: FakeVideoExcerpts(),
+        open: (_) => throw UnimplementedError(),
+      );
+      driver.tools.selectStep(driver.value.quality.steps.first);
+      final result = [
+        driver.value.quality.step == driver.value.quality.steps.first,
+        preview.value is QualityPreviewPhase$Chosen,
+      ];
+      preview.dispose();
+      return result;
     },
   );
 
@@ -138,6 +284,10 @@ void main() {
       [30.0, 31.0, 32.0, 33.0, 34.0, 35.0],
       [30.0, 31.0, 32.0, 33.0, 34.0, 35.0],
     ],
+    macOS: [
+      [30.0],
+      [30.0],
+    ],
     read: (policy) {
       final driver = VideoDriver(policy: policy);
       List<double> seeks() => [
@@ -159,6 +309,7 @@ void main() {
     'the strip after a handle was held still for 0.25 s, and let go',
     android: (false, false),
     iOS: (true, false),
+    macOS: (false, false),
     read: (policy) {
       final driver = VideoDriver(policy: policy)..hold(60, 30);
       driver.timers.elapse(const Duration(milliseconds: 250));
@@ -272,6 +423,7 @@ void main() {
     'a cover from 20 s on, where the host has covers',
     android: [false, true, false],
     iOS: [false, true, false],
+    macOS: [true, true, false],
     read: (policy) => [
       for (final (seconds, hasCover) in [
         (19.9, true),

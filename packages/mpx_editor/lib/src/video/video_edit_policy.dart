@@ -4,16 +4,23 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 
 /// How the video tools answer to the user. Every cell is a host's to change.
 ///
-/// | | [$Android] | [$IOS] |
-/// | --- | --- | --- |
-/// | [minTrim] | none | 1 s |
-/// | [trimFrom] | any length | 1.5 s |
-/// | [seekInterval] | 100 ms | none |
-/// | [zoomHold] | no zoom | 250 ms |
-/// | [previewLength] | 5 s | 15 s |
-/// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 |
+/// | | [$Android] | [$IOS] | [$Desktop] |
+/// | --- | --- | --- | --- |
+/// | [minTrim] | none | 1 s | 1 s |
+/// | [trimFrom] | any length | 1.5 s | 1.5 s |
+/// | [leastKept] | none | none | 15 |
+/// | [seekInterval] | 100 ms | none | 120 ms |
+/// | [zoomHold] | no zoom | 250 ms | no zoom |
+/// | [handleSlop], [handleInside], [handleShare] | 16, 16, all | 16, 16, all | 23, 12, a third |
+/// | [playSlop] | 8 | 8 | none |
+/// | [movesRange] | no | no | yes |
+/// | [coversByHead] | no | no | yes |
+/// | [coverFrom] | 20 s | 20 s | any length |
+/// | [keepsQualityOpen] | no | no | yes |
+/// | [previewLength] | 5 s | 15 s | 15 s |
+/// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 | as iOS |
 ///
-/// macOS shares [$IOS]. Elsewhere a video is not edited.
+/// macOS has [$Desktop]. Elsewhere a video is not edited.
 @immutable
 final class VideoEditPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -22,10 +29,16 @@ final class VideoEditPolicy {
     this.trimFrom = Duration.zero,
     this.seekInterval = const Duration(milliseconds: 100),
     this.zoomHold,
+    this.leastKept = 0,
     this.handleSlop = 16,
+    this.handleInside,
+    this.handleShare = 1,
     this.playSlop = 8,
+    this.movesRange = false,
+    this.coversByHead = false,
     this.coverFrom = const Duration(seconds: 20),
     this.uploadMargin = 1.1,
+    this.keepsQualityOpen = false,
     this.previewLength = const Duration(seconds: 5),
     this.ladder = VideoLadder.$Android,
   });
@@ -34,7 +47,7 @@ final class VideoEditPolicy {
   /// [seekInterval] of zero.
   static const VideoEditPolicy $Android = VideoEditPolicy();
 
-  /// iOS's and macOS's behaviour.
+  /// iOS's behaviour.
   static const VideoEditPolicy $IOS = VideoEditPolicy(
     minTrim: Duration(seconds: 1),
     trimFrom: Duration(milliseconds: 1500),
@@ -44,12 +57,32 @@ final class VideoEditPolicy {
     ladder: VideoLadder.$IOS,
   );
 
+  /// The behaviour in a window, for a pointer: a press anywhere on the
+  /// timeline takes something, and the play handle chooses the cover.
+  static const VideoEditPolicy $Desktop = VideoEditPolicy(
+    minTrim: Duration(seconds: 1),
+    trimFrom: Duration(milliseconds: 1500),
+    leastKept: 15,
+    seekInterval: Duration(milliseconds: 120),
+    handleSlop: 23,
+    handleInside: 12,
+    handleShare: 1 / 3,
+    playSlop: 0,
+    movesRange: true,
+    coversByHead: true,
+    coverFrom: Duration.zero,
+    keepsQualityOpen: true,
+    previewLength: Duration(seconds: 15),
+    ladder: VideoLadder.$IOS,
+  );
+
   /// The preset for [environment], or null where a video is not edited: it
   /// then goes as it is.
   static VideoEditPolicy? forEnvironment(EditEnvironment environment) =>
       switch (environment.platform) {
         EditPlatform.android => $Android,
-        EditPlatform.iOS || EditPlatform.macOS => $IOS,
+        EditPlatform.iOS => $IOS,
+        EditPlatform.macOS => $Desktop,
         EditPlatform.desktop || EditPlatform.web => null,
       };
 
@@ -69,12 +102,32 @@ final class VideoEditPolicy {
   /// null for never.
   final Duration? zoomHold;
 
+  /// The least a drag leaves on the timeline, in logical pixels: with a long
+  /// video [minTrim] is too narrow there to take hold of.
+  final double leastKept;
+
   /// How far beside a trim handle a pointer still takes it, in logical
-  /// pixels.
+  /// pixels: from the end it cuts at outwards, and inwards too where
+  /// [handleInside] is null.
   final double handleSlop;
 
-  /// The same for the play handle.
+  /// The same from the end inwards.
+  final double? handleInside;
+
+  /// How much of what is kept a trim handle takes from inside at the most, so
+  /// that something between the two is left for the play handle.
+  final double handleShare;
+
+  /// How far beside the play handle a pointer takes it where it is; zero for
+  /// one that always comes to the pointer.
   final double playSlop;
+
+  /// Whether a press beside what is kept brings it there, as long as it is.
+  final bool movesRange;
+
+  /// Whether the play handle chooses the cover where it is let go, where the
+  /// host has covers and the video goes with its sound.
+  final bool coversByHead;
 
   /// The length from which a cover can be chosen, where the host has covers.
   final Duration coverFrom;
@@ -84,6 +137,11 @@ final class VideoEditPolicy {
   /// percent, more in a short video, and a file over the limit would be refused
   /// only after the wait. A copied video is held as estimated.
   final double uploadMargin;
+
+  /// Whether the quality steps are always at hand: one that is chosen is shown
+  /// without `VideoEditController.openQuality`, until something else is
+  /// changed.
+  final bool keepsQualityOpen;
 
   /// How much of the video is shown in a quality the user chooses; null to
   /// show none. See `VideoQualityPreview`.
@@ -100,10 +158,16 @@ final class VideoEditPolicy {
     Duration? seekInterval,
     Duration? zoomHold,
     bool withoutZoom = false,
+    double? leastKept,
     double? handleSlop,
+    double? handleInside,
+    double? handleShare,
     double? playSlop,
+    bool? movesRange,
+    bool? coversByHead,
     Duration? coverFrom,
     double? uploadMargin,
+    bool? keepsQualityOpen,
     Duration? previewLength,
     bool withoutPreview = false,
     VideoLadder? ladder,
@@ -112,10 +176,16 @@ final class VideoEditPolicy {
     trimFrom: trimFrom ?? this.trimFrom,
     seekInterval: seekInterval ?? this.seekInterval,
     zoomHold: withoutZoom ? null : zoomHold ?? this.zoomHold,
+    leastKept: leastKept ?? this.leastKept,
     handleSlop: handleSlop ?? this.handleSlop,
+    handleInside: handleInside ?? this.handleInside,
+    handleShare: handleShare ?? this.handleShare,
     playSlop: playSlop ?? this.playSlop,
+    movesRange: movesRange ?? this.movesRange,
+    coversByHead: coversByHead ?? this.coversByHead,
     coverFrom: coverFrom ?? this.coverFrom,
     uploadMargin: uploadMargin ?? this.uploadMargin,
+    keepsQualityOpen: keepsQualityOpen ?? this.keepsQualityOpen,
     previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
     ladder: ladder ?? this.ladder,
   );
@@ -127,10 +197,16 @@ final class VideoEditPolicy {
       other.trimFrom == trimFrom &&
       other.seekInterval == seekInterval &&
       other.zoomHold == zoomHold &&
+      other.leastKept == leastKept &&
       other.handleSlop == handleSlop &&
+      other.handleInside == handleInside &&
+      other.handleShare == handleShare &&
       other.playSlop == playSlop &&
+      other.movesRange == movesRange &&
+      other.coversByHead == coversByHead &&
       other.coverFrom == coverFrom &&
       other.uploadMargin == uploadMargin &&
+      other.keepsQualityOpen == keepsQualityOpen &&
       other.previewLength == previewLength &&
       other.ladder == ladder;
 
@@ -140,10 +216,16 @@ final class VideoEditPolicy {
     trimFrom,
     seekInterval,
     zoomHold,
+    leastKept,
     handleSlop,
+    handleInside,
+    handleShare,
     playSlop,
+    movesRange,
+    coversByHead,
     coverFrom,
     uploadMargin,
+    keepsQualityOpen,
     previewLength,
     ladder,
   );
