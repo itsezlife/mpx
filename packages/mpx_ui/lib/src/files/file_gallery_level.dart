@@ -9,6 +9,7 @@ import 'package:mpx_ui/src/library/library_album_switcher.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_picker.dart';
+import 'package:mpx_ui/src/library/library_picker_status.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// What a file browser shows its gallery root with. The grid's platform form
@@ -22,6 +23,7 @@ final class FileBrowserGallery {
     required this.stateLabels,
     this.tokens = const LibraryGridTokens(),
     this.albumMenu,
+    this.statusBuilder,
   });
 
   /// The media library shown.
@@ -39,6 +41,9 @@ final class FileBrowserGallery {
   /// Presents the album list in the host's own look; the package's own list
   /// when null.
   final LibraryAlbumMenuPresenter? albumMenu;
+
+  /// Draws the states without a grid; see [FileGalleryLevel.statusBuilder].
+  final LibraryPickerStatusBuilder? statusBuilder;
 }
 
 /// The gallery level of a file browser (`FileBrowserLevel$Gallery`): the
@@ -52,7 +57,7 @@ final class FileBrowserGallery {
 /// The library's access is this level's business alone: it is asked for
 /// when the level is first built, so build it only for the gallery level,
 /// and the denied, limited and empty states show here, in the words of
-/// [stateLabels].
+/// [stateLabels] or as the host's [statusBuilder] draws them.
 ///
 /// Back and the title are the browser's header's. With [albums] the album
 /// switcher is left to that header, which places a [FileGalleryTitle] over
@@ -70,6 +75,7 @@ class FileGalleryLevel extends StatefulWidget {
     this.albumMenu,
     this.physics,
     this.scrollController,
+    this.statusBuilder,
     super.key,
   });
 
@@ -108,6 +114,11 @@ class FileGalleryLevel extends StatefulWidget {
   /// The grid's scroll controller, or null for its own. Not one another
   /// level's list holds: both are on screen while the level changes.
   final ScrollController? scrollController;
+
+  /// Draws a state without a grid (denied, restricted, an empty album) in
+  /// place of the picker's own; see [LibraryPicker.statusBuilder]. No grid
+  /// holds [scrollController] then, so the host's state may scroll on it.
+  final LibraryPickerStatusBuilder? statusBuilder;
 
   @override
   State<FileGalleryLevel> createState() => _FileGalleryLevelState();
@@ -177,6 +188,7 @@ class _FileGalleryLevelState extends State<FileGalleryLevel> {
       onRemoved: _selection.drop,
       physics: widget.physics,
       controller: widget.scrollController,
+      statusBuilder: widget.statusBuilder,
     ),
   );
 }

@@ -213,6 +213,7 @@ class _FileBrowserState extends State<FileBrowser> {
           :final labels,
           :final stateLabels,
           :final tokens,
+          :final statusBuilder,
         ) =>
           FileGalleryLevel(
             controller: widget.controller,
@@ -222,6 +223,7 @@ class _FileBrowserState extends State<FileBrowser> {
             stateLabels: stateLabels,
             tokens: tokens,
             physics: widget.physics,
+            statusBuilder: statusBuilder,
           ),
       };
 

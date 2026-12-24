@@ -76,6 +76,8 @@
   `LibraryPickerNotAllowed`, or `LibraryPickerEmpty` (the empty album,
   drawn in the grid's area under the header and banners). A null builder,
   or a null from it, keeps the picker's own widgets.
+- `FileGalleryLevel.statusBuilder` and `FileBrowserGallery.statusBuilder`:
+  the same for the gallery level of a file browser.
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
   can show its press feedback. The builder gets a `ViewerBarButton` (label,

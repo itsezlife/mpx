@@ -44,6 +44,7 @@ final class _Page {
   final GlobalKey<NavigatorState> navigator = GlobalKey();
   late final FileBrowserController browser;
   int closed = 0;
+  LibraryPickerStatusBuilder? statusBuilder;
 
   FileBrowserPolicy get policy => harness.policy;
 
@@ -87,6 +88,7 @@ final class _Page {
               library: library,
               labels: gridLabels,
               stateLabels: stateLabels,
+              statusBuilder: statusBuilder,
             ),
           ),
         ),
@@ -264,6 +266,20 @@ void main() {
         await page.tap(find.text('Gallery'));
         expect(tester.widget<LibraryGridCell>(_cell(2)).order, 2);
         semantics.dispose();
+      });
+
+      testWidgets("the gallery level's states are the host's where it draws "
+          'them', (tester) async {
+        final page = _Page(tester, policy)
+          ..statusBuilder = (context, status) =>
+              status is LibraryPickerDenied ? const Text('host denied') : null;
+        page.library.setAccess(LibraryAccess.denied);
+        await page.show();
+        await page.tap(find.text('Gallery'));
+        expect(find.text('host denied'), findsOneWidget);
+        page.library.setAccess(LibraryAccess.restricted);
+        await page.settle();
+        expect(find.text('Access is restricted'), findsOneWidget);
       });
 
       testWidgets('leaves with the gallery level open', (tester) async {

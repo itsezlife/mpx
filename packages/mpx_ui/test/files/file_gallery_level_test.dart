@@ -63,6 +63,7 @@ final class _Host {
     FileFilter filter = const FileFilter.any(),
     bool singleSelect = false,
     bool ownHeader = true,
+    LibraryPickerStatusBuilder? statusBuilder,
   }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
@@ -125,6 +126,7 @@ final class _Host {
                 labels: gridLabels,
                 stateLabels: stateLabels,
                 policy: grid,
+                statusBuilder: statusBuilder,
               ),
               _ => const SizedBox.expand(key: ValueKey('root')),
             },
@@ -535,6 +537,38 @@ void main() {
       await _Host.settle(tester);
       expect(_switcher, findsOneWidget);
       expect(find.byKey(const ValueKey('mpx-partial-banner')), findsOneWidget);
+    });
+
+    testWidgets('its states are the host\'s where it draws them', (
+      tester,
+    ) async {
+      LibraryPickerStatus? last;
+      final h = _Host(assets: 0, access: LibraryAccess.denied);
+      await h.pump(
+        tester,
+        statusBuilder: (context, status) {
+          last = status;
+          return Text(switch (status) {
+            LibraryPickerDenied() => 'host denied',
+            LibraryPickerRestricted() => 'host restricted',
+            LibraryPickerEmpty() => 'host empty',
+            LibraryPickerNotAllowed() => 'host not allowed',
+          });
+        },
+      );
+      await h.enter(tester);
+      expect(find.text('host denied'), findsOneWidget);
+      expect(find.text('Access to media'), findsNothing);
+      expect((last! as LibraryPickerDenied).onCamera, isNull);
+      await (last! as LibraryPickerDenied).ask();
+      expect(h.library.openSettingsCalls, 1);
+      h.library.setAccess(LibraryAccess.restricted);
+      await _Host.settle(tester);
+      expect(find.text('host restricted'), findsOneWidget);
+      h.library.setAccess(LibraryAccess.full);
+      await _Host.settle(tester);
+      expect(find.text('host empty'), findsOneWidget);
+      expect(find.text('Gallery'), findsNothing, reason: 'albums are read');
     });
   });
 }
