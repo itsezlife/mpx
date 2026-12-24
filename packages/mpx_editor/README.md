@@ -306,7 +306,9 @@ store.
 - `MediaEditor.open`: the editor in a route, one at a time per navigator
 - `EditSurface`: the editor as a widget, with the host's slots, its own prompts
   and notices, and a guarded way between tools; `EditSkin` is what draws it
-- `EditorTokens`, `EditorLabels` and `EditorMotion` for the look
+- `EditorTokens`, `EditorLabels`, `EditorGlyphs` and `EditorMotion` for the look;
+  the signs are of the Material icon font, so an app has
+  `uses-material-design: true`
 
 ## Docs
 

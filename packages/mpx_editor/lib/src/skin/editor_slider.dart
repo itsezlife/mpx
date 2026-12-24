@@ -231,10 +231,10 @@ class _EditorSliderState extends State<EditorSlider> {
                   ),
                   if (!widget.hasReadout)
                     PositionedDirectional(
-                      end: 8,
+                      end: 16,
                       top: 0,
                       bottom: 0,
-                      width: number + tokens.end - 16,
+                      width: number + tokens.end - 32,
                       child: _Number(
                         slider: widget,
                         color: widget.look.tokens.foreground,
