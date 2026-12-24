@@ -2,9 +2,20 @@
 
 ## Unreleased
 
-- An input with edits (`PreparationInput.edits`) is refused with the code
-  `unsupportedEdits`: preparation applies none yet. `CaptureFailed` carries
-  a `code`, `unreadable` unless given.
+- Edited videos on iOS and macOS: `MediaPreparer` applies
+  `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
+  quarter turns, mirror and the overlay image are applied, HDR is reduced to
+  SDR, and the thumbnail is of the result. When no pixel changes the samples
+  are copied. Elsewhere, and for colour changes, a cutout or moving content,
+  the item fails with `unsupportedEdits`; with `missingFile` when a file of
+  the edits is gone.
+- `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
+  edits. `TranscodeRequest` takes `edits`, and its `preset` may be null: the
+  source's own size and bitrate. `SourceVideo` has a `frameRate`.
+- `CaptureFailed` carries a `code`, `unreadable` unless given.
+- Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
+  `TranscodePlan`s, and `TranscoderContract` checks edits
+  (`TranscoderHarness.appliesEdits`).
 - The camera follows the interface's orientation for the whole session.
   On Android the preview's target rotation used to be fixed when the camera
   bound, so a camera opened in landscape stayed landscape after the phone

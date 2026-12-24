@@ -66,6 +66,33 @@ policy offers (`policy.offeredPresets(source)`) and its default
 user's choice); `PreparationIntent.file()` keeps the bytes and makes a
 thumbnail only.
 
+### Edited videos
+
+A video with `PreparationInput.edits` (an edit recipe, its overlay image and
+the export settings, `mpx_core`) comes out with them applied, in the pass that
+compresses it, on iOS and macOS:
+
+```dart
+final job = preparer.prepare(
+  PreparationInput(path, edits: edits),
+  const PreparationIntent.video(preset: CompressionPreset.medium),
+  policy,
+);
+```
+
+- The step is `edits.settings.videoStep`, then the intent's preset, then the
+  source's own size and bitrate.
+- Applied: trim, mute, crop, free angle, quarter turns, mirror, the overlay.
+  The result is SDR, at no more than 59 frames a second.
+- When only the trim or the sound changes and the H.264 source fits the step,
+  its samples are copied. A copied trim keeps the frames from the key frame
+  before its start, hidden by the file's edit list: they are not shown, but
+  they are in the file.
+- Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
+  never sent without them: any on Android, Windows, Linux and the web; colour
+  changes, a cutout and moving content everywhere.
+- The recipe's cover is a still of its own and is left to the host.
+
 A host that hands preparation to a user such as a publish job passes
 `CaptureMediaPreparation(preparer: preparer, policy: policy)`, which is
 `mpx_core`'s `MediaPreparation`: the limits then hold for every caller, and

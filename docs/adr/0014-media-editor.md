@@ -55,7 +55,8 @@ Packages and edges are in ADR 0001 (the media editor amendment).
 | `VideoEffectChain` | `mpx_player` | In place for the player's life, only its value changes; `AdjustSupport` says what it draws; a paused picture need not follow. |
 | `SubjectSegmenter` | `mpx_segmentation`, or a host | One mask within its bounds per subject; no subject is an empty result. |
 
-The transcode plan is not here: `mpx_capture` builds it from the edits.
+The transcode plan is not here: `mpx_capture` builds it from the edits
+(`TranscodePlan`, ADR 0007).
 
 ### Provisional
 

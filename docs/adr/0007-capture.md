@@ -29,7 +29,7 @@ Our FFmpeg build is decode-only under LGPL.
 | In v1 | Not in v1 |
 | --- | --- |
 | Compression before send, and still preparation (ADR 0011) | In-app camera for regular photo and video (moved into v1 by ADR 0011) |
-| Round video messages | Pre-send editor (trim, crop, filters) |
+| Round video messages | Pre-send editor (trim, crop, filters; added by ADR 0014) |
 | Progress and cancel | Upload while recording or converting (`mpx_transfer`'s API admits it; it switches on once a writer emits a growing output, ADR 0012) |
 
 ### Preset table (the shared contract)
@@ -164,6 +164,20 @@ native AAC, which stays LGPL.
   platform `MediaMuxer`, both non-fragmented. Every v1 writer changes the
   head of the file at the end, so `headerRewritten` is set on every output;
   the field stays for a later fragmented or growing-file writer.
+- **Edited videos** (ADR 0014) run the same path. `TranscodePlan` is the
+  compression plan and what the recipe changes, built in Dart and sent flat;
+  its wire form and the order a native side applies it in are documented on
+  `TranscodePlanEncoder`. Edits no export draws yet (colour, cutout, moving
+  content) are refused while the plan is built, and `PlatformTranscoder`
+  refuses every edit on a platform whose native side does not read them.
+- Samples are copied when nothing changes a pixel and the source is H.264 at
+  or under the step. On Apple a copied trim starts on its exact frame through
+  an edit list; the frames back to the key frame before stay in the file.
+- Apple draws edited frames with one compositor and one Metal pass
+  (`VideoEditCompositor`), compiled from source at first use because a
+  statically linked pod has no Metal library. iOS refuses GPU work in the
+  background, so an edited export fails there when the app leaves the
+  foreground.
 - Round video values arrive as a `RoundVideoConfig` the host builds (from
   its server or the defaults).
 - macOS: the first camera counts as front, a second as back; permissions
