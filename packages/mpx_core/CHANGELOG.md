@@ -12,6 +12,11 @@
   newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
   what the user chose about the file, `OutputSpec` what the host wants of an
   exported still.
+- `AnimationEncoder.encodeAnimation`: the seam through which rendered frames
+  become an animated file with transparency (WebM), held to a limit of bytes.
+  Optional: `isAvailable` says whether there is an encoder.
+  `FakeAnimationEncoder` and `AnimationEncoderContract` in `testing.dart`.
+  `FrameLoopIndex` reads a frame loop one frame at a time.
 - `VideoExcerpts`: the seam through which an editor sees a range of a video as
   its export would look. `FakeVideoExcerpts` and `VideoExcerptsContract` in
   `testing.dart`.

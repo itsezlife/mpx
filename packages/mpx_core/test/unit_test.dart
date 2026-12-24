@@ -74,6 +74,7 @@ import 'pipeline/pipeline_orchestration_test.dart'
 import 'pipeline/pipeline_preview_test.dart' as pipeline_preview_test;
 import 'pipeline/pipeline_release_test.dart' as pipeline_release_test;
 import 'pipeline/pipeline_resolver_test.dart' as pipeline_resolver_test;
+import 'pixels/fake_animation_encoder_test.dart' as fake_animation_encoder_test;
 import 'pixels/fake_pixel_encoder_test.dart' as fake_pixel_encoder_test;
 import 'placeholder/mini_thumbnail_test.dart' as mini_thumbnail_test;
 import 'placeholder/radial_progress_test.dart' as radial_progress_test;
@@ -247,6 +248,7 @@ void main() {
   group('fake_tracked_transfers_test', fake_tracked_transfers_test.main);
   group('tracked_download_test', tracked_download_test.main);
   group('adjust_support_test', adjust_support_test.main);
+  group('fake_animation_encoder_test', fake_animation_encoder_test.main);
   group('fake_pixel_encoder_test', fake_pixel_encoder_test.main);
   group('preparation_edits_test', preparation_edits_test.main);
   group('video_output_test', video_output_test.main);
