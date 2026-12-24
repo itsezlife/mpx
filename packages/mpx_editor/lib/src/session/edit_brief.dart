@@ -43,8 +43,8 @@ final class EditBrief {
   /// Whether finishing without a change still makes a result.
   final bool alwaysResult;
 
-  /// The longest side in pixels a photo is shown at while it is edited, and a
-  /// video's overlay is drawn at.
+  /// The longest side in pixels a photo and the frame a video stands on are
+  /// shown at while they are edited, and a video's overlay is drawn at.
   final int workingSide;
 
   /// The bounds of a video.

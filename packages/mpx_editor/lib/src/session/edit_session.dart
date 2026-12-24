@@ -161,8 +161,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
   /// Anything but [RestoredRecipe$Ready] is worth a word to the user.
   RestoredRecipe? get restored => _restored;
 
-  /// The picture with the edit, for the canvas; null while loading and for a
-  /// video, which its surface shows.
+  /// The picture with the edit, for the canvas; null while loading. A video's
+  /// lies over the picture of its surface (`EditPreview$Video`).
   EditPreview? get preview => _preview;
 
   /// The crop. Throws a [StateError] before the session is [loaded], as the
@@ -264,10 +264,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
           preview.dispose();
           return null;
         }
-        _preview = preview;
-        // Its first picture has the stickers and photos of the saved edit.
-        await _Wait.until(preview, () => preview.isSettled);
-        return preview.recipe;
+        return _open(preview);
       case EditItem$Video(:final surface, :final source):
         final state = surface.state;
         await _Wait.until(
@@ -280,14 +277,31 @@ final class EditSession implements ValueListenable<EditSessionState> {
             detail: code,
           );
         }
-        return saved ??
-            EditRecipe(
-              source: RecipeSource(
-                source.dimensions,
-                duration: source.duration,
-              ),
-            );
+        if (!_isLoading) return null;
+        return _open(
+          EditPreview.video(
+            surface,
+            recipe:
+                saved ??
+                EditRecipe(
+                  source: RecipeSource(
+                    source.dimensions,
+                    duration: source.duration,
+                  ),
+                ),
+            maxSide: brief.workingSide,
+            content: _content,
+          ),
+        );
     }
+  }
+
+  // Its first picture has the stickers and photos of the saved edit, and a
+  // paused video its colours.
+  Future<EditRecipe> _open(EditPreview preview) async {
+    _preview = preview;
+    await _Wait.until(preview, () => preview.isSettled);
+    return preview.recipe;
   }
 
   void _start(
@@ -306,8 +320,11 @@ final class EditSession implements ValueListenable<EditSessionState> {
       textLook: textLook,
       suggestedAngle: suggestedAngle,
       picture: switch (_preview) {
-        final preview? => _SessionCutoutPicture(preview, addAsset),
-        null => null,
+        final EditPreview$Photo preview => _SessionCutoutPicture(
+          preview,
+          addAsset,
+        ),
+        EditPreview$Video() || null => null,
       },
     );
     // What the brief fixes (the frame, a video's length) is on the item from
@@ -380,9 +397,8 @@ final class EditSession implements ValueListenable<EditSessionState> {
       recipe = engine.onto(recipe);
     }
     _recipe.value = recipe;
-    _preview
-      ?..recipe = engines.shown(recipe)
-      ..ghost = engines.ghost;
+    final preview = _preview?..recipe = engines.shown(recipe);
+    if (preview is EditPreview$Photo) preview.ghost = engines.ghost;
     _isApplying = true;
     engines.tellVideo(recipe);
     _isApplying = false;
@@ -931,7 +947,7 @@ final class _Engines {
 final class _SessionCutoutPicture implements CutoutPicture {
   const _SessionCutoutPicture(this._preview, this._addAsset);
 
-  final EditPreview _preview;
+  final EditPreview$Photo _preview;
   final RecipeAssetId Function(Uint8List bytes) _addAsset;
 
   @override

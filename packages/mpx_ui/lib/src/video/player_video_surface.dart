@@ -64,6 +64,7 @@ final class PlayerVideoSurface implements VideoSurface {
   final ValueNotifier<VideoSurfaceState> _state = ValueNotifier(
     const VideoSurfaceState.loading(),
   );
+  final ValueNotifier<Duration?> _standingAt = ValueNotifier(null);
   VideoTrim? _loop;
   Timer? _atLoopEnd;
   bool _released = false;
@@ -93,6 +94,9 @@ final class PlayerVideoSurface implements VideoSurface {
       _ => position,
     };
   }
+
+  @override
+  ValueListenable<Duration?> get standingAt => _standingAt;
 
   /// Null unless it was asked for and the platform's player has one.
   @override
@@ -224,6 +228,7 @@ final class PlayerVideoSurface implements VideoSurface {
     final size = player.displaySize;
     final duration = player.duration;
     final wasOpen = _state.value is VideoSurfaceState$Ready;
+    _standingAt.value = effects == null ? null : player.standingAt;
     if (player.phase == PlayerPhase.failed) {
       _atLoopEnd?.cancel();
       _state.value = VideoSurfaceState.failed(_codeOf(player.error));

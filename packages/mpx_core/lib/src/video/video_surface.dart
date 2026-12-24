@@ -27,6 +27,18 @@ abstract interface class VideoSurface {
   /// moves on every frame and is never pushed.
   Duration get position;
 
+  /// The time of the frame the moving picture stands still on; null while
+  /// frames follow one another, before the first one, and where the surface
+  /// cannot tell. One with [effects] always can.
+  ///
+  /// It is about the picture, not the commands: after [play] or [seekTo] it
+  /// stays until the picture has another frame, and a paused video has it once
+  /// its last frame is there. So a picture drawn over this one from
+  /// [frames]' frame of the same time can cover it for as long as the value
+  /// holds, and neither the time nor the colours jump when it comes and goes.
+  /// [position] is not exact enough for that.
+  ValueListenable<Duration?> get standingAt;
+
   /// The colour changes drawn into the moving picture, or null where the
   /// player has none.
   VideoEffectChain? get effects;

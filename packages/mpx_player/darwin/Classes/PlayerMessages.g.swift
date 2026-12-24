@@ -502,6 +502,14 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
   var error: String? = nil
   /// The video MIME type whose decoder failed, when that was the cause.
   var failedCodec: String? = nil
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  var standingAtUs: Int64? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -521,6 +529,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
     let textureId: Int64? = nilOrValue(pigeonVar_list[12])
     let error: String? = nilOrValue(pigeonVar_list[13])
     let failedCodec: String? = nilOrValue(pigeonVar_list[14])
+    let standingAtUs: Int64? = nilOrValue(pigeonVar_list[15])
 
     return NativePlayerSnapshot(
       playerId: playerId,
@@ -537,7 +546,8 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
       height: height,
       textureId: textureId,
       error: error,
-      failedCodec: failedCodec
+      failedCodec: failedCodec,
+      standingAtUs: standingAtUs
     )
   }
   func toList() -> [Any?] {
@@ -557,13 +567,14 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
       textureId,
       error,
       failedCodec,
+      standingAtUs,
     ]
   }
   static func == (lhs: NativePlayerSnapshot, rhs: NativePlayerSnapshot) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && PlayerMessagesPigeonInternal.deepEquals(lhs.phase, rhs.phase) && PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.sampledAtUs, rhs.sampledAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.advancing, rhs.advancing) && PlayerMessagesPigeonInternal.deepEquals(lhs.quarterTurns, rhs.quarterTurns) && PlayerMessagesPigeonInternal.deepEquals(lhs.firstFrameRendered, rhs.firstFrameRendered) && PlayerMessagesPigeonInternal.deepEquals(lhs.buffered, rhs.buffered) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.durationUs, rhs.durationUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.width, rhs.width) && PlayerMessagesPigeonInternal.deepEquals(lhs.height, rhs.height) && PlayerMessagesPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && PlayerMessagesPigeonInternal.deepEquals(lhs.error, rhs.error) && PlayerMessagesPigeonInternal.deepEquals(lhs.failedCodec, rhs.failedCodec)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && PlayerMessagesPigeonInternal.deepEquals(lhs.phase, rhs.phase) && PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.sampledAtUs, rhs.sampledAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.advancing, rhs.advancing) && PlayerMessagesPigeonInternal.deepEquals(lhs.quarterTurns, rhs.quarterTurns) && PlayerMessagesPigeonInternal.deepEquals(lhs.firstFrameRendered, rhs.firstFrameRendered) && PlayerMessagesPigeonInternal.deepEquals(lhs.buffered, rhs.buffered) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.durationUs, rhs.durationUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.width, rhs.width) && PlayerMessagesPigeonInternal.deepEquals(lhs.height, rhs.height) && PlayerMessagesPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && PlayerMessagesPigeonInternal.deepEquals(lhs.error, rhs.error) && PlayerMessagesPigeonInternal.deepEquals(lhs.failedCodec, rhs.failedCodec) && PlayerMessagesPigeonInternal.deepEquals(lhs.standingAtUs, rhs.standingAtUs)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -583,10 +594,11 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: textureId, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: error, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: failedCodec, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: standingAtUs, hasher: &hasher)
   }
 
   public var description: String {
-    return "NativePlayerSnapshot(playerId: \(String(describing: playerId)), phase: \(String(describing: phase)), positionUs: \(String(describing: positionUs)), sampledAtUs: \(String(describing: sampledAtUs)), advancing: \(String(describing: advancing)), quarterTurns: \(String(describing: quarterTurns)), firstFrameRendered: \(String(describing: firstFrameRendered)), buffered: \(String(describing: buffered)), seekId: \(String(describing: seekId)), durationUs: \(String(describing: durationUs)), width: \(String(describing: width)), height: \(String(describing: height)), textureId: \(String(describing: textureId)), error: \(String(describing: error)), failedCodec: \(String(describing: failedCodec)))"
+    return "NativePlayerSnapshot(playerId: \(String(describing: playerId)), phase: \(String(describing: phase)), positionUs: \(String(describing: positionUs)), sampledAtUs: \(String(describing: sampledAtUs)), advancing: \(String(describing: advancing)), quarterTurns: \(String(describing: quarterTurns)), firstFrameRendered: \(String(describing: firstFrameRendered)), buffered: \(String(describing: buffered)), seekId: \(String(describing: seekId)), durationUs: \(String(describing: durationUs)), width: \(String(describing: width)), height: \(String(describing: height)), textureId: \(String(describing: textureId)), error: \(String(describing: error)), failedCodec: \(String(describing: failedCodec)), standingAtUs: \(String(describing: standingAtUs)))"
   }
 }
 

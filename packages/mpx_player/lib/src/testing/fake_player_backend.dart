@@ -215,15 +215,36 @@ final class FakePlayerEngine implements PlayerEngine {
         firstFrameRendered: _backend.autoFirstFrame,
       ),
     );
+    _land();
   }
 
   /// Shows the first frame in the texture of a ready engine.
   void renderFirstFrame() {
     if (_disposed || !_state.value.holdsEngine) return;
     _emit(_state.value.copyWith(firstFrameRendered: true));
+    _land();
   }
 
   static const Duration _ahead = Duration(seconds: 5);
+
+  /// How long a frame shows: the frame readers'.
+  static const Duration _frame = Duration(milliseconds: 40);
+
+  // The texture has the frame of the playhead. Only a chain's engine tells.
+  void _land() {
+    final state = _state.value;
+    if (!hasEffects || !state.firstFrameRendered) return;
+    final moves = state.playing && state.phase != PlayerPhase.ended;
+    final last = _clamp(_backend.duration) - _frame;
+    final at = _position > last ? last : _position;
+    _emit(
+      state.copyWith(
+        standingAt: () => moves
+            ? null
+            : _frame * (at.inMicroseconds ~/ _frame.inMicroseconds),
+      ),
+    );
+  }
 
   /// Ends a preparation, or playback, with [error].
   void fail(Object error) {
@@ -264,6 +285,7 @@ final class FakePlayerEngine implements PlayerEngine {
       _position = duration;
       _emit(current.copyWith(phase: PlayerPhase.ended));
     }
+    _land();
   }
 
   @override
@@ -282,6 +304,7 @@ final class FakePlayerEngine implements PlayerEngine {
   void pause() {
     if (_disposed) return;
     _emit(_state.value.copyWith(playing: false));
+    _land();
   }
 
   @override
@@ -296,6 +319,7 @@ final class FakePlayerEngine implements PlayerEngine {
     if (phase == PlayerPhase.ended && _position < (_state.value.duration!)) {
       _emit(_state.value.copyWith(phase: PlayerPhase.ready));
     }
+    if (!_state.value.playing) _land();
   }
 
   @override

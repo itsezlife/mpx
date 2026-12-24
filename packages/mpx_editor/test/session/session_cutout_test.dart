@@ -158,7 +158,7 @@ void main() {
     await driver.findSubject();
     await driver.cut();
     driver.cutout.toggleOutline();
-    final preview = driver.session.preview!;
+    final preview = driver.session.preview! as EditPreview$Photo;
     expect(preview.recipe.cutout!.outline, 0.5);
     expect(preview.ghost, 0);
 

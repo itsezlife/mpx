@@ -230,6 +230,44 @@ abstract final class VideoSurfaceContract {
         expect(surface.position, Duration.zero);
       });
 
+      test('one with effects tells which frame its picture stands on, until '
+          'it has another', () async {
+        if (surface.effects == null) return markTestSkipped('has no effects');
+        await ready();
+        final standing = surface.standingAt;
+        // A frame no longer than a tenth of a second.
+        bool isOn(Duration position) => switch (standing.value) {
+          final at? =>
+            at <= position + harness.tolerance &&
+                at > position - const Duration(milliseconds: 100),
+          null => false,
+        };
+        await until(() => isOn(Duration.zero), 'the first frame');
+
+        surface.seekTo(const Duration(seconds: 3));
+        await until(() => isOn(const Duration(seconds: 3)), 'the frame sought');
+
+        surface.play();
+        await until(() => standing.value == null, 'moving frames');
+        surface.pause();
+        await until(() => standing.value != null, 'the frame it stopped at');
+        final stopped = standing.value!;
+        expect(stopped, greaterThanOrEqualTo(const Duration(seconds: 3)));
+        final frame = await surface.frames.frameAt(stopped, maxSide: 16);
+        addTearDown(frame!.dispose);
+        expect(
+          (frame.time - stopped).abs(),
+          lessThanOrEqualTo(const Duration(milliseconds: 1)),
+          reason: 'the time is the start of its frame',
+        );
+
+        // A seek to where it is changes no frame.
+        surface.seekTo(stopped);
+        await harness.settle();
+        await harness.settle();
+        expect(standing.value, stopped);
+      });
+
       test('fails, not playing, on what does not play', () async {
         final unplayable = harness.unplayable;
         if (unplayable == null) return markTestSkipped('nothing unplayable');

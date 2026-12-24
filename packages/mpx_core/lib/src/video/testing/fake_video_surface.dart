@@ -12,6 +12,9 @@ import 'package:mpx_core/src/video/video_surface.dart';
 /// playhead with [advance].
 ///
 /// Without `autoReady` it stays loading until [open] or [fail].
+///
+/// Its picture has the frame of the playhead at once; with [holdsPicture] it
+/// is behind, as a player's is, until [land].
 final class FakeVideoSurface implements VideoSurface {
   /// Creates the surface of a video of [size] and [duration]. It draws no
   /// colour changes when [effects] is null.
@@ -20,6 +23,7 @@ final class FakeVideoSurface implements VideoSurface {
     this.duration = const Duration(seconds: 60),
     bool autoReady = true,
     this.effects,
+    this.picture = const ColoredBox(color: Color(0xFF336699)),
   }) : frames = FakeVideoFrameReader(size: size, duration: duration) {
     if (autoReady) scheduleMicrotask(open);
   }
@@ -29,6 +33,9 @@ final class FakeVideoSurface implements VideoSurface {
 
   /// The length it opens with.
   final Duration duration;
+
+  /// What it shows for every frame.
+  final Widget picture;
 
   @override
   final FakeVideoEffectChain? effects;
@@ -46,6 +53,11 @@ final class FakeVideoSurface implements VideoSurface {
   Duration _position = Duration.zero;
   VideoTrim? _loop;
 
+  final ValueNotifier<Duration?> _standingAt = ValueNotifier(null);
+
+  /// Whether a frame waits for [land] to be in the picture.
+  bool holdsPicture = false;
+
   /// Every position asked for with [seekTo], as asked.
   final List<Duration> seeks = [];
 
@@ -62,6 +74,9 @@ final class FakeVideoSurface implements VideoSurface {
   @override
   Duration get position => _position;
 
+  @override
+  ValueListenable<Duration?> get standingAt => _standingAt;
+
   // --- The test's side -------------------------------------------------------
 
   /// Ends loading: ready, with what was asked meanwhile applied.
@@ -71,7 +86,15 @@ final class FakeVideoSurface implements VideoSurface {
     _loop = _fitted(_loop);
     _position = _clamped(_position);
     _state.value = VideoSurfaceState.ready(size: size, duration: duration);
+    if (!holdsPicture) land();
     if (playing) play();
+  }
+
+  /// The picture has the frame of the playhead now: the one it stands on when
+  /// paused, one of many while it plays.
+  void land() {
+    if (_released || _state.value is! VideoSurfaceState$Ready) return;
+    _standingAt.value = _state.value.playing ? null : frames.timeAt(_position);
   }
 
   /// The video cannot play, because of [code].
@@ -87,6 +110,7 @@ final class FakeVideoSurface implements VideoSurface {
     final into = (_position - start + elapsed).inMicroseconds;
     _position =
         start + Duration(microseconds: into % (end - start).inMicroseconds);
+    if (!holdsPicture) land();
   }
 
   /// Releases the surface, as whoever made it would.
@@ -119,6 +143,7 @@ final class FakeVideoSurface implements VideoSurface {
         _state.value = const VideoSurfaceState.loading();
       case VideoSurfaceState$Ready():
         _setPlaying(false);
+        if (!holdsPicture) land();
       case VideoSurfaceState$Failed():
     }
   }
@@ -133,7 +158,10 @@ final class FakeVideoSurface implements VideoSurface {
         _position = position;
       case VideoSurfaceState$Ready(:final playing):
         _position = _clamped(position);
-        if (!playing) return;
+        if (!playing) {
+          if (!holdsPicture) land();
+          return;
+        }
         final (start, end) = _range;
         if (_position < start) _position = start;
         if (_position > end) _position = end;
@@ -160,10 +188,8 @@ final class FakeVideoSurface implements VideoSurface {
   }
 
   @override
-  Widget buildPicture(BuildContext context) => const SizedBox.expand(
-    key: pictureKey,
-    child: ColoredBox(color: Color(0xFF336699)),
-  );
+  Widget buildPicture(BuildContext context) =>
+      SizedBox.expand(key: pictureKey, child: picture);
 
   (Duration, Duration) get _range => switch (_loop) {
     VideoTrim(:final start, :final end) => (start, end),

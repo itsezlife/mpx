@@ -8,6 +8,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color_samples.dart';
 import 'package:mpx_editor/src/render/canvas/canvas_recognizer.dart';
 import 'package:mpx_editor/src/render/canvas/edit_canvas_controller.dart';
+import 'package:mpx_editor/src/render/canvas/video_layer.dart';
 import 'package:mpx_editor/src/render/edit_preview.dart';
 
 /// The canvas: shows a [preview] and feeds fingers, a mouse and a trackpad to
@@ -45,7 +46,8 @@ class EditCanvas extends StatefulWidget {
   final Widget? overlay;
 
   /// The canvas's pixels as [controller] shows [preview] now, for an
-  /// `Eyedropper` laid over it: the picture with every edit, over black.
+  /// `Eyedropper` laid over it: the picture with every edit, over black. Not
+  /// for a video, whose moving picture is not read.
   /// [pixelRatio] is how many there are to a logical pixel; null while the
   /// canvas is not laid out.
   static Future<ColorSamples?> samplesOf({
@@ -225,13 +227,22 @@ class _EditCanvasState extends State<EditCanvas>
                 },
                 child: RepaintBoundary(
                   child: CustomPaint(
-                    painter: _PicturePainter(
+                    foregroundPainter: _PicturePainter(
                       controller: _canvas,
                       preview: widget.preview,
                       padding: widget.padding,
                       clip: widget.clip,
                     ),
                     size: Size.infinite,
+                    child: switch (widget.preview) {
+                      EditPreview$Photo() => null,
+                      final EditPreview$Video preview => VideoLayer(
+                        controller: _canvas,
+                        preview: preview,
+                        padding: widget.padding,
+                        clip: widget.clip,
+                      ),
+                    },
                   ),
                 ),
               ),

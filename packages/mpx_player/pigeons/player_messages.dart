@@ -145,6 +145,7 @@ class NativePlayerSnapshot {
     this.textureId,
     this.error,
     this.failedCodec,
+    this.standingAtUs,
   });
 
   int playerId;
@@ -179,6 +180,15 @@ class NativePlayerSnapshot {
 
   /// The video MIME type whose decoder failed, when that was the cause.
   String? failedCodec;
+
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  int? standingAtUs;
 }
 
 /// How a request takes the platform's sound; see `PlayerAudioFocus`.

@@ -53,6 +53,10 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private let hasEffects: Bool
   private var tone: MpxVideoTone?
   private var drawing: MpxVideoDrawing?
+  // Whether frames drawn ahead may have an older tone, and the seek that has
+  // them drawn again.
+  private var toneChanged = false
+  private var freshSeek: Int64?
 
   // Settings the host asked for.
   private var playing: Bool
@@ -67,6 +71,8 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private var startAtUs: Int64
   private var seekId: Int64
   private var latestSeek: Int64 = 0
+  // Where the latest seek goes, until it is there.
+  private var seekTarget: Int64?
   private var disposed = false
 
   // The newest frame, handed to the engine's raster thread.
@@ -75,6 +81,11 @@ final class MpxPlayer: NSObject, FlutterTexture {
   // Display-link ticks left before an idle (paused) player stops looking
   // for frames: a seek or a pause still has a frame to show.
   private var idleTicks = 0
+  // The time of the newest frame, and whether the texture stands still on it:
+  // a paused player's does from the first tick that finds no other frame. A
+  // player with effects only.
+  private var frameUs: Int64?
+  private var standing = false
 
   private var observations: [NSKeyValueObservation] = []
   private var timeObserver: Any?
@@ -156,10 +167,26 @@ final class MpxPlayer: NSObject, FlutterTexture {
       ended = false
       performSeek(toUs: 0, id: nil)
     }
-    player.rate = Float(speed)
+    if !dropFramesAhead() { player.rate = Float(speed) }
     wake()
     report(snapshot())
   }
+
+  // AVFoundation composes frames about a third of a second ahead, and those of
+  // a paused player are drawn already when its tone changes: played on, they
+  // would show the older one. Only a seek has them drawn again, so the player
+  // is sought to the frame it stands on and starts from there. Whether it
+  // waits for that.
+  private func dropFramesAhead() -> Bool {
+    if toneChanged {
+      let at = standing ? frameUs : nil
+      performSeek(toUs: seekTarget ?? at ?? playheadUs, id: nil)
+      freshSeek = latestSeek
+    }
+    return waitsForFrames
+  }
+
+  private var waitsForFrames: Bool { seekTarget != nil && freshSeek == latestSeek }
 
   // From the first play on, the item buffers as AVPlayer chooses.
   private func liftPreparedBuffer() {
@@ -190,7 +217,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
   func setSpeed(_ value: Double) {
     MpxPlayerLog.debug("player \(id) speed \(value)")
     speed = value
-    if prepared && playing && failure == nil { player.rate = Float(value) }
+    if prepared && playing && failure == nil && !waitsForFrames { player.rate = Float(value) }
     report(snapshot())
   }
 
@@ -213,6 +240,14 @@ final class MpxPlayer: NSObject, FlutterTexture {
         try MpxVideoTone(values: $0.values.data, curves: $0.curves?.data)
       }
       drawing?.tone = tone
+      toneChanged = true
+      // Told to play a moment ago, it still stands: what comes next must not
+      // be of the older tone.
+      if playing && prepared && !ended && failure == nil && (standing || waitsForFrames) {
+        player.rate = 0
+        if !dropFramesAhead() { player.rate = Float(speed) }
+        wake()
+      }
     } catch {
       NSLog("mpx_player: player %lld cannot draw a tone: %@", id, error.localizedDescription)
     }
@@ -253,6 +288,9 @@ final class MpxPlayer: NSObject, FlutterTexture {
     if target < duration { ended = false }
     latestSeek += 1
     let mine = latestSeek
+    seekTarget = target
+    // What is drawn from here on has the tone of now.
+    toneChanged = false
     player.seek(
       to: CMTime(value: target, timescale: 1_000_000), toleranceBefore: .zero,
       toleranceAfter: .zero
@@ -260,7 +298,9 @@ final class MpxPlayer: NSObject, FlutterTexture {
       DispatchQueue.main.async {
         guard let self, !self.disposed else { return }
         // A newer seek replaced this one; its own completion reports.
-        guard finished, mine == self.latestSeek else { return }
+        guard mine == self.latestSeek else { return }
+        self.seekTarget = nil
+        guard finished else { return }
         if let id { self.seekId = max(self.seekId, id) }
         if self.playing && !self.ended { self.player.rate = Float(self.speed) }
         self.wake()
@@ -359,9 +399,12 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private func tick() {
     guard !disposed else { return }
     let now = output.itemTime(forHostTime: CACurrentMediaTime())
-    if output.hasNewPixelBuffer(forItemTime: now),
-      let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil)
-    {
+    var shownAt = CMTime.invalid
+    var hasNews = false
+    let buffer =
+      !waitsForFrames && output.hasNewPixelBuffer(forItemTime: now)
+      ? output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: &shownAt) : nil
+    if let buffer {
       frameLock.lock()
       frame = buffer
       frameLock.unlock()
@@ -369,13 +412,39 @@ final class MpxPlayer: NSObject, FlutterTexture {
       if !firstFrame {
         MpxPlayerTrace.mark("first-frame", id)
         firstFrame = true
-        report(snapshot())
+        hasNews = true
       }
     }
+    if hasEffects { hasNews = follow(frameAt: buffer == nil ? nil : shownAt) || hasNews }
+    if hasNews { report(snapshot()) }
     if player.timeControlStatus == .paused {
       idleTicks -= 1
       if idleTicks <= 0 { link.stop() }
     }
+  }
+
+  // Takes the time of a new frame, or nil when this tick found none. Returns
+  // whether Dart is to be told: where a paused player's texture stands, and
+  // that a playing one's moves again, not each frame in between.
+  private func follow(frameAt time: CMTime?) -> Bool {
+    let moves = playing && !ended
+    guard let time else {
+      if moves || standing || frameUs == nil { return false }
+      standing = true
+      return true
+    }
+    let shown = time.isNumeric ? time : player.currentTime()
+    // Rounded up: a time cut to the microsecond below names the frame before.
+    frameUs =
+      CMTimeConvertScale(
+        shown, timescale: 1_000_000, method: .roundTowardPositiveInfinity
+      ).value
+    if moves {
+      defer { standing = false }
+      return standing
+    }
+    // Of a texture that moved until now this may not be the last frame.
+    return standing
   }
 
   // Bakes the track's rotation into the frames through a video composition,
@@ -445,6 +514,13 @@ final class MpxPlayer: NSObject, FlutterTexture {
       .value
   }
 
+  private var playheadUs: Int64 {
+    let time = player.currentTime()
+    guard time.isNumeric else { return 0 }
+    return max(
+      0, CMTimeConvertScale(time, timescale: 1_000_000, method: .roundHalfAwayFromZero).value)
+  }
+
   private func snapshot() -> NativePlayerSnapshot {
     let phase: NativePlayerPhase
     if failure != nil {
@@ -464,11 +540,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     } else if ended, let durationUs {
       positionUs = durationUs
     } else {
-      let time = player.currentTime()
-      positionUs =
-        time.isNumeric
-        ? max(0, CMTimeConvertScale(time, timescale: 1_000_000, method: .roundHalfAwayFromZero).value)
-        : 0
+      positionUs = playheadUs
     }
     var buffered: [Int64] = []
     for value in item.loadedTimeRanges {
@@ -494,7 +566,8 @@ final class MpxPlayer: NSObject, FlutterTexture {
       height: size.height > 0 && !failed ? Int64(size.height) : nil,
       textureId: failed ? nil : textureId,
       error: failure,
-      failedCodec: nil
+      failedCodec: nil,
+      standingAtUs: standing && !failed ? frameUs : nil
     )
   }
 }

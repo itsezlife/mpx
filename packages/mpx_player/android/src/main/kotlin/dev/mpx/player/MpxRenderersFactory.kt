@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper
 import androidx.media3.exoplayer.video.VideoFrameReleaseControl
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 import androidx.media3.exoplayer.video.VideoSink
+import java.nio.ByteBuffer
 
 /**
  * ExoPlayer's renderers, with a video renderer that asks the decoder to
@@ -38,13 +39,12 @@ import androidx.media3.exoplayer.video.VideoSink
  * for an SDR transfer; one that cannot ignores the key, and below API 31 HDR
  * shows SDR-clipped.
  *
- * With [chained] the video renderer is one for a player with an
- * [EffectChain].
+ * With a [chain] the video renderer is one for a player that has it.
  */
 @UnstableApi
 internal class MpxRenderersFactory(
     context: Context,
-    private val chained: Boolean = false,
+    private val chain: EffectChain? = null,
 ) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
@@ -56,16 +56,27 @@ internal class MpxRenderersFactory(
         allowedVideoJoiningTimeMs: Long,
         out: ArrayList<Renderer>,
     ) {
-        val create = if (chained) ::ChainedVideoRenderer else ::SdrVideoRenderer
         out.add(
-            create(
-                context,
-                mediaCodecSelector,
-                allowedVideoJoiningTimeMs,
-                enableDecoderFallback,
-                eventHandler,
-                eventListener,
-            ),
+            if (chain == null) {
+                SdrVideoRenderer(
+                    context,
+                    mediaCodecSelector,
+                    allowedVideoJoiningTimeMs,
+                    enableDecoderFallback,
+                    eventHandler,
+                    eventListener,
+                )
+            } else {
+                ChainedVideoRenderer(
+                    chain.times,
+                    context,
+                    mediaCodecSelector,
+                    allowedVideoJoiningTimeMs,
+                    enableDecoderFallback,
+                    eventHandler,
+                    eventListener,
+                )
+            },
         )
     }
 }
@@ -124,6 +135,7 @@ private open class SdrVideoRenderer(
  */
 @UnstableApi
 private class ChainedVideoRenderer(
+    private val times: FrameTimes,
     context: Context,
     selector: MediaCodecSelector,
     joiningTimeMs: Long,
@@ -142,6 +154,40 @@ private class ChainedVideoRenderer(
             setRequestOpenGlToneMapping(chainToneMaps)
             setIsInputSdrToneMapped(!chainToneMaps)
         }
+
+    // The chain names a frame by a time counted from where playback began, and
+    // only here are that and the frame's own time both known.
+    override fun processOutputBuffer(
+        positionUs: Long,
+        elapsedRealtimeUs: Long,
+        codec: MediaCodecAdapter?,
+        buffer: ByteBuffer?,
+        bufferIndex: Int,
+        bufferFlags: Int,
+        sampleCount: Int,
+        bufferPresentationTimeUs: Long,
+        isDecodeOnlyBuffer: Boolean,
+        isLastBuffer: Boolean,
+        format: Format,
+    ): Boolean {
+        times.enter(
+            chainUs = bufferPresentationTimeUs + bufferTimestampAdjustmentUs,
+            mediaUs = bufferPresentationTimeUs - outputStreamOffsetUs,
+        )
+        return super.processOutputBuffer(
+            positionUs,
+            elapsedRealtimeUs,
+            codec,
+            buffer,
+            bufferIndex,
+            bufferFlags,
+            sampleCount,
+            bufferPresentationTimeUs,
+            isDecodeOnlyBuffer,
+            isLastBuffer,
+            format,
+        )
+    }
 
     // The surface has the size of the stored pixels, as without a chain. Told
     // of pixels that are not square, the chain would widen the frame and then

@@ -13,6 +13,7 @@ import 'canvas/entities_on_canvas_test.dart' as entities_on_canvas_test;
 import 'canvas/entity_text_field_test.dart' as entity_text_field_test;
 import 'canvas/entity_text_parity_test.dart' as entity_text_parity_test;
 import 'canvas/paint_on_canvas_test.dart' as paint_on_canvas_test;
+import 'canvas/video_on_canvas_test.dart' as video_on_canvas_test;
 import 'edit_frame_test.dart' as edit_frame_test;
 import 'edit_picture_test.dart' as edit_picture_test;
 import 'edit_preview_test.dart' as edit_preview_test;
@@ -30,6 +31,7 @@ import 'steps/sharpen_step_test.dart' as sharpen_step_test;
 import 'steps/skin_step_test.dart' as skin_step_test;
 import 'steps/tone_step_test.dart' as tone_step_test;
 import 'still_budget_test.dart' as still_budget_test;
+import 'video_preview_test.dart' as video_preview_test;
 
 void main() {
   group('adjust_scene_painter_test', adjust_scene_painter_test.main);
@@ -41,6 +43,7 @@ void main() {
   group('entity_text_field_test', entity_text_field_test.main);
   group('entity_text_parity_test', entity_text_parity_test.main);
   group('paint_on_canvas_test', paint_on_canvas_test.main);
+  group('video_on_canvas_test', video_on_canvas_test.main);
   group('edit_frame_test', edit_frame_test.main);
   group('edit_picture_test', edit_picture_test.main);
   group('edit_preview_test', edit_preview_test.main);
@@ -58,4 +61,5 @@ void main() {
   group('skin_step_test', skin_step_test.main);
   group('tone_step_test', tone_step_test.main);
   group('still_budget_test', still_budget_test.main);
+  group('video_preview_test', video_preview_test.main);
 }

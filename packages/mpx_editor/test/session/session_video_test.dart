@@ -68,7 +68,7 @@ void main() {
       limits: const VideoEditLimits(hasCover: true),
     ).open();
     final (session, video) = (driver.session, driver.session.video!);
-    expect(session.preview, isNull);
+    expect(session.preview, isA<EditPreview$Video>());
 
     video.moveHandle(VideoHandle.end, const Duration(seconds: 30));
     session.crop.turn();
