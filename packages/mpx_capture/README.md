@@ -232,9 +232,15 @@ streams from.
 | `medium` | 848 | 1600 | 64 / 2 |
 | `high` | 1280 | 3000 | 64 / 2 |
 | `veryHigh` | 1920 | 6600 | 64 / 2 |
+| `side480` | 480 | 750 | 32 / 1 |
+| `side854` | 854 | 1000 | 64 / 2 |
+| `side1280` | 1280 | 2600 | 64 / 2 |
+| `side1920` | 1920 | 6800 | 64 / 2 |
 
 `tiny` is offered by the Android preparation policy only;
-`CompressionPreset.shared` holds the other five.
+`CompressionPreset.shared` holds the five after it. The `side` steps
+(`CompressionPreset.bySide`) are an editor's on Android: their bitrate follows
+the short side of the frame, and the table shows it for 16:9.
 H.264 High with a keyframe every second, AAC audio, MP4 out. The output
 bitrate never exceeds the source's, and the frame is never scaled up. An
 H.264 source that would not change is remuxed instead of re-encoded

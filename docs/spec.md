@@ -293,6 +293,9 @@ The optional media editor over the core's `EditRecipe`. ADR 0014.
   and an `OutputSpec` through the core's `PixelEncoder`, without a widget;
   `EditPreview` draws the same picture live. Both run one fixed list of steps,
   one per tool; `EditFrame` maps source space to the result.
+- The colour engine: `AdjustController` with `AdjustPolicy` presets offers what
+  `AdjustReach` draws. The per-pixel tools are one shader over the core's
+  `ToneValues`; `ToneReference` (`mpx_core/testing.dart`) is their formulas.
 - The look: `EditorTokens`, `EditorLabels`, `EditorMotion`.
 
 ### mpx_segmentation

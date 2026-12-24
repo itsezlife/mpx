@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/paint/paint.dart';
 import 'package:mpx_editor/src/render/edit_render_failed.dart';
 import 'package:mpx_editor/src/render/render_content.dart';
 
@@ -72,7 +73,8 @@ final class RenderScope {
     required this.sourceSize,
     required this.pixels,
     this.content = const RenderContent(),
-  });
+    PaintRaster? paintRaster,
+  }) : paintRaster = paintRaster ?? PaintRaster.platform;
 
   /// The upright size of the original: the extent of source space.
   final MediaDimensions sourceSize;
@@ -83,6 +85,9 @@ final class RenderScope {
 
   /// What the recipe only names.
   final RenderContent content;
+
+  /// How finished strokes are kept between frames.
+  final PaintRaster paintRaster;
 
   /// The picture in source space.
   late final ui.Rect bounds = ui.Rect.fromLTWH(
@@ -100,6 +105,33 @@ final class RenderScope {
   /// Intermediate pixels to a source pixel. A kernel measured in pixels
   /// multiplies by it, or it looks different at each size.
   double get scale => pixels.width / sourceSize.width;
+
+  /// Draws [image], a whole picture of any size, over all of [fill].
+  void paintImage(ui.Canvas canvas, ui.Image image) {
+    final shader = ui.ImageShader(
+      image,
+      ui.TileMode.clamp,
+      ui.TileMode.clamp,
+      Float64List(16)
+        ..[0] = sourceSize.width / image.width
+        ..[5] = sourceSize.height / image.height
+        ..[10] = 1
+        ..[15] = 1,
+      filterQuality: ui.FilterQuality.medium,
+    );
+    canvas
+      ..drawRect(fill, ui.Paint()..shader = shader)
+      // Draws nothing, and must stay. A canvas compares each shader with the
+      // one before it; for two images that is a read of both, and with Skia
+      // one made by `toImageSync` lets go of its texture on the wrong thread:
+      // a crash. A paint without a shader between them leaves nothing to
+      // compare. Not an empty rectangle: that one never gets to the engine.
+      ..drawRect(
+        const ui.Rect.fromLTWH(0, 0, 1, 1),
+        ui.Paint()..color = const ui.Color(0x00000000),
+      );
+    shader.dispose();
+  }
 
   /// Draws [draw], in source space, into an image of [pixels] size, or of
   /// [size]. The caller disposes it.
