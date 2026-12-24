@@ -53,9 +53,8 @@ final class EditorLook {
   factory EditorLook.forEnvironment(EditEnvironment environment) =>
       switch (environment.platform) {
         EditPlatform.macOS || EditPlatform.desktop => $Desktop,
-        EditPlatform.android ||
-        EditPlatform.iOS ||
-        EditPlatform.web => const EditorLook(),
+        EditPlatform.iOS => const EditorLook(press: EditorPressTokens.$IOS),
+        EditPlatform.android || EditPlatform.web => const EditorLook(),
       };
 
   /// The look in a window, whatever its width.

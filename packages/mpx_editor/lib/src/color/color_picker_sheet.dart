@@ -374,6 +374,7 @@ class _Tabs extends StatelessWidget {
                 child: EditorPress(
                   label: _nameOf(other),
                   isSelected: other == tab,
+                  isWord: true,
                   onPressed: () => onPicked(other),
                   child: Center(
                     child: Text(

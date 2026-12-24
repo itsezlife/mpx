@@ -13,8 +13,9 @@ class EditorPress extends StatefulWidget {
     required this.onPressed,
     required this.child,
     this.isSelected,
-    this.radius = 24,
+    this.radius,
     this.fills = false,
+    this.isWord = false,
     this.onHeld,
     super.key,
   });
@@ -28,11 +29,15 @@ class EditorPress extends StatefulWidget {
   /// Whether it is the chosen one of several; null for a plain button.
   final bool? isSelected;
 
-  /// How far the press shows around its middle.
-  final double radius;
+  /// How far the press shows around its middle; null for the look's.
+  final double? radius;
 
   /// Whether the press shows on all of [child], a row, instead of a circle.
   final bool fills;
+
+  /// Whether [child] is a word: the press shows on all of it too, with
+  /// corners, as a circle would cut through the letters.
+  final bool isWord;
 
   /// Called for a finger that rests on it.
   final VoidCallback? onHeld;
@@ -57,9 +62,28 @@ class _EditorPressState extends State<EditorPress> {
 
   @override
   Widget build(BuildContext context) {
-    final EditorPress(:onPressed, :onHeld, :fills) = widget;
+    final EditorPress(:onPressed, :onHeld, :fills, :isWord) = widget;
     final tokens = EditorPressScope.of(context);
     final isEnabled = onPressed != null;
+    final press = EditorPressFeedback(
+      onPressed: onPressed,
+      onHeld: onHeld,
+      radius: fills || isWord ? null : widget.radius ?? tokens.radius,
+      corners: isWord ? tokens.wordCorners : 0,
+      splash: isWord ? tokens.wordSplash : tokens.splash,
+      tokens: tokens,
+      // Not the ink's own word for it: that says nothing of a pointer that
+      // leaves a button which can do nothing.
+      child: MouseRegion(
+        opaque: false,
+        onEnter: (_) => _hover(true),
+        onExit: (_) => _hover(false),
+        child: _PressState(
+          state: (isEnabled: isEnabled, isHovered: isEnabled && _isHovered),
+          child: widget.child,
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       enabled: isEnabled,
@@ -68,36 +92,40 @@ class _EditorPressState extends State<EditorPress> {
       excludeSemantics: true,
       onTap: onPressed,
       onLongPress: onHeld,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkResponse(
-          onTap: onPressed,
-          onLongPress: onHeld,
-          radius: fills ? null : widget.radius,
-          containedInkWell: fills,
-          highlightShape: fills ? BoxShape.rectangle : BoxShape.circle,
-          highlightColor: tokens.pressFill,
-          splashColor: tokens.splash,
-          hoverColor: tokens.hoverFill,
-          splashFactory: switch (tokens.ripple) {
-            null => null,
-            _ when MediaQuery.maybeDisableAnimationsOf(context) ?? false =>
-              NoSplash.splashFactory,
-            final ripple => ripple,
-          },
-          mouseCursor: tokens.cursor,
-          // Not the ink's own word for it: that says nothing of a pointer that
-          // leaves a button which can do nothing.
-          child: MouseRegion(
-            opaque: false,
-            onEnter: (_) => _hover(true),
-            onExit: (_) => _hover(false),
-            child: _PressState(
-              state: (isEnabled: isEnabled, isHovered: isEnabled && _isHovered),
-              child: widget.child,
-            ),
-          ),
-        ),
+      child: switch (tokens.builder) {
+        final builder? => builder(context, press),
+        null => _Ink(press),
+      },
+    );
+  }
+}
+
+/// The editor's own effect.
+class _Ink extends StatelessWidget {
+  const _Ink(this.press);
+
+  final EditorPressFeedback press;
+
+  @override
+  Widget build(BuildContext context) {
+    final EditorPressFeedback(:radius, :corners, :tokens) = press;
+    final isStill = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkResponse(
+        onTap: press.onPressed,
+        onLongPress: press.onHeld,
+        radius: radius,
+        containedInkWell: radius == null,
+        highlightShape: radius == null ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: BorderRadius.circular(corners),
+        highlightColor: tokens.pressFill,
+        splashColor: press.splash,
+        hoverColor: tokens.hoverFill,
+        // The theme's own is drawn on a square around the circle.
+        splashFactory: isStill ? NoSplash.splashFactory : tokens.ripple,
+        mouseCursor: tokens.cursor,
+        child: press.child,
       ),
     );
   }

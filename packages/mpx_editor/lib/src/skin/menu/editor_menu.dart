@@ -301,7 +301,13 @@ class _EditorMenuState extends State<EditorMenu> {
 
   Widget _pressed(Widget child) => switch (widget.tokens.press) {
     null => child,
-    final press => EditorPressScope(tokens: press, child: child),
+    final press => EditorPressScope(
+      // A host's own effect is that of the menus too.
+      tokens: press.builder != null
+          ? press
+          : press.copyWith(builder: () => EditorPressScope.of(context).builder),
+      child: child,
+    ),
   };
 
   List<Widget> _lines(

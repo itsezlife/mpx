@@ -52,6 +52,7 @@ class EditorButton extends StatelessWidget {
     return EditorPress(
       label: label,
       isSelected: isOn,
+      isWord: true,
       onPressed: onPressed,
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: 44, minHeight: tokens.barExtent),

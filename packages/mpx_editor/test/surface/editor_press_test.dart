@@ -64,16 +64,111 @@ void main() {
     });
   }
 
-  testWidgets('without a scope the ink and the pointer are as they were', (
+  // The theme's own effect is a square around the circle on some platforms.
+  testWidgets("a press never has the theme's effect", (tester) async {
+    for (final tokens in [
+      null,
+      EditorPressTokens.$IOS,
+      EditorPressTokens.$Desktop,
+    ]) {
+      await show(tester, tokens: tokens);
+      final ink = tester.widget<InkResponse>(find.byType(InkResponse));
+      expect(ink.splashFactory, isA<EditorRipple>());
+      expect(ink.highlightShape, BoxShape.circle);
+    }
+  });
+
+  testWidgets('a phone has one ripple, in a circle of 20', (tester) async {
+    await show(tester);
+    final finger = await tester.startGesture(tester.getCenter(icon));
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 225));
+    // The ink is drawn from the corner of the icon.
+    final button = tester.getSize(icon).center(Offset.zero);
+    expect(
+      Material.of(tester.element(icon)),
+      paints
+        ..clipPath(
+          pathMatcher: isPathThat(
+            includes: [button, button + const Offset(19, 0)],
+            excludes: [button + const Offset(21, 0)],
+          ),
+        )
+        ..circle(color: const Color(0x40FFFFFF)),
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a word is pressed on all of it', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: EditorPress(
+            label: 'Cancel',
+            isWord: true,
+            onPressed: () {},
+            child: const SizedBox(width: 100, height: 48),
+          ),
+        ),
+      ),
+    );
+    final ink = tester.widget<InkResponse>(find.byType(InkResponse));
+    expect(ink.containedInkWell, isTrue);
+    expect(ink.highlightShape, BoxShape.rectangle);
+    expect(ink.borderRadius, BorderRadius.circular(6));
+    expect(ink.splashColor, const Color(0x30FFFFFF));
+  });
+
+  testWidgets("a host's own effect takes the press, on a word and a sign", (
     tester,
   ) async {
-    await show(tester);
-    final ink = tester.widget<InkResponse>(find.byType(InkResponse));
-    expect(ink.highlightColor, const Color(0x1FFFFFFF));
-    expect(ink.splashColor, const Color(0x1FFFFFFF));
-    expect(ink.hoverColor, const Color(0x14FFFFFF));
-    expect(ink.splashFactory, isNull);
-    expect(ink.mouseCursor, WidgetStateMouseCursor.adaptiveClickable);
+    final asked = <(double?, double, Color)>[];
+    var taps = 0;
+    Widget build(BuildContext context, EditorPressFeedback press) {
+      asked.add((press.radius, press.corners, press.splash));
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: press.onPressed,
+        child: press.child,
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EditorPressScope(
+          tokens: EditorPressTokens(builder: build),
+          child: Row(
+            children: [
+              for (final isWord in [false, true])
+                EditorPress(
+                  label: 'Go',
+                  isWord: isWord,
+                  onPressed: () => taps++,
+                  child: const EditorGlyphView(
+                    EditorGlyph.icon(Icons.star),
+                    color: _white,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(asked, [
+      (20.0, 0.0, const Color(0x40FFFFFF)),
+      (null, 6.0, const Color(0x30FFFFFF)),
+    ]);
+    expect(find.byType(InkResponse), findsNothing);
+    await tester.tap(icon.first);
+    await tester.tap(icon.last);
+    expect(taps, 2);
+    // The button is still told of a pointer over it.
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(icon.first));
+    await tester.pump();
+    expect(EditorPress.stateOf(tester.element(icon.first))?.isHovered, isTrue);
   });
 
   testWidgets('a desktop has the hand, and a ripple with an end', (

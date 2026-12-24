@@ -1,6 +1,48 @@
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/surface/editor_ripple.dart';
 
+/// What a pressed button is made of, for an [EditorPressBuilder].
+@immutable
+final class EditorPressFeedback {
+  /// Creates the parts of a button.
+  const EditorPressFeedback({
+    required this.onPressed,
+    required this.onHeld,
+    required this.radius,
+    required this.corners,
+    required this.splash,
+    required this.tokens,
+    required this.child,
+  });
+
+  /// Called for a tap; null when it cannot be tapped.
+  final VoidCallback? onPressed;
+
+  /// Called for a finger that rests on it.
+  final VoidCallback? onHeld;
+
+  /// How far the press shows around the middle; null when it shows on all of
+  /// [child].
+  final double? radius;
+
+  /// The corners of a press that shows on all of [child].
+  final double corners;
+
+  /// What spreads from this press.
+  final Color splash;
+
+  /// The rest of the look.
+  final EditorPressTokens tokens;
+
+  /// What is seen.
+  final Widget child;
+}
+
+/// Shows and takes the presses of a button: a host's own effect in place of
+/// the editor's. What screen readers say is around it already.
+typedef EditorPressBuilder =
+    Widget Function(BuildContext context, EditorPressFeedback press);
+
 /// What everything that is tapped looks like at rest, under a pointer, pressed
 /// and turned off.
 @immutable
@@ -11,11 +53,26 @@ final class EditorPressTokens {
     this.hovered = 1,
     this.off = 0.4,
     this.hoverFill = const Color(0x14FFFFFF),
-    this.pressFill = const Color(0x1FFFFFFF),
-    this.splash = const Color(0x1FFFFFFF),
-    this.ripple,
+    this.pressFill = const Color(0x00000000),
+    this.splash = const Color(0x40FFFFFF),
+    this.wordSplash = const Color(0x30FFFFFF),
+    this.radius = 20,
+    this.wordCorners = 6,
+    this.ripple = const EditorRipple(
+      grows: Duration(milliseconds: 225),
+      fades: Duration(milliseconds: 150),
+      curve: Cubic(0.4, 0, 0.2, 1),
+    ),
     this.cursor = WidgetStateMouseCursor.adaptiveClickable,
+    this.builder,
   });
+
+  /// The look on iOS: a plate for as long as the press, and no ripple.
+  static const EditorPressTokens $IOS = EditorPressTokens(
+    pressFill: Color(0x1FFFFFFF),
+    splash: Color(0x00000000),
+    wordSplash: Color(0x00000000),
+  );
 
   /// The look on a desktop: no plate under the pointer, the sign itself gets
   /// brighter, and a ripple grows from where it was pressed.
@@ -25,6 +82,8 @@ final class EditorPressTokens {
     hoverFill: Color(0x00000000),
     pressFill: Color(0x00000000),
     splash: Color(0x18000000),
+    wordSplash: Color(0x18000000),
+    radius: 24,
     ripple: EditorRipple(),
     cursor: WidgetStateMouseCursor.clickable,
   );
@@ -48,11 +107,25 @@ final class EditorPressTokens {
   /// What spreads from a press.
   final Color splash;
 
-  /// How it spreads; null for the way of the theme.
-  final EditorRipple? ripple;
+  /// What spreads from a press on a word.
+  final Color wordSplash;
+
+  /// How far a press shows around the middle of a sign.
+  final double radius;
+
+  /// The corners of a press on a word, which shows on all of it.
+  final double wordCorners;
+
+  /// How it spreads.
+  final EditorRipple ripple;
 
   /// The pointer over it.
   final MouseCursor cursor;
+
+  /// Shows a press in place of the editor's own effect; null for that.
+  /// Everything that is tapped goes through it, the menus and sheets of the
+  /// editor included.
+  final EditorPressBuilder? builder;
 
   /// [color] as a sign has it that is on or not, can do something or not, and
   /// has the pointer over it or not.
@@ -79,8 +152,12 @@ final class EditorPressTokens {
     Color? hoverFill,
     Color? pressFill,
     Color? splash,
-    EditorRipple? Function()? ripple,
+    Color? wordSplash,
+    double? radius,
+    double? wordCorners,
+    EditorRipple? ripple,
     MouseCursor? cursor,
+    EditorPressBuilder? Function()? builder,
   }) => EditorPressTokens(
     rest: rest ?? this.rest,
     hovered: hovered ?? this.hovered,
@@ -88,8 +165,12 @@ final class EditorPressTokens {
     hoverFill: hoverFill ?? this.hoverFill,
     pressFill: pressFill ?? this.pressFill,
     splash: splash ?? this.splash,
-    ripple: ripple == null ? this.ripple : ripple(),
+    wordSplash: wordSplash ?? this.wordSplash,
+    radius: radius ?? this.radius,
+    wordCorners: wordCorners ?? this.wordCorners,
+    ripple: ripple ?? this.ripple,
     cursor: cursor ?? this.cursor,
+    builder: builder == null ? this.builder : builder(),
   );
 
   @override
@@ -101,8 +182,12 @@ final class EditorPressTokens {
       other.hoverFill == hoverFill &&
       other.pressFill == pressFill &&
       other.splash == splash &&
+      other.wordSplash == wordSplash &&
+      other.radius == radius &&
+      other.wordCorners == wordCorners &&
       other.ripple == ripple &&
-      other.cursor == cursor;
+      other.cursor == cursor &&
+      other.builder == builder;
 
   @override
   int get hashCode => Object.hash(
@@ -112,8 +197,12 @@ final class EditorPressTokens {
     hoverFill,
     pressFill,
     splash,
+    wordSplash,
+    radius,
+    wordCorners,
     ripple,
     cursor,
+    builder,
   );
 }
 

@@ -97,7 +97,11 @@ void main() {
           );
           // Null follows the width: the phone's form and the column.
           expect(look.form, form, reason: '$platform $width $input');
-          expect(look, form == null ? const EditorLook() : EditorLook.$Desktop);
+          expect(look, switch (platform) {
+            EditPlatform.iOS => const EditorLook(press: EditorPressTokens.$IOS),
+            _ when form == null => const EditorLook(),
+            _ => EditorLook.$Desktop,
+          });
         }
       }
     }

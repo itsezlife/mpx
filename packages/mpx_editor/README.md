@@ -88,6 +88,22 @@ EditPolicy change(EditPolicy preset) => preset.copyWith(
 );
 ```
 
+How a press looks is yours too. `EditorPressTokens` has its colours, shapes and
+ripple; with a `builder` every button, menu and sheet of the editor shows your
+app's own effect:
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:mpx_editor/mpx_editor.dart';
+
+EditorLook pressed(
+  EditorLook look,
+  // Your button: the press shows in a circle of `radius`, or on all of the
+  // child with `corners` when there is no radius.
+  EditorPressBuilder ownPress,
+) => look.copyWith(press: look.press.copyWith(builder: () => ownPress));
+```
+
 A value of the window, and a part of it that is yours:
 
 ```dart
