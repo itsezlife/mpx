@@ -233,9 +233,15 @@ store.
   and tone curves, with compare and reset and an `AdjustPolicy` preset per
   platform; `AdjustCanvas` takes the fingers on the picture. Skin needs a
   face: set `hasFace` from your detector
-- `PaintController`: pen, arrow, marker, neon and eraser, each with its own
-  colour and size, a stylus's pressure, and shapes with handles, with
-  `PaintPolicy` presets per platform. The blur brush is not drawn yet
+- `PaintController`: pen, arrow, marker, neon, eraser and, for a photo, blur,
+  each with its own colour and size; a stylus's pressure; shapes with handles.
+  `PaintPolicy` presets say per platform what a hand can do besides: rest to
+  fill, or to turn a drawn figure into a shape, Shift for a straight line,
+  snapping, copies, shapes drawn from corner to corner
+- Colours for every tool: `ColorPalette` with `ColorLine` (presets and the last
+  ones made), `ColorPickerSheet` (table, spectrum, sliders, opacity), and
+  `Eyedropper` over `EditCanvas.samplesOf`. An `EditorMemory` keeps them
+- `EditorSheet` and `EditorPress`, for surfaces of your own in the editor's look
 - `EntitiesController`: move, scale and turn with one or two fingers, a
   trackpad or handles, snapping, a menu, texts in place, with
   `EntitiesPolicy` presets per platform
