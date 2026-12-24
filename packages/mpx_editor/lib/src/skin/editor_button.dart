@@ -52,7 +52,7 @@ class EditorButton extends StatelessWidget {
     return EditorPress(
       label: label,
       isSelected: isOn,
-      isWord: true,
+      shape: const EditorPressShape.word(),
       onPressed: onPressed,
       child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: 44, minHeight: tokens.barExtent),
@@ -162,7 +162,7 @@ class EditorGlyphButton extends StatelessWidget {
       label: label,
       isSelected: isOn ?? isOpen,
       onPressed: onPressed,
-      radius: 20,
+      shape: const EditorPressShape.circle(20),
       child: SizedBox(
         width: width,
         height: height ?? tokens.barExtent,

@@ -62,7 +62,7 @@ class EditorColourButton extends StatelessWidget {
     final tokens = look.draw.tokens;
     return EditorPress(
       label: look.draw.labels.colour,
-      radius: 20,
+      shape: const EditorPressShape.circle(20),
       onPressed: colour == null
           ? null
           : onPressed ?? () => unawaited(_open(context)),

@@ -462,7 +462,7 @@ class _Tint extends StatelessWidget {
                       '$name, '
                       '${colour == null ? labels.none : colours.nameOf(colour)}',
                   isSelected: colour == chosen,
-                  radius: 20,
+                  shape: const EditorPressShape.circle(20),
                   onPressed: () => adjust.pickTint(range, colour),
                   child: SizedBox(
                     height: slider.extent,

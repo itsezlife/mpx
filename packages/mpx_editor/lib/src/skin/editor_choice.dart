@@ -136,7 +136,7 @@ class EditorOption extends StatelessWidget {
     label: label,
     isSelected: isOn,
     onPressed: onPressed,
-    radius: 32,
+    shape: const EditorPressShape.circle(32),
     child: SizedBox(
       width: width,
       height: 60,

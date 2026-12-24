@@ -196,7 +196,7 @@ class _TopGlyph extends StatelessWidget {
     opacity: onPressed == null ? tokens.dimmed : 1,
     child: EditorPress(
       label: label,
-      radius: 20,
+      shape: const EditorPressShape.circle(20),
       onPressed: onPressed,
       child: SizedBox.square(
         dimension: 44,

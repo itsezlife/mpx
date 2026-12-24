@@ -228,7 +228,7 @@ class EditorRoundButton extends StatelessWidget {
       child: EditorPress(
         label: label,
         onPressed: onPressed,
-        radius: height / 2,
+        shape: EditorPressShape.circle(height / 2),
         child: SizedBox(
           width: width,
           height: height,
@@ -269,7 +269,7 @@ class EditorPhotoQuality extends StatelessWidget {
     return EditorPress(
       label: labels.photoQuality,
       isSelected: photoHd,
-      radius: 20,
+      shape: const EditorPressShape.circle(20),
       onPressed: onPressed,
       child: SizedBox(
         height: tokens.barExtent,

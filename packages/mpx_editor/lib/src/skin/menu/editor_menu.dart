@@ -586,7 +586,7 @@ class _Line extends StatelessWidget {
     return EditorPress(
       label: semantics ?? label,
       isSelected: isChecked,
-      fills: true,
+      shape: const EditorPressShape.row(),
       onPressed: onPressed,
       onHeld: onHeld,
       child: ConstrainedBox(

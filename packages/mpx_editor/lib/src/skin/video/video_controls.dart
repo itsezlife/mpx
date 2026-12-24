@@ -430,7 +430,7 @@ class _PlateButton extends StatelessWidget {
       label: label,
       isSelected: isOn,
       onPressed: onPressed,
-      radius: 20,
+      shape: const EditorPressShape.circle(20),
       child: SizedBox(
         width: (width ?? height) + 8,
         height: tokens.video.row,
@@ -472,7 +472,7 @@ class _WordButton extends StatelessWidget {
     return EditorPress(
       label: label,
       onPressed: onPressed,
-      radius: 40,
+      shape: const EditorPressShape.circle(40),
       child: Container(
         height: tokens.video.row,
         padding: const EdgeInsets.symmetric(horizontal: 4),

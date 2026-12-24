@@ -300,7 +300,7 @@ class _Word extends StatelessWidget {
     borderRadius: const BorderRadius.all(Radius.circular(8)),
     child: EditorPress(
       label: label,
-      fills: true,
+      shape: const EditorPressShape.row(),
       onPressed: onPressed,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -374,7 +374,7 @@ class _Tabs extends StatelessWidget {
                 child: EditorPress(
                   label: _nameOf(other),
                   isSelected: other == tab,
-                  isWord: true,
+                  shape: const EditorPressShape.word(),
                   onPressed: () => onPicked(other),
                   child: Center(
                     child: Text(

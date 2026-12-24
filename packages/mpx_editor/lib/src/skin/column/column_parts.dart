@@ -195,7 +195,7 @@ class EditorCell extends StatelessWidget {
       child: EditorPress(
         label: label,
         isSelected: this.isOn,
-        fills: true,
+        shape: const EditorPressShape.row(),
         onPressed: onPressed,
         child: AnimatedContainer(
           duration: MediaQuery.disableAnimationsOf(context)

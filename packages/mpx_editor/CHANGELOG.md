@@ -12,8 +12,10 @@
   only after a rest while no colours are changed.
 - A press no longer has the effect of the app's Material theme, which drew a
   square around the circle. Signs have one ripple in a circle of 20, words one
-  on all of the word with corners of 6 (`EditorPress.isWord`), iOS a plate
+  on all of the word with corners of 6 (`EditorPressShape.word`), iOS a plate
   (`EditorPressTokens.$IOS`).
+- **Breaking:** `EditorPress.shape` (`EditorPressShape`: a circle with its
+  radius, a row, a word) is in place of `radius` and `fills`.
 - `EditorPressTokens.builder`: a host's own press effect in every button, menu
   and sheet of the editor.
 - **Breaking:** `EditorPressTokens.ripple` is never null.

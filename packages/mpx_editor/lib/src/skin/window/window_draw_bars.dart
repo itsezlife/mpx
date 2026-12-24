@@ -113,7 +113,7 @@ class EditorWindowColours extends StatelessWidget {
         ),
         EditorPress(
           label: look.labels.allColours,
-          radius: colourTokens.swatch / 2,
+          shape: EditorPressShape.circle(colourTokens.swatch / 2),
           onPressed: () {
             EditorAllColoursButton.open(
               context,

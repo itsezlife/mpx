@@ -106,7 +106,7 @@ void main() {
         home: Center(
           child: EditorPress(
             label: 'Cancel',
-            isWord: true,
+            shape: const EditorPressShape.word(),
             onPressed: () {},
             child: const SizedBox(width: 100, height: 48),
           ),
@@ -140,10 +140,13 @@ void main() {
           tokens: EditorPressTokens(builder: build),
           child: Row(
             children: [
-              for (final isWord in [false, true])
+              for (final shape in const [
+                EditorPressShape.circle(),
+                EditorPressShape.word(),
+              ])
                 EditorPress(
                   label: 'Go',
-                  isWord: isWord,
+                  shape: shape,
                   onPressed: () => taps++,
                   child: const EditorGlyphView(
                     EditorGlyph.icon(Icons.star),

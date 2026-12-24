@@ -124,7 +124,7 @@ class _Tab extends StatelessWidget {
     return EditorPress(
       label: label,
       isSelected: isChosen,
-      isWord: true,
+      shape: const EditorPressShape.word(),
       onPressed: onPressed,
       child: AnimatedOpacity(
         duration: duration,

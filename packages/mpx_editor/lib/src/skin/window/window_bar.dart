@@ -110,7 +110,7 @@ class EditorWindowWord extends StatelessWidget {
         borderRadius: BorderRadius.circular(tokens.barExtent),
         child: EditorPress(
           label: label,
-          fills: true,
+          shape: const EditorPressShape.row(),
           onPressed: onPressed,
           child: Builder(
             builder: (context) => ColoredBox(
@@ -181,7 +181,7 @@ class EditorWindowGlyph extends StatelessWidget {
     return EditorPress(
       label: label,
       isSelected: this.isOn,
-      radius: window.pressRadius,
+      shape: EditorPressShape.circle(window.pressRadius),
       onPressed: onPressed,
       child: SizedBox(
         height: tokens.barExtent,

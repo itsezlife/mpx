@@ -1,6 +1,50 @@
 import 'package:flutter/material.dart';
 import 'package:mpx_editor/src/surface/editor_press_tokens.dart';
 
+/// Where a press shows on an [EditorPress].
+@immutable
+sealed class EditorPressShape {
+  const EditorPressShape();
+
+  /// In a circle around the middle: a sign.
+  const factory EditorPressShape.circle([double? radius]) =
+      EditorPressShape$Circle;
+
+  /// On all of it, a row of a list.
+  const factory EditorPressShape.row() = EditorPressShape$Row;
+
+  /// On all of it with corners, as a circle would cut through the letters.
+  const factory EditorPressShape.word() = EditorPressShape$Word;
+}
+
+/// [EditorPressShape.circle].
+final class EditorPressShape$Circle extends EditorPressShape {
+  /// A circle of [radius].
+  const EditorPressShape$Circle([this.radius]);
+
+  /// How far it reaches; null for the look's (`EditorPressTokens.radius`).
+  final double? radius;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EditorPressShape$Circle && other.radius == radius;
+
+  @override
+  int get hashCode => radius.hashCode;
+}
+
+/// [EditorPressShape.row].
+final class EditorPressShape$Row extends EditorPressShape {
+  /// All of a row.
+  const EditorPressShape$Row();
+}
+
+/// [EditorPressShape.word].
+final class EditorPressShape$Word extends EditorPressShape {
+  /// All of a word, with corners.
+  const EditorPressShape$Word();
+}
+
 /// Something that is tapped: it shows the press, is read by screen readers as
 /// a button named [label], and is not smaller to a finger than it looks.
 ///
@@ -13,9 +57,7 @@ class EditorPress extends StatefulWidget {
     required this.onPressed,
     required this.child,
     this.isSelected,
-    this.radius,
-    this.fills = false,
-    this.isWord = false,
+    this.shape = const EditorPressShape.circle(),
     this.onHeld,
     super.key,
   });
@@ -29,15 +71,8 @@ class EditorPress extends StatefulWidget {
   /// Whether it is the chosen one of several; null for a plain button.
   final bool? isSelected;
 
-  /// How far the press shows around its middle; null for the look's.
-  final double? radius;
-
-  /// Whether the press shows on all of [child], a row, instead of a circle.
-  final bool fills;
-
-  /// Whether [child] is a word: the press shows on all of it too, with
-  /// corners, as a circle would cut through the letters.
-  final bool isWord;
+  /// Where the press shows.
+  final EditorPressShape shape;
 
   /// Called for a finger that rests on it.
   final VoidCallback? onHeld;
@@ -62,15 +97,24 @@ class _EditorPressState extends State<EditorPress> {
 
   @override
   Widget build(BuildContext context) {
-    final EditorPress(:onPressed, :onHeld, :fills, :isWord) = widget;
+    final EditorPress(:onPressed, :onHeld) = widget;
     final tokens = EditorPressScope.of(context);
+    final (radius, corners, splash) = switch (widget.shape) {
+      EditorPressShape$Circle(:final radius) => (
+        radius ?? tokens.radius,
+        0.0,
+        tokens.splash,
+      ),
+      EditorPressShape$Row() => (null, 0.0, tokens.splash),
+      EditorPressShape$Word() => (null, tokens.wordCorners, tokens.wordSplash),
+    };
     final isEnabled = onPressed != null;
     final press = EditorPressFeedback(
       onPressed: onPressed,
       onHeld: onHeld,
-      radius: fills || isWord ? null : widget.radius ?? tokens.radius,
-      corners: isWord ? tokens.wordCorners : 0,
-      splash: isWord ? tokens.wordSplash : tokens.splash,
+      radius: radius,
+      corners: corners,
+      splash: splash,
       tokens: tokens,
       // Not the ink's own word for it: that says nothing of a pointer that
       // leaves a button which can do nothing.

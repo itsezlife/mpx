@@ -356,7 +356,7 @@ class _GlyphCell extends StatelessWidget {
   Widget build(BuildContext context) => EditorPress(
     label: label,
     isSelected: isChosen,
-    radius: 20,
+    shape: const EditorPressShape.circle(20),
     onPressed: onPressed,
     child: SizedBox(
       height: tokens.pillExtent,
@@ -716,7 +716,7 @@ class _ContentRow extends StatelessWidget {
           Expanded(
             child: EditorPress(
               label: label,
-              fills: true,
+              shape: const EditorPressShape.row(),
               onPressed: isPicking ? null : () => actions.pick(kind, context),
               child: Center(
                 child: Padding(

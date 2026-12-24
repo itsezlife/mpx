@@ -129,7 +129,7 @@ class _EmojiState extends State<_Emoji> {
         for (final path in files.data ?? const <String>[])
           EditorPress(
             label: path.split('/').last,
-            fills: true,
+            shape: const EditorPressShape.row(),
             onPressed: () => widget.onChosen(path),
             child: Padding(
               padding: const EdgeInsets.all(8),
@@ -138,7 +138,7 @@ class _EmojiState extends State<_Emoji> {
           ),
         EditorPress(
           label: 'Delete',
-          fills: true,
+          shape: const EditorPressShape.row(),
           onPressed: widget.onDelete,
           child: const Icon(Icons.backspace_outlined, color: Colors.white),
         ),
