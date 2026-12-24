@@ -301,9 +301,7 @@ abstract final class EditRender {
       result.completeError(const EditRenderFailed(EditRenderFailed.cancelled));
     });
     // The token can outlive the render by far, and would hold the result.
-    return forget == null
-        ? result.future
-        : result.future.whenComplete(forget);
+    return forget == null ? result.future : result.future.whenComplete(forget);
   }
 
   static Future<ui.Image> _draw(

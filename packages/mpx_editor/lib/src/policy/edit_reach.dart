@@ -13,17 +13,18 @@ enum EditStage {
   /// Colour on videos.
   videoColour,
 
-  /// Content that moves in the result.
+  /// A video made into an animated sticker.
   animated;
 
   /// The stage this version of the package has reached.
-  static const EditStage landed = video;
+  static const EditStage landed = videoColour;
 
   /// Whether what comes with this stage works once [landed] is reached.
   bool isIn(EditStage landed) => index <= landed.index;
 }
 
-/// What the engines can do on each platform, whatever a scenario offers.
+/// The tools the engines can offer on each platform, whatever a scenario
+/// names. Whether content moves in a result is `MotionPolicy`'s to say.
 ///
 /// A scenario's rows are read through it, so no scenario, a host's own
 /// included, offers a tool that would not work.
@@ -39,11 +40,6 @@ abstract final class EditReach {
     EditSourceKind.video ||
     EditSourceKind.animation => _onVideo(tool, platform),
   };
-
-  /// The stage from which stickers keep moving in a result made on
-  /// [platform]; null where they stay still.
-  static EditStage? movingStickers(EditPlatform platform) =>
-      _editsVideo(platform) ? EditStage.animated : null;
 
   static EditStage? _onStill(EditTool tool) => switch (tool) {
     EditTool.trim || EditTool.mute || EditTool.cover => null,

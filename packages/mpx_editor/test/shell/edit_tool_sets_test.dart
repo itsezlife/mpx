@@ -150,6 +150,37 @@ void main() {
     });
   }
 
+  test('what is shipped has colour on videos, and nothing after it', () {
+    const shipped = '123';
+    for (final scenario in _scenarios) {
+      for (final platform in EditPlatform.values) {
+        final policy = EditPolicy.forEnvironment(
+          EditEnvironment(
+            platform: platform,
+            width: EditWidthClass.narrow,
+            input: EditInputClass.touch,
+          ),
+        );
+        final everything = policy.copyWith(turnedOn: {...EditTool.values});
+        for (final kind in EditSourceKind.values) {
+          final cell = (
+            scenario: scenario.name,
+            platform: platform,
+            kind: kind,
+          );
+          final row = cells[cell] ?? '.' * EditTool.values.length;
+          final on = _marked(row, shipped, shipped.length);
+
+          expect(policy.toolsFor(scenario, kind), on, reason: '$cell');
+          expect(everything.toolsFor(scenario, kind), {
+            ...on,
+            ..._marked(row, 'abc', shipped.length),
+          }, reason: '$cell, all turned on');
+        }
+      }
+    }
+  });
+
   test('a tool out of reach is still named by its platform\'s row', () {
     for (final MapEntry(key: cell, value: row) in cells.entries) {
       final tools = _scenarios

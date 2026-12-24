@@ -466,14 +466,34 @@ void main() {
   });
 
   group('given up', () {
+    // Its loop stops at a frame once the file is there, however fast the
+    // machine draws the rest.
+    _Host stopped() {
+      late final _Host host;
+      var isStopped = false;
+      host = _Host({
+        'duck': FakeMovingContent(
+          paint: (_, _, _) {
+            if (isStopped) return;
+            isStopped = host.files.any((name) => name.contains('mpxf'));
+            host.duck.hold = isStopped;
+          },
+        ),
+      });
+      return host;
+    }
+
     test('it leaves nothing, and the user is where they were', () async {
-      final host = _Host();
+      final host = stopped();
       final driver = await host.photo([_entity('duck')]);
       expect(driver.session.done(), isTrue);
       await SessionDriver.until(
         () => host.files.any((name) => name.contains('mpxf')),
       );
       expect(driver.session.cancelDone(), isTrue);
+      host.duck
+        ..hold = false
+        ..release();
       await SessionDriver.until(() => host.files.isEmpty);
       expect(driver.session.value, isA<EditSessionState$Editing>());
       final result = (await driver.finish())!;
@@ -481,13 +501,16 @@ void main() {
     });
 
     test('by the host, it fails and leaves nothing', () async {
-      final host = _Host();
+      final host = stopped();
       final driver = await host.photo([_entity('duck')]);
       expect(driver.session.done(), isTrue);
       await SessionDriver.until(
         () => host.files.any((name) => name.contains('mpxf')),
       );
-      host.duck.failure = StateError('no frame');
+      host.duck
+        ..failure = StateError('no frame')
+        ..hold = false
+        ..release();
       final state = await driver.settled() as EditSessionState$Editing;
       expect(state.failure, isA<EditRenderFailed>());
       await SessionDriver.until(() => host.files.isEmpty);
