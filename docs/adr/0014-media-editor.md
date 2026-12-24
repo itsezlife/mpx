@@ -70,8 +70,7 @@ the frame asset of an animated entity.
 ## Settled in implementation
 
 - **Folders of `mpx_editor`**, bottom up: `policy`, `text` and `canvas`; the
-  engines
-  `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
+  engines `crop`, `adjust`, `paint`, `entities`, `cutout`, `video`; `render`;
   `session`; `shell`; `skin`. A folder imports only the layers under its own;
   an engine imports no widgets, so its view on the canvas lives in `render`.
   The package's structure test holds this.
