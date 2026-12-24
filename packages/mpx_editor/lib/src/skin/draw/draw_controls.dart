@@ -560,6 +560,10 @@ class _TextRow extends StatelessWidget {
     final policy = actions.surface.session.entities.policy;
     final typefaces = policy.typefaces.all;
     final text = actions.text;
+    // In a window they float and take no keyboard's place.
+    final isKeyboardNext =
+        actions.isEmojiOpen &&
+        look.formOf(actions.surface) != EditorForm.window;
     Widget cell(EditorGlyph glyph, String label, VoidCallback onPressed) =>
         SizedBox(
           width: _cell,
@@ -597,8 +601,8 @@ class _TextRow extends StatelessWidget {
           if (actions.hasEmoji)
             Builder(
               builder: (context) => cell(
-                actions.isEmojiOpen ? glyphs.keyboard : glyphs.emoji,
-                actions.isEmojiOpen ? labels.keyboard : labels.emoji,
+                isKeyboardNext ? glyphs.keyboard : glyphs.emoji,
+                isKeyboardNext ? labels.keyboard : labels.emoji,
                 () => actions.toggleEmoji(context),
               ),
             ),

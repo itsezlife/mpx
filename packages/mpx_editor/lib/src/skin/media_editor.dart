@@ -52,7 +52,7 @@ abstract final class MediaEditor {
     EditSlots slots = const EditSlots(),
     EntityPicture? entityPicture,
     EditorMemory? memory,
-    EntityTextLook textLook = const EntityTextLook(),
+    EntityTextLook? textLook,
     EditAngle? suggestedAngle,
     EditPolicy Function(EditPolicy preset)? policy,
     EditorLook? look,
