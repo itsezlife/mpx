@@ -1,0 +1,11 @@
+/// The tests of `lib/src/skin`: each `*_test.dart` beside this file is
+/// imported here and its `main` called in a group of its own.
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'editor_labels_test.dart' as editor_labels_test;
+
+void main() {
+  group('editor_labels_test', editor_labels_test.main);
+}

@@ -1,0 +1,13 @@
+/// The tests of `lib/src/policy`: each `*_test.dart` beside this file is
+/// imported here and its `main` called in a group of its own.
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'edit_environment_test.dart' as edit_environment_test;
+import 'edit_tool_table_test.dart' as edit_tool_table_test;
+
+void main() {
+  group('edit_environment_test', edit_environment_test.main);
+  group('edit_tool_table_test', edit_tool_table_test.main);
+}
