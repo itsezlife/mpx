@@ -27,4 +27,5 @@ export 'src/round/platform_round_video_recorder.dart';
 export 'src/round/round_video_preview.dart';
 export 'src/round/round_video_recorder.dart';
 export 'src/transcode/platform_transcoder.dart';
+export 'src/transcode/transcode_plan.dart';
 export 'src/transcode/transcoder.dart';
