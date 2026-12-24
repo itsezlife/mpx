@@ -644,6 +644,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
             encoder: encoder,
             output: output,
             outputPath: path,
+            maxBytes: brief.maxBytes,
             content: _content,
             onProgress: onProgress,
             cancellation: cancellation,

@@ -139,6 +139,7 @@ final class EditPolicy {
     frame: scenario.frame,
     output: scenario.output,
     hdOutput: scenario.hdOutput,
+    maxBytes: scenario.limits.maxBytes,
     alwaysResult: scenario.alwaysResult,
     workingSide: scenario.limits.workingSide,
     videoLimits: VideoEditLimits(
