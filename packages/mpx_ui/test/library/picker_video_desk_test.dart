@@ -125,6 +125,40 @@ void main() {
     expect(d.resultOf(_video)!.recipe.video!.muted, isTrue);
   });
 
+  group('what changes while the files are made is made too', () {
+    // Whoever waits, for these files or for the next, gets the last edit.
+    final ways = <String, Future<void> Function(PickerEditorDriver d)>{
+      'for the one who asked before it': (d) => d.desk.save(),
+      'for a send that waited before it': (d) => d.editor.settled,
+      'for the one who asks after it': (d) async {
+        d.desk.save().ignore();
+        await null;
+        await d.desk.save();
+      },
+      'when the page goes': (d) {
+        final desk = d.desk;
+        desk.save().ignore();
+        return Future.microtask(d.editor.closeDesk).then((_) => desk.closed);
+      },
+    };
+    ways.forEach((name, way) {
+      testWidgets(name, (tester) async {
+        final d = PickerEditorDriver(hasVideos: true);
+        await d.showVideo(tester);
+        final tools = d.tools..toggleMute();
+        var isDone = false;
+        way(d).then((_) => isDone = true).ignore();
+        expect(d.changes, isEmpty, reason: 'under way');
+        tools.moveHandle(VideoHandle.end, _s * 8);
+        await d.until(tester, () => isDone);
+        final VideoPart(:muted, :trim) = d.resultOf(_video)!.recipe.video!;
+        expect((muted, trim?.end), (true, _s * 8));
+        await tester.pump(_s);
+        expect(d.changes, hasLength(2), reason: 'one more run, for all');
+      });
+    });
+  });
+
   testWidgets('files that cannot be made are told, and the next change makes '
       'them', (tester) async {
     final d = PickerEditorDriver(hasVideos: true);

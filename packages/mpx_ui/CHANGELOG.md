@@ -12,6 +12,7 @@
   quality and cover over the video that plays, and the tools over the same
   player. What was changed is saved as the user goes on, and when the page goes.
   `PickerEditor.maySend` tells the user of a video that is too large.
+  A send that waits for `settled` gets what was changed while it waited.
 - `MediaViewer.videoHost` (`ViewerVideoHost`): a host leads a video's playback,
   shows its timeline in place of the seek bar, and draws its picture.
   `GalleryItem.poster` stands for an edited video.

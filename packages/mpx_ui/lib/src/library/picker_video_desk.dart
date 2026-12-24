@@ -300,15 +300,25 @@ final class PickerVideoDesk extends ChangeNotifier {
 
   // --- Saving -----------------------------------------------------------------
 
-  /// Makes the files of what is finished now; at once when they are made.
+  /// Makes the files of what is finished now, and of what is finished while
+  /// they are made: once it completes the last edit is in a result. At once
+  /// when there is nothing to make.
+  ///
   /// False when that failed: the edit is there still, and the next change or
   /// call tries again.
   Future<bool> save() async {
     _quiet?.cancel();
     // One under way may be of an earlier edit.
     if (_saving case final saving?) await saving;
-    if (_isDisposed || !isUnsaved) return true;
-    return _saving ??= _save().whenComplete(() => _saving = null);
+    while (!_isDisposed && isUnsaved) {
+      final before = (_savedRecipe, _savedStep);
+      if (!await (_saving ??= _save().whenComplete(() => _saving = null))) {
+        return false;
+      }
+      // What moves is not finished, so no run takes it in: its end saves.
+      if (before == (_savedRecipe, _savedStep)) break;
+    }
+    return true;
   }
 
   Future<bool> _save() async {
