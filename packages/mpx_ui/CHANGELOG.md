@@ -6,6 +6,8 @@
   colour of its extension's family, the name cut in the middle, a subtitle,
   a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`
   and `$IOS` and the host's `FileRowTokens`.
+- `FileRow.press`, a `FilePressBuilder`: a host puts its own ink on the row in
+  place of the stock highlight.
 - `MiddleElidedText`: a text cut in the middle, by grapheme, at most a given
   number of lines. `FileSizeLabels`: a file size in the host's units.
 - `FileBrowserPolicy.$Android` and `$IOS`: how a file browser behaves, as

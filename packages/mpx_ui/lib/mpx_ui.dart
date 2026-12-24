@@ -60,6 +60,7 @@ export 'src/files/file_browser_selection.dart';
 export 'src/files/file_browser_taps.dart';
 export 'src/files/file_level_transition.dart';
 export 'src/files/file_pick.dart';
+export 'src/files/file_press.dart';
 export 'src/files/file_row.dart';
 export 'src/files/file_row_style.dart';
 export 'src/files/file_size_labels.dart';

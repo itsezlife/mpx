@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_ui/src/files/file_badge.dart';
+import 'package:mpx_ui/src/files/file_press.dart';
 import 'package:mpx_ui/src/files/file_row_style.dart';
 import 'package:mpx_ui/src/text/middle_elided_text.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
@@ -24,7 +25,12 @@ import 'package:mpx_ui/src/text/mpx_text_root.dart';
 ///
 /// [trailing] stands centred at the row's end and takes its own taps (a
 /// remove button).
-class FileRow extends StatefulWidget {
+///
+/// ## Press feedback
+///
+/// [press] puts a host's own ink on the row; without one the row lights in
+/// [FileRowTokens.pressed]. A row that takes no taps shows none.
+class FileRow extends StatelessWidget {
   /// A row of the file [name].
   const FileRow({
     required this.name,
@@ -36,6 +42,7 @@ class FileRow extends StatefulWidget {
     this.trailing,
     this.onTap,
     this.onLongPress,
+    this.press,
     this.tokens = const FileRowTokens(),
     super.key,
   });
@@ -64,6 +71,9 @@ class FileRow extends StatefulWidget {
   /// Called by a long press.
   final VoidCallback? onLongPress;
 
+  /// Builds the press feedback; null for the stock highlight.
+  final FilePressBuilder? press;
+
   /// Measures and type.
   final FileRowStyle style;
 
@@ -71,59 +81,10 @@ class FileRow extends StatefulWidget {
   final FileRowTokens tokens;
 
   @override
-  State<FileRow> createState() => _FileRowState();
-}
-
-class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
-  late final AnimationController _press;
-
-  @override
-  void initState() {
-    super.initState();
-    _press = AnimationController(vsync: this, duration: widget.style.pressFade);
-  }
-
-  @override
-  void didUpdateWidget(FileRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _press.duration = widget.style.pressFade;
-  }
-
-  @override
-  void dispose() {
-    _press.dispose();
-    super.dispose();
-  }
-
-  // Lit at once and faded after: a quick tap goes down and up within one
-  // frame, and a highlight that faded in would never show for it.
-  void _down() => _press.value = 1;
-
-  void _up() => _press.reverse();
-
-  @override
   Widget build(BuildContext context) {
-    final FileRow(
-      :name,
-      :subtitle,
-      :selected,
-      :enabled,
-      :trailing,
-      :onTap,
-      :onLongPress,
-      :style,
-      :tokens,
-    ) = widget;
     final pressable = onTap != null || onLongPress != null;
     Widget row = Stack(
       children: [
-        Positioned.fill(
-          child: FadeTransition(
-            key: const ValueKey('mpx-file-press'),
-            opacity: _press,
-            child: ColoredBox(color: tokens.pressed),
-          ),
-        ),
         ConstrainedBox(
           constraints: BoxConstraints(minHeight: style.height),
           child: Row(
@@ -132,7 +93,7 @@ class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
               SizedBox(width: style.textStart),
               Expanded(child: _texts()),
               SizedBox(width: style.endInset),
-              if (trailing != null) ...[
+              if (trailing case final trailing?) ...[
                 _centred(trailing),
                 SizedBox(width: style.endInset),
               ],
@@ -145,7 +106,7 @@ class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
           child: FileBadge(
             name: name,
             extent: style.badgeExtent,
-            thumbnail: widget.thumbnail,
+            thumbnail: thumbnail,
             radius: style.badgeRadius,
             labelStyle: style.extensionStyle,
             tokens: tokens,
@@ -159,15 +120,15 @@ class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
       ],
     );
     if (pressable) {
-      row = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTapDown: (_) => _down(),
-        onTapUp: (_) => _up(),
-        onTapCancel: _up,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: row,
+      row = (press ?? FilePress.highlight)(
+        context,
+        FilePress(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          color: tokens.pressed,
+          fade: style.pressFade,
+          child: row,
+        ),
       );
     }
     return Semantics(
@@ -180,48 +141,48 @@ class _FileRowState extends State<FileRow> with SingleTickerProviderStateMixin {
       selected: pressable || selected ? selected : null,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: Opacity(
-        opacity: enabled ? 1 : style.disabledOpacity,
-        child: MpxTextRoot.wrap(context, row),
+      child: ExcludeSemantics(
+        excluding: trailing == null,
+        child: Opacity(
+          opacity: enabled ? 1 : style.disabledOpacity,
+          child: MpxTextRoot.wrap(context, row),
+        ),
       ),
     );
   }
 
   // Centred in the row's own height, not in one a larger text scale grew.
   Widget _centred(Widget child) => ConstrainedBox(
-    constraints: BoxConstraints(minHeight: widget.style.height),
+    constraints: BoxConstraints(minHeight: style.height),
     child: Center(widthFactor: 1, heightFactor: 1, child: child),
   );
 
   Widget _texts() {
-    final FileRow(:name, :subtitle, :style, :tokens) = widget;
     final title = MiddleElidedText(
       name,
       style: style.nameStyle.copyWith(color: tokens.name),
     );
     return ExcludeSemantics(
-      child: subtitle == null
-          ? _centred(SizedBox(width: double.infinity, child: title))
-          : Padding(
-              padding: EdgeInsets.only(
-                top: style.textTop,
-                bottom: style.textGap,
+      child: switch (subtitle) {
+        null => _centred(SizedBox(width: double.infinity, child: title)),
+        final subtitle => Padding(
+          padding: EdgeInsets.only(top: style.textTop, bottom: style.textGap),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title,
+              SizedBox(height: style.textGap),
+              Text(
+                subtitle,
+                style: style.subtitleStyle.copyWith(color: tokens.subtitle),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  title,
-                  SizedBox(height: style.textGap),
-                  Text(
-                    subtitle,
-                    style: style.subtitleStyle.copyWith(color: tokens.subtitle),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
+            ],
+          ),
+        ),
+      },
     );
   }
 }
