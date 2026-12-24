@@ -355,6 +355,51 @@ void main() {
       expect(driver.session.items, 0);
     });
 
+    testWidgets("a host's own question is asked over the surface, once", (
+      tester,
+    ) async {
+      final asked = <EditDiscardReason>[];
+      final driver = await tester.open(
+        slots: EditSlots(
+          confirmDiscard: (context, reason) async {
+            asked.add(reason);
+            return await showDialog<bool>(
+                  context: context,
+                  builder: (context) => Center(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(true),
+                      child: const Text('Drop it'),
+                    ),
+                  ),
+                ) ??
+                false;
+          },
+        ),
+      );
+      final SurfaceDriver(:surface) = driver;
+      surface.enter(EditTool.brush);
+      await tester.pumpAndSettle();
+      driver.session.addShape();
+
+      expect(surface.cancel(), isTrue);
+      expect(surface.cancel(), isFalse);
+      expect(surface.accept(), isFalse);
+      await tester.pumpAndSettle();
+      expect(asked, [EditDiscardReason.tool]);
+      expect(find.byType(EditorPrompt), findsNothing);
+
+      // Beside it: the user stays, and may be asked again.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(surface.value.tool, EditTool.brush);
+      expect(surface.cancel(), isTrue);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drop it'));
+      await tester.pumpAndSettle();
+      expect(surface.value.tool, isNull);
+      expect(driver.session.items, 0);
+    });
+
     testWidgets('a popup of anyone: rooted, over the surface, dismissed', (
       tester,
     ) async {

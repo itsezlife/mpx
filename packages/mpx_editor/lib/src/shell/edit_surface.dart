@@ -183,12 +183,14 @@ class _SurfaceState extends State<_Surface>
   }
 
   void _listen(EditSurfaceController surface) {
+    surface.place = context;
     surface.needsFrames.addListener(_updateTicker);
     surface.popups.addListener(_onPopup);
     _updateTicker();
   }
 
   void _unlisten(EditSurfaceController surface) {
+    if (surface.place == context) surface.place = null;
     surface.needsFrames.removeListener(_updateTicker);
     surface.popups.removeListener(_onPopup);
   }

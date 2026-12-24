@@ -7,6 +7,7 @@
   edited, with a pencil, in the grid, the strip and `PickerSelectionPreview`.
   `EditedFetcher` serves their pictures. Without an editor the picker is as it
   was. The package now depends on `mpx_editor` and needs Flutter 3.41.
+- `EditedMark`: the pencil of an edited item, for a host's own surfaces.
 - `ViewerController.hold` and `release`: a host's layer over the viewer takes
   the page, with no paging, dismiss or zoom, and hears what would close it.
   `whenAtRest` waits for the fitted picture; `prepare` decodes the next one.

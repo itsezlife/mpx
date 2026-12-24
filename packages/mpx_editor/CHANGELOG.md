@@ -91,4 +91,6 @@
   (`PaintController.brushMark`, `CutoutController.brushMark`), and a trackpad's
   pinch in a browser zooms.
 - A stroke, a slider or a crop under way is kept when the window is resized.
+- `EditSlots.confirmDiscard` is given a `BuildContext` inside the editor, so a
+  host shows its own dialog over it.
 - Fixed: in a browser the picture went away after its first frame.

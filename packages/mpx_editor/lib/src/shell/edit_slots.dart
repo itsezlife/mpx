@@ -50,8 +50,10 @@ final class EditSlots {
   final SubjectSegmenter? segmenter;
 
   /// Asks the user whether to drop changes, in place of the skin's own
-  /// prompt; true drops them.
-  final Future<bool> Function(EditDiscardReason reason)? confirmDiscard;
+  /// prompt; true drops them. The context is a place inside the surface: a
+  /// dialog shown from it is over the editor.
+  final Future<bool> Function(BuildContext context, EditDiscardReason reason)?
+  confirmDiscard;
 }
 
 /// One bar of the host's.

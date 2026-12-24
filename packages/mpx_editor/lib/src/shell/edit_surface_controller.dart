@@ -93,6 +93,11 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// whose field lies elsewhere sets it.
   bool isTyping = false;
 
+  /// Where the surface is in the tree, for a question of the host's
+  /// ([EditSlots.confirmDiscard]). `EditSurface` keeps it; while there is none
+  /// the skin asks.
+  BuildContext? place;
+
   /// What is up over the surface. Every popup of a skin and of a host's bar
   /// belongs here, or it lies under the next prompt.
   final EditPopups popups = EditPopups();
@@ -471,11 +476,14 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   Future<void> _ask(EditDiscardReason reason, VoidCallback proceed) async {
     _isAsking = true;
+    // As under a popup of its own.
+    FocusManager.instance.primaryFocus?.unfocus();
     final bool proceeds;
     try {
-      proceeds =
-          await (slots.confirmDiscard?.call(reason) ??
-              popups.askDiscard(reason));
+      proceeds = await switch ((slots.confirmDiscard, place)) {
+        (final ask?, final place?) when place.mounted => ask(place, reason),
+        _ => popups.askDiscard(reason),
+      };
     } finally {
       _isAsking = false;
     }

@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'avatar_test.dart' as avatar_test;
 import 'cutout_panel_test.dart' as cutout_panel_test;
 import 'draw_actions_test.dart' as draw_actions_test;
 import 'draw_panel_test.dart' as draw_panel_test;
@@ -17,6 +18,7 @@ import 'skin_column_test.dart' as skin_column_test;
 import 'skin_crop_test.dart' as skin_crop_test;
 
 void main() {
+  group('avatar_test', avatar_test.main);
   group('cutout_panel_test', cutout_panel_test.main);
   group('draw_actions_test', draw_actions_test.main);
   group('draw_panel_test', draw_panel_test.main);

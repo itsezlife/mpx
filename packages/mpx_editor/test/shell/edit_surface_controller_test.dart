@@ -220,30 +220,16 @@ void main() {
       expect(driver.session.items, 0);
     });
 
-    test("a host's own question is asked in its place, once", () async {
-      final answer = Completer<bool>();
-      final asked = <EditDiscardReason>[];
+    test('without a surface to ask over the skin asks for the host', () async {
       final driver = await SurfaceDriver.open(
         platform: EditPlatform.iOS,
         slots: EditSlots(
-          confirmDiscard: (reason) {
-            asked.add(reason);
-            return answer.future;
-          },
+          confirmDiscard: (_, _) => throw StateError('no place to ask at'),
         ),
       );
       driver.session.addShape();
-      final SurfaceDriver(:surface) = driver;
-
-      expect(surface.close(), isTrue);
-      expect(surface.close(), isFalse);
-      expect(surface.enter(EditTool.brush), isFalse);
-      expect(surface.done(), isFalse);
-      expect(asked, [EditDiscardReason.edit]);
-      expect(surface.popups.value, isNull);
-
-      answer.complete(true);
-      expect(await surface.ended, isNull);
+      expect(driver.surface.close(), isTrue);
+      expect(driver.surface.popups.value, isA<EditPopup$Discard>());
     });
   });
 
