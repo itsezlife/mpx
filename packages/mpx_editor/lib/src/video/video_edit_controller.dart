@@ -547,15 +547,17 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _phase = const VideoEditPhase$Idle();
     if (cover != null) _cover = cover;
     _keepStillsInside();
-    surface.seekTo(_returnTo);
-    if (_wasPlaying) surface.play();
     _publish();
     _report();
   }
 
+  // Lets the picker go, and the video goes on from where it opened.
   void _endPicking() {
-    _picker?.close();
+    if (_picker == null) return;
+    _picker!.close();
     _picker = null;
+    surface.seekTo(_returnTo);
+    if (_wasPlaying) surface.play();
   }
 
   void _keepStillsInside() {

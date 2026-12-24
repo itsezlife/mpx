@@ -249,6 +249,16 @@ void main() {
       expect(driver.steps, 1);
     });
 
+    test('a history that moves closes it, and the video goes on', () {
+      final driver = covered()..surface.play();
+      final picker = driver.tools.openCover()!..moveTo(VideoDriver.at(30));
+      driver.tools.restore(null);
+      picker.confirm();
+      expect(driver.value.part, isNull);
+      expect(driver.surface.state.value.playing, isTrue);
+      expect(driver.surface.position, VideoDriver.at(10));
+    });
+
     test('cancelled leaves everything as it was', () {
       final driver = covered();
       driver.tools.openCover()!
