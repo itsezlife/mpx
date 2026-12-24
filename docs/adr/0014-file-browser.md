@@ -66,7 +66,7 @@ No new package and no new edge: `mpx_ui -> mpx_library` exists (ADR 0011).
 | Level entry | Sealed: a folder (name, path under the root) or a file (an **intake file**, so a pick from the browser and a pick from the dialog are the same value). Folders first, by name; files by the browser's sort. Hidden entries are left out |
 | Access | Per root: available, needs a grant (with the call that asks), denied, gone (a removed volume). The browser never asks on show; a root asks when the user opens it |
 | Changes | A root reports when its tree changed (a volume mounted or removed); the browser re-lists the level it shows |
-| Android | Device and removable storage are *walked* only where the OS lets the app read the tree (API 29 and lower, or all-files access granted to the host's app); otherwise *system picker*. The app's folder is walked. No permission is declared by the plugin |
+| Android | Device and removable storage are *walked* only where the OS lets the app read the tree (API 29 and lower, or all-files access granted to the host's app); otherwise *system picker*. On API 29 and lower that takes a declared `READ_EXTERNAL_STORAGE` and, on 29, the old storage model; without them nobody can grant the walk, so the root is a *system picker*. The app's folder is walked. No permission is declared by the plugin |
 | iOS | No walked device root. The system picker root and the gallery root only; a host may add its own walked trees (the app's documents folder) |
 | Desktop, web | No platform source. Hosts use the intake |
 

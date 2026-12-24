@@ -66,6 +66,27 @@ final job = saver.saveContent([
 ], const SaveDestination.gallery());
 ```
 
+Browsing files inside the app:
+
+```dart
+final FileSource source = CombinedFileSource([
+  ?PlatformFileSource.create(appFolder: appFolderPath),
+  DirectoryFileSource(id: const FileRootId('projects'), path: projectsPath),
+]);
+
+for (final root in await source.roots()) {
+  switch (root.reach) {
+    case FileReach$Walked():
+      final page = await source.page(root.id, FolderPath.top,
+          offset: 0, limit: 100);
+    case FileReach$SystemPicker():
+      // Open FileIntake.pickFiles.
+    case FileReach$MediaLibrary():
+      // Show the library's items as files.
+  }
+}
+```
+
 ## Features
 
 - `MediaLibrary`: `access` as a `ValueListenable<LibraryAccess>`
@@ -88,6 +109,18 @@ final job = saver.saveContent([
   the plugin's cache as a stream, off the main thread; iOS imports it into
   the app's own folder; the desktops answer the chosen paths; the web
   answers the `File` handle.
+- `FileSource`: the roots a file browser starts from, each with its reach
+  and access, a walked root's levels by page (`FileEntry`: a folder, or a
+  file as an `IntakeFile`), and a change signal per root. Nothing is asked
+  before `requestAccess`. A level is read on a worker isolate at its first
+  page, and later pages are cut from that reading.
+- `RecentFiles`: files offered without browsing, by page, sorted by date or
+  by name (`FileSort`). `PlatformRecentFiles` is the device's Downloads on
+  Android; a host implements it for files the user sent before, and
+  `RecentFilesFallback([local, sent])` takes the first that has files.
+- `FileSearchSource`: the seam for a host's own search, by page, in sections
+  the host names. `FileNameMatcher` finds the files at hand by name with
+  nothing asked, ignoring case and across Cyrillic and Latin letters.
 - `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
   nested enters counted, a 500 ms watchdog, files only, a size ceiling;
   the pointer's position local to the region while hovering and at the
@@ -116,6 +149,8 @@ final job = saver.saveContent([
 | --- | --- | --- | --- | --- |
 | `PlatformMediaLibrary` | MediaStore (API 24+), partial access on 14+ | PhotoKit, limited access (opt-in) | none yet | none |
 | `PlatformIntake.fileIntake()` | system dialog, camera intent | system dialog, image picker camera (opt-in) | system dialog | hidden file input |
+| `PlatformFileSource.create()` | storage, removable volumes, app folder, gallery | gallery, system picker | none | none |
+| `PlatformRecentFiles.create()` | Downloads and the folders the host names | none | none | none |
 | `PlatformIntake.dropSource()` | drop region | drop region | drop region | DOM drag events |
 | `PlatformIntake.clipboardReader()` | system clipboard | system clipboard | system clipboard | async clipboard |
 | `PlatformMediaSaver` | MediaStore, public directories on API 28 and below | Photos, Documents or export picker | Photos, `~/Downloads`, save panel (macOS); Pictures, Videos, Downloads, save dialog (Windows, Linux) | browser download or save picker |
@@ -236,6 +271,33 @@ the web too: the bytes cache keeps content in browser storage and lends no
 file, so a content already cached is read whole into memory and saved as
 bytes with no download, and one not cached is downloaded once first. The
 web needs no access and the host declares nothing.
+
+## Browsing files
+
+A storage root on Android is walked only where the system lets the app read
+the tree, which the host's manifest decides; everywhere else it opens the
+system picker, which needs no permission:
+
+| Android | Walked when | Otherwise |
+| --- | --- | --- |
+| 11 and later | the user gave the app all-files access (`MANAGE_EXTERNAL_STORAGE`; the host asks) | system picker |
+| 10 | the host declares `READ_EXTERNAL_STORAGE` and `android:requestLegacyExternalStorage="true"` | system picker |
+| 9 and below | the host declares `READ_EXTERNAL_STORAGE` | system picker |
+
+A walked root whose read permission was not asked for yet is `needsGrant`;
+`requestAccess(root)` shows the prompt. The app's folder is always walked. A
+volume mounted or removed changes the roots (`rootsChanged`), and a removed
+one is `gone`. The storage is read again when the app resumes.
+
+`PlatformRecentFiles` reads Downloads without asking for anything, so with
+scoped storage it lists what the system shows the app: its own downloads, and
+media the app has access to. A host that wants the section filled puts a
+source of its own after it.
+
+Events: category `files`, op enum `FilesOp` (`rootsListed`, `rootsFailed`,
+`rootChanged`, `accessRequested`, `levelListed`, `levelFailed`,
+`recentsListed`, `recentsFailed`, `recentsChosen`), with root ids, counts and
+codes, never a name or a path.
 
 ## Opening files
 
@@ -383,9 +445,11 @@ transitions, generated assets, added albums, change events, slow cloud-held
 originals), `FakeFileIntake` (scripted picks and captures),
 `FakeDropSource`, `FakeClipboardReader`, `FakeMediaSaver` (a settable
 `SaveAccess`), `FakeFileOpener` (records opens and reveals, a scripted
-result), and the `MediaLibraryContract`, `FileIntakeContract`,
-`DropSourceContract`, `ClipboardReaderContract` and `MediaSaverContract`
-suites every implementation meets. The web routes have
+result), `FakeFileSource` (scripted roots, levels, access and removed
+volumes), `FakeRecentFiles`, `FakeFileSearchSource`, and the
+`MediaLibraryContract`, `FileIntakeContract`, `FileSourceContract`,
+`RecentFilesContract`, `FileSearchContract`, `DropSourceContract`,
+`ClipboardReaderContract` and `MediaSaverContract` suites every implementation meets. The web routes have
 browser tests: `flutter test --platform chrome test/web`.
 
 ## Docs
@@ -393,3 +457,4 @@ browser tests: `flutter test --platform chrome test/web`.
 - [Spec](../../docs/spec.md)
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
 - [Library, intake, preparation and picking (ADR 0011)](../../docs/adr/0011-library-and-picking.md)
+- [File browser (ADR 0014)](../../docs/adr/0014-file-browser.md)

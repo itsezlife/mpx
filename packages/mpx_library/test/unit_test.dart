@@ -7,6 +7,11 @@ library;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fetch/library_fetcher_test.dart' as library_fetcher_test;
+import 'files/directory_file_source_test.dart' as directory_file_source_test;
+import 'files/file_search_test.dart' as file_search_test;
+import 'files/file_source_contract_test.dart' as file_source_contract_test;
+import 'files/folder_recent_files_test.dart' as folder_recent_files_test;
+import 'files/recent_files_test.dart' as recent_files_test;
 import 'identity/library_keys_test.dart' as library_keys_test;
 import 'intake/fake_drop_intake_contract_test.dart'
     as fake_drop_intake_contract_test;
@@ -18,6 +23,7 @@ import 'library/fake_media_library_contract_test.dart'
     as fake_media_library_contract_test;
 import 'library/fake_media_library_test.dart' as fake_media_library_test;
 import 'open/platform_file_opener_test.dart' as platform_file_opener_test;
+import 'platform/android_file_source_test.dart' as android_file_source_test;
 import 'platform/android_save_writer_test.dart' as android_save_writer_test;
 import 'platform/apple_save_writer_test.dart' as apple_save_writer_test;
 import 'platform/desktop_save_writer_test.dart' as desktop_save_writer_test;
@@ -36,6 +42,11 @@ import 'save/save_diagnostics_test.dart' as save_diagnostics_test;
 
 void main() {
   group('library_fetcher_test', library_fetcher_test.main);
+  group('directory_file_source_test', directory_file_source_test.main);
+  group('file_search_test', file_search_test.main);
+  group('file_source_contract_test', file_source_contract_test.main);
+  group('folder_recent_files_test', folder_recent_files_test.main);
+  group('recent_files_test', recent_files_test.main);
   group('library_keys_test', library_keys_test.main);
   group('fake_drop_intake_contract_test', fake_drop_intake_contract_test.main);
   group('fake_file_intake_contract_test', fake_file_intake_contract_test.main);
@@ -47,6 +58,7 @@ void main() {
   );
   group('fake_media_library_test', fake_media_library_test.main);
   group('platform_file_opener_test', platform_file_opener_test.main);
+  group('android_file_source_test', android_file_source_test.main);
   group('android_save_writer_test', android_save_writer_test.main);
   group('apple_save_writer_test', apple_save_writer_test.main);
   group('desktop_save_writer_test', desktop_save_writer_test.main);

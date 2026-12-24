@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- `FileSearchSource`: the seam for a host's own file search, a
+  `FileSearchQuery` and a `FileCursor` in, a `FileSearchOutcome` (a page of
+  sections, nothing, failed) out. `FileNameMatcher` finds the files at hand
+  by name, ignoring case and across Cyrillic and Latin letters.
+  `FakeFileSearchSource` and `FileSearchContract` are in `testing.dart`.
+- `RecentFiles`: files offered without browsing, by page, with a typed
+  `RecentFilesOutcome` (a page, nothing, failed) and a kind (local, sent).
+  `PlatformRecentFiles.create(folders:)` lists Android's Downloads, newest
+  first; `RecentFilesFallback` takes the first source that has files.
+  `FakeRecentFiles` and `RecentFilesContract` are in `testing.dart`.
+- `FileSource`: the files a user can browse inside the app. It offers
+  `FileRoot`s, each with a `FileReach` (walked, system picker, media
+  library) and a `FileRootAccess`, and lists a walked root's levels by page:
+  folders first, files by `FileSort`, hidden entries left out.
+  `PlatformFileSource.create(appFolder:)` gives Android's storage, app folder
+  and gallery, and iOS's gallery and system picker; `DirectoryFileSource`
+  offers a folder of the host's, `CombinedFileSource` joins sources.
+  `FakeFileSource` and `FileSourceContract` are in `testing.dart`. Events
+  under category `files` (`FilesOp`). The plugin declares no new permission.
 - `LibraryAsset.name`: the original's file name, read with the page. On
   iOS each asset also carries `byteSize` and `mimeType` now, from the
   resource `original` lends (the full-size render of an edit, named after
