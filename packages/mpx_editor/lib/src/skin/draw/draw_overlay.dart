@@ -74,8 +74,8 @@ class _Top extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final EditorLook(:draw, :labels, tokens: bars) = look;
-    final EditorDrawLook(:tokens, :glyphs) = draw;
+    final EditorLook(:draw, :labels, :glyphs, tokens: bars) = look;
+    final EditorDrawLook(:tokens) = draw;
     final EditSurfaceController(:session) = surface;
     final safe = MediaQuery.viewPaddingOf(context);
     final actions = EditorDrawActions(surface);

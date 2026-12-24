@@ -27,9 +27,16 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
   static const double _least = 72;
   static const double _step = 0.1;
 
-  late final AnimationController _open = AnimationController(vsync: this);
+  late final AnimationController _open;
   // Where the finger is, not where the size stopped at an end.
   double? _dragged;
+
+  // Not where it is first used: there may be no size to show until the end.
+  @override
+  void initState() {
+    super.initState();
+    _open = AnimationController(vsync: this);
+  }
 
   @override
   void dispose() {
@@ -96,36 +103,37 @@ class _EditorDrawSizeState extends State<EditorDrawSize>
         if (height < _least) return const SizedBox.shrink();
         return Stack(
           children: [
-            if (_dragged != null)
-              if (actions.brushWidth case final width?)
-                Positioned.fromRect(
-                  rect: Rect.fromCenter(
-                    center: view.area.center,
-                    width: width,
-                    height: width,
-                  ),
-                  child: IgnorePointer(
-                    child: FadeTransition(
-                      opacity: _open,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: tokens.sizeKnob,
-                          boxShadow: [
-                            BoxShadow(
-                              color: tokens.sizeShadow,
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
+            if (actions.brushWidth case final width?)
+              Positioned.fromRect(
+                rect: Rect.fromCenter(
+                  center: view.area.center,
+                  width: width,
+                  height: width,
+                ),
+                child: IgnorePointer(
+                  child: FadeTransition(
+                    opacity: _open,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: tokens.sizeKnob,
+                        boxShadow: [
+                          BoxShadow(
+                            color: tokens.sizeShadow,
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
+              ),
             // On the left in every language, out of the way of the hand that
             // draws.
             Positioned(
+              // The drag goes on when the brush comes or goes.
+              key: const ValueKey('size'),
               left: view.area.left,
               top: view.area.center.dy - height / 2,
               width: tokens.sizeWidth,

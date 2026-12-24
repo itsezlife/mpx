@@ -392,8 +392,6 @@ final class EditorDrawGlyphs {
     this.styleFramed = const EditorGlyph.path(_Paths.letterInFrame),
     this.stylePlain = const EditorGlyph.path(_Paths.letter),
     this.typefaces = const EditorGlyph.icon(Icons.unfold_more_rounded),
-    this.undo = const EditorGlyph.icon(Icons.undo_rounded),
-    this.redo = const EditorGlyph.icon(Icons.redo_rounded),
   });
 
   /// [PaintBrush.pen].
@@ -476,12 +474,6 @@ final class EditorDrawGlyphs {
 
   /// Beside the name of the typeface: there are more.
   final EditorGlyph typefaces;
-
-  /// Takes the last step back.
-  final EditorGlyph undo;
-
-  /// Makes it again.
-  final EditorGlyph redo;
 
   /// The sign of [brush].
   EditorGlyph ofBrush(PaintBrush brush) => switch (brush) {

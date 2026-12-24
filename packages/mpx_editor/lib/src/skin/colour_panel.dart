@@ -1,16 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/adjust/adjust.dart';
+import 'package:mpx_editor/src/policy/policy.dart';
+import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
+import 'package:mpx_editor/src/skin/editor_choice.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_slider.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
-/// The colour tools' controls, plain for now: the tabs in the bar, a list of
-/// sliders, the shapes of the blur and the channels of the curves.
+/// The colour tools' controls: the tabs in the bar, and above it the sliders
+/// with the tints, the shapes of the blur, or the channels of the curves.
 class EditorColourPanel extends EditModePanel {
   /// Creates the panel.
   const EditorColourPanel(this.look);
+
+  static const double _extent = 138;
+  static const double _margin = 14;
+  static const double _tab = 56;
+  static const double _narrowTab = 48;
+  // From here on the wide tabs leave the words beside them their room.
+  static const double _roomy = 360;
 
   /// The look.
   final EditorLook look;
@@ -19,184 +33,293 @@ class EditorColourPanel extends EditModePanel {
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
-  ) => const EditPanelLayout(
-    extent: 160,
-    margin: EdgeInsets.fromLTRB(12, 12, 12, 12),
-  );
+  ) => const EditPanelLayout(extent: _extent, margin: EdgeInsets.all(_margin));
 
   @override
-  Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>
-      IgnorePointer(
+  Widget buildOverlay(BuildContext context, EditSurfaceController surface) {
+    final adjust = surface.session.adjust;
+    return IgnorePointer(
+      child: ListenableBuilder(
+        listenable: adjust,
+        builder: (context, child) => AnimatedOpacity(
+          opacity: adjust.value.overlaysHidden ? 0 : 1,
+          duration: look.motion.bars,
+          child: child,
+        ),
         child: CustomPaint(
-          painter: _ScenePainter(surface.colours!, look.tokens.foreground),
+          painter: AdjustScenePainter(
+            surface.colours!,
+            textStyle: DefaultTextStyle.of(context).style,
+            tokens: look.tokens.adjustScene,
+          ),
           size: Size.infinite,
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget buildActions(BuildContext context, EditSurfaceController surface) {
     final adjust = surface.session.adjust;
-    final EditorLook(:labels, :tokens) = look;
+    final EditorLook(:labels, :tokens, :glyphs) = look;
+    final width = MediaQuery.sizeOf(context).width;
     return ListenableBuilder(
       listenable: adjust,
-      builder: (context, _) => EditorStrip(
-        children: [
-          if (adjust.sections case final sections when sections.length > 1)
-            for (final section in sections)
-              EditorButton(
-                label: switch (section.first) {
-                  AdjustSection.tools => labels.adjust,
-                  AdjustSection.tints => labels.tints,
-                  AdjustSection.blur => labels.blur,
-                  AdjustSection.curves => labels.curves,
-                },
-                tokens: tokens,
-                isOn: section.contains(adjust.value.section),
-                onPressed: () => adjust.open(section.first),
+      builder: (context, _) {
+        final sections = adjust.sections;
+        return EditorStrip(
+          children: [
+            if (sections.length > 1)
+              for (final section in sections)
+                EditorGlyphButton(
+                  glyph: switch (section.first) {
+                    AdjustSection.tools => glyphs.adjust,
+                    AdjustSection.tints => glyphs.tints,
+                    AdjustSection.blur => glyphs.blur,
+                    AdjustSection.curves => glyphs.curves,
+                  },
+                  label: switch (section.first) {
+                    AdjustSection.tools => labels.adjust,
+                    AdjustSection.tints => labels.tints,
+                    AdjustSection.blur => labels.blur,
+                    AdjustSection.curves => labels.curves,
+                  },
+                  tokens: tokens,
+                  width: width < _roomy || sections.length > 3
+                      ? _narrowTab
+                      : _tab,
+                  isOn: section.contains(adjust.value.section),
+                  onPressed: () => adjust.open(section.first),
+                ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget buildControls(BuildContext context, EditSurfaceController surface) =>
+      _Controls(
+        adjust: surface.session.adjust,
+        look: look,
+        isWeb: surface.policy.environment.platform == EditPlatform.web,
+      );
+}
+
+class _Controls extends StatefulWidget {
+  const _Controls({
+    required this.adjust,
+    required this.look,
+    required this.isWeb,
+  });
+
+  final AdjustController adjust;
+  final EditorLook look;
+  final bool isWeb;
+
+  @override
+  State<_Controls> createState() => _ControlsState();
+}
+
+class _ControlsState extends State<_Controls> {
+  // Three rows, and room under them.
+  static const double _list = 120;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.adjust.addEventListener(_onEvent);
+  }
+
+  @override
+  void didUpdateWidget(_Controls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.adjust == widget.adjust) return;
+    oldWidget.adjust.removeEventListener(_onEvent);
+    widget.adjust.addEventListener(_onEvent);
+  }
+
+  @override
+  void dispose() {
+    widget.adjust.removeEventListener(_onEvent);
+    super.dispose();
+  }
+
+  void _onEvent(AdjustEvent event) {
+    if (event is AdjustEvent$Notch) unawaited(HapticFeedback.selectionClick());
+  }
+
+  Widget _slider(AdjustSlider slider, String label) => _AdjustRow(
+    adjust: widget.adjust,
+    slider: slider,
+    label: label,
+    look: widget.look,
+  );
+
+  Widget _buildLists(AdjustState state) {
+    final _Controls(:adjust, :look, :isWeb) = widget;
+    final labels = look.labels;
+    final tab = adjust.sections.firstWhere(
+      (tab) => tab.contains(state.section),
+      orElse: () => const {},
+    );
+    return Align(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        height: _list,
+        child: ListView(
+          // Each tab stays where it was scrolled to.
+          key: PageStorageKey(tab.firstOrNull),
+          padding: EdgeInsets.zero,
+          children: [
+            if (tab.contains(AdjustSection.tools))
+              for (final tool in adjust.tools)
+                _slider(
+                  AdjustSlider.tool(tool),
+                  isWeb && tool == AdjustTool.exposure
+                      ? labels.brightness
+                      : labels.nameOfAdjust(tool),
+                ),
+            if (tab.contains(AdjustSection.tints))
+              for (final range in AdjustTintRange.values) ...[
+                _Tint(adjust: adjust, range: range, look: look),
+                if (adjust.policy.hasTintIntensity &&
+                    state.tints.containsKey(range))
+                  _slider(AdjustSlider.tint(range), labels.intensity),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBlur(AdjustState state) {
+    final _Controls(:adjust, :look) = widget;
+    return Column(
+      children: [
+        SizedBox(
+          height: look.tokens.slider.extent,
+          child: adjust.policy.hasBlurIntensity && state.blur != null
+              ? _slider(const AdjustSlider.blur(), look.labels.intensity)
+              : null,
+        ),
+        _Options(
+          children: [
+            for (final shape in [null, ...RegionalBlurShape.values])
+              EditorOption.glyph(
+                look: look,
+                glyph: look.glyphs.ofBlur(shape),
+                label: look.labels.nameOfBlur(shape),
+                isOn: state.blur?.shape == shape,
+                onPressed: () => adjust.pickBlur(shape),
               ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static Color _colourOf(CurveChannel channel, Color foreground) =>
+      switch (channel) {
+        CurveChannel.all => foreground,
+        CurveChannel.red => const Color(0xFFE64D4D),
+        CurveChannel.green => const Color(0xFF5ABB5F),
+        CurveChannel.blue => const Color(0xFF3DADEE),
+      };
+
+  Widget _buildCurves(AdjustState state) {
+    final _Controls(:adjust, :look) = widget;
+    return Padding(
+      padding: EdgeInsets.only(top: look.tokens.slider.extent),
+      child: _Options(
+        children: [
+          for (final channel in CurveChannel.values)
+            EditorOption.radio(
+              look: look,
+              color: _colourOf(channel, look.tokens.foreground),
+              label: look.labels.nameOfCurve(channel),
+              isOn: state.channel == channel,
+              onPressed: () => adjust.pickChannel(channel),
+            ),
         ],
       ),
     );
   }
 
-  Set<AdjustSection> _tab(AdjustController adjust) =>
-      adjust.sections.firstWhere((tab) => tab.contains(adjust.value.section));
-
+  // Opaque: a picture that is zoomed in passes under it.
   @override
-  Widget buildControls(BuildContext context, EditSurfaceController surface) {
-    final adjust = surface.session.adjust;
-    final EditorLook(:labels, :tokens) = look;
-    return ColoredBox(
-      color: tokens.barFill,
-      child: ListenableBuilder(
-        listenable: adjust,
-        builder: (context, _) => switch (adjust.value.section) {
-          AdjustSection.tools || AdjustSection.tints => ListView(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            children: [
-              if (_tab(adjust).contains(AdjustSection.tools))
-                for (final tool in adjust.tools)
-                  _Slider(adjust: adjust, tool: tool, look: look),
-              if (_tab(adjust).contains(AdjustSection.tints))
-                for (final range in AdjustTintRange.values)
-                  _Tint(adjust: adjust, range: range, look: look),
-            ],
-          ),
-          AdjustSection.blur => EditorStrip(
-            children: [
-              EditorButton(
-                label: labels.reset,
-                tokens: tokens,
-                isOn: adjust.value.blur == null,
-                onPressed: () => adjust.pickBlur(null),
-              ),
-              for (final shape in RegionalBlurShape.values)
-                EditorButton(
-                  label: shape.name,
-                  tokens: tokens,
-                  isOn: adjust.value.blur?.shape == shape,
-                  onPressed: () => adjust.pickBlur(shape),
-                ),
-            ],
-          ),
-          AdjustSection.curves => EditorStrip(
-            children: [
-              for (final channel in CurveChannel.values)
-                EditorButton(
-                  label: channel.name,
-                  tokens: tokens,
-                  isOn: adjust.value.channel == channel,
-                  onPressed: () => adjust.pickChannel(channel),
-                ),
-            ],
-          ),
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ColoredBox(
+    color: widget.look.tokens.background,
+    child: ValueListenableBuilder(
+      valueListenable: widget.adjust,
+      builder: (context, state, _) => switch (state.section) {
+        AdjustSection.tools || AdjustSection.tints => _buildLists(state),
+        AdjustSection.blur => _buildBlur(state),
+        AdjustSection.curves => _buildCurves(state),
+      },
+    ),
+  );
 }
 
-class _Slider extends StatelessWidget {
-  const _Slider({required this.adjust, required this.tool, required this.look});
+/// Choices side by side in the middle, narrower where there is no room.
+class _Options extends StatelessWidget {
+  const _Options({required this.children});
 
-  static const double _extent = 40;
-  static const double _name = 128;
-
-  final AdjustController adjust;
-  final AdjustTool tool;
-  final EditorLook look;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final slider = AdjustSlider.tool(tool);
-      final track = AdjustTrack(
-        start: _name + 12,
-        end: constraints.maxWidth - 28,
-        thumb: 16,
-      );
-      final style = DefaultTextStyle.of(
-        context,
-      ).style.copyWith(color: look.tokens.foreground, fontSize: 13);
-      return Listener(
-        onPointerCancel: (event) => adjust.pointerCancel(event.pointer),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // One number: the engine holds one slider at a time.
-          onHorizontalDragStart: (details) => adjust.sliderDown(
-            -1,
-            slider,
-            details.localPosition.dx,
-            track: track,
-          ),
-          onHorizontalDragUpdate: (details) =>
-              adjust.pointerMove(-1, details.localPosition.dx),
-          onHorizontalDragEnd: (_) => adjust.pointerUp(-1),
-          onHorizontalDragCancel: () => adjust.pointerCancel(-1),
-          onDoubleTap: () => adjust.doubleTap(slider),
-          child: SizedBox(
-            height: _extent,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  left: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: _name - 48,
-                        child: Text(
-                          tool.name,
-                          style: style,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.fade,
-                        ),
-                      ),
-                      Text(
-                        '${adjust.numberOf(slider)}',
-                        style: style.copyWith(color: look.tokens.accent),
-                      ),
-                    ],
-                  ),
-                ),
-                CustomPaint(
-                  painter: _SliderPainter(
-                    track: track,
-                    zero: track.positionOf(0, slider),
-                    thumb: adjust.thumbOf(slider, track),
-                    foreground: look.tokens.foreground,
-                    accent: look.tokens.accent,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [for (final child in children) Flexible(child: child)],
+  );
+}
+
+/// The row of one slider of the colour tools.
+class _AdjustRow extends StatelessWidget {
+  const _AdjustRow({
+    required this.adjust,
+    required this.slider,
+    required this.label,
+    required this.look,
+  });
+
+  final AdjustController adjust;
+  final AdjustSlider slider;
+  final String label;
+  final EditorLook look;
+
+  // A tenth, through the engine's own hold, so that it is one step and obeys
+  // what a finger does.
+  void _step(int direction) {
+    const pointer = -2;
+    const track = AdjustTrack(start: 0, end: 1000);
+    final from = adjust.thumbOf(slider, track);
+    if (!adjust.sliderDown(pointer, slider, from, track: track)) return;
+    adjust
+      ..pointerMove(pointer, from + direction * (slider.signed ? 50 : 100))
+      ..pointerUp(pointer);
+  }
+
+  @override
+  Widget build(BuildContext context) => EditorSlider(
+    look: look,
+    label: label,
+    number: adjust.numberOf(slider),
+    isSigned: slider.signed,
+    grip: adjust.policy.grip,
+    hasReadout: adjust.policy.readout != null,
+    isReadout: adjust.value.readout == slider,
+    thumbOf: (track) => adjust.thumbOf(slider, track),
+    onDown: (pointer, position, track) =>
+        adjust.sliderDown(pointer, slider, position, track: track),
+    onMove: adjust.pointerMove,
+    onUp: adjust.pointerUp,
+    onCancel: adjust.pointerCancel,
+    onDoubleTap: adjust.policy.doubleTapResets
+        ? () => adjust.doubleTap(slider)
+        : null,
+    onStep: _step,
   );
 }
 
@@ -210,134 +333,58 @@ class _Tint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final EditorLook(:tokens, :labels, :colours) = look;
+    final slider = tokens.slider;
+    final name = labels.nameOfTint(range);
     final chosen = adjust.value.tints[range]?.color;
-    return EditorStrip(
-      children: [
-        EditorButton(
-          label: range.name,
-          tokens: look.tokens,
-          isOn: chosen == null,
-          onPressed: () => adjust.pickTint(range, null),
-        ),
-        for (final colour in adjust.policy.swatches[range] ?? <EditColor>[])
-          EditorPress(
-            label: look.colours.nameOf(colour),
-            isSelected: colour == chosen,
-            onPressed: () => adjust.pickTint(range, colour),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Color(colour.argb),
-                  border: colour == chosen
-                      ? Border.all(color: look.tokens.accent, width: 3)
-                      : null,
+    return SizedBox(
+      height: slider.extent,
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            SizedBox(
+              width: EditorSlider.nameWidthOf(
+                context,
+                slider,
+                constraints.maxWidth,
+              ),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6),
+                child: EditorWord(
+                  name,
+                  alignment: AlignmentDirectional.centerEnd,
+                  style: tokens.small.copyWith(color: tokens.foreground),
                 ),
-                child: const SizedBox.square(dimension: 24),
               ),
             ),
-          ),
-      ],
+            SizedBox(width: slider.gap),
+            for (final colour in [null, ...?adjust.policy.swatches[range]])
+              Expanded(
+                child: EditorPress(
+                  label:
+                      '$name, '
+                      '${colour == null ? labels.none : colours.nameOf(colour)}',
+                  isSelected: colour == chosen,
+                  radius: 20,
+                  onPressed: () => adjust.pickTint(range, colour),
+                  child: SizedBox(
+                    height: slider.extent,
+                    child: Center(
+                      child: EditorRadio(
+                        look: look,
+                        color: colour == null
+                            ? tokens.foreground
+                            : Color(colour.argb),
+                        isOn: colour == chosen,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            SizedBox(width: slider.end),
+          ],
+        ),
+      ),
     );
   }
-}
-
-class _SliderPainter extends CustomPainter {
-  const _SliderPainter({
-    required this.track,
-    required this.zero,
-    required this.thumb,
-    required this.foreground,
-    required this.accent,
-  });
-
-  final AdjustTrack track;
-  final double zero;
-  final double thumb;
-  final Color foreground;
-  final Color accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-    final line = Paint()
-      ..strokeWidth = 2
-      ..color = foreground.withValues(alpha: 0.3);
-    canvas
-      ..drawLine(Offset(track.start, y), Offset(track.end, y), line)
-      ..drawLine(Offset(zero, y), Offset(thumb, y), line..color = accent)
-      ..drawCircle(
-        Offset(thumb, y),
-        track.thumb / 2,
-        Paint()..color = foreground,
-      );
-  }
-
-  @override
-  bool shouldRepaint(_SliderPainter oldDelegate) =>
-      oldDelegate.thumb != thumb ||
-      oldDelegate.zero != zero ||
-      oldDelegate.track != track ||
-      oldDelegate.foreground != foreground ||
-      oldDelegate.accent != accent;
-}
-
-/// Lines for the region of the blur and for the open curve.
-class _ScenePainter extends CustomPainter {
-  _ScenePainter(this.canvasTool, this.color) : super(repaint: canvasTool.scene);
-
-  final AdjustCanvas canvasTool;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    switch (canvasTool.scene.value) {
-      case null:
-        break;
-      case AdjustScene$Blur(
-        :final shape,
-        :final center,
-        :final across,
-        :final inner,
-        :final outer,
-      ):
-        for (final reach in [inner, outer]) {
-          if (shape == RegionalBlurShape.radial) {
-            canvas.drawCircle(center, reach, paint);
-            continue;
-          }
-          final along = Offset(-across.dy, across.dx) * size.longestSide;
-          for (final side in [-reach, reach]) {
-            final at = center + across * side;
-            canvas.drawLine(at - along, at + along, paint);
-          }
-        }
-        canvas.drawCircle(center, 4, Paint()..color = color);
-      case AdjustScene$Curves(:final area, :final curves, :final channel):
-        final table = ToneCurveTable.of(curves);
-        const steps = 64;
-        Offset at(int step) => Offset(
-          area.left + area.width * step / steps,
-          area.bottom - area.height * table.valueOf(channel, step / steps),
-        );
-        final start = at(0);
-        final path = Path()..moveTo(start.dx, start.dy);
-        for (var step = 1; step <= steps; step++) {
-          final point = at(step);
-          path.lineTo(point.dx, point.dy);
-        }
-        canvas
-          ..drawRect(area, Paint()..color = const Color(0x33000000))
-          ..drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ScenePainter oldDelegate) =>
-      oldDelegate.canvasTool != canvasTool || oldDelegate.color != color;
 }

@@ -49,18 +49,26 @@ class EditorSkin extends EditSkin {
   };
 
   @override
-  Widget buildToolRow(BuildContext context, EditSurfaceController surface) =>
-      EditorToolRow(
-        surface: surface,
-        look: look,
-        modes: [
-          for (final mode in EditMode.values)
-            if (panelOf(mode).isOffered(surface)) mode,
-        ],
-        homeActions: surface.home == null || surface.canvas == null
-            ? null
-            : EditorCropActions(surface: surface, look: look),
-      );
+  Widget buildToolRow(BuildContext context, EditSurfaceController surface) {
+    final isCropHome = surface.home != null && surface.canvas != null;
+    EditorToolRow build() => EditorToolRow(
+      surface: surface,
+      look: look,
+      modes: [
+        for (final mode in EditMode.values)
+          if (panelOf(mode).isOffered(surface)) mode,
+      ],
+      homeActions: isCropHome
+          ? EditorCropPanel(look).buildHomeActions(surface)
+          : const [],
+    );
+    return isCropHome
+        ? ListenableBuilder(
+            listenable: surface.session.crop,
+            builder: (context, _) => build(),
+          )
+        : build();
+  }
 
   @override
   Widget buildModeBar(

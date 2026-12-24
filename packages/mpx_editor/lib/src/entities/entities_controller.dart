@@ -1447,6 +1447,7 @@ final class EntitiesController
   }
 
   EntitiesState _buildState() => EntitiesState(
+    look: _look,
     part: _part,
     selected: _selected,
     phase: _phase,
