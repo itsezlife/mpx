@@ -313,6 +313,12 @@ class LibraryGridState extends State<LibraryGrid>
   final GlobalKey _cells = GlobalKey();
   final RequestGuard _camera = RequestGuard();
 
+  // The checks tapped within [LibraryGridPolicy.checkRepeat].
+  final Map<MediaKey, Timer> _checked = {};
+
+  // What this swipe was refused for so far: each reason is told once.
+  final Set<PickerRefusal> _swipeRefused = {};
+
   // The height of what scrolls over the cells.
   double get _leading => switch (_cells.currentContext?.findRenderObject()) {
     RenderSliver(attached: true, geometry: _?, :final constraints) =>
@@ -425,6 +431,9 @@ class LibraryGridState extends State<LibraryGrid>
     unawaited(_changes?.cancel());
     _edgeScroll?.dispose();
     _camera.dispose();
+    for (final timer in _checked.values) {
+      timer.cancel();
+    }
     _dropPages();
     _ownController?.dispose();
     _signals.dispose();
@@ -520,6 +529,17 @@ class LibraryGridState extends State<LibraryGrid>
     widget.onRefused?.call(key, reason);
   }
 
+  // A tap on the check of [asset].
+  void _check(LibraryAsset asset) {
+    final key = PickerCaptureKeys.keyOf(asset);
+    if (_checked.containsKey(key)) return;
+    if (widget.policy.checkRepeat case final repeat
+        when repeat > Duration.zero) {
+      _checked[key] = Timer(repeat, () => _checked.remove(key));
+    }
+    _toggle(asset);
+  }
+
   void _toggle(LibraryAsset asset) {
     final key = PickerCaptureKeys.keyOf(asset);
     if (widget.selection.toggle(key) case PickerToggle$Refused(:final reason)) {
@@ -560,7 +580,9 @@ class LibraryGridState extends State<LibraryGrid>
     if (index == null || asset == null) return;
     final key = PickerCaptureKeys.keyOf(asset);
     final result = widget.selection.toggle(key);
+    _swipeRefused.clear();
     if (result case PickerToggle$Refused(:final reason)) {
+      _swipeRefused.add(reason);
       _report(key, reason);
       _selecting = true;
     } else {
@@ -618,7 +640,7 @@ class LibraryGridState extends State<LibraryGrid>
     ]) {
       if (keys.isEmpty) continue;
       for (final (key, reason) in selection.toggleRange(keys, to: state)) {
-        _report(key, reason);
+        if (_swipeRefused.add(reason)) _report(key, reason);
       }
     }
   }
@@ -854,7 +876,7 @@ class LibraryGridState extends State<LibraryGrid>
       highQuality: widget.highQuality,
       press: widget.press,
       onToggle: () {
-        if (asset != null) _toggle(asset);
+        if (asset != null) _check(asset);
       },
       tapSelects: widget.tapSelects,
       onOpen: () {

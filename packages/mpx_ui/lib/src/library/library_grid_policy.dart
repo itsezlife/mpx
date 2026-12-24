@@ -54,6 +54,7 @@ enum LibraryAccessStep {
 /// | Changes while the viewer is open | deferred | applied |
 /// | A denied access | is asked for again, then the settings | the settings |
 /// | Press feedback on a check | none | yes |
+/// | A second tap on one check | counts | ignored for 0.5 s |
 @immutable
 final class LibraryGridPolicy {
   /// Creates a policy.
@@ -98,6 +99,7 @@ final class LibraryGridPolicy {
     this.captureViewerEvery,
     this.repeatsPrompt = true,
     this.checkPress = false,
+    this.checkRepeat = Duration.zero,
   });
 
   /// Android's values.
@@ -163,6 +165,7 @@ final class LibraryGridPolicy {
     captureViewerEvery: 10,
     repeatsPrompt: false,
     checkPress: true,
+    checkRepeat: Duration(milliseconds: 500),
   );
 
   /// [$IOS] on iOS and macOS, [$Android] elsewhere.
@@ -305,6 +308,11 @@ final class LibraryGridPolicy {
   /// Whether a cell's check shows a press (`$IOS`); the pictures and the
   /// camera slot never do.
   final bool checkPress;
+
+  /// How long after a tap on a cell's check the next one on the same check
+  /// is ignored, so a double tap selects ([$IOS]); zero where every tap
+  /// counts.
+  final Duration checkRepeat;
 
   /// What asking for more access takes at [access].
   ///

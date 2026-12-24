@@ -347,6 +347,55 @@ void main() {
     expect(selection.keys, [_key(1), _key(2)]);
   });
 
+  testWidgets(r'$IOS: a second tap on one check within half a second is the '
+      'same tap; another check, and a later tap, count', (tester) async {
+    await pumpGrid(tester, policy: LibraryGridPolicy.$IOS);
+    for (var i = 0; i < 5; i++) {
+      await tapCheck(tester, 1);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(selection.keys, [_key(1)]);
+    await tapCheck(tester, 2);
+    expect(selection.keys, [_key(1), _key(2)]);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapCheck(tester, 1);
+    expect(selection.keys, [_key(2)]);
+  });
+
+  testWidgets(r'$Android: every tap on a check counts', (tester) async {
+    await pumpGrid(tester);
+    await tapCheck(tester, 1);
+    await tapCheck(tester, 1);
+    expect(selection.keys, isEmpty);
+  });
+
+  testWidgets('a swipe past the cap says so once, the next one again', (
+    tester,
+  ) async {
+    await pumpGrid(
+      tester,
+      policy: LibraryGridPolicy.$IOS,
+      picker: OrderedPickerSelection(cap: 1),
+    );
+    Future<void> swipe() async {
+      final gesture = await tester.startGesture(tester.getCenter(cell(1)));
+      await gesture.moveBy(const Offset(10, 0));
+      await gesture.moveTo(tester.getCenter(cell(2)));
+      await gesture.moveTo(tester.getCenter(cell(5)));
+      await gesture.moveTo(tester.getCenter(cell(8)));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+    }
+
+    await swipe();
+    expect(refusals.map((r) => r.$2), [PickerRefusal.cap]);
+    // The one selected lets go, and the next swipe reaches the cap anew.
+    await tapCheck(tester, 1);
+    await swipe();
+    expect(refusals.map((r) => r.$2), [PickerRefusal.cap, PickerRefusal.cap]);
+  });
+
   testWidgets(r'$IOS swipe fails when it moves vertically first', (
     tester,
   ) async {

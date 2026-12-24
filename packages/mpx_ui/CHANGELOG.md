@@ -25,6 +25,9 @@
   widgets, one request at a time. `LibraryGridPolicy.accessStep` and
   `accessStepAfterPrompt` are its table: on Android a denied access is asked
   for again, and the settings open only once the system no longer prompts.
+- `LibraryGridPolicy.checkRepeat`: with `$IOS` a second tap on one check
+  within half a second is ignored. A swipe tells each reason it was refused
+  for once, not for every cell.
 - `RequestGuard`: one of a burst of taps runs, none while it is under way. The
   camera slot, the states' buttons, the banners and their menu are behind one.
 - `LibraryPickerLabels.failed` and `retry` (required);
