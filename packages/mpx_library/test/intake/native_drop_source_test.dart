@@ -415,12 +415,14 @@ void main() {
       'name', () async {
     final plugin = _Plugin(directory: directory.path);
     final written = Completer<void>();
+    var asked = 0;
     _PictureItem promised() => _PictureItem(
       _PictureReader(
         const {},
         promisedFormat: clipboard.Formats.jpeg,
         name: 'cat.jpg',
         promise: (folder) async {
+          asked++;
           await written.future;
           final file = File('$folder/cat.jpg')..writeAsStringSync('meow');
           return file.path;
@@ -442,6 +444,7 @@ void main() {
 
     await plugin.drop(session, Offset.zero);
     expect(plugin.events.last, isA<DropRelease>());
+    expect(asked, 2, reason: 'a source hears nothing after the answer');
     written.complete();
     await read();
     final files = (plugin.events.last as DropDone).files;

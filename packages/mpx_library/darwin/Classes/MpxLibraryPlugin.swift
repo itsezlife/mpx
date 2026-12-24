@@ -104,8 +104,12 @@ public class MpxLibraryPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       return result(FileOpen.reveal(args))
     case "bringToFront":
       #if os(macOS)
-        (view?.window ?? NSApp.mainWindow)?.makeKeyAndOrderFront(nil)
+        // The system may keep the keyboard with the app the drag came from:
+        // the window is put in front whether it gets it or not.
+        let window = view?.window ?? NSApp.mainWindow
         NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+        window?.orderFrontRegardless()
       #endif
       return result(nil)
     case "openSettings":

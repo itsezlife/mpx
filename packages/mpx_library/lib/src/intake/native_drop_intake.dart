@@ -29,6 +29,7 @@ final class NativeDropSource implements DropSource {
   NativeDropSource({
     FutureOr<String> Function()? directory,
     this.bringsWindowToFront = true,
+    this.promisePatience = const Duration(minutes: 2),
   }) : directory = directory ?? _temporary;
 
   /// Where the files of pictures and promised files go: a folder that is
@@ -40,6 +41,10 @@ final class NativeDropSource implements DropSource {
   /// dragged from still has the keyboard. macOS only: on Windows and Linux
   /// the window stays where it is.
   final bool bringsWindowToFront;
+
+  /// How long the source of a promised file may take to write it; then the
+  /// file is [DropRefusal.unreadable].
+  final Duration promisePatience;
 
   static String _temporary() => Directory.systemTemp.path;
 
@@ -262,7 +267,7 @@ final class NativeDropSource implements DropSource {
     try {
       if (await _pathOf(reader) case final told?) return await _localOf(told);
       if (await reader.getVirtualFileReceiver() case final receiver?) {
-        return _Taken(_promisedOf(receiver));
+        return await _promisedOf(receiver);
       }
       final picture = _Picture.of(reader);
       if (picture == null) return _Taken.refused(DropRefusal.notAFile);
@@ -290,13 +295,21 @@ final class NativeDropSource implements DropSource {
   }
 
   // The source names its file itself, so each is written into a folder of its
-  // own and then moved to a name no other has.
-  Future<_Read> _promisedOf(clipboard.VirtualFileReceiver receiver) async {
-    Directory? own;
+  // own and then moved to a name no other has. The source is asked before this
+  // returns: it hears nothing once the system has its answer to the drop.
+  Future<_Taken> _promisedOf(clipboard.VirtualFileReceiver receiver) async {
+    final target = await directory();
+    final own = await Directory(target).createTemp('drop-');
+    final (copied, _) = receiver.copyVirtualFile(targetFolder: own.path);
+    return _Taken(_moved(copied.timeout(promisePatience), own, target));
+  }
+
+  static Future<_Read> _moved(
+    Future<String> copied,
+    Directory own,
+    String target,
+  ) async {
     try {
-      final target = await directory();
-      own = await Directory(target).createTemp('drop-');
-      final (copied, _) = receiver.copyVirtualFile(targetFolder: own.path);
       final path = await copied;
       final name = path.split(Platform.pathSeparator).last;
       final moved = await File(
@@ -319,7 +332,7 @@ final class NativeDropSource implements DropSource {
       return (const <IntakeFile>[], DropRefusal.unreadable);
     } finally {
       try {
-        await own?.delete(recursive: true);
+        await own.delete(recursive: true);
       } on FileSystemException {
         // An empty folder left behind.
       }
