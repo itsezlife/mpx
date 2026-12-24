@@ -158,7 +158,7 @@ void main() {
       expect(alpha, before.rgba[at + 3]);
       for (var channel = at; channel < at + 3; channel++) {
         expect(after.rgba[channel], lessThanOrEqualTo(alpha));
-        expect(after.rgba[channel], closeTo(before.rgba[channel], 19));
+        expect(after.rgba[channel], closeTo(before.rgba[channel], 26));
       }
     }
   });

@@ -11,7 +11,7 @@ import 'package:mpx_editor/src/render/render_content.dart';
 ///
 /// | | JPEG, WebP | PNG |
 /// | --- | --- | --- |
-/// | first | the quality, down to [leastQuality] | the colours' precision, 7 bits a channel down to [leastBits]; the alpha stays whole |
+/// | first | the quality, down to [leastQuality] | the colours: 256 values a channel down to [leastValues]; the alpha stays whole |
 /// | last | the size, its shape kept, down to [leastSide] | the same |
 ///
 /// The size goes last because who receives a still may insist on it. Past all
@@ -29,8 +29,14 @@ final class StillBudget {
   /// The least quality a lossy still is taken down to.
   static const int leastQuality = 40;
 
-  /// The least bits a channel of a PNG is taken down to.
-  static const int leastBits = 3;
+  /// The fewest values a channel of a PNG is taken down to.
+  static int get leastValues => _values.last;
+
+  // Even steps for the eye and for the bytes; not only powers of two, or half
+  // of the budget would stay unused.
+  static const List<int> _values = [
+    256, 128, 96, 64, 48, 32, 24, 16, 12, 10, 8, 7, 6, //
+  ];
 
   /// The least a still's longer side is taken down to, in pixels.
   static const int leastSide = 64;
@@ -59,9 +65,9 @@ final class StillBudget {
     while (true) {
       Future<EncodedPixels> encode(int level, {String? path}) {
         check();
-        final _Level(:quality, :bits) = levels[level];
+        final _Level(:quality, :values) = levels[level];
         return encoder.encode(
-          bits == 8 ? image : _coarser(image, bits),
+          values == 256 ? image : _coarser(image, values),
           format: _format,
           quality: quality,
           alpha: output.alpha,
@@ -119,8 +125,8 @@ final class StillBudget {
   // From what is wanted to the least that is taken.
   List<_Level> get _levels => switch (_format) {
     StillFormat.png => [
-      for (var bits = 8; bits >= leastBits; bits--)
-        _Level(quality: output.quality, bits: bits),
+      for (final values in _values)
+        _Level(quality: output.quality, values: values),
     ],
     StillFormat.jpeg || StillFormat.webp => [
       _Level(quality: output.quality),
@@ -129,10 +135,10 @@ final class StillBudget {
     ],
   };
 
-  // [image] with [bits] a channel: runs of one colour, which a PNG packs
+  // [image] with [values] a channel: runs of one colour, which a PNG packs
   // well. Colours are premultiplied, so none may come out over its alpha.
-  static PixelImage _coarser(PixelImage image, int bits) {
-    final steps = (1 << bits) - 1;
+  static PixelImage _coarser(PixelImage image, int values) {
+    final steps = values - 1;
     final nearest = Uint8List.fromList([
       for (var value = 0; value < 256; value++)
         ((value * steps / 255).round() * 255 / steps).round(),
@@ -150,8 +156,8 @@ final class StillBudget {
 
 /// How much detail a try keeps.
 final class _Level {
-  const _Level({required this.quality, this.bits = 8});
+  const _Level({required this.quality, this.values = 256});
 
   final int quality;
-  final int bits;
+  final int values;
 }

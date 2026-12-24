@@ -113,8 +113,12 @@ void main() {
     expect(find.text('Tap an object to cut it out'), findsOneWidget);
     EditorTextCheck.expectRooted(tester);
 
+    final erase = tester.getCenter(findPress('Erase'));
     await tester.tapAt(at(surface, 20, 15));
     await tester.tapAt(at(surface, 20, 15));
+    await tester.pump();
+    expect(cutout.value.phase, const CutoutPhase$Cutting());
+    expect(tester.getCenter(findPress('Erase')), erase);
     await tester.work();
     expect(cutout.value.isCut, isTrue);
     expect(haptics, ['HapticFeedbackType.mediumImpact']);

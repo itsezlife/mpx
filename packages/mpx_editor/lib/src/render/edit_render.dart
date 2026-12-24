@@ -32,7 +32,7 @@ abstract final class EditRender {
   ///
   /// With [maxBytes] the file is no larger than that. What gives way, and only
   /// as far as it must: the quality down to 40, or in a PNG, which has none,
-  /// the precision of the colours down to 3 bits a channel; then the size. A
+  /// the colours, down to 6 values a channel; then the size. A
   /// still that is too large even so fails with [EditRenderFailed.tooLarge].
   ///
   /// [onProgress] is called with a growing fraction, 1 at the end. Cancelling

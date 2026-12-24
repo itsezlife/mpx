@@ -140,7 +140,8 @@ class EditorCutoutPanel extends EditModePanel {
           width: 84,
           onPressed: cutout.cancelPick,
         )
-      else if (isCut)
+      // While the cut runs it is there already, so that the row stands still.
+      else if (isCut || phase is CutoutPhase$Cutting)
         EditorOption.glyph(
           look: look,
           glyph: glyphs.undoCut,
