@@ -11,5 +11,7 @@ void main() {
     EditPolicyScope.resolve,
     EditRender.still,
     EditPreview.load,
+    EditSession.new,
+    EditFiles.memory,
   ]);
 }

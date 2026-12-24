@@ -141,6 +141,32 @@ void main() {
     );
   });
 
+  test('what moves is not in that image; alone it makes none', () async {
+    void addMoving(SessionDriver driver) => driver.session.entities.add(
+      EntityPick.host(
+        content: const HostContentKey('moving'),
+        size: SourceSize(512, 512),
+        animated: true,
+      ),
+    );
+    final alone = await _Video().open();
+    addMoving(alone);
+    final none = (await alone.finish())!;
+    expect(none.overlay, isNull);
+    expect(none.recipe.entities!.entities, hasLength(1));
+
+    final driver = await _Video().open();
+    addMoving(driver);
+    driver.session.enter(EditTool.brush);
+    driver
+      ..holdStroke()
+      ..releaseStroke();
+    final overlay = (await driver.finish())!.overlay;
+    final image = FakePixelEncoder.decode(driver.fakeFiles.files[overlay]!);
+    expect(image.at(960, 540), [0, 0, 0, 0]);
+    expect(image.rgba.any((value) => value != 0), isTrue);
+  });
+
   test('its size follows the other tools', () async {
     final driver = await _Video().open();
     final video = driver.session.video!;
