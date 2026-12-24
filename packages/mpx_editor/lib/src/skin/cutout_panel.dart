@@ -14,6 +14,7 @@ import 'package:mpx_editor/src/skin/editor_choice.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
+import 'package:mpx_editor/src/skin/window/window_bar.dart';
 
 typedef _Option = ({
   EditorGlyph glyph,
@@ -39,11 +40,16 @@ class EditorCutoutPanel extends EditModePanel {
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
-  ) => EditPanelLayout(
-    extent: look.tokens.slider.extent + _gap + _options,
-    margin: const EdgeInsets.all(16),
-    fillsColumn: true,
-  );
+  ) {
+    final extent = look.tokens.slider.extent + _gap + _options;
+    return look.formOf(surface) == EditorForm.window
+        ? EditPanelLayout(extent: extent + look.tokens.window.controls.vertical)
+        : EditPanelLayout(
+            extent: extent,
+            margin: const EdgeInsets.all(16),
+            fillsColumn: true,
+          );
+  }
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) =>
@@ -117,39 +123,43 @@ class EditorCutoutPanel extends EditModePanel {
         ),
       );
     }
-    return ColoredBox(
-      color: look.tokens.barFill,
-      child: ListenableBuilder(
-        listenable: cutout,
-        builder: (context, _) => Column(
-          children: [
-            SizedBox(
-              height: look.tokens.slider.extent,
-              child: _buildDetail(cutout),
+    final controls = ListenableBuilder(
+      listenable: cutout,
+      builder: (context, _) => Column(
+        children: [
+          SizedBox(
+            height: look.tokens.slider.extent,
+            child: _buildDetail(cutout),
+          ),
+          const SizedBox(height: _gap),
+          SizedBox(
+            height: _options,
+            child: EditorStrip(
+              children: [
+                for (final (:glyph, :label, :isOn, :onPressed) in _optionsOf(
+                  cutout,
+                ))
+                  EditorOption.glyph(
+                    look: look,
+                    glyph: glyph,
+                    label: label,
+                    isOn: isOn,
+                    width: 84,
+                    onPressed: onPressed,
+                  ),
+              ],
             ),
-            const SizedBox(height: _gap),
-            SizedBox(
-              height: _options,
-              child: EditorStrip(
-                children: [
-                  for (final (:glyph, :label, :isOn, :onPressed) in _optionsOf(
-                    cutout,
-                  ))
-                    EditorOption.glyph(
-                      look: look,
-                      glyph: glyph,
-                      label: label,
-                      isOn: isOn,
-                      width: 84,
-                      onPressed: onPressed,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    return look.formOf(surface) == EditorForm.window
+        ? EditorWindowPlate(
+            look: look,
+            padding: look.tokens.window.controls,
+            child: controls,
+          )
+        : ColoredBox(color: look.tokens.barFill, child: controls);
   }
 
   Widget? _buildDetail(CutoutController cutout) {

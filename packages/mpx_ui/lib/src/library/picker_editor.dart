@@ -174,7 +174,7 @@ final class PickerEditor {
     this.videoOf,
     this.excerpts,
     this.scenario = EditScenario.attach,
-    this.skin = const EditorSkin(),
+    EditSkin? skin,
     this.policy,
     this.slots = const EditSlots(),
     this.entityPicture,
@@ -186,6 +186,7 @@ final class PickerEditor {
          slots.top == null && slots.bottom == null,
          'The page has the bars, not the editor.',
        ),
+       _skin = skin,
        _results = ValueNotifier(Map.unmodifiable(results)) {
     for (final MapEntry(:key, :value) in results.entries) {
       _keepPicture(key, value);
@@ -225,8 +226,15 @@ final class PickerEditor {
   /// What the edit is for.
   final EditScenario scenario;
 
-  /// The look of the tools.
-  final EditSkin skin;
+  final EditSkin? _skin;
+
+  /// The look of the tools at [context]: the host's, or the preset of the
+  /// platform ([EditorLook.forEnvironment]).
+  EditSkin skinOf(BuildContext context) =>
+      _skin ??
+      EditorSkin(
+        EditorLook.forEnvironment(EditPolicyScope.environmentOf(context)),
+      );
 
   /// Changes the platform's behaviour, as `EditSurface.policy` does.
   final EditPolicy Function(EditPolicy preset)? policy;
@@ -436,7 +444,9 @@ final class PickerEditor {
       show(asset, policy: policy);
       visit.desk = _desk.value;
     }
-    unawaited(_open(visit, tool, timing ?? skin.timing));
+    unawaited(
+      _open(visit, tool, timing ?? _skin?.timing ?? const EditSwitchTiming()),
+    );
     return true;
   }
 
@@ -523,7 +533,7 @@ final class PickerEditor {
           memory: memory,
           textLook: textLook,
           policy: policy,
-          skin: skin,
+          skin: _skin,
           qualityPreview: (session) => _previewIn(visit, session),
         );
         if (result != null) _take(visit, result);

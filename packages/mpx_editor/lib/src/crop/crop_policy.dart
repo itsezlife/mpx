@@ -181,11 +181,12 @@ final class CropWheelHold {
 /// | wheel | ±45°, notches | ±45°, photo only | none | ±90°, hold near 0 |
 /// | [turn] | back, from the whole | back, as it is | on, as it is | back, straightened |
 /// | [reset] | yes | yes, and auto | no | no |
+/// | [gridOnPress] | no | no | yes | no |
 /// | [cornerRadii] | none | none | four | none |
 ///
 /// A frame the scenario fixed ([CropFrame.isLocked]) takes [fixedManner] and
-/// [fixedMaxZoom], and has no grid, no wheel, and handles only when the frame
-/// is what moves.
+/// [fixedMaxZoom], and has no grid but by [gridOnPress], no wheel, and handles
+/// only when the frame is what moves.
 @immutable
 final class CropPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -222,6 +223,7 @@ final class CropPolicy {
     this.gridWhileMoving = CropGrid.thirds,
     this.gridWhileResizing = CropGrid.thirds,
     this.gridWhileTurning = CropGrid.fine,
+    this.gridOnPress = false,
     this.reset = true,
     this.auto = false,
     this.cornerRadii = const [],
@@ -274,8 +276,8 @@ final class CropPolicy {
     ],
     ratiosFollowFrame: false,
     ratioFit: CropRatioFit.largest,
-    gridWhileMoving: CropGrid.none,
     gridWhileTurning: CropGrid.none,
+    gridOnPress: true,
     reset: false,
     cornerRadii: [0.3, 0.2, 0.12, 0],
   );
@@ -415,6 +417,10 @@ final class CropPolicy {
   /// The grid while the wheel turns.
   final CropGrid gridWhileTurning;
 
+  /// Whether the grid is there from the press on, before anything moves, and
+  /// over a frame the scenario fixed too.
+  final bool gridOnPress;
+
   /// Whether a reset is offered while something is changed.
   final bool reset;
 
@@ -451,6 +457,7 @@ final class CropPolicy {
     CropGrid? gridWhileMoving,
     CropGrid? gridWhileResizing,
     CropGrid? gridWhileTurning,
+    bool? gridOnPress,
     bool? reset,
     bool? auto,
     List<double>? cornerRadii,
@@ -478,6 +485,7 @@ final class CropPolicy {
     gridWhileMoving: gridWhileMoving ?? this.gridWhileMoving,
     gridWhileResizing: gridWhileResizing ?? this.gridWhileResizing,
     gridWhileTurning: gridWhileTurning ?? this.gridWhileTurning,
+    gridOnPress: gridOnPress ?? this.gridOnPress,
     reset: reset ?? this.reset,
     auto: auto ?? this.auto,
     cornerRadii: cornerRadii ?? this.cornerRadii,
@@ -509,6 +517,7 @@ final class CropPolicy {
       other.gridWhileMoving == gridWhileMoving &&
       other.gridWhileResizing == gridWhileResizing &&
       other.gridWhileTurning == gridWhileTurning &&
+      other.gridOnPress == gridOnPress &&
       other.reset == reset &&
       other.auto == auto &&
       listEquals(other.cornerRadii, cornerRadii);
@@ -538,6 +547,7 @@ final class CropPolicy {
     gridWhileMoving,
     gridWhileResizing,
     gridWhileTurning,
+    gridOnPress,
     reset,
     auto,
     Object.hashAll(cornerRadii),

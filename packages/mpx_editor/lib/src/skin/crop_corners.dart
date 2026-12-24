@@ -47,6 +47,10 @@ class EditorCropCorners extends StatelessWidget {
         tokens: draw.popover,
         listenable: session.settings,
         entries: () => [
+          if (look.formOf(surface) == EditorForm.window) ...[
+            EditorMenuEntry$Text(labels.cornersHint),
+            const EditorMenuEntry$Separator(),
+          ],
           for (final radius in session.crop.cornerRadii)
             EditorMenuEntry$Item(
               label: labels.nameOfCorners(radius),

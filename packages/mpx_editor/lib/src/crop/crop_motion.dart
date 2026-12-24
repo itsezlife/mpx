@@ -113,6 +113,7 @@ final class CropMotion {
     this.mirror = const CropTiming.curve(Duration(milliseconds: 250)),
     this.ratio = const CropTiming.curve(Duration(milliseconds: 300)),
     this.reset = CropTiming.instant,
+    this.gridComes = const Duration(milliseconds: 200),
     this.gridLinger = const Duration(milliseconds: 200),
     this.gridFade = const Duration(milliseconds: 200),
   });
@@ -133,7 +134,8 @@ final class CropMotion {
     gridLinger: Duration(seconds: 1),
   );
 
-  /// The motion of macOS, Windows and Linux: only the grid's.
+  /// The motion of macOS, Windows and Linux: only the grid's: it is
+  /// there at once, and goes slower.
   static const CropMotion $Desktop = CropMotion(
     fitBack: CropTiming.instant,
     fill: CropTiming.instant,
@@ -141,7 +143,9 @@ final class CropMotion {
     turn: CropTiming.instant,
     mirror: CropTiming.instant,
     ratio: CropTiming.instant,
+    gridComes: Duration.zero,
     gridLinger: Duration.zero,
+    gridFade: Duration(milliseconds: 100),
   );
 
   /// A browser's motion.
@@ -167,6 +171,7 @@ final class CropMotion {
     turn: CropTiming.instant,
     mirror: CropTiming.instant,
     ratio: CropTiming.instant,
+    gridComes: Duration.zero,
     gridLinger: Duration.zero,
     gridFade: Duration.zero,
   );
@@ -216,11 +221,41 @@ final class CropMotion {
   /// The way of a reset or of the suggested angle.
   final CropTiming reset;
 
+  /// How long the grid takes to come.
+  final Duration gridComes;
+
   /// How long the grid stays after a gesture.
   final Duration gridLinger;
 
-  /// How long the grid takes to come or go.
+  /// How long the grid takes to go.
   final Duration gridFade;
+
+  /// This motion with the given fields replaced.
+  CropMotion copyWith({
+    CropTiming? fitBack,
+    CropTiming? fill,
+    Duration? fillDelay,
+    CropTiming? whole,
+    CropTiming? turn,
+    CropTiming? mirror,
+    CropTiming? ratio,
+    CropTiming? reset,
+    Duration? gridComes,
+    Duration? gridLinger,
+    Duration? gridFade,
+  }) => CropMotion(
+    fitBack: fitBack ?? this.fitBack,
+    fill: fill ?? this.fill,
+    fillDelay: fillDelay ?? this.fillDelay,
+    whole: whole ?? this.whole,
+    turn: turn ?? this.turn,
+    mirror: mirror ?? this.mirror,
+    ratio: ratio ?? this.ratio,
+    reset: reset ?? this.reset,
+    gridComes: gridComes ?? this.gridComes,
+    gridLinger: gridLinger ?? this.gridLinger,
+    gridFade: gridFade ?? this.gridFade,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -233,6 +268,7 @@ final class CropMotion {
       other.mirror == mirror &&
       other.ratio == ratio &&
       other.reset == reset &&
+      other.gridComes == gridComes &&
       other.gridLinger == gridLinger &&
       other.gridFade == gridFade;
 
@@ -246,6 +282,7 @@ final class CropMotion {
     mirror,
     ratio,
     reset,
+    gridComes,
     gridLinger,
     gridFade,
   );

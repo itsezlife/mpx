@@ -38,42 +38,47 @@ class PickerEditLayer extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([editor.state, editor.notice, bottom]),
-    builder: (context, _) => Stack(
-      fit: StackFit.expand,
-      children: [
-        switch (editor.state.value) {
-          PickerEditState$Open(:final surface, :final endsItself) =>
-            EditSurface(
-              key: ObjectKey(surface),
-              controller: surface,
-              skin: editor.skin,
-              policy: editor.policy,
-              background: background,
-              // The page has the row; once the edit does not end by itself,
-              // the skin's own says how.
-              toolRow: endsItself ? const SizedBox.shrink() : null,
-              coverDelay: patience,
-            ),
-          PickerEditState$Opening() => const _Opening(),
-          PickerEditState$Idle() ||
-          PickerEditState$Busy() => const SizedBox.shrink(),
-        },
-        if (editor.notice.value case final notice?)
-          Positioned(
-            left: editor.skin.noticeMargin,
-            right: editor.skin.noticeMargin,
-            bottom: bottom.value + editor.skin.noticeMargin,
-            child: EditorTextRoot.wrap(
-              context,
-              Semantics(
-                key: ObjectKey(notice),
-                liveRegion: true,
-                child: editor.skin.buildNotice(context, notice),
+    builder: (context, _) {
+      final skin = editor.skinOf(context);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          switch (editor.state.value) {
+            PickerEditState$Open(:final surface, :final endsItself) =>
+              EditSurface(
+                key: ObjectKey(surface),
+                controller: surface,
+                skin: skin,
+                // The picture lies as on the page until a tool is open.
+                padding: EdgeInsets.zero,
+                policy: editor.policy,
+                background: background,
+                // The page has the row; once the edit does not end by itself,
+                // the skin's own says how.
+                toolRow: endsItself ? const SizedBox.shrink() : null,
+                coverDelay: patience,
+              ),
+            PickerEditState$Opening() => const _Opening(),
+            PickerEditState$Idle() ||
+            PickerEditState$Busy() => const SizedBox.shrink(),
+          },
+          if (editor.notice.value case final notice?)
+            Positioned(
+              left: skin.noticeMargin,
+              right: skin.noticeMargin,
+              bottom: bottom.value + skin.noticeMargin,
+              child: EditorTextRoot.wrap(
+                context,
+                Semantics(
+                  key: ObjectKey(notice),
+                  liveRegion: true,
+                  child: skin.buildNotice(context, notice),
+                ),
               ),
             ),
-          ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }
 

@@ -16,12 +16,31 @@ import 'package:mpx_editor/src/skin/editor_notice.dart';
 import 'package:mpx_editor/src/skin/editor_prompt.dart';
 import 'package:mpx_editor/src/skin/video/video_controls.dart';
 import 'package:mpx_editor/src/skin/video_panel.dart';
+import 'package:mpx_editor/src/skin/window/window_backdrop.dart';
+import 'package:mpx_editor/src/skin/window/window_crop_bar.dart';
+import 'package:mpx_editor/src/skin/window/window_draw_bars.dart';
+import 'package:mpx_editor/src/skin/window/window_tool_bar.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The preset look of the edit surface, in the host's [look].
 ///
 /// A host changes a part by extending it: [panelOf] for one mode's controls,
 /// a `build` method for a bar. One value is changed with [EditorLook.copyWith].
+/// [layoutOf] says where the parts lie.
+///
+/// The parts of the window form are `EditorWindowCropBar` where the surface
+/// rests and `EditorWindowModeBar`, `EditorWindowDrawBar` and the panels'
+/// controls in a tool. A part of a host's own is a widget in place of one:
+///
+/// ```dart
+/// class OwnSkin extends EditorSkin {
+///   const OwnSkin(super.look);
+///
+///   @override
+///   Widget buildBackdrop(BuildContext context) =>
+///       const ColoredBox(color: Color(0xE6101010));
+/// }
+/// ```
 class EditorSkin extends EditSkin {
   /// Creates the skin.
   const EditorSkin([this.look = const EditorLook()]);
@@ -31,6 +50,30 @@ class EditorSkin extends EditSkin {
 
   @override
   Color get background => look.tokens.background;
+
+  // The page under the editor is seen where the background lets it through.
+  bool get _hasBackdrop =>
+      look.form == EditorForm.window && look.tokens.background.a < 1;
+
+  @override
+  Widget buildBackdrop(BuildContext context) => _hasBackdrop
+      ? Stack(
+          fit: StackFit.expand,
+          children: [
+            EditorBackdrop(look: look),
+            super.buildBackdrop(context),
+          ],
+        )
+      : super.buildBackdrop(context);
+
+  @override
+  Widget buildOpening(
+    BuildContext context,
+    Animation<double> share,
+    Widget child,
+  ) => _hasBackdrop
+      ? EditOpening(share: share, child: child)
+      : super.buildOpening(context, share, child);
 
   @override
   EditSwitchTiming get timing => look.motion.switching;
@@ -54,15 +97,23 @@ class EditorSkin extends EditSkin {
   double get barExtent => look.tokens.barExtent;
 
   @override
-  EditSurfaceLayout layoutOf(EditSurfaceController surface) => switch (look
-      .formOf(surface)) {
-    EditorForm.phone || EditorForm.window => const EditSurfaceLayout$Narrow(),
-    EditorForm.column => EditSurfaceLayout$Wide(
-      column: look.tokens.column.width,
-      margin: look.tokens.column.margin,
-      plate: look.tokens.column.plate,
-    ),
-  };
+  EditSurfaceLayout layoutOf(EditSurfaceController surface) =>
+      switch (look.formOf(surface)) {
+        EditorForm.phone => const EditSurfaceLayout$Narrow(),
+        EditorForm.window => EditSurfaceLayout$Window(
+          around: look.tokens.window.around,
+          width: look.tokens.window.barWidth,
+          side: look.tokens.window.barSide,
+          floor: look.tokens.window.barFloor,
+          gap: look.tokens.window.barGap,
+          travel: look.tokens.window.barTravel,
+        ),
+        EditorForm.column => EditSurfaceLayout$Wide(
+          column: look.tokens.column.width,
+          margin: look.tokens.column.margin,
+          plate: look.tokens.column.plate,
+        ),
+      };
 
   // A host puts it on a page of its own, where no surface gives the look.
   Widget _outside(Widget child) =>
@@ -87,8 +138,15 @@ class EditorSkin extends EditSkin {
       for (final mode in EditMode.values)
         if (panelOf(mode).isOffered(surface)) mode,
     ];
-    if (_isColumn(surface)) {
-      return EditorColumnTools(surface: surface, look: look, modes: modes);
+    switch (look.formOf(surface)) {
+      case EditorForm.column:
+        return EditorColumnTools(surface: surface, look: look, modes: modes);
+      case EditorForm.window when surface.home != null:
+        return EditorWindowCropBar(surface: surface, look: look, modes: modes);
+      case EditorForm.window:
+        return EditorWindowToolBar(surface: surface, look: look, modes: modes);
+      case EditorForm.phone:
+        break;
     }
     final isCropHome = surface.home != null && surface.canvas != null;
     EditorToolRow build() => EditorToolRow(
@@ -124,8 +182,21 @@ class EditorSkin extends EditSkin {
     EditSurfaceController surface,
     Widget? actions,
   ) {
-    if (!_isColumn(surface)) {
-      return EditorModeBar(surface: surface, look: look, actions: actions);
+    switch ((look.formOf(surface), surface.value.mode)) {
+      case (EditorForm.window, EditMode.crop):
+        return EditorWindowCropBar(surface: surface, look: look);
+      case (EditorForm.window, EditMode.draw):
+        return EditorWindowDrawBar(surface: surface, look: look);
+      case (EditorForm.window, _):
+        return EditorWindowModeBar(
+          surface: surface,
+          look: look,
+          actions: actions,
+        );
+      case (EditorForm.phone, _):
+        return EditorModeBar(surface: surface, look: look, actions: actions);
+      case (EditorForm.column, _):
+        break;
     }
     return EditorModeBar(
       surface: surface,

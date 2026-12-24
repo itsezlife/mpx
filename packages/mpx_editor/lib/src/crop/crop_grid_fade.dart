@@ -37,7 +37,7 @@ final class CropGridFade {
     if (grid == CropGrid.none) return;
     _grid = grid;
     _left = null;
-    if (motion.gridFade == Duration.zero) _opacity = 1;
+    if (motion.gridComes == Duration.zero) _opacity = 1;
   }
 
   /// The gesture ended, and [atRest] is what stays.
@@ -56,13 +56,14 @@ final class CropGridFade {
     if (!needsFrames) return;
     final left = _left;
     if (left == null) {
-      _opacity = math.min(1, _opacity + _share(elapsed, motion.gridFade));
+      _opacity = math.min(1, _opacity + _share(elapsed, motion.gridComes));
     } else if (elapsed < left) {
       _left = left - elapsed;
     } else {
       _left = Duration.zero;
       _opacity -= _share(elapsed - left, motion.gridFade);
-      if (_opacity <= 0) rest(CropGrid.none);
+      // Shares of a whole do not add up to it.
+      if (_opacity < 1e-9) rest(CropGrid.none);
     }
   }
 

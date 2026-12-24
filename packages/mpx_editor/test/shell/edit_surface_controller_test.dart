@@ -199,18 +199,19 @@ void main() {
       expect(surface.home, isNull);
     });
 
-    test('it is asked once, and no preset does', () async {
+    test('it is asked once, and only that of a desktop does', () async {
       final SurfaceDriver(:surface) = await SurfaceDriver.open(policy: policy);
       surface.policy = EditPolicy.$Android;
       expect(surface.home, EditTool.frame);
-      for (final preset in [
-        EditPolicy.$Android,
-        EditPolicy.$IOS,
-        EditPolicy.$Desktop,
-        EditPolicy.$Web,
-      ]) {
-        expect(preset.restsInCrop, isFalse);
-      }
+      expect(
+        [
+          EditPolicy.$Android,
+          EditPolicy.$IOS,
+          EditPolicy.$Desktop,
+          EditPolicy.$Web,
+        ].map((preset) => preset.restsInCrop),
+        [false, false, true, false],
+      );
     });
   });
 

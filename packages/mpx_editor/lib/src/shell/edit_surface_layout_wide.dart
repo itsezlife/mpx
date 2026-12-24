@@ -38,7 +38,7 @@ final class EditSurfaceLayout$Wide extends EditSurfaceLayout {
   @override
   EdgeInsets paddingOf(EditSurfaceMetrics metrics) {
     final EditSurfaceMetrics(:panel, :safe, :hasBars) = metrics;
-    if (panel == null) return metrics.resting;
+    if (panel == null) return metrics.resting ?? EdgeInsets.zero;
     return EdgeInsets.fromLTRB(
           safe.left,
           safe.top + (hasBars ? metrics.top : 0),

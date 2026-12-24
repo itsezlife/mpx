@@ -496,6 +496,8 @@ final class CropController
       _startResize(handle, position);
     } else if (_pointers.length == 2) {
       _startMove(_focus, span: _span);
+    } else if (_policy.gridOnPress) {
+      _showGrid(_policy.gridWhileMoving);
     }
     _publish();
     return true;
@@ -548,6 +550,7 @@ final class CropController
       _endDrag();
     } else if (_pointers.isEmpty && _phase is CropPhase$Idle) {
       _waitToFill();
+      if (_policy.gridOnPress) _hideGrid();
     }
     _publish();
   }
@@ -986,7 +989,7 @@ final class CropController
       frame.isLocked ? CropGrid.none : _policy.gridAtRest;
 
   void _showGrid(CropGrid grid) {
-    if (!frame.isLocked) _grid.show(grid, motion);
+    if (!frame.isLocked || _policy.gridOnPress) _grid.show(grid, motion);
   }
 
   void _hideGrid() =>

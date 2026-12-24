@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:mpx_editor/src/render/render.dart';
+import 'package:mpx_editor/src/skin/window/window_tokens.dart';
 
 /// The colours and type of the edit surface and its bars, supplied by the
 /// host from its own theme.
@@ -29,6 +30,7 @@ final class EditorTokens {
     this.noticeMargin = 16,
     this.cropMargin = 16,
     this.column = const EditorColumnTokens(),
+    this.window = const EditorWindowTokens(),
     this.slider = const EditorSliderTokens(),
     this.wheel = const EditorWheelTokens(),
     this.video = const EditorVideoTokens(),
@@ -39,12 +41,17 @@ final class EditorTokens {
 
   /// The look in a window.
   static const EditorTokens $Desktop = EditorTokens(
+    background: Color(0x00000000),
     barFill: Color(0x56000000),
+    barButton: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+    barCapitals: false,
+    cropMargin: 0,
     cropFrame: CropFrameTokens.$Desktop,
   );
 
   /// Behind the picture. A colour that is seen through leaves the page under
-  /// the editor's route in sight.
+  /// the editor's route in sight; in the window form it lies over the
+  /// [EditorWindowTokens.backdrop], and an opaque one is there in its place.
   final Color background;
 
   /// The fill of the open tool's bar.
@@ -101,6 +108,9 @@ final class EditorTokens {
   /// The column beside the picture in a wide window.
   final EditorColumnTokens column;
 
+  /// The window form.
+  final EditorWindowTokens window;
+
   /// The sliders.
   final EditorSliderTokens slider;
 
@@ -139,6 +149,7 @@ final class EditorTokens {
     double? noticeMargin,
     double? cropMargin,
     EditorColumnTokens? column,
+    EditorWindowTokens? window,
     EditorSliderTokens? slider,
     EditorWheelTokens? wheel,
     EditorVideoTokens? video,
@@ -164,6 +175,7 @@ final class EditorTokens {
     noticeMargin: noticeMargin ?? this.noticeMargin,
     cropMargin: cropMargin ?? this.cropMargin,
     column: column ?? this.column,
+    window: window ?? this.window,
     slider: slider ?? this.slider,
     wheel: wheel ?? this.wheel,
     video: video ?? this.video,
@@ -193,6 +205,7 @@ final class EditorTokens {
       other.noticeMargin == noticeMargin &&
       other.cropMargin == cropMargin &&
       other.column == column &&
+      other.window == window &&
       other.slider == slider &&
       other.wheel == wheel &&
       other.video == video &&
@@ -220,6 +233,7 @@ final class EditorTokens {
     noticeMargin,
     cropMargin,
     column,
+    window,
     slider,
     wheel,
     video,

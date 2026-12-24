@@ -15,6 +15,7 @@ import 'package:mpx_editor/src/skin/editor_choice.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_slider.dart';
+import 'package:mpx_editor/src/skin/window/window_bar.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The colour tools' controls: the tabs in the bar, and above it the sliders
@@ -37,11 +38,13 @@ class EditorColourPanel extends EditModePanel {
   EditPanelLayout layoutOf(
     BuildContext context,
     EditSurfaceController surface,
-  ) => const EditPanelLayout(
-    extent: _extent,
-    margin: EdgeInsets.all(_margin),
-    fillsColumn: true,
-  );
+  ) => look.formOf(surface) == EditorForm.window
+      ? EditPanelLayout(extent: _extent + look.tokens.window.controls.vertical)
+      : const EditPanelLayout(
+          extent: _extent,
+          margin: EdgeInsets.all(_margin),
+          fillsColumn: true,
+        );
 
   @override
   Widget buildOverlay(BuildContext context, EditSurfaceController surface) {
@@ -117,13 +120,26 @@ class EditorColourPanel extends EditModePanel {
       };
 
   @override
-  Widget buildControls(BuildContext context, EditSurfaceController surface) =>
-      _Controls(
-        adjust: surface.session.adjust,
-        look: look,
-        isColumn: look.formOf(surface) == EditorForm.column,
-        isWeb: surface.session.policy.environment.platform == EditPlatform.web,
-      );
+  Widget buildControls(BuildContext context, EditSurfaceController surface) {
+    final form = look.formOf(surface);
+    final controls = _Controls(
+      adjust: surface.session.adjust,
+      look: look,
+      isColumn: form == EditorForm.column,
+      // On a plate of their own, or that of the column.
+      fill: form == EditorForm.phone
+          ? look.tokens.background
+          : const Color(0x00000000),
+      isWeb: surface.session.policy.environment.platform == EditPlatform.web,
+    );
+    return form == EditorForm.window
+        ? EditorWindowPlate(
+            look: look,
+            padding: look.tokens.window.controls,
+            child: controls,
+          )
+        : controls;
+  }
 }
 
 /// From the top to where the controls begin.
@@ -149,6 +165,7 @@ class _Controls extends StatefulWidget {
     required this.adjust,
     required this.look,
     required this.isColumn,
+    required this.fill,
     required this.isWeb,
   });
 
@@ -157,6 +174,7 @@ class _Controls extends StatefulWidget {
 
   // In the column of a wide window.
   final bool isColumn;
+  final Color fill;
   final bool isWeb;
 
   @override
@@ -322,12 +340,11 @@ class _ControlsState extends State<_Controls> {
     );
   }
 
-  // Opaque: a picture that is zoomed in passes under it.
+  // Opaque where it lies over the picture's place: one that is zoomed in
+  // passes under it.
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: widget.isColumn
-        ? const Color(0x00000000)
-        : widget.look.tokens.background,
+    color: widget.fill,
     child: ValueListenableBuilder(
       valueListenable: widget.adjust,
       builder: (context, state, _) => switch (state.section) {

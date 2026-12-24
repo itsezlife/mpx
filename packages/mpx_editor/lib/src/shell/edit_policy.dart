@@ -26,11 +26,11 @@ enum EditUndoScope {
 /// | Undo and redo | in paint | in paint | in paint | everywhere |
 /// | Asks when a changed tool is cancelled | colour, paint, text, stickers | no | no | no |
 /// | Asks when a changed editor is closed | no | yes | no | yes |
-/// | A photo rests in the crop | no | no | no | no |
+/// | A photo rests in the crop | no | no | yes | no |
 /// | Keys | standard | standard | desktop | standard |
 ///
-/// Only behaviour differs between them: the look is one, and the layout
-/// follows the window's width on each. An engine's own rules (gestures,
+/// Only behaviour differs between them: what it looks like, and how the parts
+/// lie, is the skin's. An engine's own rules (gestures,
 /// limits, haptics) are in that engine's policy, chosen by the same
 /// [environment].
 @immutable
@@ -91,6 +91,7 @@ final class EditPolicy {
     undo: EditUndoScope.paint,
     asksOnToolCancel: {},
     asksOnClose: false,
+    restsInCrop: true,
     shortcuts: EditShortcut.desktop,
   );
 

@@ -49,6 +49,11 @@ import 'package:mpx_editor/src/video/video.dart';
 ///    content, which refuses [cancel] too.
 /// 3. Where the policy offers it ([offersUndo]).
 /// 4. With something selected that it is for, and no text typed.
+///
+/// On the way nothing is taken, unless the way is one that may be interrupted
+/// ([EditSwitchTiming.isInterruptible]): then [enter], and in a tool that is
+/// where the way goes, [accept], [cancel] and [back] are. All of them go on
+/// from where the parts are.
 final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Creates the surface of [session], which stays its maker's.
   ///
@@ -137,6 +142,10 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   // The policy's answer when the item was opened; null until then.
   bool? _restsInCrop;
   Duration _elapsed = Duration.zero;
+  // How much was there of each part when the movement began.
+  double _barsFrom = 0;
+  double _panelFrom = 0;
+  double _pictureFrom = 0;
 
   // Between a command that asks and the user's answer, which a host may take
   // its time for without a popup of the surface's.
@@ -403,22 +412,33 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   // --- Commands ---------------------------------------------------------------
 
-  bool get _isFree =>
+  bool get _hasNothingUp =>
       !_isDisposed &&
       !isOver &&
       !_isAsking &&
       _sampling == null &&
-      value.isResting &&
       popups.value == null;
+
+  bool get _isFree => _hasNothingUp && value.isResting;
 
   bool get _mayCommand => _isFree && session.value is EditSessionState$Editing;
 
-  bool get _isInTool => value.tool != null && !value.isHome;
+  // Whether a tool may be entered or left now.
+  bool get _mayGo =>
+      _hasNothingUp &&
+      (value.isResting || timing.isInterruptible) &&
+      session.value is EditSessionState$Editing;
+
+  // The tool the surface is in, or on its way to.
+  EditTool? get _goal =>
+      value.phase == EditSurfacePhase.leaving ? _next : value.tool;
+
+  bool get _isInTool => _goal != null && !_isHome(_goal);
 
   /// Enters [tool], one of the brief's. Within the same [EditMode] it is there
   /// at once; else the way there runs first ([EditSurfaceState.phase]).
   bool enter(EditTool tool) {
-    if (!_mayCommand || isTyping || !session.enter(tool)) return false;
+    if (!_mayGo || isTyping || !session.enter(tool)) return false;
     final mode = EditMode.of(tool);
     if (mode == EditMode.colour) {
       session.adjust.open(switch (tool) {
@@ -427,13 +447,17 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
         _ => AdjustSection.tools,
       });
     }
-    if (mode != value.mode) _go(tool);
+    if (mode != _modeOf(_goal)) {
+      _go(tool);
+    } else if (value.phase == EditSurfacePhase.leaving) {
+      _next = tool;
+    }
     return true;
   }
 
   /// Leaves the tool and keeps what was done in it.
   bool accept() {
-    if (!_mayCommand || !_isInTool || !session.acceptTool()) return false;
+    if (!_mayGo || !_isInTool || !session.acceptTool()) return false;
     _goHome();
     return true;
   }
@@ -441,7 +465,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// Leaves the tool and drops what was done in it. Asks first where the
   /// policy says so and something was done; true then means it asks.
   bool cancel() {
-    if (!_mayCommand || !_isInTool) return false;
+    if (!_mayGo || !_isInTool) return false;
     if (session.entities.value.isPicking) return false;
     final state = session.value as EditSessionState$Editing;
     if (state.hasToolChanges && policy.asksOnToolCancel.contains(state.tool)) {
@@ -581,7 +605,8 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       return session.cancelDone();
     }
     if (closeTextPanel()) return true;
-    if (!_isInTool || !_mayCommand) return close();
+    if (!_isInTool || !_mayGo) return close();
+    if (!value.isResting) return cancel();
     if (value.mode == EditMode.draw) {
       if (session.paint.disarmShape() || session.entities.back()) return true;
       if (session.paint.value.shape != null) {
@@ -714,8 +739,15 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   // Two movements, whatever the ends are: first goes what is not there at the
   // end, then comes what was not there before.
+  //
+  // One that comes on the way goes on from there: what leaves comes back when
+  // it is what is wanted again, and what arrives leaves.
   void _go(EditTool? next) {
+    final isLeaving = value.phase == EditSurfacePhase.leaving;
     _next = next;
+    if (isLeaving && _modeOf(next) == value.mode) return _arrive();
+    // The way of the picture stays the one it is on.
+    if (isLeaving) return;
     _isBetweenTools = value.tool != null && next != null;
     // The picture is whole again when the frame it goes to takes over.
     _canvas
@@ -731,6 +763,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _move(EditSurfacePhase.leaving);
   }
 
+  static EditMode? _modeOf(EditTool? tool) =>
+      tool == null ? null : EditMode.of(tool);
+
   bool _isHome(EditTool? tool) =>
       tool != null && home != null && EditMode.of(tool) == EditMode.of(home!);
 
@@ -738,6 +773,9 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
 
   void _move(EditSurfacePhase phase) {
     _elapsed = Duration.zero;
+    _barsFrom = _bars.value;
+    _panelFrom = _panel.value;
+    _pictureFrom = _picture.value;
     _state.value = EditSurfaceState(
       tool: value.tool,
       isHome: value.isHome,
@@ -760,11 +798,24 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     EditSurfacePhase.arriving => _bars.value < 1 && _nextHasBars,
   };
 
+  // A part of the way takes a part of the time.
+  static Duration _restOf(Duration length, double from, double to) =>
+      length * (to - from).abs();
+
   Duration _lengthOf(EditSurfacePhase phase) {
     final EditSwitchLeg(:bars, :controls, :picture) = _legOf(phase);
-    var length = _barsMoveIn(phase) ? bars : Duration.zero;
+    final to = phase == EditSurfacePhase.leaving ? 0.0 : 1.0;
+    final isOnTheWay = !value.isResting;
+    double from(double began, ValueNotifier<double> now) =>
+        isOnTheWay ? began : now.value;
+    var length = _barsMoveIn(phase)
+        ? _restOf(bars, from(_barsFrom, _bars), to)
+        : Duration.zero;
     if (value.tool == null) return length;
-    for (final part in [controls, picture]) {
+    for (final part in [
+      _restOf(controls, from(_panelFrom, _panel), to),
+      _restOf(picture, from(_pictureFrom, _picture), to),
+    ]) {
       if (part > length) length = part;
     }
     return length;
@@ -776,26 +827,32 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     _elapsed += elapsed;
     final isLeaving = value.phase == EditSurfacePhase.leaving;
     final leg = _legOf(value.phase);
+    final to = isLeaving ? 0.0 : 1.0;
     final isThere = _elapsed >= _lengthOf(value.phase);
-    double share(Duration length) {
-      final passed = _elapsed >= length
-          ? 1.0
-          : leg.curve.transform(
-              _elapsed.inMicroseconds / length.inMicroseconds,
-            );
-      return isLeaving ? 1 - passed : passed;
+    double share(Duration whole, double from) {
+      final length = _restOf(whole, from, to);
+      if (_elapsed >= length) return to;
+      return from +
+          (to - from) *
+              leg.curve.transform(
+                _elapsed.inMicroseconds / length.inMicroseconds,
+              );
     }
 
-    if (_barsMoveIn(value.phase)) _bars.value = share(leg.bars);
+    if (_barsMoveIn(value.phase)) _bars.value = share(leg.bars, _barsFrom);
     if (value.tool != null) {
-      _panel.value = share(leg.controls);
-      _picture.value = share(leg.picture);
+      _panel.value = share(leg.controls, _panelFrom);
+      _picture.value = share(leg.picture, _pictureFrom);
     }
     if (!isThere) return;
     if (!isLeaving) {
       _canvas?.policy = _canvasPolicy;
       return _move(EditSurfacePhase.resting);
     }
+    _arrive();
+  }
+
+  void _arrive() {
     _canvas?.tool = null;
     _state.value = EditSurfaceState(
       tool: _next,

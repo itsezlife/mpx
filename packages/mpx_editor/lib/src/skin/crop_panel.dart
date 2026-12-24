@@ -12,6 +12,7 @@ import 'package:mpx_editor/src/skin/crop_wheel.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
 import 'package:mpx_editor/src/skin/editor_tokens.dart';
+import 'package:mpx_editor/src/skin/window/window_bar.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The crop's controls: the frame over the picture, the wheel between the
@@ -25,8 +26,9 @@ class EditorCropPanel extends EditModePanel {
 
   // Where the surface rests in the crop and there is no wheel, the turn and
   // the mirror are among the tools.
-  static bool _hasRow(EditSurfaceController surface) =>
-      surface.home == null || surface.session.crop.hasWheel;
+  bool _hasRow(EditSurfaceController surface) =>
+      surface.session.crop.hasWheel ||
+      surface.home == null && look.formOf(surface) != EditorForm.window;
 
   @override
   EditPanelLayout layoutOf(
@@ -52,15 +54,19 @@ class EditorCropPanel extends EditModePanel {
 
   @override
   Widget? buildControls(BuildContext context, EditSurfaceController surface) =>
-      look.formOf(surface) == EditorForm.column
-      ? _Column(
+      switch (look.formOf(surface)) {
+        EditorForm.column => _Column(
           surface: surface,
           look: look,
           wheel: surface.session.crop.hasWheel ? _buildWheel(surface) : null,
-        )
-      : _hasRow(surface)
-      ? _buildWheel(surface)
-      : null;
+        ),
+        _ when !_hasRow(surface) => null,
+        EditorForm.phone => _buildWheel(surface),
+        EditorForm.window => EditorWindowPlate(
+          look: look,
+          child: _buildWheel(surface),
+        ),
+      };
 
   Widget _buildWheel(EditSurfaceController surface) {
     final crop = surface.session.crop;
@@ -103,9 +109,10 @@ class EditorCropPanel extends EditModePanel {
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) =>
-      look.formOf(surface) == EditorForm.column
-      ? null
-      : _Actions(surface: surface, look: look);
+      // The column and the window's bar have them with the rest.
+      look.formOf(surface) == EditorForm.phone
+      ? _Actions(surface: surface, look: look)
+      : null;
 
   /// The turn and the mirror where they are not beside a wheel, and the reset:
   /// for the row of tools, where the crop is what the surface rests in. It

@@ -8,6 +8,7 @@ final class EditorMotion {
   /// Creates the motion; the defaults are the preset look.
   const EditorMotion({
     this.opening = const Duration(milliseconds: 200),
+    this.backdrop = const Duration(milliseconds: 200),
     this.switching = const EditSwitchTiming(),
     this.overlay = const Duration(milliseconds: 200),
     this.notice = const Duration(milliseconds: 200),
@@ -30,6 +31,10 @@ final class EditorMotion {
 
   /// How long a route with the editor takes to come and to go.
   final Duration opening;
+
+  /// How long the backdrop of a window takes to follow the app from a light
+  /// theme to a dark one, or back.
+  final Duration backdrop;
 
   /// From one tool to another.
   final EditSwitchTiming switching;
@@ -77,6 +82,7 @@ final class EditorMotion {
   /// This motion with the given fields replaced.
   EditorMotion copyWith({
     Duration? opening,
+    Duration? backdrop,
     EditSwitchTiming? switching,
     Duration? overlay,
     Duration? notice,
@@ -92,6 +98,7 @@ final class EditorMotion {
     Duration? stripFrame,
   }) => EditorMotion(
     opening: opening ?? this.opening,
+    backdrop: backdrop ?? this.backdrop,
     switching: switching ?? this.switching,
     overlay: overlay ?? this.overlay,
     notice: notice ?? this.notice,

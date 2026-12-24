@@ -250,7 +250,8 @@ void main() {
 
   group('a change under way is asked about before it is dropped', () {
     // Who asks, when the user leaves a changed colour tool, crop and paint, and
-    // when a changed editor is closed.
+    // when a changed editor is closed. Null for the crop where the surface
+    // rests in it: it is left with the editor.
     const rows = {
       EditPlatform.android: (
         adjust: true,
@@ -261,13 +262,13 @@ void main() {
       EditPlatform.iOS: (adjust: false, crop: false, paint: false, close: true),
       EditPlatform.macOS: (
         adjust: false,
-        crop: false,
+        crop: null,
         paint: false,
         close: false,
       ),
       EditPlatform.desktop: (
         adjust: false,
-        crop: false,
+        crop: null,
         paint: false,
         close: false,
       ),
@@ -296,7 +297,11 @@ void main() {
             EditTool.adjust,
             (it) => it.session.adjust.setValue(AdjustTool.contrast, 0.4),
           ),
-          crop: await asks(EditTool.frame, (it) => it.session.crop.turn()),
+          crop:
+              (await SurfaceDriver.open(platform: platform)).surface.home ==
+                  EditTool.frame
+              ? null
+              : await asks(EditTool.frame, (it) => it.session.crop.turn()),
           paint: await asks(EditTool.brush, (it) => it.addShape()),
           close: await () async {
             final driver = await SurfaceDriver.open(platform: platform);

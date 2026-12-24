@@ -3,12 +3,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_input_class_scope.dart';
+import 'package:mpx_editor/src/shell/edit_opening.dart';
 import 'package:mpx_editor/src/shell/edit_policy.dart';
 import 'package:mpx_editor/src/shell/edit_policy_scope.dart';
 import 'package:mpx_editor/src/shell/edit_popups.dart';
@@ -16,6 +18,7 @@ import 'package:mpx_editor/src/shell/edit_shortcut.dart';
 import 'package:mpx_editor/src/shell/edit_skin.dart';
 import 'package:mpx_editor/src/shell/edit_surface_controller.dart';
 import 'package:mpx_editor/src/shell/edit_surface_layout.dart';
+import 'package:mpx_editor/src/shell/edit_surface_state.dart';
 import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 import 'package:mpx_editor/src/text/text.dart';
@@ -38,7 +41,7 @@ class EditSurface extends StatefulWidget {
     required this.controller,
     required this.skin,
     this.policy,
-    this.padding = EdgeInsets.zero,
+    this.padding,
     this.background,
     this.toolRow,
     this.coverDelay = Duration.zero,
@@ -58,8 +61,8 @@ class EditSurface extends StatefulWidget {
 
   /// Kept free around the picture outside of the tools: where the picture lay
   /// in what the surface takes the place of, so that it does not jump. The
-  /// bars lie over the picture there.
-  final EdgeInsets padding;
+  /// bars lie over the picture there. Null leaves it to the skin's layout.
+  final EdgeInsets? padding;
 
   /// Behind the picture in place of the skin's, where the surface takes the
   /// place of a page with a colour of its own.
@@ -129,7 +132,7 @@ class _Surface extends StatefulWidget {
   final EditSurfaceController surface;
   final EditSkin skin;
   final EditPolicy Function(EditPolicy preset)? policy;
-  final EdgeInsets padding;
+  final EdgeInsets? padding;
   final Color? background;
   final Widget? toolRow;
   final Duration coverDelay;
@@ -344,13 +347,9 @@ class _SurfaceState extends State<_Surface>
       final isEditing = _surface.session.value is EditSessionState$Editing;
       final isOpen = panel != null && !state.isHome;
 
-      return Stack(
+      final content = Stack(
         fit: StackFit.expand,
         children: [
-          if (widget.background case final background?)
-            ColoredBox(color: background)
-          else
-            skin.buildBackdrop(context),
           // The bars stay in reach while the item opens, to close it; the
           // tools refuse.
           layout.build(
@@ -401,6 +400,9 @@ class _SurfaceState extends State<_Surface>
               ends: widget.toolRow == null
                   ? skin.buildEnds(context, _surface)
                   : null,
+              isInReach:
+                  state.phase == EditSurfacePhase.leaving &&
+                  _surface.timing.isInterruptible,
             ),
           ),
           if (slots.textPanel case final textPanel?)
@@ -418,6 +420,19 @@ class _SurfaceState extends State<_Surface>
             skin: skin,
             padding: layout.noticeOf(metrics),
           ),
+        ],
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (widget.background case final background?)
+            ColoredBox(color: background)
+          else
+            skin.buildBackdrop(context),
+          switch (EditOpening.of(context)) {
+            final share? => FadeTransition(opacity: share, child: content),
+            null => content,
+          },
         ],
       );
     },
@@ -551,18 +566,20 @@ class _Picture extends StatelessWidget {
                 transform: isOnTheWay
                     ? _way(to, Rect.lerp(from, to, share)!)
                     : Matrix4.identity(),
-                child: CustomPaint(
-                  // The crop has the whole picture; at rest there is only
-                  // what is in its frame.
-                  foregroundPainter: isOnTheWay && isCrop
-                      ? _OutsidePainter(
-                          frame: to,
-                          color: background.withValues(
-                            alpha: background.a * (1 - share),
-                          ),
-                        )
-                      : null,
-                  child: child,
+                child: _FadedOutside(
+                  frame: isOnTheWay && isCrop && background.a < 1 ? to : null,
+                  opacity: share,
+                  child: CustomPaint(
+                    // The crop has the whole picture; at rest there is only
+                    // what is in its frame.
+                    foregroundPainter: isOnTheWay && isCrop && background.a == 1
+                        ? _OutsidePainter(
+                            frame: to,
+                            color: background.withValues(alpha: 1 - share),
+                          )
+                        : null,
+                    child: child,
+                  ),
                 ),
               ),
             );
@@ -589,6 +606,100 @@ class _Picture extends StatelessWidget {
     return Matrix4.identity()
       ..translateByDouble(move.dx, move.dy, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
+  }
+}
+
+/// Fades what lies outside of [frame], where nothing can be painted over it:
+/// what is behind the picture is to be seen there.
+class _FadedOutside extends SingleChildRenderObjectWidget {
+  const _FadedOutside({
+    required this.frame,
+    required this.opacity,
+    required super.child,
+  });
+
+  final Rect? frame;
+  final double opacity;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFadedOutside(frame, opacity);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderFadedOutside renderObject,
+  ) => renderObject.set(frame, opacity);
+}
+
+class _RenderFadedOutside extends RenderProxyBox {
+  _RenderFadedOutside(this._frame, this._opacity);
+
+  Rect? _frame;
+  double _opacity;
+  final LayerHandle<ShaderMaskLayer> _across = LayerHandle();
+  final LayerHandle<ShaderMaskLayer> _down = LayerHandle();
+
+  void set(Rect? frame, double opacity) {
+    if (frame == _frame && opacity == _opacity) return;
+    final wasNeeded = alwaysNeedsCompositing;
+    _frame = frame;
+    _opacity = opacity;
+    if (wasNeeded != alwaysNeedsCompositing) markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => _frame != null;
+
+  // The mask of one axis: a mask of both would be a picture of its own.
+  Shader _maskOf(double start, double end, {required bool isAcross}) {
+    final length = isAcross ? size.width : size.height;
+    final outside = Color.fromRGBO(0, 0, 0, _opacity);
+    const inside = Color(0xFF000000);
+    final from = (start / length).clamp(0.0, 1.0);
+    final to = (end / length).clamp(from, 1.0);
+    return LinearGradient(
+      begin: isAcross ? Alignment.centerLeft : Alignment.topCenter,
+      end: isAcross ? Alignment.centerRight : Alignment.bottomCenter,
+      colors: [outside, outside, inside, inside, outside, outside],
+      stops: [0, from, from, to, to, 1],
+    ).createShader(Offset.zero & size);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final frame = _frame;
+    if (frame == null || size.isEmpty) {
+      _across.layer = null;
+      _down.layer = null;
+      return super.paint(context, offset);
+    }
+    ShaderMaskLayer layer(ShaderMaskLayer? last, Shader shader) =>
+        (last ?? ShaderMaskLayer())
+          ..shader = shader
+          ..maskRect = offset & size
+          ..blendMode = BlendMode.dstIn;
+    final across = _across.layer = layer(
+      _across.layer,
+      _maskOf(frame.left, frame.right, isAcross: true),
+    );
+    final down = _down.layer = layer(
+      _down.layer,
+      _maskOf(frame.top, frame.bottom, isAcross: false),
+    );
+    context.pushLayer(
+      across,
+      (context, offset) => context.pushLayer(down, super.paint, offset),
+      offset,
+    );
+  }
+
+  @override
+  void dispose() {
+    _across.layer = null;
+    _down.layer = null;
+    super.dispose();
   }
 }
 

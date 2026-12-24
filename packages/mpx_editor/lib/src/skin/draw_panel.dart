@@ -5,6 +5,7 @@ import 'package:mpx_editor/src/skin/draw/draw_actions.dart';
 import 'package:mpx_editor/src/skin/draw/draw_controls.dart';
 import 'package:mpx_editor/src/skin/draw/draw_overlay.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/window/window_draw_bars.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 
 /// The controls of paint, texts and stickers: a pill with the brushes, the
@@ -22,8 +23,13 @@ class EditorDrawPanel extends EditModePanel {
     BuildContext context,
     EditSurfaceController surface,
   ) {
-    if (look.formOf(surface) == EditorForm.column) {
-      return const EditPanelLayout(fillsColumn: true);
+    switch (look.formOf(surface)) {
+      case EditorForm.column:
+        return const EditPanelLayout(fillsColumn: true);
+      case EditorForm.window:
+        return EditPanelLayout(extent: look.tokens.barExtent);
+      case EditorForm.phone:
+        break;
     }
     final tokens = look.draw.tokens;
     return EditPanelLayout(
@@ -42,19 +48,25 @@ class EditorDrawPanel extends EditModePanel {
       EditorDrawOverlay(
         surface: surface,
         look: look,
-        hasControls: look.formOf(surface) != EditorForm.column,
+        hasSize: look.formOf(surface) != EditorForm.column,
+        hasTop: look.formOf(surface) == EditorForm.phone,
       );
 
   @override
   Widget buildControls(BuildContext context, EditSurfaceController surface) =>
-      look.formOf(surface) == EditorForm.column
-      ? EditorDrawColumn(surface: surface, look: look)
-      : EditorDrawControls(surface: surface, look: look);
+      switch (look.formOf(surface)) {
+        EditorForm.column => EditorDrawColumn(surface: surface, look: look),
+        EditorForm.window => EditorWindowDrawControls(
+          surface: surface,
+          look: look,
+        ),
+        EditorForm.phone => EditorDrawControls(surface: surface, look: look),
+      };
 
   @override
   Widget? buildActions(BuildContext context, EditSurfaceController surface) {
-    // The column has the tabs with the rest.
-    if (look.formOf(surface) == EditorForm.column) return null;
+    // The column and the window's bar have the tabs with the rest.
+    if (look.formOf(surface) != EditorForm.phone) return null;
     final actions = EditorDrawActions(surface);
     if (actions.sections.length < 2) return null;
     return ListenableBuilder(

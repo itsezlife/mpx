@@ -30,7 +30,8 @@ abstract final class MediaEditor {
   /// settings as [settings], with the untouched original as [item].
   ///
   /// [slots] and [entityPicture] are the host's part, [look] or a whole [skin]
-  /// what it looks like, [policy] how it behaves, as in [EditSurface.policy].
+  /// what it looks like (the platform's [EditorLook.forEnvironment] without
+  /// either), [policy] how it behaves, as in [EditSurface.policy].
   ///
   /// [qualityPreview] makes what shows a video in the quality the user
   /// chooses, once per call and before the session is loaded. The host closes
@@ -54,7 +55,7 @@ abstract final class MediaEditor {
     EntityTextLook textLook = const EntityTextLook(),
     EditAngle? suggestedAngle,
     EditPolicy Function(EditPolicy preset)? policy,
-    EditorLook look = const EditorLook(),
+    EditorLook? look,
     EditSkin? skin,
     SessionQualityPreview Function(EditSession session)? qualityPreview,
     bool useRootNavigator = false,
@@ -86,7 +87,9 @@ abstract final class MediaEditor {
       policy: opened,
       memory: memory,
     );
-    final shown = skin ?? EditorSkin(look);
+    final shown =
+        skin ??
+        EditorSkin(look ?? EditorLook.forEnvironment(opened.environment));
     final mark = _open[navigator] = surface;
     unawaited(
       navigator.push(

@@ -15,6 +15,7 @@ import 'edit_surface_test.dart' as edit_surface_test;
 import 'edit_text_panel_test.dart' as edit_text_panel_test;
 import 'edit_tool_sets_test.dart' as edit_tool_sets_test;
 import 'switch_guard_table_test.dart' as switch_guard_table_test;
+import 'switch_interrupt_test.dart' as switch_interrupt_test;
 
 void main() {
   group('edit_entry_row_test', edit_entry_row_test.main);
@@ -28,4 +29,5 @@ void main() {
   group('edit_text_panel_test', edit_text_panel_test.main);
   group('edit_tool_sets_test', edit_tool_sets_test.main);
   group('switch_guard_table_test', switch_guard_table_test.main);
+  group('switch_interrupt_test', switch_interrupt_test.main);
 }

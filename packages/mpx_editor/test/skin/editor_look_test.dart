@@ -90,7 +90,12 @@ void main() {
           'EditorVideoTokens',
         ],
       ),
+      (
+        'skin/window/window_tokens.dart',
+        ['EditorWindowTokens', 'EditorBackdropTokens'],
+      ),
       ('skin/editor_motion.dart', ['EditorMotion']),
+      ('crop/crop_motion.dart', ['CropMotion']),
       ('skin/editor_labels.dart', ['EditorLabels']),
       ('skin/editor_glyphs.dart', ['EditorGlyphs']),
       (
@@ -248,7 +253,7 @@ void main() {
       expect(entities.value.part!.entities, hasLength(1));
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(driver.surface.value.tool, isNull);
+      expect(driver.surface.value.isHome, isTrue);
       expect(entities.value.part!.entities, hasLength(1));
     });
 

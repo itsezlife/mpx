@@ -35,6 +35,66 @@ class EditorDrawControls extends StatelessWidget {
     PaintShapeKind.arrow,
   ];
 
+  /// Opens the shapes to choose from, in a menu on the button of [context].
+  static void openShapes(
+    BuildContext context, {
+    required EditorDrawActions actions,
+    required EditorLook look,
+  }) {
+    final surface = actions.surface;
+    final paint = surface.session.paint;
+    final EditorLook(draw: EditorDrawLook(:labels, :glyphs, :popover)) = look;
+    final policy =
+        look.draw.menu ??
+        EditorMenuPolicy.forEnvironment(surface.policy.environment);
+    void turnFill() => paint.setFillsShapes(fills: !paint.value.fillsShapes);
+    unawaited(
+      EditorMenu.show(
+        context,
+        popups: surface.popups,
+        label: labels.addShape,
+        back: labels.back,
+        policy: policy,
+        tokens: popover,
+        listenable: paint,
+        entries: () => [
+          for (final kind in shapes)
+            EditorMenuEntry$Item(
+              label: labels.nameOfShape(kind),
+              glyph: glyphs.ofShape(kind, isFilled: paint.value.fillsShapes),
+              onChosen: () => actions.takeShape(kind),
+              onHeld: policy.holdsToFill ? turnFill : null,
+            ),
+          if (!policy.holdsToFill)
+            EditorMenuEntry$Item(
+              label: labels.filled,
+              glyph: glyphs.filled,
+              isChecked: paint.value.fillsShapes,
+              keepsOpen: true,
+              onChosen: turnFill,
+            ),
+          if (paint.value.shape != null) ...[
+            if (paint.policy.duplicate != null)
+              EditorMenuEntry$Item(
+                label: labels.duplicate,
+                glyph: glyphs.duplicate,
+                shortcut: EditShortcut.duplicate.nameIn(
+                  surface.policy.shortcuts,
+                ),
+                onChosen: paint.duplicateShape,
+              ),
+            EditorMenuEntry$Item(
+              label: labels.delete,
+              glyph: glyphs.delete,
+              shortcut: EditShortcut.delete.nameIn(surface.policy.shortcuts),
+              onChosen: paint.removeShape,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   /// The surface.
   final EditSurfaceController surface;
 
@@ -55,44 +115,75 @@ class EditorDrawControls extends StatelessWidget {
     final tokens = look.draw.tokens;
     return ListenableBuilder(
       listenable: actions.changes,
-      builder: (context, _) {
-        final section = actions.section;
-        return Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: tokens.maxWidth),
-            child: Padding(
-              padding: EdgeInsets.all(tokens.margin),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tokens.pill,
-                  borderRadius: BorderRadius.circular(tokens.pillRadius),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(tokens.pillRadius),
-                  child: SizedBox(
-                    height: tokens.pillExtent,
-                    child: _Changing(
-                      tokens: tokens,
-                      child: KeyedSubtree(
-                        key: ValueKey(section),
-                        child: switch (section) {
-                          EditorDrawSection.paint => _BrushRow(actions, look),
-                          EditorDrawSection.stickers => _ContentRow(
-                            actions,
-                            look,
-                          ),
-                          EditorDrawSection.text => _TextRow(actions, look),
-                        },
-                      ),
-                    ),
-                  ),
+      builder: (context, _) => Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: tokens.maxWidth),
+          child: Padding(
+            padding: EdgeInsets.all(tokens.margin),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tokens.pill,
+                borderRadius: BorderRadius.circular(tokens.pillRadius),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(tokens.pillRadius),
+                child: SizedBox(
+                  height: tokens.pillExtent,
+                  child: EditorDrawRow(actions: actions, look: look),
                 ),
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+/// The row of the drawing that is there, without a plate: the brushes, what a
+/// text looks like, or what the host has. Build it anew when
+/// [EditorDrawActions.changes] says so.
+class EditorDrawRow extends StatelessWidget {
+  /// The row of [actions].
+  const EditorDrawRow({
+    required this.actions,
+    required this.look,
+    this.hasAdding = true,
+    super.key,
+  });
+
+  /// What it does.
+  final EditorDrawActions actions;
+
+  /// The look.
+  final EditorLook look;
+
+  /// Whether the shapes and another text are added from here; not where the
+  /// bar has them.
+  final bool hasAdding;
+
+  @override
+  Widget build(BuildContext context) {
+    final section = actions.section;
+    return _Changing(
+      tokens: look.draw.tokens,
+      child: KeyedSubtree(
+        key: ValueKey(section),
+        child: switch (section) {
+          EditorDrawSection.paint => _BrushRow(
+            actions,
+            look,
+            hasShapes: hasAdding && actions.hasShapes,
+          ),
+          EditorDrawSection.stickers => _ContentRow(actions, look),
+          EditorDrawSection.text => _TextRow(
+            actions,
+            look,
+            hasAdding: hasAdding,
+          ),
+        },
+      ),
     );
   }
 }
@@ -141,65 +232,11 @@ class _Changing extends StatelessWidget {
 }
 
 class _BrushRow extends StatelessWidget {
-  const _BrushRow(this.actions, this.look);
+  const _BrushRow(this.actions, this.look, {required this.hasShapes});
 
   final EditorDrawActions actions;
   final EditorLook look;
-
-  void _openShapes(BuildContext context) {
-    final surface = actions.surface;
-    final paint = surface.session.paint;
-    final EditorLook(draw: EditorDrawLook(:labels, :glyphs, :popover)) = look;
-    final policy =
-        look.draw.menu ??
-        EditorMenuPolicy.forEnvironment(surface.policy.environment);
-    void turnFill() => paint.setFillsShapes(fills: !paint.value.fillsShapes);
-    unawaited(
-      EditorMenu.show(
-        context,
-        popups: surface.popups,
-        label: labels.addShape,
-        back: labels.back,
-        policy: policy,
-        tokens: popover,
-        listenable: paint,
-        entries: () => [
-          for (final kind in EditorDrawControls.shapes)
-            EditorMenuEntry$Item(
-              label: labels.nameOfShape(kind),
-              glyph: glyphs.ofShape(kind, isFilled: paint.value.fillsShapes),
-              onChosen: () => actions.takeShape(kind),
-              onHeld: policy.holdsToFill ? turnFill : null,
-            ),
-          if (!policy.holdsToFill)
-            EditorMenuEntry$Item(
-              label: labels.filled,
-              glyph: glyphs.filled,
-              isChecked: paint.value.fillsShapes,
-              keepsOpen: true,
-              onChosen: turnFill,
-            ),
-          if (paint.value.shape != null) ...[
-            if (paint.policy.duplicate != null)
-              EditorMenuEntry$Item(
-                label: labels.duplicate,
-                glyph: glyphs.duplicate,
-                shortcut: EditShortcut.duplicate.nameIn(
-                  surface.policy.shortcuts,
-                ),
-                onChosen: paint.duplicateShape,
-              ),
-            EditorMenuEntry$Item(
-              label: labels.delete,
-              glyph: glyphs.delete,
-              shortcut: EditShortcut.delete.nameIn(surface.policy.shortcuts),
-              onChosen: paint.removeShape,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  final bool hasShapes;
 
   @override
   Widget build(BuildContext context) {
@@ -218,13 +255,13 @@ class _BrushRow extends StatelessWidget {
             child: EditorColourButton(actions: actions, look: look),
           ),
           Expanded(
-            flex: brushes.length + (actions.hasShapes ? 1 : 0),
+            flex: brushes.length + (hasShapes ? 1 : 0),
             child: _Sliding(
               count: brushes.length,
               onOver: (index) => actions.takeBrush(brushes[index]),
               child: _Chosen(
                 index: chosen,
-                count: brushes.length + (actions.hasShapes ? 1 : 0),
+                count: brushes.length + (hasShapes ? 1 : 0),
                 tokens: tokens,
                 child: Row(
                   children: [
@@ -238,7 +275,7 @@ class _BrushRow extends StatelessWidget {
                           onPressed: () => actions.takeBrush(brush),
                         ),
                       ),
-                    if (actions.hasShapes)
+                    if (hasShapes)
                       Expanded(
                         child: Builder(
                           builder: (context) => _GlyphCell(
@@ -254,7 +291,11 @@ class _BrushRow extends StatelessWidget {
                                       '${labels.nameOfShape(shape)}',
                             isChosen: shape != null,
                             tokens: tokens,
-                            onPressed: () => _openShapes(context),
+                            onPressed: () => EditorDrawControls.openShapes(
+                              context,
+                              actions: actions,
+                              look: look,
+                            ),
                           ),
                         ),
                       ),
@@ -438,12 +479,13 @@ class _ChosenPainter extends CustomPainter {
 }
 
 class _TextRow extends StatelessWidget {
-  const _TextRow(this.actions, this.look);
+  const _TextRow(this.actions, this.look, {required this.hasAdding});
 
   static const double _cell = 40;
 
   final EditorDrawActions actions;
   final EditorLook look;
+  final bool hasAdding;
 
   void _openTypefaces(BuildContext context) {
     final surface = actions.surface;
@@ -510,7 +552,7 @@ class _TextRow extends StatelessWidget {
               '${labels.style}, ${labels.nameOfStyle(text.style)}',
               actions.nextStyle,
             ),
-          cell(glyphs.add, labels.addText, actions.addText),
+          if (hasAdding) cell(glyphs.add, labels.addText, actions.addText),
           if (actions.hasEmoji)
             Builder(
               builder: (context) => cell(

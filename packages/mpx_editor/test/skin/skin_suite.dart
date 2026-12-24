@@ -19,6 +19,9 @@ import 'skin_column_test.dart' as skin_column_test;
 import 'skin_crop_test.dart' as skin_crop_test;
 import 'text_panel_test.dart' as text_panel_test;
 import 'video_controls_test.dart' as video_controls_test;
+import 'window_backdrop_test.dart' as window_backdrop_test;
+import 'window_bar_test.dart' as window_bar_test;
+import 'window_skin_test.dart' as window_skin_test;
 
 void main() {
   group('avatar_test', avatar_test.main);
@@ -36,4 +39,7 @@ void main() {
   group('skin_crop_test', skin_crop_test.main);
   group('text_panel_test', text_panel_test.main);
   group('video_controls_test', video_controls_test.main);
+  group('window_backdrop_test', window_backdrop_test.main);
+  group('window_bar_test', window_bar_test.main);
+  group('window_skin_test', window_skin_test.main);
 }

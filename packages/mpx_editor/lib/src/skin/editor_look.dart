@@ -17,12 +17,22 @@ enum EditorForm {
   /// The controls in a column beside the picture.
   column,
 
-  /// Bars that float over the window. Until it has parts of its own it is
-  /// drawn as [phone].
+  /// Bars that float over the window, one at rest and two in a tool with
+  /// controls; the page under the editor is seen blurred.
   window,
 }
 
 /// What the parts of the preset skin are drawn and worded with.
+///
+/// [forEnvironment] gives the preset of a platform; a host changes what it has
+/// its own for:
+///
+/// ```dart
+/// final preset = EditorLook.forEnvironment(environment);
+/// final look = preset.copyWith(
+///   tokens: preset.tokens.copyWith(accent: const Color(0xFF34C759)),
+/// );
+/// ```
 @immutable
 final class EditorLook {
   /// Creates a look; the defaults are the preset's.
@@ -38,10 +48,21 @@ final class EditorLook {
     this.draw = const EditorDrawLook(),
   });
 
+  /// The preset for [environment]: [$Desktop] on macOS, Windows and Linux, and
+  /// on phones and the web the one whose form follows the width.
+  factory EditorLook.forEnvironment(EditEnvironment environment) =>
+      switch (environment.platform) {
+        EditPlatform.macOS || EditPlatform.desktop => $Desktop,
+        EditPlatform.android ||
+        EditPlatform.iOS ||
+        EditPlatform.web => const EditorLook(),
+      };
+
   /// The look in a window, whatever its width.
   static const EditorLook $Desktop = EditorLook(
     form: EditorForm.window,
     tokens: EditorTokens.$Desktop,
+    glyphs: EditorGlyphs.$Desktop,
     motion: EditorMotion.$Desktop,
     press: EditorPressTokens.$Desktop,
     colourTokens: ColorTokens.$Desktop,

@@ -39,6 +39,7 @@ final class EditorLabels {
     this.ratioOriginal = 'Original',
     this.ratioSquare = 'Square',
     this.corners = 'Corners',
+    this.cornersHint = 'Choose how rounded the corners should look.',
     this.cornersLarge = 'Large',
     this.cornersMedium = 'Medium',
     this.cornersSmall = 'Small',
@@ -203,6 +204,9 @@ final class EditorLabels {
 
   /// The choice of the corners a picture is cut to.
   final String corners;
+
+  /// What the choice of the [corners] is for, over it.
+  final String cornersHint;
 
   /// The roundest of the [corners], from a quarter of the shorter side.
   final String cornersLarge;
@@ -526,6 +530,7 @@ final class EditorLabels {
     String? ratioOriginal,
     String? ratioSquare,
     String? corners,
+    String? cornersHint,
     String? cornersLarge,
     String? cornersMedium,
     String? cornersSmall,
@@ -616,6 +621,7 @@ final class EditorLabels {
     ratioOriginal: ratioOriginal ?? this.ratioOriginal,
     ratioSquare: ratioSquare ?? this.ratioSquare,
     corners: corners ?? this.corners,
+    cornersHint: cornersHint ?? this.cornersHint,
     cornersLarge: cornersLarge ?? this.cornersLarge,
     cornersMedium: cornersMedium ?? this.cornersMedium,
     cornersSmall: cornersSmall ?? this.cornersSmall,

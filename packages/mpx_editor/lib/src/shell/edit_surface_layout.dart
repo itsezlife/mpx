@@ -54,7 +54,7 @@ final class EditSurfaceMetrics {
     required this.bottom,
     required this.panel,
     required this.hasBars,
-    this.resting = EdgeInsets.zero,
+    this.resting,
   });
 
   /// What the device's edges take.
@@ -79,9 +79,10 @@ final class EditSurfaceMetrics {
   /// the tools, and in the tool the surface rests in.
   final bool hasBars;
 
-  /// Kept free around the picture outside of the tools. The bars may lie over
-  /// the picture there.
-  final EdgeInsets resting;
+  /// Kept free around the picture outside of the tools, where the surface
+  /// takes the place of something that shows it there. The bars may lie over
+  /// the picture then. Null where the layout chooses the place.
+  final EdgeInsets? resting;
 
   @override
   bool operator ==(Object other) =>
@@ -116,6 +117,7 @@ final class EditSurfaceRegions {
     this.controls,
     this.ends,
     this.pageRow,
+    this.isInReach = false,
   });
 
   /// The picture and the open tool's overlay, as large as the surface.
@@ -150,6 +152,10 @@ final class EditSurfaceRegions {
   /// The row of the page the surface took the place of, at the bottom of it:
   /// in place of the [toolRow] outside of the tools.
   final Widget? pageRow;
+
+  /// Whether what goes may still be tapped, as another tool may be chosen on
+  /// the way.
+  final bool isInReach;
 }
 
 /// The layout of a phone: the picture over the whole surface, the host's bar
@@ -162,7 +168,7 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
   @override
   EdgeInsets paddingOf(EditSurfaceMetrics metrics) {
     final EditSurfaceMetrics(:panel, :safe, :bar) = metrics;
-    if (panel == null) return metrics.resting;
+    if (panel == null) return metrics.resting ?? EdgeInsets.zero;
     final covered = metrics.hasBars
         ? EdgeInsets.only(
             top: safe.top + metrics.top,

@@ -45,6 +45,13 @@ final class EditorGlyphs {
     this.outline = const EditorGlyph.path(_Paths.outline, strokeWidth: 1.7),
   });
 
+  /// The signs in a window: a quarter turn goes clockwise there, and a text is
+  /// its letter.
+  static const EditorGlyphs $Desktop = EditorGlyphs(
+    turn: EditorGlyph.icon(Icons.rotate_90_degrees_cw_outlined),
+    text: EditorGlyph.path(_Paths.letter),
+  );
+
   // --- The bars ---
 
   /// Closes the editor.
@@ -252,6 +259,24 @@ final class EditorGlyphs {
 }
 
 abstract final class _Paths {
+  static Path letter() => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addPolygon(const [
+      Offset(10.6, 4),
+      Offset(13.4, 4),
+      Offset(19.4, 20),
+      Offset(16.9, 20),
+      Offset(15.4, 15.8),
+      Offset(8.6, 15.8),
+      Offset(7.1, 20),
+      Offset(4.6, 20),
+    ], true)
+    ..addPolygon(const [
+      Offset(12, 6.6),
+      Offset(14.6, 13.7),
+      Offset(9.4, 13.7),
+    ], true);
+
   // Two angles that cross, and an arrow that turns them.
   static Path crop() => Path()
     ..moveTo(22.6, 9)

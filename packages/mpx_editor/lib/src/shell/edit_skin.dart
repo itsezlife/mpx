@@ -29,6 +29,9 @@ abstract class EditSkin {
   /// What lies behind the picture and the bars, as large as the surface: the
   /// [background]. A page that shows the surface with a colour of its own has
   /// that in its place.
+  ///
+  /// One that comes otherwise than the rest asks [EditOpening.of] how much of
+  /// it is there.
   Widget buildBackdrop(BuildContext context) => ColoredBox(color: background);
 
   /// Whether nothing of what is under the surface is seen. A route with an
@@ -39,7 +42,8 @@ abstract class EditSkin {
   Duration get opening => const Duration(milliseconds: 200);
 
   /// How the route's [child] comes and goes: [share] is 1 when it is there.
-  /// It fades by default.
+  /// It fades by default. A backdrop that is to come otherwise is kept out of
+  /// that with an [EditOpening] around [child].
   Widget buildOpening(
     BuildContext context,
     Animation<double> share,

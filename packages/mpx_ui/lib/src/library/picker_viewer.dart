@@ -840,7 +840,7 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
   // The row of tools: at the screen's bottom under the host's slot, or on the
   // slot when that holds the bottom itself. Its place stays for an item
   // without tools, so the slot does not move as items are paged.
-  double get _rowExtent => _editor?.skin.barExtent ?? 0;
+  double get _rowExtent => _editor?.skinOf(context).barExtent ?? 0;
 
   Widget _toolRow(PickerEditor editor, LibraryAsset? asset) => Builder(
     builder: (context) {
@@ -851,36 +851,38 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
       final key = PickerCaptureKeys.keyOf(asset);
       return ListenableBuilder(
         listenable: Listenable.merge([editor.state, editor.shown]),
-        builder: (context, _) => editor.skin.buildEntryRow(
-          context,
-          EditEntryRow.of(
-            tools,
-            recipe: switch (editor.desk.value) {
-              PickerVideoDesk(key: final open, :final session?)
-                  when open == key =>
-                session.recipe.value,
-              _ => editor.results.value[key]?.recipe,
-            },
-            onEnter: (tool) => editor.enter(
-              asset,
-              tool,
-              page: _page,
-              policy: policy,
-              timing: MediaQuery.disableAnimationsOf(context)
-                  ? EditSwitchTiming.none
-                  : null,
+        builder: (context, _) => editor
+            .skinOf(context)
+            .buildEntryRow(
+              context,
+              EditEntryRow.of(
+                tools,
+                recipe: switch (editor.desk.value) {
+                  PickerVideoDesk(key: final open, :final session?)
+                      when open == key =>
+                    session.recipe.value,
+                  _ => editor.results.value[key]?.recipe,
+                },
+                onEnter: (tool) => editor.enter(
+                  asset,
+                  tool,
+                  page: _page,
+                  policy: policy,
+                  timing: MediaQuery.disableAnimationsOf(context)
+                      ? EditSwitchTiming.none
+                      : editor.skinOf(context).timing,
+                ),
+                photoHd: editor.offersPhotoHd(asset, policy)
+                    ? editor.photoHdOf(key)
+                    : null,
+                onPhotoHd: (photoHd) => editor.setPhotoHd(
+                  asset,
+                  photoHd: photoHd,
+                  policy: policy,
+                  page: _page,
+                ),
+              ),
             ),
-            photoHd: editor.offersPhotoHd(asset, policy)
-                ? editor.photoHdOf(key)
-                : null,
-            onPhotoHd: (photoHd) => editor.setPhotoHd(
-              asset,
-              photoHd: photoHd,
-              policy: policy,
-              page: _page,
-            ),
-          ),
-        ),
       );
     },
   );
@@ -925,7 +927,7 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
               asset,
               EditPolicyScope.resolve(context, policy: editor.policy),
             ) =>
-      editor.skin.videoExtent,
+      editor.skinOf(context).videoExtent,
     _ => 0,
   };
 
@@ -943,7 +945,9 @@ class _PickerViewerChromeState extends State<PickerViewerChrome>
                 duration: PickerViewerChrome.fadeDuration,
                 builder: (context, share, child) =>
                     Opacity(opacity: share, child: child),
-                child: editor.skin.buildVideoControls(context, controls),
+                child: editor
+                    .skinOf(context)
+                    .buildVideoControls(context, controls),
               ),
             ),
           _ => const SizedBox.shrink(),

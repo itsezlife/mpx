@@ -25,6 +25,7 @@ final class EditorDrawLook {
     tokens: EditorDrawTokens.$Desktop,
     marks: CanvasMarkTokens.$Desktop,
     popover: EditorPopoverTokens.$Desktop,
+    glyphs: EditorDrawGlyphs.$Desktop,
   );
 
   /// The colours, the measures and the movements of the controls.
@@ -673,6 +674,31 @@ final class EditorDrawGlyphs {
     this.emoji = const EditorGlyph.icon(Icons.emoji_emotions_outlined),
     this.keyboard = const EditorGlyph.icon(Icons.keyboard_outlined),
   });
+
+  /// The signs in a window: the brushes move under a pointer.
+  static const EditorDrawGlyphs $Desktop = EditorDrawGlyphs(
+    pen: EditorGlyph.playing(EditorGlyph.icon(Icons.edit_outlined), turn: 0.04),
+    marker: EditorGlyph.playing(
+      EditorGlyph.icon(Icons.border_color_outlined),
+      turn: 0.04,
+    ),
+    neon: EditorGlyph.playing(
+      EditorGlyph.icon(Icons.fluorescent_outlined),
+      grow: 0.12,
+    ),
+    arrowBrush: EditorGlyph.playing(
+      EditorGlyph.path(_Paths.arrow, strokeWidth: 1.8),
+      shift: Offset(2, -1),
+    ),
+    eraser: EditorGlyph.playing(
+      EditorGlyph.path(_Paths.eraser, strokeWidth: 1.8),
+      shift: Offset(-2.5, 0),
+    ),
+    blur: EditorGlyph.playing(
+      EditorGlyph.icon(Icons.blur_on_rounded),
+      grow: 0.18,
+    ),
+  );
 
   /// [PaintBrush.pen].
   final EditorGlyph pen;

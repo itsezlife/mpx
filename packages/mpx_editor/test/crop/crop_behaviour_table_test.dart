@@ -441,7 +441,7 @@ void main() {
     iOS: const [CropGrid.none, CropGrid.thirds, CropGrid.thirds, CropGrid.fine],
     desktop: const [
       CropGrid.none,
-      CropGrid.none,
+      CropGrid.thirds,
       CropGrid.thirds,
       CropGrid.none,
     ],
@@ -462,10 +462,28 @@ void main() {
   );
 
   _row(
+    'the grid of a press alone: held, and once it is lifted',
+    android: const (false, false),
+    iOS: const (false, false),
+    desktop: const (true, false),
+    web: null,
+    read: (on) {
+      final driver = on(geometry: half);
+      if (driver.scene.grid != CropGrid.none) return null;
+      driver.crop.pointerDown(const CanvasPointer(1, _inside));
+      final held = driver.scene.grid != CropGrid.none;
+      driver
+        ..up()
+        ..pass(100);
+      return (held, driver.scene.grid != CropGrid.none);
+    },
+  );
+
+  _row(
     'the grid after a pan: still there, then gone, in ms',
     android: const (200, 400),
     iOS: const (1000, 1200),
-    desktop: null,
+    desktop: const (0, 100),
     web: null,
     read: (on) {
       final driver = on(geometry: half)
@@ -506,10 +524,10 @@ void main() {
   );
 
   _row(
-    'a fixed frame: its place, no grid, no wheel, and the largest zoom',
+    'a fixed frame: its place, the grid, no wheel, and the largest zoom',
     android: const (false, CropGrid.none, false, 30),
     iOS: const (false, CropGrid.none, false, 4),
-    desktop: const (false, CropGrid.none, false, 10),
+    desktop: const (false, CropGrid.thirds, false, 10),
     web: const (false, CropGrid.none, false, 20),
     read: (on) {
       final driver = on(frame: _square);

@@ -618,7 +618,7 @@ void main() {
       expect(surface.popups.value, isNull);
       expect(surface.value.tool, EditTool.shapes);
       await escape();
-      expect(surface.value.tool, isNull);
+      expect(surface.value.isHome, isTrue);
       expect(surface.isOver, isFalse);
     },
   );
