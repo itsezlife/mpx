@@ -193,6 +193,7 @@ final class FileBrowserLabels {
     required this.sortByDate,
     required this.sortByName,
     required this.rootOf,
+    required this.pickedElsewhere,
     required this.recentFiles,
     required this.sentFiles,
     required this.filesByName,
@@ -200,6 +201,7 @@ final class FileBrowserLabels {
     required this.noFiles,
     required this.emptyFolder,
     required this.noResults,
+    required this.searchFailed,
     required this.noAccess,
     required this.allowAccess,
     this.openSettings,
@@ -238,6 +240,9 @@ final class FileBrowserLabels {
   /// The line under a folder's name, or null for none.
   final String? folder;
 
+  /// The header of the selected files that are not among the recent ones.
+  final String pickedElsewhere;
+
   /// The header of recent files on the device, by date.
   final String recentFiles;
 
@@ -258,6 +263,10 @@ final class FileBrowserLabels {
 
   /// A search for `query` that found nothing.
   final FileBrowserText Function(String query) noResults;
+
+  /// A search for `query` that the host's source could not run, where the
+  /// browser's own files have no match.
+  final FileBrowserText Function(String query) searchFailed;
 
   /// A root that does not open, by why.
   final FileBrowserText Function(FileRootAccess access) noAccess;
@@ -295,6 +304,7 @@ final class FileBrowserLabels {
     FileBrowserNotice$NoFiles() => noFiles,
     FileBrowserNotice$EmptyFolder() => emptyFolder,
     FileBrowserNotice$NoResults(:final query) => noResults(query),
+    FileBrowserNotice$SearchFailed(:final query) => searchFailed(query),
     FileBrowserNotice$NoAccess(:final access) => noAccess(access),
   };
 

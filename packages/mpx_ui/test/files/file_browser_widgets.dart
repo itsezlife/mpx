@@ -42,6 +42,9 @@ final FileBrowserLabels testLabels = FileBrowserLabels(
   loading: 'Loading',
   noFiles: const FileBrowserText('No recent files'),
   emptyFolder: const FileBrowserText('Empty folder', 'Nothing in it'),
+  pickedElsewhere: 'Picked elsewhere',
+  searchFailed: (query) =>
+      FileBrowserText('Search failed', 'Not all of $query'),
   noResults: (query) => FileBrowserText('No results', 'Nothing for $query'),
   noAccess: (access) => FileBrowserText('No access', access.name),
   allowAccess: 'Allow',

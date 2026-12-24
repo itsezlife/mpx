@@ -241,13 +241,28 @@ void main() {
       });
     });
 
-    test('also when the source fails or there is none', () {
+    test('not when the source failed: that is a state of its own, once the '
+        'own files were looked at', () {
       remote.failure = 'offline';
       harness.run((time) {
         searchAndRest(time, 'zzz');
         expect(results().remote, isA<FileRemotePhase$Failed>());
-        expect(results().isNothing, isTrue);
+        expect(results().isNothing, isFalse);
+        expect(results().isFailed, isTrue);
       });
+    });
+
+    test('a failed source leaves the local matches', () {
+      remote.failure = 'offline';
+      harness.run((time) {
+        searchAndRest(time, 'note');
+        expect(namesOf(results().local), ['My Notes.txt']);
+        expect(results().remote, isA<FileRemotePhase$Failed>());
+        expect(results().isFailed, isFalse);
+      });
+    });
+
+    test('also when there is no source', () {
       harness
         ..search = null
         ..run((time) {

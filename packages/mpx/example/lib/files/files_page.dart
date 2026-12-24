@@ -93,6 +93,7 @@ class _FilesPageState extends State<FilesPage> {
         FileRootKind.host => FileBrowserText(root.name ?? 'Folder'),
       },
       folder: 'Folder',
+      pickedElsewhere: 'Picked elsewhere',
       recentFiles: 'Recent files',
       sentFiles: 'Recently sent files',
       filesByName: 'Files A-Z',
@@ -100,6 +101,10 @@ class _FilesPageState extends State<FilesPage> {
       noFiles: const FileBrowserText('No recent files'),
       emptyFolder: const FileBrowserText('Empty folder'),
       noResults: (query) => FileBrowserText('No results', 'Nothing for $query'),
+      searchFailed: (_) => const FileBrowserText(
+        'Search failed',
+        'Not every place could be searched.',
+      ),
       noAccess: (_) => const FileBrowserText(
         'No access to files',
         'Allow access to browse them.',

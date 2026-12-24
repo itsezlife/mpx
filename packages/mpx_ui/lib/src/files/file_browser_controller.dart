@@ -28,7 +28,7 @@ import 'package:mpx_ui/src/files/file_pick.dart';
 /// | --- | --- |
 /// | [levels], [change] | the stack, and the level change that runs |
 /// | a folder level's `phase` | its entries, by page |
-/// | [roots], [recents] | what the root level shows |
+/// | [roots], [pickedElsewhere], [recents] | what the root level shows |
 /// | [search], [query] | the search's phase, and the text typed |
 /// | [sort], [selecting], [searchOffered], [canGoBack], [picking] | the values a header and a host's back need |
 ///
@@ -72,6 +72,7 @@ final class FileBrowserController {
     source.rootsChanged.addListener(_readRoots);
     selection.addListener(_onSelection);
     _refreshSearchOffered();
+    _refreshPickedElsewhere();
     unawaited(_readRoots());
     unawaited(_recents.read(sort));
   }
@@ -118,6 +119,9 @@ final class FileBrowserController {
   );
   final ValueNotifier<FileLevelChange?> _change = ValueNotifier(null);
   final ValueNotifier<List<FileRoot>?> _roots = ValueNotifier(null);
+  final ValueNotifier<List<IntakeFile>> _pickedElsewhere = ValueNotifier(
+    const [],
+  );
   final ValueNotifier<String> _query = ValueNotifier('');
   final ValueNotifier<bool> _searchOffered = ValueNotifier(false);
   final ValueNotifier<bool> _canGoBack = ValueNotifier(false);
@@ -150,6 +154,12 @@ final class FileBrowserController {
 
   /// The roots on offer, by [offersRoot]; null until they are read.
   ValueListenable<List<FileRoot>?> get roots => _roots;
+
+  /// The selected files that are not among the [recents] read so far, in the
+  /// order they were picked: what the root would leave out of sight. Library
+  /// items are not files here. Empty while the recent files load, and where
+  /// the policy does not list them.
+  ValueListenable<List<IntakeFile>> get pickedElsewhere => _pickedElsewhere;
 
   /// The recent files.
   ValueListenable<FileRecentsPhase> get recents => _recents;
@@ -446,6 +456,7 @@ final class FileBrowserController {
       _levels,
       _change,
       _roots,
+      _pickedElsewhere,
       _query,
       _sort,
       _selecting,
@@ -593,6 +604,7 @@ final class FileBrowserController {
 
   void _onListed() {
     _refreshSearchOffered();
+    _refreshPickedElsewhere();
     _search.refresh();
   }
 
@@ -644,6 +656,32 @@ final class FileBrowserController {
       complete: complete,
     ),
   };
+
+  void _refreshPickedElsewhere() {
+    final files = policy.listsPickedElsewhere
+        ? _notAmong(_recents.value)
+        : const <IntakeFile>[];
+    if (listEquals(files, _pickedElsewhere.value)) return;
+    _pickedElsewhere.value = files;
+  }
+
+  List<IntakeFile> _notAmong(FileRecentsPhase recents) {
+    final Set<FilePick> listed;
+    switch (recents) {
+      // Which of them it will list is not known yet.
+      case FileRecentsPhase$Loading():
+        return const [];
+      case FileRecentsPhase$Ready(:final files):
+        listed = files.map(FilePick.file).toSet();
+      case FileRecentsPhase$None() || FileRecentsPhase$Failed():
+        listed = const {};
+    }
+    return List.unmodifiable([
+      for (final pick in selection.picks)
+        if (pick case FilePick$File(:final file) when !listed.contains(pick))
+          file,
+    ]);
+  }
 
   void _completeSearchScope() => _loadMore(limit: _searchPage);
 
@@ -738,6 +776,7 @@ final class FileBrowserController {
   }
 
   void _onSelection() {
+    _refreshPickedElsewhere();
     if (selection.isEmpty) {
       final outcome = policy.outcomeOf(
         const FileBrowserTrigger.selectionEmptied(),

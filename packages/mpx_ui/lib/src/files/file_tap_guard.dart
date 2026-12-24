@@ -12,9 +12,12 @@ final class FileTapGuard {
 
   Timer? _closed;
 
+  /// Whether a tap ran within [window], so that another is the same one.
+  bool get isClosed => _closed?.isActive ?? false;
+
   /// Runs [action], unless one ran within [window].
   void run(VoidCallback action) {
-    if (_closed?.isActive ?? false) return;
+    if (isClosed) return;
     _closed = Timer(window, () {});
     action();
   }

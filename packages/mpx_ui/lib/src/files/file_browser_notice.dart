@@ -17,6 +17,11 @@ sealed class FileBrowserNotice {
   const factory FileBrowserNotice.noResults(String query) =
       FileBrowserNotice$NoResults;
 
+  /// The host's search for [FileBrowserNotice$SearchFailed.query] did not
+  /// run, and the browser's own files have no match.
+  const factory FileBrowserNotice.searchFailed(String query) =
+      FileBrowserNotice$SearchFailed;
+
   /// The root does not open.
   const factory FileBrowserNotice.noAccess(FileRootAccess access) =
       FileBrowserNotice$NoAccess;
@@ -25,7 +30,8 @@ sealed class FileBrowserNotice {
   FileBrowserGlyph get glyph => switch (this) {
     FileBrowserNotice$NoFiles() ||
     FileBrowserNotice$EmptyFolder() => FileBrowserGlyph.noFiles,
-    FileBrowserNotice$NoResults() => FileBrowserGlyph.search,
+    FileBrowserNotice$NoResults() ||
+    FileBrowserNotice$SearchFailed() => FileBrowserGlyph.search,
     FileBrowserNotice$NoAccess() => FileBrowserGlyph.noAccess,
   };
 }
@@ -46,6 +52,15 @@ final class FileBrowserNotice$EmptyFolder extends FileBrowserNotice {
 final class FileBrowserNotice$NoResults extends FileBrowserNotice {
   /// Creates the notice.
   const FileBrowserNotice$NoResults(this.query);
+
+  /// What was searched for.
+  final String query;
+}
+
+/// [FileBrowserNotice.searchFailed].
+final class FileBrowserNotice$SearchFailed extends FileBrowserNotice {
+  /// Creates the notice.
+  const FileBrowserNotice$SearchFailed(this.query);
 
   /// What was searched for.
   final String query;

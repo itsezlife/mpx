@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_library/testing.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 
 import 'file_browser_harness.dart';
@@ -186,6 +189,89 @@ void main() {
         expect(harness.controller.tap(a), FileBrowserOutcome.toggle);
         expect(harness.events, isEmpty);
       });
+    });
+  });
+
+  group('the files picked elsewhere', () {
+    List<String> elsewhere() => [
+      for (final file in harness.controller.pickedElsewhere.value) file.name,
+    ];
+
+    for (final (name, policy) in [
+      ('Android', FileBrowserPolicy.$Android),
+      ('iOS', FileBrowserPolicy.$IOS),
+    ]) {
+      test('are the selected ones the recent files lack, in pick order '
+          '($name)', () {
+        final recent = fileNamed('recent.txt');
+        harness
+          ..policy = policy
+          ..recents = [
+            FakeRecentFiles(files: [recent]),
+          ]
+          ..run((time) {
+            expect(elsewhere(), isEmpty);
+            harness.selection.toggle(FilePick.file(recent));
+            harness.intake.enqueuePick([b, a]);
+            harness.controller.open(systemFiles);
+            time.flushMicrotasks();
+            expect(elsewhere(), ['b.txt', 'a.txt']);
+
+            // Picked once more they stay, and stay in place.
+            harness.intake.enqueuePick([a]);
+            harness.controller.open(systemFiles);
+            time.flushMicrotasks();
+            expect(elsewhere(), ['b.txt', 'a.txt']);
+
+            expect(harness.controller.tap(b), FileBrowserOutcome.toggle);
+            expect(elsewhere(), ['a.txt']);
+          });
+      });
+    }
+
+    test('wait for the recent files, so that none is listed twice', () {
+      late Completer<void> hold;
+      final recents = FakeRecentFiles(files: [a]);
+      harness
+        ..selection = (OrderedFileSelection()
+          ..toggle(FilePick.file(a))
+          ..toggle(FilePick.file(b)))
+        ..recents = [recents]
+        ..run(
+          arrange: () {
+            hold = Completer<void>();
+            recents.hold = hold.future;
+          },
+          (time) {
+            expect(elsewhere(), isEmpty);
+            hold.complete();
+            time.flushMicrotasks();
+            expect(elsewhere(), ['b.txt']);
+          },
+        );
+    });
+
+    test('are told only when they change, and never a library item', () {
+      harness.run((time) {
+        var told = 0;
+        harness.controller.pickedElsewhere.addListener(() => told++);
+        harness.selection.toggle(FilePick.file(a));
+        expect(told, 1);
+        harness.controller.tapAsset(_photo);
+        expect(elsewhere(), ['a.txt']);
+        expect(told, 1);
+      });
+    });
+
+    test('are left out where the policy says so', () {
+      harness
+        ..policy = FileBrowserPolicy.$Android.copyWith(
+          listsPickedElsewhere: false,
+        )
+        ..run((time) {
+          harness.selection.toggle(FilePick.file(a));
+          expect(elsewhere(), isEmpty);
+        });
     });
   });
 

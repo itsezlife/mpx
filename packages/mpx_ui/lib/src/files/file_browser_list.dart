@@ -147,6 +147,7 @@ class _FileBrowserListState extends State<FileBrowserList>
     value: 1,
   );
   final FileTapGuard _hostActions = FileTapGuard();
+  final FileTapGuard _moved = FileTapGuard();
 
   FileBrowserController get _browser => widget.controller;
 
@@ -170,6 +171,7 @@ class _FileBrowserListState extends State<FileBrowserList>
     _browser.change.removeListener(_onChange);
     _motion.dispose();
     _hostActions.dispose();
+    _moved.dispose();
     super.dispose();
   }
 
@@ -245,6 +247,7 @@ class _FileBrowserListState extends State<FileBrowserList>
           level: level,
           shown: shown,
           hostActions: _hostActions,
+          moved: _moved,
         ),
       },
     ),
@@ -258,6 +261,7 @@ class _FilesView extends StatelessWidget {
     required this.level,
     required this.shown,
     required this.hostActions,
+    required this.moved,
   });
 
   final FileBrowserList list;
@@ -268,6 +272,10 @@ class _FilesView extends StatelessWidget {
 
   /// Guards what the host's own actions do.
   final FileTapGuard hostActions;
+
+  /// Closed after a tap that took a row away: the next tap of a burst would
+  /// act on the row that moved up into its place.
+  final FileTapGuard moved;
 
   FileBrowserController get _browser => list.controller;
 
@@ -314,6 +322,7 @@ class _FilesView extends StatelessWidget {
       _ => ListenableBuilder(
         listenable: Listenable.merge([
           _browser.roots,
+          _browser.pickedElsewhere,
           _browser.recents,
           _browser.sort,
         ]),
@@ -393,6 +402,16 @@ class _FilesView extends StatelessWidget {
               ? _rootRow(context, roots[index])
               : _actionRow(list.actions[index - roots.length]),
         ),
+      if (_browser.pickedElsewhere.value case final picked && [_, ...])
+        _fileSection(
+          picked,
+          subtitle: _policy.subtitle,
+          title: FileSectionTitle(
+            labels.pickedElsewhere,
+            _style.section.header,
+          ),
+          onTap: (file) => moved.run(() => _browser.tap(file)),
+        ),
       ...switch (_browser.recents.value) {
         FileRecentsPhase$Loading() => [
           _placeholders(
@@ -457,6 +476,11 @@ class _FilesView extends StatelessWidget {
         _notice(context, FileBrowserNotice.noResults(results.query.text)),
       ];
     }
+    if (results.isFailed) {
+      return [
+        _notice(context, FileBrowserNotice.searchFailed(results.query.text)),
+      ];
+    }
     final FileSearchPhase$Results(:local, :localComplete, :remote) = results;
     final subtitle = _policy.searchSubtitle;
     return [
@@ -507,12 +531,13 @@ class _FilesView extends StatelessWidget {
     List<IntakeFile> files, {
     required FileSubtitleForm subtitle,
     FileSectionTitle? title,
+    ValueChanged<IntakeFile>? onTap,
   }) => _section(
     count: files.length,
     title: title,
     dividerStart: (_) => _style.section.fileDividerStart,
     extentOf: (_) => _style.row.height,
-    row: (context, index) => _fileRow(files[index], subtitle),
+    row: (context, index) => _fileRow(files[index], subtitle, onTap: onTap),
   );
 
   Widget _placeholders(int count, {FileSectionTitle? title}) =>
@@ -553,7 +578,8 @@ class _FilesView extends StatelessWidget {
       FileBrowserNotice$NoAccess(:final access) => _accessAction(access),
       FileBrowserNotice$NoFiles() ||
       FileBrowserNotice$EmptyFolder() ||
-      FileBrowserNotice$NoResults() => null,
+      FileBrowserNotice$NoResults() ||
+      FileBrowserNotice$SearchFailed() => null,
     },
   );
 
@@ -613,7 +639,11 @@ class _FilesView extends StatelessWidget {
   Widget _glyph(FileBrowserGlyph glyph) =>
       Builder(builder: (context) => _skin.glyph(context, glyph));
 
-  Widget _fileRow(IntakeFile file, FileSubtitleForm subtitle) {
+  Widget _fileRow(
+    IntakeFile file,
+    FileSubtitleForm subtitle, {
+    ValueChanged<IntakeFile>? onTap,
+  }) {
     final pick = FilePick.file(file);
     return ListenableBuilder(
       // The row of another file starts anew, without this one's check.
@@ -628,7 +658,9 @@ class _FilesView extends StatelessWidget {
         style: _style.row,
         tokens: _skin.tokens.row,
         press: _skin.press,
-        onTap: () => _browser.tap(file),
+        onTap: () {
+          if (!moved.isClosed) (onTap ?? _browser.tap)(file);
+        },
         onLongPress: () => _hold(context, file),
       ),
     );

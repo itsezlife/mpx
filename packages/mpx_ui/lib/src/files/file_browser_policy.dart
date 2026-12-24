@@ -102,6 +102,7 @@ final class FileSearchButtonRule$Above extends FileSearchButtonRule {
 /// | Sort | offered | not offered |
 /// | Subtitle | size | size and date; size in search |
 /// | Nothing typed | the level | a hidden list |
+/// | Files picked elsewhere | listed at the root | listed at the root |
 /// | Level change | 220 ms, 200 ms back | 500 ms |
 /// | Gallery level | Android's grid | iOS's grid |
 ///
@@ -121,6 +122,7 @@ final class FileBrowserPolicy {
     required this.subtitle,
     required this.searchSubtitle,
     required this.noQuery,
+    required this.listsPickedElsewhere,
     required this.enterDuration,
     required this.leaveDuration,
     required this.grid,
@@ -138,6 +140,7 @@ final class FileBrowserPolicy {
     subtitle: FileSubtitleForm.size,
     searchSubtitle: FileSubtitleForm.size,
     noQuery: FileNoQueryForm.level,
+    listsPickedElsewhere: true,
     enterDuration: Duration(milliseconds: 220),
     leaveDuration: Duration(milliseconds: 200),
     grid: LibraryGridPolicy.$Android,
@@ -155,6 +158,7 @@ final class FileBrowserPolicy {
     subtitle: FileSubtitleForm.sizeAndDate,
     searchSubtitle: FileSubtitleForm.size,
     noQuery: FileNoQueryForm.hiddenList,
+    listsPickedElsewhere: true,
     enterDuration: Duration(milliseconds: 500),
     leaveDuration: Duration(milliseconds: 500),
     grid: LibraryGridPolicy.$IOS,
@@ -196,6 +200,11 @@ final class FileBrowserPolicy {
 
   /// What an open search shows before anything is typed.
   final FileNoQueryForm noQuery;
+
+  /// Whether the root lists the selected files that are not among the recent
+  /// ones (from the system file picker, from a folder), so that each can be
+  /// let go there.
+  final bool listsPickedElsewhere;
 
   /// How long entering a level takes. The taps are held as long, so what
   /// draws the change takes its time from here.
@@ -283,6 +292,7 @@ final class FileBrowserPolicy {
     FileSubtitleForm? subtitle,
     FileSubtitleForm? searchSubtitle,
     FileNoQueryForm? noQuery,
+    bool? listsPickedElsewhere,
     Duration? enterDuration,
     Duration? leaveDuration,
     LibraryGridPolicy? grid,
@@ -297,6 +307,7 @@ final class FileBrowserPolicy {
     subtitle: subtitle ?? this.subtitle,
     searchSubtitle: searchSubtitle ?? this.searchSubtitle,
     noQuery: noQuery ?? this.noQuery,
+    listsPickedElsewhere: listsPickedElsewhere ?? this.listsPickedElsewhere,
     enterDuration: enterDuration ?? this.enterDuration,
     leaveDuration: leaveDuration ?? this.leaveDuration,
     grid: grid ?? this.grid,

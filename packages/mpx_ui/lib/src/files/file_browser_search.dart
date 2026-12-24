@@ -73,10 +73,24 @@ final class FileSearchPhase$Results extends FileSearchPhase {
       local.isEmpty &&
       localComplete &&
       switch (remote) {
+        FileRemotePhase$Off() || FileRemotePhase$Nothing() => true,
+        FileRemotePhase$Loading() ||
+        FileRemotePhase$Ready() ||
+        FileRemotePhase$Failed() => false,
+      };
+
+  /// Whether the host's source failed and the browser's own files, all looked
+  /// at, have no match either: the failed state. It is not [isNothing], for
+  /// there may be files that match.
+  bool get isFailed =>
+      local.isEmpty &&
+      localComplete &&
+      switch (remote) {
+        FileRemotePhase$Failed() => true,
         FileRemotePhase$Off() ||
         FileRemotePhase$Nothing() ||
-        FileRemotePhase$Failed() => true,
-        FileRemotePhase$Loading() || FileRemotePhase$Ready() => false,
+        FileRemotePhase$Loading() ||
+        FileRemotePhase$Ready() => false,
       };
 }
 
