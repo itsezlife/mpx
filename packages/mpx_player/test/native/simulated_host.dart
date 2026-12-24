@@ -100,6 +100,12 @@ final class SimulatedHost implements PlayerHostApi {
       players[playerId]?.volume = volume;
 
   @override
+  Future<void> setTone(int playerId, NativeTone? tone) async {
+    calls.add('setTone $playerId');
+    players[playerId]?.tone = tone;
+  }
+
+  @override
   Future<void> dispose(int playerId) async {
     players[playerId]?.disposed = true;
     calls.add('dispose $playerId');
@@ -156,7 +162,8 @@ final class SimulatedPlayer {
       playing = settings.playing,
       speed = settings.speed,
       looping = settings.looping,
-      volume = settings.volume;
+      volume = settings.volume,
+      tone = settings.tone;
 
   final SimulatedHost host;
   final int id;
@@ -170,6 +177,9 @@ final class SimulatedPlayer {
   double speed;
   bool looping;
   double volume;
+
+  /// What its effect chain draws.
+  NativeTone? tone;
   bool disposed = false;
   NativePlayerPhase phase = NativePlayerPhase.preparing;
 
