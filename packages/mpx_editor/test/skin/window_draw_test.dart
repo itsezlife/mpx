@@ -5,6 +5,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_editor/testing.dart';
 
+import '../session/session_driver.dart';
 import '../shell/surface_driver.dart';
 import 'skin_driver.dart';
 import 'skin_finders.dart';
@@ -246,6 +247,51 @@ void main() {
         expect(driver.surface.value.isHome, isTrue);
       });
     }
+
+    Future<void> takeFromPicture(
+      WidgetTester tester,
+      SurfaceDriver driver,
+    ) async {
+      tester
+          .widget<ColorPickerSheet>(find.byType(ColorPickerSheet))
+          .onEyedropper!();
+      await tester.pumpAndSettle();
+      for (var i = 0; driver.surface.samples.value == null && i < 100; i++) {
+        await tester.runAsync(SessionDriver.pump);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(Eyedropper), findsOneWidget);
+    }
+
+    testWidgets('a colour of the picture is the eleventh in the line', (
+      tester,
+    ) async {
+      final (driver, before) = await open(tester);
+      await takeFromPicture(tester, driver);
+      await tester.tapAt(driver.surface.canvas!.view.value!.result.center);
+      await tester.pumpAndSettle();
+      expect(find.byType(Eyedropper), findsNothing);
+      final taken = colourOf(driver);
+      expect(taken, isNot(before));
+      await tester.tap(findPress(_draw.colour));
+      await tester.pump();
+      expect(find.byType(ColorLine), findsOneWidget);
+      expect(findPress(_colours.nameOf(taken)), findsOneWidget);
+      expect(driver.surface.palette.value.colors, ColorPalette.desktopPresets);
+    });
+
+    testWidgets('Escape over the picture gives back the one there was, not the '
+        'one tried in the box', (tester) async {
+      final (driver, before) = await open(tester);
+      await tryOne(tester, driver);
+      await takeFromPicture(tester, driver);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(Eyedropper), findsNothing);
+      expect(colourOf(driver), before);
+      expect(driver.surface.value.mode, EditMode.draw);
+    });
 
     testWidgets('cancelled over a shape it is as it was, and no step', (
       tester,

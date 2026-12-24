@@ -280,8 +280,14 @@ final class EntitiesController
     _finish();
     _endEdit();
     if (!canAdd) return null;
-    final side = source.width * _policy.contentShare;
     final shape = pick.size;
+    final side = _policy.contentByHeight && shape.width <= shape.height
+        // No wider than the picture.
+        ? math.min(
+            source.height * _policy.contentShare,
+            source.width * shape.height / shape.width,
+          )
+        : source.width * _policy.contentShare;
     final factor = side / math.max(shape.width, shape.height);
     final size = SourceSize(shape.width * factor, shape.height * factor);
     final placement = _newPlacement(_policy.contentScale);

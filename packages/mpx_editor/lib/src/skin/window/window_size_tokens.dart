@@ -19,7 +19,7 @@ final class EditorWindowSizeTokens {
     this.track = const Color(0x60FFFFFF),
     this.trackOpen = const Color(0xB0FFFFFF),
     this.knob = const Color(0xF4FFFFFF),
-    this.leastKnob = 4,
+    this.leastKnob = 3.4,
     this.mostKnob = 25,
     this.opens = const Duration(milliseconds: 200),
     this.glides = const Duration(milliseconds: 140),

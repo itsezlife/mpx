@@ -31,6 +31,7 @@ final class EditorSheetTokens {
   static const EditorSheetTokens $Desktop = EditorSheetTokens(
     form: EditorSheetForm.box,
     barrier: Color(0x7F000000),
+    radius: 8,
     duration: Duration(milliseconds: 200),
     curve: Curves.linear,
   );

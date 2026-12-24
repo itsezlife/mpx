@@ -94,6 +94,7 @@ final class EntitiesPolicy {
     this.typefaces = EntityTypefaces.system,
     this.contentShare = 0.5,
     this.contentScale = 0.75,
+    this.contentByHeight = false,
     this.stepShare = 0.1,
     this.maxEntities,
   });
@@ -120,6 +121,8 @@ final class EntitiesPolicy {
     dragSlop: 4,
     handleExtent: 20,
     frameInset: 0,
+    contentScale: 1,
+    contentByHeight: true,
     handleStep: 45,
     menuOn: {EntityMenuTrigger.secondary},
     textMenu: [
@@ -240,6 +243,10 @@ final class EntitiesPolicy {
   /// source's width.
   final double contentShare;
 
+  /// Whether content that is no wider than it is high is fitted by its height
+  /// instead, into [contentShare] of the source's height.
+  final bool contentByHeight;
+
   /// The scale new content starts at.
   final double contentScale;
 
@@ -274,6 +281,7 @@ final class EntitiesPolicy {
     EntityTypefaces? typefaces,
     double? contentShare,
     double? contentScale,
+    bool? contentByHeight,
     double? stepShare,
     int? maxEntities,
   }) => EntitiesPolicy(
@@ -299,6 +307,7 @@ final class EntitiesPolicy {
     typefaces: typefaces ?? this.typefaces,
     contentShare: contentShare ?? this.contentShare,
     contentScale: contentScale ?? this.contentScale,
+    contentByHeight: contentByHeight ?? this.contentByHeight,
     stepShare: stepShare ?? this.stepShare,
     maxEntities: maxEntities ?? this.maxEntities,
   );
@@ -328,6 +337,7 @@ final class EntitiesPolicy {
       other.typefaces == typefaces &&
       other.contentShare == contentShare &&
       other.contentScale == contentScale &&
+      other.contentByHeight == contentByHeight &&
       other.stepShare == stepShare &&
       other.maxEntities == maxEntities;
 
@@ -355,6 +365,7 @@ final class EntitiesPolicy {
     typefaces,
     contentShare,
     contentScale,
+    contentByHeight,
     stepShare,
     maxEntities,
   ]);

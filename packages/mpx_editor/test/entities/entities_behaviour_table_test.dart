@@ -72,6 +72,29 @@ void main() {
   final sticker = EntitiesDriver.sticker();
   final text = EntitiesDriver.text();
 
+  _row(
+    'a new picture, wide, square and tall, over one of 400 x 300',
+    android: '150x75 150x150 75x150',
+    iOS: '150x75 150x150 75x150',
+    // Half of the width, or of the height for one that is not wide.
+    desktop: '200x100 150x150 75x150',
+    web: '150x75 150x150 75x150',
+    webTouch: '150x75 150x150 75x150',
+    read: (on) => [
+      for (final size in [
+        SourceSize(200, 100),
+        SourceSize(100, 100),
+        SourceSize(100, 200),
+      ])
+        () {
+          final tool = on().tool
+            ..add(EntityPick.photo(asset: RecipeAssetId('a.png'), size: size));
+          final seen = tool.scene.value!.selection!.size;
+          return '${seen.width.round()}x${seen.height.round()}';
+        }(),
+    ].join(' '),
+  );
+
   // --- The entity menu --------------------------------------------------------
 
   _row(

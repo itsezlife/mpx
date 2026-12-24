@@ -62,7 +62,7 @@ void main() {
     'the pen from thinnest to thickest, on screen, over a result 400 x 200',
     android: [closeTo(2.4, 0.1), closeTo(19.1, 0.1)],
     iOS: [closeTo(0.8, 0.1), closeTo(28, 0.1)],
-    desktop: [closeTo(1, 0.1), closeTo(25, 0.1)],
+    desktop: [closeTo(3.4, 0.1), closeTo(25, 0.1)],
     web: [closeTo(2, 0.1), closeTo(32, 0.1)],
     read: (driver) => [
       for (final size in const [0.0, 1.0])
@@ -79,7 +79,7 @@ void main() {
     'the eraser, the same',
     android: [closeTo(8.6, 0.1), closeTo(32.3, 0.1)],
     iOS: [closeTo(0.8, 0.1), closeTo(28, 0.1)],
-    desktop: [closeTo(1, 0.1), closeTo(25, 0.1)],
+    desktop: [closeTo(3.4, 0.1), closeTo(25, 0.1)],
     web: [closeTo(2, 0.1), closeTo(32, 0.1)],
     read: (driver) {
       driver

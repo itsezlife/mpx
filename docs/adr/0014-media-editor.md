@@ -383,6 +383,18 @@ asset of an animated entity (held, below).
   look alone, and an override in the skin would not reach them. Without one the
   live width decides. `EditorLook.forEnvironment` is the one place that asks for
   the platform: macOS, Windows and Linux have the window at every width.
+- **A text that is not there yet looks as it will.** In the window the hint has
+  the text's colour at .38 and its frame, and nothing dashed is around it: a
+  selection's frame around no letters is narrower than the hint. Phones keep the
+  white hint and the selection's frame.
+- **The desktop's numbers follow its reference** (thinnest line, blur, the size of
+  a new sticker, signs, menus). Left as they are, with a reason: a handle is
+  taken from 20 around, not 10, for it is easier to hit. Left because the value
+  is one for all platforms and saved edits would look different: the marker's
+  width and opacity, the arrow's head. Left because the preset is shared with
+  phones: the first size and colour of a brush, and a new text's style and size.
+- **Not there on a desktop**: several entities selected at once, and keys that
+  change what a drag does beyond Shift, Ctrl and Cmd on a handle.
 - **A host's second way to finish has a slot in the skin** (`EditorEndSlot`) and
   each form a place for it. A bar put beside the row by an override narrows the
   window's plate and stands outside of it.

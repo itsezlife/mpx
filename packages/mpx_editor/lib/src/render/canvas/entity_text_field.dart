@@ -8,6 +8,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/entities/entity_inline_text.dart';
 import 'package:mpx_editor/src/entities/entity_text_format.dart';
+import 'package:mpx_editor/src/entities/entity_text_frame.dart';
 import 'package:mpx_editor/src/entities/entity_text_painter.dart';
 import 'package:mpx_editor/src/render/canvas/entity_text_handles.dart';
 import 'package:mpx_editor/src/render/canvas/entity_text_picture.dart';
@@ -51,6 +52,7 @@ class EntityTextField extends StatelessWidget {
     required this.controller,
     this.pictures,
     this.hint,
+    this.framesHint = false,
     this.keyboardAppearance = Brightness.dark,
     this.onEscape,
     super.key,
@@ -65,6 +67,10 @@ class EntityTextField extends StatelessWidget {
 
   /// What an empty text shows; null for nothing.
   final String? hint;
+
+  /// Whether [hint] looks as the text will, in its colour and with its frame.
+  /// Else it is white, and the frame comes with the first letter.
+  final bool framesHint;
 
   /// How the keyboard looks where it follows the app.
   final Brightness keyboardAppearance;
@@ -85,6 +91,7 @@ class EntityTextField extends StatelessWidget {
             box: box,
             pictures: pictures,
             hint: hint,
+            framesHint: framesHint,
             keyboardAppearance: keyboardAppearance,
             onEscape: onEscape,
           ),
@@ -100,6 +107,7 @@ class _Field extends StatefulWidget {
     required this.box,
     required this.pictures,
     required this.hint,
+    required this.framesHint,
     required this.keyboardAppearance,
     required this.onEscape,
     super.key,
@@ -110,6 +118,7 @@ class _Field extends StatefulWidget {
   final EntityBox box;
   final HostPictures? pictures;
   final String? hint;
+  final bool framesHint;
   final Brightness keyboardAppearance;
   final bool Function()? onEscape;
 
@@ -126,7 +135,7 @@ class _FieldState extends State<_Field>
   /// An empty text has no frame yet, and letters made for one may not be seen
   /// on the picture.
   static const Color _emptyColor = Color(0xFFFFFFFF);
-  static const Color _hintColor = Color(0x61FFFFFF);
+  static const double _hintOpacity = 0.38;
 
   /// What an editable keeps free beside its lines, on top of the caret.
   static const double _editableGap = 1;
@@ -377,19 +386,7 @@ class _FieldState extends State<_Field>
                           left: 0,
                           top: 0,
                           width: format.width,
-                          child: IgnorePointer(
-                            child: Text(
-                              hint,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.visible,
-                              textAlign: format.align,
-                              textDirection: format.direction,
-                              textScaler: TextScaler.noScaling,
-                              strutStyle: format.strut,
-                              style: format.style.copyWith(color: _hintColor),
-                            ),
-                          ),
+                          child: IgnorePointer(child: _hint(hint, format)),
                         ),
                       SizedBox(
                         width: format.width + _editableGap + caret,
@@ -425,8 +422,37 @@ class _FieldState extends State<_Field>
     ),
   );
 
+  Widget _hint(String hint, EntityTextFormat format) {
+    final style = format.style.copyWith(
+      color: _colorOf(format).withValues(alpha: _hintOpacity),
+    );
+    final text = Text(
+      hint,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      textAlign: format.align,
+      textDirection: format.direction,
+      textScaler: TextScaler.noScaling,
+      strutStyle: format.strut,
+      textHeightBehavior: EntityTextFormat.heights,
+      style: style,
+    );
+    final frame = widget.framesHint ? format.frame : null;
+    if (frame == null) return text;
+    return CustomPaint(
+      painter: _HintFramePainter(hint, format: format, fill: frame),
+      child: text,
+    );
+  }
+
+  Color _colorOf(EntityTextFormat format) =>
+      widget.text.text.isEmpty && !widget.framesHint
+      ? _emptyColor
+      : format.style.color!;
+
   Widget _editable(EntityTextFormat format, double caret) {
-    final color = widget.text.text.isEmpty ? _emptyColor : format.style.color!;
+    final color = _colorOf(format);
     return EditableText(
       key: editableTextKey,
       controller: _typing,
@@ -539,6 +565,57 @@ class _FramePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FramePainter oldDelegate) => oldDelegate.text != text;
+}
+
+/// The frame of a text that is not there yet, around the hint in its place.
+class _HintFramePainter extends CustomPainter {
+  const _HintFramePainter(
+    this.hint, {
+    required this.format,
+    required this.fill,
+  });
+
+  final String hint;
+  final EntityTextFormat format;
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final letters = TextPainter(
+      text: TextSpan(text: hint, style: format.style),
+      textDirection: format.direction,
+      textScaler: TextScaler.noScaling,
+      strutStyle: format.strut,
+      textHeightBehavior: EntityTextFormat.heights,
+      maxLines: 1,
+    )..layout();
+    final width = letters.width;
+    final room = size.width - width;
+    final left = switch ((format.align, format.direction)) {
+      (TextAlign.center, _) => room / 2,
+      (TextAlign.right, _) ||
+      (TextAlign.end, TextDirection.ltr) ||
+      (TextAlign.start, TextDirection.rtl) => room,
+      _ => 0.0,
+    };
+    final line = Rect.fromLTRB(
+      left - format.inset,
+      0,
+      left + width + format.inset,
+      letters.height,
+    );
+    letters.dispose();
+    canvas.drawPath(
+      EntityTextFrame.around([line], radius: format.inset),
+      Paint()..color = fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HintFramePainter oldDelegate) =>
+      oldDelegate.hint != hint ||
+      oldDelegate.format != format ||
+      oldDelegate.fill != fill;
 }
 
 /// Tells the entities of a tap on the text: whoever took the keyboard's place

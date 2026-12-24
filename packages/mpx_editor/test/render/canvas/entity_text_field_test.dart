@@ -15,28 +15,32 @@ import 'canvas_harness.dart';
 /// keyboard before. Five logical pixels for one of the picture, which is 50
 /// from the canvas's top; the text's letters are squares of 50.
 final class _Stage {
-  _Stage(this.tester, {double degrees = 0, String says = 'abcd'})
-    : tool = EntitiesController(
-        source: RenderFixtures.size,
-        policy: EntitiesPolicy.$Android,
-        look: const EntityTextLook(size: 1 / 8),
-        part: EntitiesPart([
-          EditEntity$Text(
-            id: const EntityId('text'),
-            placement: EntityPlacement(
-              center: SourcePoint(40, 30),
-              angle: EditAngle.degrees(degrees),
-            ),
-            text: says,
-            style: EntityTextStyle.filled,
-            color: const EditColor(0xFFFFFFFF),
-            typeface: const TypefaceKey('default'),
-            align: EntityTextAlign.center,
-            size: 1 / 8,
-            maxWidth: 78,
-          ),
-        ]),
-      ) {
+  _Stage(
+    this.tester, {
+    double degrees = 0,
+    String says = 'abcd',
+    EntityTextLook look = const EntityTextLook(size: 1 / 8),
+  }) : tool = EntitiesController(
+         source: RenderFixtures.size,
+         policy: EntitiesPolicy.$Android,
+         look: look,
+         part: EntitiesPart([
+           EditEntity$Text(
+             id: const EntityId('text'),
+             placement: EntityPlacement(
+               center: SourcePoint(40, 30),
+               angle: EditAngle.degrees(degrees),
+             ),
+             text: says,
+             style: EntityTextStyle.filled,
+             color: const EditColor(0xFFFFFFFF),
+             typeface: const TypefaceKey('default'),
+             align: EntityTextAlign.center,
+             size: 1 / 8,
+             maxWidth: 78,
+           ),
+         ]),
+       ) {
     addTearDown(tool.dispose);
     addTearDown(host.dispose);
     tool.addEventListener((event) {
@@ -49,14 +53,18 @@ final class _Stage {
   final FocusNode host = FocusNode();
   int steps = 0;
 
-  Future<void> open() async {
+  Future<void> open({bool framesHint = false}) async {
     final preview = await tester.preview();
     final canvas = EditCanvasController(frame: preview.frame, tool: tool);
     addTearDown(canvas.dispose);
     this.canvas = EditCanvas(
       controller: canvas,
       preview: preview,
-      overlay: EntityTextField(controller: tool, hint: 'Text'),
+      overlay: EntityTextField(
+        controller: tool,
+        hint: 'Text',
+        framesHint: framesHint,
+      ),
     );
     await show();
     host.requestFocus();
@@ -254,6 +262,55 @@ void main() {
     expect(stage.steps, 0);
     expect(stage.keyboard, isFalse);
   });
+
+  for (final (align, left) in [
+    (EntityTextAlign.start, 0.0),
+    (EntityTextAlign.center, 0.5),
+    (EntityTextAlign.end, 1.0),
+  ]) {
+    testWidgets('the hint has the frame and the colour the text will have, '
+        '${align.name}', (tester) async {
+      final stage = _Stage(
+        tester,
+        look: EntityTextLook(
+          size: 1 / 8,
+          align: align,
+          color: const EditColor(0xFFFFFFFF),
+        ),
+      );
+      await stage.open(framesHint: true);
+      stage.tool.addText();
+      await tester.pump();
+      await tester.pump();
+      final hint = find.text('Text');
+      final letters = tester.widget<Text>(hint).style!;
+      expect(letters.color, const Color(0xFF000000).withValues(alpha: 0.38));
+      expect(stage.field.widget.cursorColor, const Color(0xFF000000));
+
+      Rect? frame;
+      expect(
+        find.ancestor(of: hint, matching: find.byType(CustomPaint)).first,
+        paints..something((method, arguments) {
+          if (method != #drawPath) return false;
+          frame = (arguments[0] as Path).getBounds();
+          return (arguments[1] as Paint).color == const Color(0xFFFFFFFF);
+        }),
+      );
+      // The test font's letters are as wide as they are high: four of them,
+      // and a third of one beyond them on either side.
+      final size = letters.fontSize!;
+      expect(frame!.width, moreOrLessEquals(size * (4 + 2 / 3), epsilon: 0.1));
+      final room = tester.getSize(hint).width - size * 4;
+      expect(
+        frame!.left,
+        moreOrLessEquals(room * left - size / 3, epsilon: 0.1),
+      );
+
+      tester.testTextInput.enterText('a');
+      await tester.pump();
+      expect(hint, findsNothing);
+    });
+  }
 
   testWidgets('Escape drops what was typed, but not while an input method '
       'composes', (tester) async {

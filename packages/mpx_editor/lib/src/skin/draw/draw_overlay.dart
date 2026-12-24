@@ -62,6 +62,7 @@ class EditorDrawOverlay extends StatelessWidget {
           controller: entities,
           pictures: session.preview?.pictures,
           hint: draw.labels.textHint,
+          framesHint: look.formOf(surface) == EditorForm.window,
           onEscape: surface.closeTextPanel,
         ),
         if (hasSize)
@@ -411,6 +412,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
       final policy = _policy;
       final isAtPointer =
           policy.place == EditorMenuPlace.pointer && _menu!.at != null;
+      final popover = widget.look.popover;
       return EditorMenu(
         key: ValueKey(_count),
         entries: _entries,
@@ -422,7 +424,7 @@ class _EditorEntityMenuState extends State<EditorEntityMenu> {
         rowExtent: policy.rowExtent,
         check: policy.check,
         opensBeside: policy.opensBeside,
-        tokens: widget.look.popover,
+        tokens: popover.copyWith(leastWidth: popover.leastEntityWidth),
         // Only where the bars leave room for the picture.
         padding: EdgeInsets.fromLTRB(
           view.area.left,

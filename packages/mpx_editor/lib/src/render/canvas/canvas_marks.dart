@@ -17,6 +17,7 @@ final class CanvasMarkTokens {
     this.frameCap = StrokeCap.round,
     this.frameRounds = true,
     this.frameRadius = 12,
+    this.framesTyping = true,
     this.grip = const Color(0xFF1A9CFF),
     this.gripRadius = 5.66,
     this.gripEdge = 2.66,
@@ -42,6 +43,7 @@ final class CanvasMarkTokens {
     frameCap: StrokeCap.butt,
     frameRounds: false,
     frameRadius: 0,
+    framesTyping: false,
     grip: Color(0xFF3CCAEF),
     gripRadius: 5,
     gripEdge: 1,
@@ -75,6 +77,9 @@ final class CanvasMarkTokens {
 
   /// The radius of the frame's corners.
   final double frameRadius;
+
+  /// Whether a text has its frame while it is typed.
+  final bool framesTyping;
 
   /// The two handles of an entity.
   final Color grip;
@@ -131,6 +136,7 @@ final class CanvasMarkTokens {
     StrokeCap? frameCap,
     bool? frameRounds,
     double? frameRadius,
+    bool? framesTyping,
     Color? grip,
     double? gripRadius,
     double? gripEdge,
@@ -155,6 +161,7 @@ final class CanvasMarkTokens {
     frameCap: frameCap ?? this.frameCap,
     frameRounds: frameRounds ?? this.frameRounds,
     frameRadius: frameRadius ?? this.frameRadius,
+    framesTyping: framesTyping ?? this.framesTyping,
     grip: grip ?? this.grip,
     gripRadius: gripRadius ?? this.gripRadius,
     gripEdge: gripEdge ?? this.gripEdge,
@@ -183,6 +190,7 @@ final class CanvasMarkTokens {
       other.frameCap == frameCap &&
       other.frameRounds == frameRounds &&
       other.frameRadius == frameRadius &&
+      other.framesTyping == framesTyping &&
       other.grip == grip &&
       other.gripRadius == gripRadius &&
       other.gripEdge == gripEdge &&
@@ -209,6 +217,7 @@ final class CanvasMarkTokens {
     frameCap,
     frameRounds,
     frameRadius,
+    framesTyping,
     grip,
     gripRadius,
     gripEdge,

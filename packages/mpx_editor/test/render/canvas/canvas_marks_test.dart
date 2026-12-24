@@ -84,6 +84,31 @@ void main() {
     expect(await tester.marked(everything), 0);
   });
 
+  for (final (name, tokens, isFramed) in [
+    ('a window', CanvasMarkTokens.$Desktop, false),
+    ('a phone', const CanvasMarkTokens(), true),
+  ]) {
+    testWidgets('in $name a text that is typed has '
+        '${isFramed ? 'its' : 'no'} frame', (tester) async {
+      final driver = EntitiesDriver(
+        EntitiesPolicy.$Android,
+        entities: [EntitiesDriver.text(at: const Offset(200, 150))],
+      );
+      driver.tool.select(const EntityId('text'));
+      await tester.showMarks(driver, tokens: tokens);
+      await tester.pumpAndSettle();
+      expect(await tester.marked(everything), greaterThan(0));
+      driver.tool.startEdit(const EntityId('text'));
+      await tester.pumpAndSettle();
+      expect(await tester.marked(everything) > 0, isFramed);
+      driver.tool
+        ..commitEdit()
+        ..select(const EntityId('text'));
+      await tester.pumpAndSettle();
+      expect(await tester.marked(everything), greaterThan(0));
+    });
+  }
+
   testWidgets('without animations it is there at once', (tester) async {
     final driver = EntitiesDriver(
       EntitiesPolicy.$Android,

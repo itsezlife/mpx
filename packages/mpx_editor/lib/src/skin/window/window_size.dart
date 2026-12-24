@@ -189,7 +189,7 @@ class _Line {
     required EditorWindowSizeTokens tokens,
   }) : knob = Offset(tokens.centre * open, _knobAt(size, box.height, tokens)),
        radius =
-           math.max(tokens.leastKnob, 1 + (tokens.mostKnob - 1) * size) / 2,
+           (tokens.leastKnob + (tokens.mostKnob - tokens.leastKnob) * size) / 2,
        track = _trackOf(
          tokens.centre * open,
          top: (tokens.restTop + (tokens.top - tokens.restTop) * open) / 2,
