@@ -10,6 +10,7 @@ import 'package:mpx_library/src/files/file_root_signals.dart';
 import 'package:mpx_library/src/files/file_sort.dart';
 import 'package:mpx_library/src/files/file_source.dart';
 import 'package:mpx_library/src/files/files_op.dart';
+import 'package:mpx_library/src/platform/android_storage_reader.dart';
 import 'package:mpx_library/src/platform/android_storage_wire.dart';
 
 /// The [FileSource] of Android's storage: a root for the device's shared
@@ -32,7 +33,7 @@ final class AndroidFileSource implements FileSource {
       // No events from this platform side: the roots are still read at
       // every resume and every [roots].
       onError: (Object error, StackTrace _) =>
-          FilesOp.reportRootsFailure(_codeOf(error)),
+          FilesOp.reportRootsFailure(AndroidStorageReader.codeOf(error)),
     );
     if (watchLifecycle) {
       _lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
@@ -127,7 +128,7 @@ final class AndroidFileSource implements FileSource {
   }
 
   Future<void> _read(int read) async {
-    final storage = await _storage();
+    final storage = await AndroidStorageReader(_methods).read();
     // A later read has begun: its answer is newer, and whoever waits for
     // this one waits for that.
     if (read != _lastRead) return _reading;
@@ -171,25 +172,6 @@ final class AndroidFileSource implements FileSource {
       _signals.notifyList();
     }
   }
-
-  Future<AndroidStorage?> _storage() async {
-    try {
-      final map = await _methods.invokeMethod<Map<Object?, Object?>>('storage');
-      if (map != null) return const AndroidStorageCodec().decode(map);
-      FilesOp.reportRootsFailure('noAnswer');
-    } on Exception catch (error) {
-      FilesOp.reportRootsFailure(_codeOf(error));
-    }
-    return null;
-  }
-
-  // The message can hold a path: the code alone is reported.
-  static String _codeOf(Object error) => switch (error) {
-    PlatformException(:final code) => code,
-    MissingPluginException() => 'noPlugin',
-    FormatException() => 'badAnswer',
-    _ => 'failed',
-  };
 
   static List<AndroidVolume> _ordered(List<AndroidVolume> volumes) => [
     ...volumes.where((volume) => volume.primary).take(1),

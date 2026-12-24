@@ -2,6 +2,9 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/src/files/file_entry.dart';
 import 'package:mpx_library/src/files/file_root.dart';
 import 'package:mpx_library/src/files/file_source.dart';
+import 'package:mpx_library/src/files/recent_files.dart';
+import 'package:mpx_library/src/files/recent_files_fallback.dart';
+import 'package:mpx_library/src/save/save_error_summary.dart';
 
 /// The diagnostics operations of the file sources, category `files`.
 ///
@@ -29,7 +32,20 @@ enum FilesOp implements DiagnosticOp {
 
   /// A page of a level was not read (warning; `root`, `reason`: the root's
   /// access, or `unreadable` with the platform's `code` when it gave one).
-  levelFailed;
+  levelFailed,
+
+  /// A recent files source was read (debug; `kind`: `local` or `sent`,
+  /// `count`, `more`: whether a page follows).
+  recentsListed,
+
+  /// A recent files source was not read (warning; `kind`, and its `code`
+  /// when it gave one: `threw` for a source that threw).
+  recentsFailed,
+
+  /// A fallback settled on a source (debug; `sources`: how many it has,
+  /// `index` of the one whose files it took, `result`:
+  /// `page`, `nothing` or `failed`).
+  recentsChosen;
 
   @override
   String get category => 'files';
@@ -109,5 +125,62 @@ enum FilesOp implements DiagnosticOp {
       },
     );
     return failure;
+  }
+
+  /// Reports what a page of a [kind] source gave, and answers it. An [error]
+  /// goes by its type and code, never its message.
+  static RecentFilesOutcome reportRecents(
+    RecentFilesKind kind,
+    RecentFilesOutcome outcome, {
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    void listed({required int count, required bool more}) =>
+        MpxDiagnostics.current.emit(
+          MpxEventLevel.debug,
+          recentsListed,
+          fields: () => {'kind': kind.name, 'count': count, 'more': more},
+        );
+    switch (outcome) {
+      case RecentFilesOutcome$Page(:final files, :final next):
+        listed(count: files.length, more: next != null);
+      case RecentFilesOutcome$Nothing():
+        listed(count: 0, more: false);
+      case RecentFilesOutcome$Failed(:final code):
+        MpxDiagnostics.current.emit(
+          MpxEventLevel.warning,
+          recentsFailed,
+          fields: () => {
+            'kind': kind.name,
+            if (code != null) 'code': MpxEvent.clip(code),
+          },
+          error: error == null ? null : SaveErrorSummary.of(error),
+          stackTrace: stackTrace,
+        );
+    }
+    return outcome;
+  }
+
+  /// Reports the [choice] of a fallback over [sources] sources, from the one
+  /// at [index], and answers it.
+  static RecentFilesChoice reportChoice(
+    RecentFilesChoice choice,
+    int sources, [
+    int? index,
+  ]) {
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.debug,
+      recentsChosen,
+      fields: () => {
+        'sources': sources,
+        'index': ?index,
+        'result': switch (choice.outcome) {
+          RecentFilesOutcome$Page() => 'page',
+          RecentFilesOutcome$Nothing() => 'nothing',
+          RecentFilesOutcome$Failed() => 'failed',
+        },
+      },
+    );
+    return choice;
   }
 }

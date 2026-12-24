@@ -114,6 +114,10 @@ for (final root in await source.roots()) {
   file as an `IntakeFile`), and a change signal per root. Nothing is asked
   before `requestAccess`. A level is read on a worker isolate at its first
   page, and later pages are cut from that reading.
+- `RecentFiles`: files offered without browsing, by page, sorted by date or
+  by name (`FileSort`). `PlatformRecentFiles` is the device's Downloads on
+  Android; a host implements it for files the user sent before, and
+  `RecentFilesFallback([local, sent])` takes the first that has files.
 - `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
   nested enters counted, a 500 ms watchdog, files only, a size ceiling;
   the pointer's position local to the region while hovering and at the
@@ -143,6 +147,7 @@ for (final root in await source.roots()) {
 | `PlatformMediaLibrary` | MediaStore (API 24+), partial access on 14+ | PhotoKit, limited access (opt-in) | none yet | none |
 | `PlatformIntake.fileIntake()` | system dialog, camera intent | system dialog, image picker camera (opt-in) | system dialog | hidden file input |
 | `PlatformFileSource.create()` | storage, removable volumes, app folder, gallery | gallery, system picker | none | none |
+| `PlatformRecentFiles.create()` | Downloads and the folders the host names | none | none | none |
 | `PlatformIntake.dropSource()` | drop region | drop region | drop region | DOM drag events |
 | `PlatformIntake.clipboardReader()` | system clipboard | system clipboard | system clipboard | async clipboard |
 | `PlatformMediaSaver` | MediaStore, public directories on API 28 and below | Photos, Documents or export picker | Photos, `~/Downloads`, save panel (macOS); Pictures, Videos, Downloads, save dialog (Windows, Linux) | browser download or save picker |
@@ -281,9 +286,15 @@ A walked root whose read permission was not asked for yet is `needsGrant`;
 volume mounted or removed changes the roots (`rootsChanged`), and a removed
 one is `gone`. The storage is read again when the app resumes.
 
+`PlatformRecentFiles` reads Downloads without asking for anything, so with
+scoped storage it lists what the system shows the app: its own downloads, and
+media the app has access to. A host that wants the section filled puts a
+source of its own after it.
+
 Events: category `files`, op enum `FilesOp` (`rootsListed`, `rootsFailed`,
-`rootChanged`, `accessRequested`, `levelListed`, `levelFailed`), with root
-ids, counts and codes, never a name or a path.
+`rootChanged`, `accessRequested`, `levelListed`, `levelFailed`,
+`recentsListed`, `recentsFailed`, `recentsChosen`), with root ids, counts and
+codes, never a name or a path.
 
 ## Opening files
 
@@ -432,8 +443,8 @@ originals), `FakeFileIntake` (scripted picks and captures),
 `FakeDropSource`, `FakeClipboardReader`, `FakeMediaSaver` (a settable
 `SaveAccess`), `FakeFileOpener` (records opens and reveals, a scripted
 result), `FakeFileSource` (scripted roots, levels, access and removed
-volumes), and the `MediaLibraryContract`, `FileIntakeContract`,
-`FileSourceContract`,
+volumes), `FakeRecentFiles`, and the `MediaLibraryContract`, `FileIntakeContract`,
+`FileSourceContract`, `RecentFilesContract`,
 `DropSourceContract`, `ClipboardReaderContract` and `MediaSaverContract`
 suites every implementation meets. The web routes have
 browser tests: `flutter test --platform chrome test/web`.

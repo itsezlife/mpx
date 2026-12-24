@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `RecentFiles`: files offered without browsing, by page, with a typed
+  `RecentFilesOutcome` (a page, nothing, failed) and a kind (local, sent).
+  `PlatformRecentFiles.create(folders:)` lists Android's Downloads, newest
+  first; `RecentFilesFallback` takes the first source that has files.
+  `FakeRecentFiles` and `RecentFilesContract` are in `testing.dart`.
 - `FileSource`: the files a user can browse inside the app. It offers
   `FileRoot`s, each with a `FileReach` (walked, system picker, media
   library) and a `FileRootAccess`, and lists a walked root's levels by page:

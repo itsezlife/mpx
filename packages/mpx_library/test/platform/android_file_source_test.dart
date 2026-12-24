@@ -39,6 +39,7 @@ final class _NativeStorage {
   List<AndroidVolume> volumes = [];
   bool fails = false;
   int requests = 0;
+  String? downloads;
 
   Future<Object?> _handle(MethodCall call) async {
     switch (call.method) {
@@ -51,7 +52,7 @@ final class _NativeStorage {
             legacy: legacy,
             read: read,
             volumes: volumes,
-            downloads: '/downloads',
+            downloads: downloads,
           ),
         );
       case 'requestAccess':
@@ -254,6 +255,34 @@ void main() {
       for (final platform in SavePlatform.values) {
         if (platform case SavePlatform.android || SavePlatform.ios) continue;
         expect(over(platform), isNull, reason: platform.name);
+      }
+    });
+  });
+
+  group('PlatformRecentFiles', () {
+    test('Android: the Downloads folder and the folders the host '
+        'names', () async {
+      final downloads = contractTree();
+      final more = contractTree();
+      native.downloads = downloads.path;
+      final files = PlatformRecentFiles.over(
+        platform: SavePlatform.android,
+        folders: [more.path],
+        methods: _methods,
+      )!;
+      final page = await files.page(limit: 10) as RecentFilesOutcome$Page;
+      expect(page.files, hasLength(6));
+      expect(page.files.first.name, 'b.txt');
+    });
+
+    test('no local source elsewhere', () {
+      for (final platform in SavePlatform.values) {
+        if (platform == SavePlatform.android) continue;
+        expect(
+          PlatformRecentFiles.over(platform: platform),
+          isNull,
+          reason: platform.name,
+        );
       }
     });
   });
