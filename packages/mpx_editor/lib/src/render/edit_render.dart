@@ -102,6 +102,54 @@ abstract final class EditRender {
     );
   }
 
+  /// Draws what [recipe] lays over its picture (the paint, the texts, the
+  /// placed pictures that do not move) over nothing: the image a video's
+  /// preparation takes as `PreparationEdits.overlay`.
+  ///
+  /// It is a PNG of the whole upright source, before the crop, [maxSide]
+  /// pixels at most on its longer side. The rest is as for [still].
+  static Future<RenderedStill> overlay({
+    required EditRecipe recipe,
+    required PixelEncoder encoder,
+    String? outputPath,
+    int maxSide = 2560,
+    RenderContent content = const RenderContent(),
+    ValueChanged<double>? onProgress,
+    CancellationToken? cancellation,
+  }) async {
+    final size = recipe.source.size.within(maxSide);
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder);
+    final picture = recorder.endRecording();
+    final nothing = picture.toImageSync(size.width, size.height);
+    picture.dispose();
+    try {
+      return await still(
+        source: EditSource.image(nothing, size: recipe.source.size),
+        recipe: EditRecipe(
+          source: recipe.source,
+          paint: recipe.paint,
+          entities: EntitiesPart([
+            for (final entity in [...?recipe.entities?.entities])
+              if (entity is! EditEntity$Host || !entity.animated) entity,
+          ]),
+        ),
+        encoder: encoder,
+        output: OutputSpec(
+          maxSide: maxSide,
+          format: StillFormat.png,
+          alpha: true,
+        ),
+        outputPath: outputPath,
+        content: content,
+        onProgress: onProgress,
+        cancellation: cancellation,
+      );
+    } finally {
+      nothing.dispose();
+    }
+  }
+
   // The source as large as the result shows it, so it is reduced once, by the
   // decoder, and lies one to one under a crop without a turn.
   static MediaDimensions _sourcePixels(
