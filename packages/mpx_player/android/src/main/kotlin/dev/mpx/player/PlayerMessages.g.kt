@@ -369,6 +369,54 @@ data class NativeStreamPart (
 }
 
 /**
+ * The colour changes a player's effect chain draws: `VideoTone` of
+ * `mpx_core`, whose documentation is the format of both fields.
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class NativeTone (
+  /** The 17 numbers of the tools. */
+  val values: DoubleArray,
+  /** The 256 x 2 RGBA table of the curves; null without curves. */
+  val curves: ByteArray? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): NativeTone {
+      val values = pigeonVar_list[0] as DoubleArray
+      val curves = pigeonVar_list[1] as ByteArray?
+      return NativeTone(values, curves)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      values,
+      curves,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as NativeTone
+    return PlayerMessagesPigeonUtils.deepEquals(this.values, other.values) && PlayerMessagesPigeonUtils.deepEquals(this.curves, other.curves)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.values)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.curves)
+    return result
+  }
+  override fun toString(): String {
+    return "NativeTone(values=${values.contentToString()}, curves=${curves?.contentToString()})"
+  }
+}
+
+/**
  * The settings a native player starts with.
  *
  * Generated class from Pigeon that represents data sent in messages.
@@ -390,7 +438,18 @@ data class NativePlayerSettings (
    * and a short start. Lifted at the first play. 0 lifts it from the start.
    */
   val preparedBufferMs: Long,
-  val preparedBufferBytes: Long
+  val preparedBufferBytes: Long,
+  /**
+   * Whether the player is made with an effect chain, in place before its
+   * first frame and until it is disposed. Without one nothing of it may be
+   * set up: such a player costs what it did before chains.
+   */
+  val effects: Boolean,
+  /**
+   * What the chain draws from the first frame on; null for untouched frames,
+   * and always null without [effects].
+   */
+  val tone: NativeTone? = null
 )
  {
   companion object {
@@ -403,7 +462,9 @@ data class NativePlayerSettings (
       val volume = pigeonVar_list[5] as Double
       val preparedBufferMs = pigeonVar_list[6] as Long
       val preparedBufferBytes = pigeonVar_list[7] as Long
-      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes)
+      val effects = pigeonVar_list[8] as Boolean
+      val tone = pigeonVar_list[9] as NativeTone?
+      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, tone)
     }
   }
   fun toList(): List<Any?> {
@@ -416,6 +477,8 @@ data class NativePlayerSettings (
       volume,
       preparedBufferMs,
       preparedBufferBytes,
+      effects,
+      tone,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -426,7 +489,7 @@ data class NativePlayerSettings (
       return true
     }
     val other = other as NativePlayerSettings
-    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes)
+    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
   }
 
   override fun hashCode(): Int {
@@ -439,10 +502,12 @@ data class NativePlayerSettings (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.volume)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.preparedBufferMs)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.preparedBufferBytes)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.effects)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.tone)
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes)"
+    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, tone=$tone)"
   }
 }
 
@@ -944,40 +1009,45 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
       }
       134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativePlayerSettings.fromList(it)
+          NativeTone.fromList(it)
         }
       }
       135.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativePlayerSnapshot.fromList(it)
+          NativePlayerSettings.fromList(it)
         }
       }
       136.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativeDecoderInfo.fromList(it)
+          NativePlayerSnapshot.fromList(it)
         }
       }
       137.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativeDeviceProbe.fromList(it)
+          NativeDecoderInfo.fromList(it)
         }
       }
       138.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativeStillRequest.fromList(it)
+          NativeDeviceProbe.fromList(it)
         }
       }
       139.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativeStill.fromList(it)
+          NativeStillRequest.fromList(it)
         }
       }
       140.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
-          NativeFrameRequest.fromList(it)
+          NativeStill.fromList(it)
         }
       }
       141.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          NativeFrameRequest.fromList(it)
+        }
+      }
+      142.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeFrame.fromList(it)
         }
@@ -1007,36 +1077,40 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
         stream.write(133)
         writeValue(stream, value.toList())
       }
-      is NativePlayerSettings -> {
+      is NativeTone -> {
         stream.write(134)
         writeValue(stream, value.toList())
       }
-      is NativePlayerSnapshot -> {
+      is NativePlayerSettings -> {
         stream.write(135)
         writeValue(stream, value.toList())
       }
-      is NativeDecoderInfo -> {
+      is NativePlayerSnapshot -> {
         stream.write(136)
         writeValue(stream, value.toList())
       }
-      is NativeDeviceProbe -> {
+      is NativeDecoderInfo -> {
         stream.write(137)
         writeValue(stream, value.toList())
       }
-      is NativeStillRequest -> {
+      is NativeDeviceProbe -> {
         stream.write(138)
         writeValue(stream, value.toList())
       }
-      is NativeStill -> {
+      is NativeStillRequest -> {
         stream.write(139)
         writeValue(stream, value.toList())
       }
-      is NativeFrameRequest -> {
+      is NativeStill -> {
         stream.write(140)
         writeValue(stream, value.toList())
       }
-      is NativeFrame -> {
+      is NativeFrameRequest -> {
         stream.write(141)
+        writeValue(stream, value.toList())
+      }
+      is NativeFrame -> {
+        stream.write(142)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1060,6 +1134,12 @@ interface PlayerHostApi {
   fun setSpeed(playerId: Long, speed: Double)
   fun setLooping(playerId: Long, looping: Boolean)
   fun setVolume(playerId: Long, volume: Double)
+  /**
+   * Changes what [playerId]'s effect chain draws from its next frame on; null
+   * for untouched frames. It may come for every move of a slider. A player
+   * made without `effects` ignores it. While paused the frame shown may stay.
+   */
+  fun setTone(playerId: Long, tone: NativeTone?)
   fun dispose(playerId: Long)
   fun requestAudioFocus(mode: NativeAudioFocusMode)
   fun abandonAudioFocus()
@@ -1223,6 +1303,25 @@ interface PlayerHostApi {
             val volumeArg = args[1] as Double
             val wrapped: List<Any?> = try {
               api.setVolume(playerIdArg, volumeArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.setTone$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val playerIdArg = args[0] as Long
+            val toneArg = args[1] as NativeTone?
+            val wrapped: List<Any?> = try {
+              api.setTone(playerIdArg, toneArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)

@@ -9,6 +9,7 @@ import android.view.Surface
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -17,6 +18,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE as DEFAULT_VIDEO_BUFFER_BYTES
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,6 +27,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.mpx.core.VideoTone
 import io.flutter.view.TextureRegistry
 
 /**
@@ -46,6 +49,7 @@ internal class MpxVideoPlayer(
     source: NativePlayerSource,
     settings: NativePlayerSettings,
     private val producer: TextureRegistry.SurfaceProducer,
+    private val chain: EffectChain?,
     renderers: RenderersFactory,
     parts: StreamParts,
     private val report: (NativePlayerSnapshot) -> Unit,
@@ -100,6 +104,16 @@ internal class MpxVideoPlayer(
                 id,
                 "init=${initializationDurationMs}ms at=${initializedTimestampMs}ms $decoderName",
             )
+
+            // The chain's surface waits for the video's size, and the first
+            // frame for the surface: not until the next tick.
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                if (chain != null) send()
+            }
         }
 
     // The surface the player draws into now; null while the engine has taken
@@ -150,15 +164,18 @@ internal class MpxVideoPlayer(
                 // Only the surface it holds is cleared: a cleanup that comes
                 // after a newer surface was attached never clears that one.
                 override fun onSurfaceCleanup() {
-                    if (disposed) return
-                    val held = surface ?: return
-                    Log.d(TAG, "player $id clears surface $held")
-                    exo.clearVideoSurface(held)
-                    surface = null
+                    if (!disposed) detachSurface("cleanup")
                 }
             },
         )
-        attachSurface("create")
+        if (chain == null) {
+            attachSurface("create")
+        } else {
+            chain.install(exo)
+            // Not drawn into before its size is known, but made: the copying
+            // producer cannot be released without having had one.
+            producer.surface
+        }
         MpxPlayerTrace.section("prepare", id) {
             exo.setMediaSource(mediaSource, settings.startAtUs / 1000)
             exo.prepare()
@@ -235,11 +252,28 @@ internal class MpxVideoPlayer(
     }
 
     private fun attachSurface(reason: String) {
+        // A chain draws at the surface's own size, so not before it has one.
+        val size = surfaceSize
+        if (chain != null && size == null) return
         val next = producer.surface
         if (next === surface) return
         Log.d(TAG, "player $id surface $next ($reason), texture ${producer.id()}")
         surface = next
-        MpxPlayerTrace.section("set-surface", id, reason) { exo.setVideoSurface(next) }
+        MpxPlayerTrace.section("set-surface", id, reason) {
+            if (chain != null && size != null) {
+                chain.show(exo, next, size.first, size.second)
+            } else {
+                exo.setVideoSurface(next)
+            }
+        }
+    }
+
+    // Returns once nothing draws into it any more.
+    private fun detachSurface(reason: String) {
+        val held = surface ?: return
+        Log.d(TAG, "player $id clears surface $held ($reason)")
+        exo.clearVideoSurface(held)
+        surface = null
     }
 
     fun play() {
@@ -292,6 +326,14 @@ internal class MpxVideoPlayer(
         if (disposed) return
         exo.volume = volume.toFloat()
         send()
+    }
+
+    /**
+     * Draws the coming frames with [tone], or untouched when null. A player
+     * without a chain ignores it.
+     */
+    fun setTone(tone: VideoTone?) {
+        chain?.tone = tone
     }
 
     /** Whether it plays with sound now. */
@@ -395,21 +437,18 @@ internal class MpxVideoPlayer(
         var height: Long? = null
         var quarterTurns = 0L
         if (format != null && format.width > 0 && format.height > 0) {
-            val turns = ((format.rotationDegrees / 90) % 4 + 4) % 4
-            // The zero-copy (ImageReader) producer ignores the buffer's
-            // transform: the picture comes unrotated and Dart turns it. The
-            // copying producer below API 29 applies it, and the picture is
-            // upright at its shown size.
-            if (producer.handlesCropAndRotation()) {
-                val odd = turns % 2 != 0
-                width = (if (odd) format.height else format.width).toLong()
-                height = (if (odd) format.width else format.height).toLong()
-            } else {
-                width = format.width.toLong()
-                height = format.height.toLong()
-                quarterTurns = turns.toLong()
-            }
-            resizeSurface(format.width, format.height)
+            val layout =
+                PictureLayout.of(
+                    format.width,
+                    format.height,
+                    format.rotationDegrees,
+                    producerTurns = producer.handlesCropAndRotation(),
+                    drawnUpright = chain != null,
+                )
+            width = layout.width.toLong()
+            height = layout.height.toLong()
+            quarterTurns = layout.quarterTurns.toLong()
+            resizeSurface(layout.surfaceWidth, layout.surfaceHeight)
         }
         val duration = exo.duration
         val positionUs = exo.currentPosition * 1000
@@ -437,7 +476,16 @@ internal class MpxVideoPlayer(
     private fun resizeSurface(width: Int, height: Int) {
         if (surfaceSize == width to height) return
         surfaceSize = width to height
+        if (chain == null) {
+            producer.setSize(width, height)
+            return
+        }
+        // A decoder sizes its own buffers whatever the surface says; the chain
+        // draws at the size the surface was made with. A new size makes the
+        // zero-copy producer a new surface, so the old one is let go first.
+        detachSurface("resize")
         producer.setSize(width, height)
+        attachSurface("resize")
     }
 
     companion object {

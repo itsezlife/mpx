@@ -17,6 +17,7 @@ final class TranscodePlan {
     required this.duration,
     this.trim,
     this.muted = false,
+    this.tone,
     this.geometry,
     this.overlayPath,
     this.frameRate,
@@ -34,7 +35,8 @@ final class TranscodePlan {
   ///
   /// Throws a [CaptureFailed] with the code
   /// [PreparationFailed.unsupportedEdits] when the recipe holds something no
-  /// video export draws yet: colour changes, a cutout, moving content.
+  /// video export draws: a colour tool for stills only (one outside
+  /// [VideoTone.support]), a cutout, moving content.
   factory TranscodePlan.of(
     SourceVideo source, {
     CompressionPreset? preset,
@@ -72,6 +74,7 @@ final class TranscodePlan {
       duration: output.duration,
       trim: output.trim,
       muted: output.muted,
+      tone: VideoTone.of(recipe.adjust),
       geometry: output.geometry,
       overlayPath: overlayPath,
       frameRate: changed && !compression.passthrough
@@ -101,12 +104,16 @@ final class TranscodePlan {
   /// Whether the source's sound is left out; false when it has none.
   final bool muted;
 
+  /// How the colours of every frame are changed, first of all that is drawn;
+  /// null for not at all.
+  final VideoTone? tone;
+
   /// What is kept of the frame and how it is turned, in pixels of the probed
   /// source ([SourceVideo.dimensions]); null for all of it, upright.
   final GeometryPart? geometry;
 
   /// The image with alpha that covers the whole upright source, laid over it
-  /// before [geometry]; null for none.
+  /// after [tone] and before [geometry]; null for none.
   final String? overlayPath;
 
   /// The most frames a second of an edited output that is encoded: the
@@ -116,11 +123,16 @@ final class TranscodePlan {
 
   /// Whether the output differs from the source by more than compression.
   bool get isEdited =>
-      trim != null || muted || geometry != null || overlayPath != null;
+      trim != null ||
+      muted ||
+      tone != null ||
+      geometry != null ||
+      overlayPath != null;
 
-  // The first thing in [recipe] no video export draws yet, by its name.
+  // The first thing in [recipe] no video export draws, by its name.
   static String? _undrawable(EditRecipe recipe) => switch (recipe) {
-    EditRecipe(adjust: _?) => 'colour changes',
+    EditRecipe(:final adjust?) when VideoTone.support.of(adjust) != adjust =>
+      'a colour tool for stills',
     EditRecipe(cutout: _?) => 'a cutout',
     EditRecipe(:final entities?)
         when entities.entities.any(
@@ -137,6 +149,7 @@ final class TranscodePlan {
       other.duration == duration &&
       other.trim == trim &&
       other.muted == muted &&
+      other.tone == tone &&
       other.geometry == geometry &&
       other.overlayPath == overlayPath &&
       other.frameRate == frameRate;
@@ -147,6 +160,7 @@ final class TranscodePlan {
     duration,
     trim,
     muted,
+    tone,
     geometry,
     overlayPath,
     frameRate,
@@ -155,5 +169,6 @@ final class TranscodePlan {
   @override
   String toString() =>
       'TranscodePlan($compression, $duration, trim: $trim, muted: $muted, '
+      'tone: ${tone != null}, '
       '$geometry, overlay: ${overlayPath != null}, $frameRate fps)';
 }

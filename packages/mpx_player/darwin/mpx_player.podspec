@@ -10,6 +10,8 @@ Pod::Spec.new do |s|
   s.source_files     = 'Classes/**/*'
   s.ios.dependency 'Flutter'
   s.osx.dependency 'FlutterMacOS'
+  # The compositor both draw the frames of a video with.
+  s.dependency 'mpx_core'
   s.frameworks       = 'AVFoundation', 'AVKit', 'CoreVideo', 'QuartzCore', 'VideoToolbox'
   # iOS 15 and macOS 12 are the set's floor (spec, minimum versions).
   s.ios.deployment_target = '15.0'

@@ -17,6 +17,7 @@ PODS:
   - mpx_player (0.0.1):
     - Flutter
     - FlutterMacOS
+    - mpx_core
   - super_native_extensions (0.0.1):
     - Flutter
 
@@ -57,9 +58,9 @@ SPEC CHECKSUMS:
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   irondash_engine_context: 8e58ca8e0212ee9d1c7dc6a42121849986c88486
-  mpx_core: 9ae8d0a68d78b47367b4bb8dd47d555532abb832
+  mpx_core: 711d889f9451225da18dd9200d806ce331157da6
   mpx_library: d6b1109c3e147aa0656bc9b1e40f3b016a287935
-  mpx_player: ac175bf85c8d8d97bcfdff9479c3056f8a06184a
+  mpx_player: bb392ebd2d528d339531684a4127e27cd87e8975
   super_native_extensions: b763c02dc3a8fd078389f410bf15149179020cb4
 
 PODFILE CHECKSUM: 3889b4a9c624308af7c6fa57ab6a977d7ea3a7c7

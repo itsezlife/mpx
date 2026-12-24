@@ -35,7 +35,17 @@ final class LocalMedia {
   /// A 6 s clip turned by its track, each frame of its own grey.
   static const MediaKey turned = MediaKey.remote('turned');
 
-  /// The same clip as a file on the device, past the bytes cache.
+  /// 3 s of smooth colours, 320 x 180, in BT.709: what an effect chain is
+  /// compared on.
+  static const MediaKey tones = MediaKey.remote('tones');
+
+  /// [tones] turned by its track, shown as 180 x 320.
+  static const MediaKey tonesTurned = MediaKey.remote('tones_turned');
+
+  /// 2 s of smooth colours in HLG, 320 x 180.
+  static const MediaKey tonesHdr = MediaKey.remote('tones_hlg');
+
+  /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
   /// Bytes that are no video.
@@ -63,7 +73,8 @@ final class LocalMedia {
     final noise = Random(7);
     final files = <String, Uint8List>{
       'clip': await asset('clip.mp4'),
-      'turned': await asset('turned.mp4'),
+      for (final name in ['turned', 'tones', 'tones_turned', 'tones_hlg'])
+        name: await asset('$name.mp4'),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),
       ),

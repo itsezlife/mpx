@@ -2,6 +2,7 @@ import AVFoundation
 import QuartzCore
 import CoreVideo
 import Foundation
+import mpx_core
 import os.log
 
 #if os(iOS)
@@ -17,7 +18,9 @@ import os.log
 /// maps HDR) on the GPU, and the engine wraps the buffer without a copy.
 /// NV12 is never handed over, since the engine converts it as BT.601. The
 /// track's rotation is baked in by a video composition, so the texture is
-/// upright and `quarterTurns` is always 0.
+/// upright and `quarterTurns` is always 0. A player created with an effect
+/// chain has a compositor of its own there instead, which draws the colour
+/// changes too ([attachEffects]); any other has none of it.
 ///
 /// Every method runs on the main thread. State goes to Dart as whole
 /// snapshots through [report] on each change and every 100 ms while playing;
@@ -44,6 +47,12 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private let registry: FlutterTextureRegistry
   private let report: (NativePlayerSnapshot) -> Void
   private var link: MpxDisplayLink!
+
+  // The effect chain: whether the player has one, what it draws, and the
+  // drawing its compositor reads once the video's track is known.
+  private let hasEffects: Bool
+  private var tone: MpxVideoTone?
+  private var drawing: MpxVideoDrawing?
 
   // Settings the host asked for.
   private var playing: Bool
@@ -87,6 +96,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     looping = settings.looping
     startAtUs = max(0, settings.startAtUs)
     seekId = settings.seekId
+    hasEffects = settings.effects
     MpxPlayerTrace.mark("create", id)
     let asset: AVURLAsset
     if let file {
@@ -124,8 +134,13 @@ final class MpxPlayer: NSObject, FlutterTexture {
     player.volume = Float(settings.volume)
     player.actionAtItemEnd = .pause
     observe()
-    applyRotation(of: asset)
-    player.replaceCurrentItem(with: item)
+    if hasEffects {
+      setTone(settings.tone)
+      attachEffects(over: asset)
+    } else {
+      applyRotation(of: asset)
+      player.replaceCurrentItem(with: item)
+    }
     MpxPlayerTrace.mark("prepare", id)
     report(snapshot())
   }
@@ -186,6 +201,21 @@ final class MpxPlayer: NSObject, FlutterTexture {
 
   func setVolume(_ value: Double) {
     player.volume = Float(value)
+  }
+
+  /// What the effect chain draws from its next frame on. The compositor reads
+  /// it on every frame, so nothing is set up anew; while paused the frame
+  /// shown stays.
+  func setTone(_ value: NativeTone?) {
+    guard hasEffects else { return }
+    do {
+      tone = try value.map {
+        try MpxVideoTone(values: $0.values.data, curves: $0.curves?.data)
+      }
+      drawing?.tone = tone
+    } catch {
+      NSLog("mpx_player: player %lld cannot draw a tone: %@", id, error.localizedDescription)
+    }
   }
 
   func dispose() {
@@ -374,6 +404,36 @@ final class MpxPlayer: NSObject, FlutterTexture {
         let fps = track.nominalFrameRate > 0 ? track.nominalFrameRate : 30
         composition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(fps.rounded()))
         self.item.videoComposition = composition
+      }
+    }
+  }
+
+  // Gives the item the compositor that draws the effects, and only then the
+  // player the item: a composition set later would leave the first frames
+  // without it. The compositor turns the frames upright as well.
+  private func attachEffects(over asset: AVURLAsset) {
+    asset.loadValuesAsynchronously(forKeys: ["tracks"]) { [weak self] in
+      DispatchQueue.main.async {
+        guard let self, !self.disposed else { return }
+        if asset.statusOfValue(forKey: "tracks", error: nil) == .loaded,
+          let track = asset.tracks(withMediaType: .video).first
+        {
+          do {
+            let shape = MpxVideoTrack(track)
+            let drawing = try MpxVideoDrawing(map: MpxVideoFrameMap(of: shape), tone: self.tone)
+            self.item.videoComposition = try MpxVideoCompositor.composition(
+              over: shape, drawing: drawing, size: shape.uprightSize)
+            self.drawing = drawing
+          } catch {
+            // It plays on without them, as any other player.
+            NSLog(
+              "mpx_player: player %lld has no effect chain: %@",
+              self.id, error.localizedDescription)
+            self.applyRotation(of: asset)
+          }
+        }
+        // A source that did not load fails as an item does without effects.
+        self.player.replaceCurrentItem(with: self.item)
       }
     }
   }

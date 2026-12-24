@@ -28,7 +28,13 @@ final class FakePlayerBackend implements PlayerBackend {
     this.duration = const Duration(seconds: 60),
     this.unplayable = const {},
     this.autoFirstFrame = true,
+    this.effects = VideoTone.support,
   });
+
+  /// What the effect chain of its engines draws: nothing really, it is kept in
+  /// [FakePlayerEngine.adjust]. [AdjustSupport.none] for a platform without.
+  @override
+  final AdjustSupport effects;
 
   /// Whether a ready engine shows its first frame at once.
   final bool autoFirstFrame;
@@ -87,8 +93,12 @@ final class FakePlayerBackend implements PlayerBackend {
   }
 
   @override
-  FakePlayerEngine create(MediaKey key) {
-    final engine = FakePlayerEngine._(this, key);
+  FakePlayerEngine create(MediaKey key, {bool withEffects = false}) {
+    final engine = FakePlayerEngine._(
+      this,
+      key,
+      hasEffects: withEffects && effects != AdjustSupport.none,
+    );
     _created.add(engine);
     return engine;
   }
@@ -132,12 +142,19 @@ final class FakePlayerFrameReader implements PlayerFrameReader {
 
 /// An engine of [FakePlayerBackend].
 final class FakePlayerEngine implements PlayerEngine {
-  FakePlayerEngine._(this._backend, this.key);
+  FakePlayerEngine._(this._backend, this.key, {required this.hasEffects});
 
   final FakePlayerBackend _backend;
 
   /// The media this engine plays.
   final MediaKey key;
+
+  /// Whether it was created with an effect chain.
+  final bool hasEffects;
+
+  /// What its chain draws; null for untouched frames.
+  AdjustPart? get adjust => _adjust;
+  AdjustPart? _adjust;
 
   final ValueNotifier<PlayerState> _state = ValueNotifier(const PlayerState());
   Duration _position = Duration.zero;
@@ -297,6 +314,11 @@ final class FakePlayerEngine implements PlayerEngine {
   void setVolume(double volume) {
     if (_disposed) return;
     _emit(_state.value.copyWith(volume: volume.clamp(0, 1)));
+  }
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (!_disposed && hasEffects) _adjust = adjust;
   }
 
   @override

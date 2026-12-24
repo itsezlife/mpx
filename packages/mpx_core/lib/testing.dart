@@ -46,3 +46,4 @@ export 'src/video/testing/fake_video_surface.dart';
 export 'src/video/testing/video_effect_chain_contract.dart';
 export 'src/video/testing/video_frame_reader_contract.dart';
 export 'src/video/testing/video_surface_contract.dart';
+export 'src/video/testing/video_tone_parity.dart';
