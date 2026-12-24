@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/entities/entities_state.dart';
 import 'package:mpx_editor/src/entities/entity_snapping.dart';
+import 'package:mpx_editor/src/entities/entity_typeface.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 
 /// What opens the menu of an entity.
@@ -16,6 +17,38 @@ enum EntityMenuTrigger {
   secondary,
 }
 
+/// How a text that was pasted is made to fit: its letters get smaller, down to
+/// the smallest the policy has, never a word less.
+@immutable
+final class EntityPasteFit {
+  /// Creates the rule.
+  const EntityPasteFit({
+    this.heightShare = 1 / 3,
+    this.leastLetters = 4,
+    this.step,
+  });
+
+  /// The most of the height in view a text may take after a paste.
+  final double heightShare;
+
+  /// How many more letters at once are a paste, not typing.
+  final int leastLetters;
+
+  /// What the font size is multiplied by, over and over until the text fits;
+  /// null to take it down once, by as much as the text is too high.
+  final double? step;
+
+  @override
+  bool operator ==(Object other) =>
+      other is EntityPasteFit &&
+      other.heightShare == heightShare &&
+      other.leastLetters == leastLetters &&
+      other.step == step;
+
+  @override
+  int get hashCode => Object.hash(heightShare, leastLetters, step);
+}
+
 /// How the entities answer to the user. Every cell is a host's to change.
 ///
 /// | | [$Android] | [$IOS] | [$Desktop] | [$Web] |
@@ -26,6 +59,7 @@ enum EntityMenuTrigger {
 /// | [raisesOnSelect] | yes | no | yes | yes |
 /// | [snapping] | 12 px, 90° | 2 %, 45° | Android's | Android's |
 /// | [dragSlop] | 16 | 16 | 4 | 4 with a mouse |
+/// | [pasteFit] | at once | at once | by tenths | by tenths |
 @immutable
 final class EntitiesPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -51,6 +85,8 @@ final class EntitiesPolicy {
     this.minTextSize = 0.5 / 9,
     this.maxTextSize = 2 / 9,
     this.textMargin = 20,
+    this.pasteFit = const EntityPasteFit(),
+    this.typefaces = EntityTypefaces.system,
     this.contentShare = 0.5,
     this.contentScale = 0.75,
     this.stepShare = 0.1,
@@ -81,6 +117,7 @@ final class EntitiesPolicy {
     menuOn: {EntityMenuTrigger.secondary},
     menu: _withLook,
     doubleTapEdits: true,
+    pasteFit: EntityPasteFit(step: 0.9),
   );
 
   /// A browser's behaviour with a mouse; [forEnvironment] gives a finger a
@@ -161,8 +198,16 @@ final class EntitiesPolicy {
   /// The largest font size, as a fraction of the source's width.
   final double maxTextSize;
 
-  /// How much narrower than the source a text's lines are, in source pixels.
+  /// How much narrower than the source a text with its frame stays, in source
+  /// pixels.
   final double textMargin;
+
+  /// How a large paste is made to fit.
+  final EntityPasteFit pasteFit;
+
+  /// The typefaces a text may have. The render needs the same:
+  /// `RenderContent.typefaces`.
+  final EntityTypefaces typefaces;
 
   /// The side of the box new content is fitted into, as a share of the
   /// source's width.
@@ -196,6 +241,8 @@ final class EntitiesPolicy {
     double? minTextSize,
     double? maxTextSize,
     double? textMargin,
+    EntityPasteFit? pasteFit,
+    EntityTypefaces? typefaces,
     double? contentShare,
     double? contentScale,
     double? stepShare,
@@ -217,6 +264,8 @@ final class EntitiesPolicy {
     minTextSize: minTextSize ?? this.minTextSize,
     maxTextSize: maxTextSize ?? this.maxTextSize,
     textMargin: textMargin ?? this.textMargin,
+    pasteFit: pasteFit ?? this.pasteFit,
+    typefaces: typefaces ?? this.typefaces,
     contentShare: contentShare ?? this.contentShare,
     contentScale: contentScale ?? this.contentScale,
     stepShare: stepShare ?? this.stepShare,
@@ -242,6 +291,8 @@ final class EntitiesPolicy {
       other.minTextSize == minTextSize &&
       other.maxTextSize == maxTextSize &&
       other.textMargin == textMargin &&
+      other.pasteFit == pasteFit &&
+      other.typefaces == typefaces &&
       other.contentShare == contentShare &&
       other.contentScale == contentScale &&
       other.stepShare == stepShare &&
@@ -265,6 +316,8 @@ final class EntitiesPolicy {
     minTextSize,
     maxTextSize,
     textMargin,
+    pasteFit,
+    typefaces,
     contentShare,
     contentScale,
     stepShare,
