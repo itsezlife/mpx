@@ -292,7 +292,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     // What is drawn from here on has the tone of now.
     toneChanged = false
     player.seek(
-      to: CMTime(value: target, timescale: 1_000_000), toleranceBefore: .zero,
+      to: frameTime(at: CMTime(value: target, timescale: 1_000_000)), toleranceBefore: .zero,
       toleranceAfter: .zero
     ) { [weak self] finished in
       DispatchQueue.main.async {
@@ -307,6 +307,19 @@ final class MpxPlayer: NSObject, FlutterTexture {
         self.report(self.snapshot())
       }
     }
+  }
+
+  // Between two frames a paused player with a video composition draws now the
+  // one, now the other, and names the time asked for as the frame's. So it is
+  // asked for the frame that shows there, by its own time. Only of a file: its
+  // samples are looked up at once, which must not wait for a network.
+  private func frameTime(at time: CMTime) -> CMTime {
+    guard drawing != nil, !playing, #available(iOS 16.0, macOS 10.15, *),
+      (item.asset as? AVURLAsset)?.url.isFileURL == true,
+      let track = item.asset.tracks(withMediaType: .video).first,
+      track.canProvideSampleCursors
+    else { return time }
+    return MpxVideoCompositor.frameTime(at: time, in: track)
   }
 
   private func observe() {
@@ -371,7 +384,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     guard startAtUs > 0 else { return finish() }
     let duration = durationUs ?? Int64.max
     player.seek(
-      to: CMTime(value: min(startAtUs, duration), timescale: 1_000_000),
+      to: frameTime(at: CMTime(value: min(startAtUs, duration), timescale: 1_000_000)),
       toleranceBefore: .zero, toleranceAfter: .zero
     ) { _ in DispatchQueue.main.async(execute: finish) }
   }

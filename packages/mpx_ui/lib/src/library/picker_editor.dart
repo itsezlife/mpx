@@ -671,8 +671,14 @@ final class PickerEditor {
   SessionQualityPreview _previewIn(_Visit visit, EditSession session) =>
       visit.preview = SessionQualityPreview(
         session: session,
-        previewOf: (video) =>
-            PickerVideoDesk.previewOf(visit.video!, video, excerpts: excerpts)!,
+        previewOf: (video) => switch (visit.video) {
+          final opened? => PickerVideoDesk.previewOf(
+            opened,
+            video,
+            excerpts: excerpts,
+          ),
+          null => null,
+        },
         editsOf: _editsIn,
         onSaved: (result) => visit.made.addAll(result.files),
       );

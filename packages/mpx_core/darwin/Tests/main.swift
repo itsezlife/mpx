@@ -177,6 +177,50 @@ func lead(first: Int64, start: Int64, maxFrameRate: Float, in folder: String) th
   try expect(count > 10, "\(count) frames")
 }
 
+/// The frame at any time of such a video, cut to begin at `cut` milliseconds of
+/// it, is the one a reader gives there.
+func frame(first: Int64, cut: Int64, in folder: String) throws {
+  let url = URL(fileURLWithPath: "\(folder)/frame_\(first)_\(cut).mp4")
+  try write(url, first: first)
+  let whole = AVURLAsset(url: url)
+  let short = URL(fileURLWithPath: "\(folder)/frame_\(first)_\(cut)_cut.mp4")
+  let export = AVAssetExportSession(asset: whole, presetName: AVAssetExportPresetPassthrough)!
+  export.outputURL = short
+  export.outputFileType = .mp4
+  export.timeRange = CMTimeRange(start: CMTime(value: cut, timescale: 1000), end: whole.duration)
+  let done = DispatchSemaphore(value: 0)
+  export.exportAsynchronously { done.signal() }
+  done.wait()
+  try expect(export.status == .completed, "not cut: \(String(describing: export.error))")
+  for (asset, name) in [(whole, "whole"), (AVURLAsset(url: short), "cut")] {
+    let track = asset.tracks(withMediaType: .video)[0]
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+      track: track,
+      outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+    reader.add(output)
+    reader.startReading()
+    var times: [CMTime] = []
+    while let sample = output.copyNextSampleBuffer() {
+      if CMSampleBufferGetImageBuffer(sample) == nil { continue }
+      times.append(CMSampleBufferGetPresentationTimeStamp(sample))
+    }
+    try expect(times.count > 10, "\(name): \(times.count) frames")
+    let start = track.segments.first { !$0.isEmpty }!.timeMapping.target.start
+    for time in times where time >= start {
+      for later: Int64 in [0, 15, 30] {
+        let at = time + CMTime(value: later, timescale: 1000)
+        if at >= track.timeRange.end { continue }
+        let begins = MpxVideoCompositor.frameTime(at: at, in: track)
+        let expected = times.last { $0 <= at }!
+        try expect(
+          abs((begins - expected).seconds) < 0.001,
+          "\(name): at \(at.seconds) it is \(begins.seconds), not \(expected.seconds)")
+      }
+    }
+  }
+}
+
 /// Plays such a video, and seeks back to where it has no picture yet.
 func play(first: Int64, in folder: String) throws {
   let url = URL(fileURLWithPath: "\(folder)/play.mp4")
@@ -229,6 +273,10 @@ do {
     try lead(
       first: Int64(try number(arguments[1])), start: Int64(try number(arguments[2])),
       maxFrameRate: Float(try number(arguments[3])), in: arguments[4])
+  case "frame":
+    try frame(
+      first: Int64(try number(arguments[1])), cut: Int64(try number(arguments[2])),
+      in: arguments[3])
   case "play": try play(first: Int64(try number(arguments[1])), in: arguments[2])
   default: throw Failed(message: "unknown: \(arguments)")
   }

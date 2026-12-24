@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- iOS and macOS: a paused player with effects, sought between two frames of a
+  file, stands on the one that shows there and tells its time. It drew either.
 - A frame that could not be read is a diagnostics event, `PlayerOp.frameNotRead`.
 - iOS and macOS: a player with effects opens a video whose picture begins later
   than its sound, and an exact frame at its start is its first one; both used to

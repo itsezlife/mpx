@@ -147,9 +147,10 @@ void main() {
 
   group('in an editor of its own, without a page', () {
     Future<(PickerEditorDriver, EditSurfaceController)> open(
-      WidgetTester tester,
-    ) async {
-      final d = PickerEditorDriver(hasVideos: true, hasExcerpts: true);
+      WidgetTester tester, {
+      bool hasExcerpts = true,
+    }) async {
+      final d = PickerEditorDriver(hasVideos: true, hasExcerpts: hasExcerpts);
       _drivers.add(d);
       late BuildContext page;
       await tester.pumpWidget(
@@ -208,6 +209,19 @@ void main() {
       await d.until(tester, () => d.lent == 0, hasWidget: true);
       expect(d.files.files, isEmpty);
       expect(d.resultOf(_video), isNull);
+    });
+
+    _test('without a maker the original stays', (tester) async {
+      final (d, surface) = await open(tester, hasExcerpts: false);
+      final video = surface.session.video!..openQuality();
+      video.selectStep(video.value.quality.steps.first);
+      await tester.pump(const Duration(seconds: 1));
+      expect(isShown(tester), isNull);
+      expect(d.excerpts.made, isEmpty);
+      surface.session.cancelTool();
+      expect(surface.session.done(), isTrue);
+      await d.until(tester, () => d.lent == 0, hasWidget: true);
+      expect(d.resultOf(_video), isNotNull);
     });
 
     _test('the original stays until the excerpt of an editor that closes has '

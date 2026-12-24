@@ -29,6 +29,16 @@ void main() {
       });
     }
 
+    for (final (first, cut) in [(0, 0), (0, 210), (50, 0), (500, 300)]) {
+      test('at $first ms, cut at $cut ms: the frame at a time', () async {
+        final refused = await swift.run([
+          'frame',
+          ...['$first', '$cut', swift.file('').path],
+        ]);
+        expect(refused, isNull);
+      });
+    }
+
     test('plays, and is black again back at the start', () async {
       expect(await swift.run(['play', '500', swift.file('').path]), isNull);
     });

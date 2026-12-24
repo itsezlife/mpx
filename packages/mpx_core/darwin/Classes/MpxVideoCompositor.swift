@@ -278,6 +278,25 @@ public class MpxVideoCompositor: NSObject, AVVideoCompositing {
     return composition
   }
 
+  /// When the frame of `track` that shows at `time` begins; `time` itself where
+  /// the track has none there, or does not tell.
+  @available(iOS 16.0, macOS 10.15, *)
+  public static func frameTime(at time: CMTime, in track: AVAssetTrack) -> CMTime {
+    // The samples have the file's times, which its edit list moves.
+    guard
+      let piece = track.segments.first(where: {
+        !$0.isEmpty && $0.timeMapping.target.containsTime(time)
+      })?.timeMapping,
+      piece.source.duration == piece.target.duration
+    else { return time }
+    let moved = piece.source.start - piece.target.start
+    guard let shown = track.makeSampleCursor(presentationTimeStamp: time + moved)?
+      .presentationTimeStamp, shown.isNumeric
+    else { return time }
+    let begins = CMTimeMaximum(shown - moved, piece.target.start)
+    return begins <= time ? begins : time
+  }
+
   // Of a track that does not tell its own.
   private static let defaultFrameRate: Float = 30
 
