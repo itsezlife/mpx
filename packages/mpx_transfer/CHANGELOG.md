@@ -4,6 +4,10 @@
 
 First release: transfer jobs for mpx on one `Transfers` facade.
 
+- A retry of an item whose prepared file is gone prepares it again, with its
+  edits. `retryItem(source:)` answers false for an item prepared with edits: a
+  picked file would be sent without them.
+
 - An edited item is a reuse hit only for the same edits of the same source;
   `ReuseKey.host` and `ReuseKey.file` take `edits`.
 

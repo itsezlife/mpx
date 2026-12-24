@@ -1823,7 +1823,23 @@ final class PublishJobs {
     }
     final item = _itemRecord(id, itemId);
     if (item?.progress case ItemProgress$Failed(:final stage)) {
-      if (source != null) _liveOf(id).newSources[itemId] = source;
+      if (source != null) {
+        // Another file would go out without the edits: the item is made again
+        // from its own, or stays failed.
+        if (item!.item.source case PublishSource$Prepare(
+          input: PreparationInput(edits: _?),
+        )) {
+          MpxDiagnostics.current.emit(
+            MpxEventLevel.warning,
+            PublishOp.sourceRefused,
+            jobId: id,
+            itemId: itemId,
+            tag: record.tag,
+          );
+          return false;
+        }
+        _liveOf(id).newSources[itemId] = source;
+      }
       _reopen(
         record,
         [itemId],
@@ -2034,10 +2050,21 @@ final class PublishJobs {
     SourceBytes? pageSource,
   }) {
     final id = record.id;
+    final remade = pageSource != null
+        ? const <PublishItemRecord>[]
+        : [
+            for (final item in record.items)
+              if (reset.contains(item.item.itemId) && _isMadeFileLost(item))
+                item,
+          ];
     final reopened = record.copyWith(
       items: [
         for (final item in record.items)
           switch (item.progress) {
+            _ when remade.contains(item) => PublishItemRecord(
+              item.item,
+              const ItemProgress$Waiting(),
+            ),
             ItemProgress$Failed(:final before)
                 when reset.contains(item.item.itemId) =>
               PublishItemRecord(
@@ -2061,13 +2088,22 @@ final class PublishJobs {
       updatedAt: _now(),
     );
     unawaited(_put(reopened));
+    // The item names other uploads from here on: those of the lost file would
+    // be read as its failure.
+    for (final upload in remade.expand(_uploadsOf)) {
+      if (_host.recordOf(upload) != null) _host.cancelUpload(upload);
+    }
     MpxDiagnostics.current.emit(
       MpxEventLevel.info,
       PublishOp.retry,
       jobId: id,
       itemId: itemId,
       tag: record.tag,
-      fields: () => {'stage': stage.name, 'items': reset.length},
+      fields: () => {
+        'stage': stage.name,
+        'items': reset.length,
+        if (remade.isNotEmpty) 'preparedAgain': remade.length,
+      },
     );
     final live = _liveOf(id)
       ..reportedAwaiting = false
@@ -2092,6 +2128,19 @@ final class PublishJobs {
     }
     _advance(id);
   }
+
+  // Whether what failed [item] is that a file its preparation made is gone:
+  // the preparation can make it again, and nothing else can send it.
+  static bool _isMadeFileLost(PublishItemRecord item) =>
+      switch ((item.item.source, item.progress)) {
+        (
+          PublishSource$Prepare(),
+          ItemProgress$Failed(stage: PublishStage.upload, :final reason),
+        ) =>
+          reason.code == TransferFailureKind.sourceLost.name ||
+              reason == PublishFailureReason.thumbnailUnreadable,
+        _ => false,
+      };
 
   void _end(PublishRecord record, PublishJobState end) {
     unawaited(_put(record.copyWith(end: end, updatedAt: _now())));
