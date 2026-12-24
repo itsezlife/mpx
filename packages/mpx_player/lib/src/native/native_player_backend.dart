@@ -68,6 +68,9 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// retriever, Apple's asset image generator), from the first source that is no
 /// HLS stream.
 ///
+/// Colour changes ([effects]) are drawn into the frames by a player created
+/// with a chain.
+///
 /// Also brings the platform's audio session ([audioFocus]: Android audio
 /// focus and the noisy-output broadcast, Apple's audio session; macOS has
 /// none), taken as [audioFocusMode] says, its picture in picture ([pictureInPicture]) and the hardware
@@ -256,8 +259,21 @@ final class NativePlayerBackend implements PlayerBackend {
   PictureInPicture get pictureInPicture => _pictureInPicture;
 
   @override
-  PlayerEngine create(MediaKey key) {
-    final engine = _NativePlayerEngine(this, key, 'e${_nextTraceId++}');
+  AdjustSupport get effects => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.macOS => VideoTone.support,
+    _ => AdjustSupport.none,
+  };
+
+  @override
+  PlayerEngine create(MediaKey key, {bool withEffects = false}) {
+    final engine = _NativePlayerEngine(
+      this,
+      key,
+      'e${_nextTraceId++}',
+      hasEffects: withEffects && effects != AdjustSupport.none,
+    );
     PlayerTrace.mark('engine', engine._trace, PlayerTrace.keyId(key));
     return engine;
   }
@@ -555,10 +571,17 @@ final class _NativePictureInPicture implements PictureInPicture {
 // --- Engine -----------------------------------------------------------------
 
 final class _NativePlayerEngine implements PlayerEngine {
-  _NativePlayerEngine(this._backend, this.key, this._trace);
+  _NativePlayerEngine(
+    this._backend,
+    this.key,
+    this._trace, {
+    required this.hasEffects,
+  });
 
   final NativePlayerBackend _backend;
   final MediaKey key;
+  // Whether its platform player is created with an effect chain.
+  final bool hasEffects;
   // The engine's id in the timeline marks (PlayerTrace).
   final String _trace;
   final ValueNotifier<PlayerState> _state = ValueNotifier(const PlayerState());
@@ -575,6 +598,7 @@ final class _NativePlayerEngine implements PlayerEngine {
   double _speed = 1;
   bool _looping = false;
   double _volume = 1;
+  VideoTone? _tone;
 
   // What the platform last reported.
   PlayerPhase _phase = PlayerPhase.idle;
@@ -792,6 +816,7 @@ final class _NativePlayerEngine implements PlayerEngine {
         PlayerTrace.mark('published', _trace);
       }
       final stream = _stream;
+      final tone = _tone;
       final sent = NativePlayerSettings(
         startAtUs: (_seekTarget ?? _anchor).inMicroseconds,
         seekId: _seekId,
@@ -801,6 +826,8 @@ final class _NativePlayerEngine implements PlayerEngine {
         volume: _volume,
         preparedBufferMs: backend.preparedBuffer.ahead.inMilliseconds,
         preparedBufferBytes: backend.preparedBuffer.bytes,
+        effects: hasEffects,
+        tone: _sentTone,
       );
       PlayerTrace.mark('create-sent', _trace);
       final id = await backend._host.create(
@@ -820,7 +847,7 @@ final class _NativePlayerEngine implements PlayerEngine {
       _id = id;
       PlayerTrace.mark('created', _trace, 'p$id');
       _log('created on the platform (${source.mimeType})');
-      _catchUp(id, sent);
+      _catchUp(id, sent, tone);
       backend._register(id, this);
     } on Object catch (error) {
       if (!_disposed)
@@ -829,7 +856,8 @@ final class _NativePlayerEngine implements PlayerEngine {
   }
 
   // Sends the wishes that changed while the create call was out.
-  void _catchUp(int id, NativePlayerSettings sent) {
+  // [tone] is the one [sent] was made from.
+  void _catchUp(int id, NativePlayerSettings sent, VideoTone? tone) {
     final host = _backend._host;
     final send = _backend._send;
     if (_seekId != sent.seekId) {
@@ -840,10 +868,16 @@ final class _NativePlayerEngine implements PlayerEngine {
       unawaited(send(host.setLooping(id, _looping)));
     }
     if (_volume != sent.volume) unawaited(send(host.setVolume(id, _volume)));
+    if (!identical(_tone, tone)) unawaited(send(host.setTone(id, _sentTone)));
     if (_playing != sent.playing) {
       unawaited(send(_playing ? host.play(id) : host.pause(id)));
     }
   }
+
+  NativeTone? get _sentTone => switch (_tone) {
+    final tone? => NativeTone(values: tone.values, curves: tone.curves),
+    null => null,
+  };
 
   // The platform's name of a decoder that failed to start.
   static const String _decoderInitFailed = 'ERROR_CODE_DECODER_INIT_FAILED';
@@ -1096,6 +1130,18 @@ final class _NativePlayerEngine implements PlayerEngine {
     final id = _id;
     if (id != null) {
       unawaited(_backend._send(_backend._host.setVolume(id, _volume)));
+    }
+  }
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (_disposed || !hasEffects) return;
+    final tone = VideoTone.of(adjust);
+    if (tone == _tone) return;
+    _tone = tone;
+    final id = _id;
+    if (id != null) {
+      unawaited(_backend._send(_backend._host.setTone(id, _sentTone)));
     }
   }
 

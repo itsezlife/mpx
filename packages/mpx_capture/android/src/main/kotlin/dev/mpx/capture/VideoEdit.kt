@@ -1,10 +1,14 @@
 package dev.mpx.capture
 
+import dev.mpx.core.VideoTone
+
 /** The edit keys of the transcode plan (the format is with the Dart `TranscodePlanEncoder`). */
 data class VideoEdit(
     /** The part of the source that plays, in microseconds, end exclusive. */
     val range: Range? = null,
     val muted: Boolean = false,
+    /** How the colours of every frame are changed. */
+    val tone: VideoTone? = null,
     /** Path of the image laid over the whole upright frame. */
     val overlay: String? = null,
     val geometry: Geometry? = null,
@@ -43,6 +47,7 @@ data class VideoEdit(
             return VideoEdit(
                 range = start?.let { Range(it.toLong(), need("endUs").toLong()) },
                 muted = args["muted"] == true,
+                tone = toneOf(args),
                 overlay = args["overlay"] as? String,
                 geometry = number("cropCenterX")?.let {
                     Geometry(
@@ -57,6 +62,19 @@ data class VideoEdit(
                 },
                 frameRate = number("frameRate")?.toDouble(),
             )
+        }
+
+        // Anything but the documented form is refused: a video that lost its
+        // colours on the way would look like the edit was wrong.
+        private fun toneOf(args: Map<*, *>): VideoTone? {
+            val values = args["tone"] ?: return null
+            return try {
+                VideoTone(values as DoubleArray, args["toneCurves"] as ByteArray?)
+            } catch (error: IllegalArgumentException) {
+                throw CaptureException.failed("compress: ${error.message}")
+            } catch (error: ClassCastException) {
+                throw CaptureException.failed("compress: ${error.message}")
+            }
         }
     }
 }

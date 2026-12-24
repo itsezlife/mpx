@@ -124,6 +124,19 @@ Chrome, Apple writes none), and the frame asset of an animated entity.
   stored values into the numbers every shader takes, and `ToneReference`
   (`testing.dart`) is the formulas in Dart. The Flutter shader is held to it
   within 1 of 255 per pixel; the native ones are tested against the same.
+- **One OpenGL ES program for Android's export and player, in `mpx_core`**
+  (`assets/mpx/tone.frag`, `ToneProgram`). The core has no media library, so
+  the program knows only OpenGL and each package wraps it in Media3's effect
+  itself, a few lines twice. It is GLSL ES 1.00, because Media3 falls back to
+  an OpenGL ES 2 context. Its functions are the photo shader's, word for word,
+  held so by a test; where a desktop OpenGL ES library is found, another test
+  runs it against `ToneReference` within 1 of 255. That says nothing of a
+  phone's own compiler and precision.
+- **One Metal pass for Apple's export and player, in `mpx_core` too**
+  (`MpxVideoCompositor`). Both are held to the formulas over whole upright
+  frames on a Mac and the iOS simulator: the player within 0.1 of 255, an
+  export within 2 with the encoder's own loss in it, so no per-pixel tool had
+  to become photo-only.
 - **Where the formulas leave the Android reference**: a tool is skipped at its
   default, not under 0.005 of its uniform, which silently drops grain below
   12 of 100; black stays black under shadows and highlights (a division by

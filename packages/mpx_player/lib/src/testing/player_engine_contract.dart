@@ -162,6 +162,34 @@ abstract final class PlayerEngineContract {
         expect(engine.state.value.textureId, isNull);
       });
 
+      test(
+        'takes colour changes at any time, with a chain and without',
+        () async {
+          final adjust = AdjustPart(values: const {AdjustTool.exposure: 0.5});
+          for (final withEffects in [false, true]) {
+            final engine = harness.backend.create(
+              harness.playable,
+              withEffects: withEffects,
+            );
+            engines.add(engine);
+            engine
+              ..setAdjust(adjust)
+              ..prepare();
+            await until(engine, (state) => state.phase == PlayerPhase.ready);
+            engine
+              ..play()
+              ..setAdjust(null)
+              ..setAdjust(adjust)
+              ..seekTo(const Duration(seconds: 2));
+            await until(engine, (state) => state.firstFrameRendered);
+            expect(engine.state.value.phase, isNot(PlayerPhase.failed));
+            engine
+              ..dispose()
+              ..setAdjust(null);
+          }
+        },
+      );
+
       test('is silent after dispose, and dispose is idempotent', () async {
         final engine = await prepared();
         var heard = 0;

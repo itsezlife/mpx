@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import mpx_core
 
 /// One compression as the Dart side planned it.
 struct CompressionRequest {
@@ -167,9 +168,10 @@ final class CompressionJob {
             if self.request.passthrough {
               try self.startExport(asset, video: video, transform: transform)
             } else {
-              let track = VideoTrackShape(
+              let track = MpxVideoTrack(
                 id: video.trackID, naturalSize: natural, transform: transform,
-                frameRate: frameRate)
+                frameRate: frameRate,
+                isHDR: video.hasMediaCharacteristic(.containsHDRVideo))
               try self.startTranscode(asset, video: video, audio: audio, track: track)
             }
           } catch {
@@ -197,7 +199,7 @@ final class CompressionJob {
   // MARK: - Re-encode
 
   private func startTranscode(
-    _ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, track: VideoTrackShape
+    _ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?, track: MpxVideoTrack
   ) throws {
     if cancelled { return }
     let reader = try AVAssetReader(asset: asset)

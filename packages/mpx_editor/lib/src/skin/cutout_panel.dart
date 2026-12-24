@@ -317,7 +317,7 @@ class _SliderState extends State<_Slider> {
       if (pointer == _held) _end(_before);
     },
     onStep: (direction) => _end(
-      (widget.value + direction * EditorSlider.step / 100).clamp(
+      (widget.value + direction * (1 - widget.least) / 10).clamp(
         widget.least,
         1,
       ),

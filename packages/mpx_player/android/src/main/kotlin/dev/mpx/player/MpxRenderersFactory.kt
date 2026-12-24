@@ -7,6 +7,8 @@ import android.os.Build
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
@@ -14,7 +16,10 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
+import androidx.media3.exoplayer.video.PlaybackVideoGraphWrapper
+import androidx.media3.exoplayer.video.VideoFrameReleaseControl
 import androidx.media3.exoplayer.video.VideoRendererEventListener
+import androidx.media3.exoplayer.video.VideoSink
 
 /**
  * ExoPlayer's renderers, with a video renderer that asks the decoder to
@@ -32,9 +37,15 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
  * out. From API 31 a decoder can tone-map itself when the configuration asks
  * for an SDR transfer; one that cannot ignores the key, and below API 31 HDR
  * shows SDR-clipped.
+ *
+ * With [chained] the video renderer is one for a player with an
+ * [EffectChain].
  */
 @UnstableApi
-internal class MpxRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
+internal class MpxRenderersFactory(
+    context: Context,
+    private val chained: Boolean = false,
+) : DefaultRenderersFactory(context) {
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,
@@ -45,8 +56,9 @@ internal class MpxRenderersFactory(context: Context) : DefaultRenderersFactory(c
         allowedVideoJoiningTimeMs: Long,
         out: ArrayList<Renderer>,
     ) {
+        val create = if (chained) ::ChainedVideoRenderer else ::SdrVideoRenderer
         out.add(
-            SdrVideoRenderer(
+            create(
                 context,
                 mediaCodecSelector,
                 allowedVideoJoiningTimeMs,
@@ -59,7 +71,7 @@ internal class MpxRenderersFactory(context: Context) : DefaultRenderersFactory(c
 }
 
 @UnstableApi
-private class SdrVideoRenderer(
+private open class SdrVideoRenderer(
     context: Context,
     selector: MediaCodecSelector,
     joiningTimeMs: Long,
@@ -75,6 +87,10 @@ private class SdrVideoRenderer(
         listener,
         DefaultRenderersFactory.MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY,
     ) {
+    /** Whether the decoder is asked for SDR frames. */
+    protected open val decoderToneMaps: Boolean
+        get() = true
+
     override fun getMediaCodecConfiguration(
         codecInfo: MediaCodecInfo,
         format: Format,
@@ -83,7 +99,7 @@ private class SdrVideoRenderer(
     ): MediaCodecAdapter.Configuration {
         val configuration =
             super.getMediaCodecConfiguration(codecInfo, format, crypto, codecOperatingRate)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isHdr(format)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && decoderToneMaps && isHdr(format)) {
             configuration.mediaFormat.setInteger(
                 MediaFormat.KEY_COLOR_TRANSFER_REQUEST,
                 MediaFormat.COLOR_TRANSFER_SDR_VIDEO,
@@ -95,5 +111,66 @@ private class SdrVideoRenderer(
     private fun isHdr(format: Format): Boolean {
         val transfer = format.colorInfo?.colorTransfer ?: return false
         return transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
+    }
+}
+
+/**
+ * The video renderer of a player with an [EffectChain]: Media3 draws each
+ * decoded frame through the chain onto the surface.
+ *
+ * The chain gets SDR frames. Where it can, it maps HDR down itself, as an
+ * export of the same video does, so the two look alike and the decoder is
+ * not asked to; elsewhere the decoder is, as for a player without a chain.
+ */
+@UnstableApi
+private class ChainedVideoRenderer(
+    context: Context,
+    selector: MediaCodecSelector,
+    joiningTimeMs: Long,
+    decoderFallback: Boolean,
+    handler: Handler,
+    listener: VideoRendererEventListener,
+) : SdrVideoRenderer(context, selector, joiningTimeMs, decoderFallback, handler, listener) {
+    override val decoderToneMaps: Boolean
+        get() = !chainToneMaps
+
+    override fun createPlaybackVideoGraphWrapper(
+        context: Context,
+        videoFrameReleaseControl: VideoFrameReleaseControl,
+    ): PlaybackVideoGraphWrapper =
+        super.createPlaybackVideoGraphWrapper(context, videoFrameReleaseControl).apply {
+            setRequestOpenGlToneMapping(chainToneMaps)
+            setIsInputSdrToneMapped(!chainToneMaps)
+        }
+
+    // The surface has the size of the stored pixels, as without a chain. Told
+    // of pixels that are not square, the chain would widen the frame and then
+    // fit it into that surface between black bars.
+    override fun changeVideoSinkInputStream(
+        videoSink: VideoSink,
+        inputType: Int,
+        format: Format,
+        firstFrameReleaseInstruction: Int,
+    ) = super.changeVideoSinkInputStream(
+        videoSink,
+        inputType,
+        format.buildUpon().setPixelWidthHeightRatio(1f).build(),
+        firstFrameReleaseInstruction,
+    )
+
+    // ExoPlayer sends "unknown" (-1 by -1) for a new bare surface after an
+    // old one was cleared. The renderer would take it for a size and fail at
+    // the next frame; the true one follows ([EffectChain.show]).
+    override fun handleMessage(messageType: Int, message: Any?) {
+        if (messageType == Renderer.MSG_SET_VIDEO_OUTPUT_RESOLUTION && message == Size.UNKNOWN) return
+        super.handleMessage(messageType, message)
+    }
+
+    private companion object {
+        // What Media3's own tone mapping needs (it reads the frames as YUV).
+        // Asked once: the answer takes an OpenGL context to get.
+        val chainToneMaps by lazy {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && GlUtil.isYuvTargetExtensionSupported()
+        }
     }
 }

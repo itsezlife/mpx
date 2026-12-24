@@ -96,6 +96,43 @@ void main() {
     viewer.release();
   });
 
+  testWidgets('has an effect chain only when asked for one', (tester) async {
+    open();
+    final plain = surfaceOf(tester);
+    await tester.pump();
+    expect(plain.effects, isNull);
+    expect(engine().hasEffects, isFalse);
+  });
+
+  testWidgets('with a chain it takes over a player that shows, where it is, '
+      'and leaves its picture untouched', (tester) async {
+    open();
+    final viewer = pool.lease(_clip)
+      ..attachView()
+      ..setVolume(0.4)
+      ..play();
+    await tester.pump();
+    engine().advance(const Duration(seconds: 2));
+
+    final surface = PlayerVideoSurface(pool: pool, key: _clip, effects: true);
+    await tester.pump();
+    expect(engine().hasEffects, isTrue);
+    expect(engine().preparedFrom, const Duration(seconds: 2));
+    expect(surface.state.value.playing, isTrue);
+    expect(viewer.state.value.volume, 0.4);
+
+    final adjust = AdjustPart(values: const {AdjustTool.fade: 0.5});
+    surface.effects!.setAdjust(adjust);
+    expect(engine().adjust, adjust);
+
+    surface.release();
+    expect(engine().adjust, isNull);
+    expect(engine().isDisposed, isFalse);
+    expect(viewer.state.value.playing, isTrue);
+    expect(viewer.state.value.looping, isFalse);
+    viewer.release();
+  });
+
   testWidgets('a player that was silent has sound here until muted', (
     tester,
   ) async {

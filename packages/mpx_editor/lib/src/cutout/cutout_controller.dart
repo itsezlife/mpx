@@ -234,6 +234,8 @@ final class CutoutController
       }
       // As where nothing is found: the mask is worked by hand.
     } on Object catch (error, stackTrace) {
+      // The picture may have gone with whoever had it.
+      if (!isCurrent()) return;
       FlutterError.reportError(
         FlutterErrorDetails(
           exception: error,

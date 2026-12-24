@@ -198,7 +198,36 @@ Tickets 23-26, 28, 29 (2026-11-13).
   values the player's output gives, which differ by platform (measured on a
   Mac and the iOS simulator, no iPhone): BT.709, but a video that names no
   space as it is, and on a Mac every narrow one. So a paused picture and its frame
-  agree within 3 of 255; an HDR frame is about 10 off (HLG bars).
+  agree within 3 of 255. HDR is brought to SDR in the way of the effect
+  chain below, within 1 of the player; Android's is about 10 off (HLG bars).
+- **The effect chain on Android** (2026-12-24; read from Media3 1.11.1's
+  source and a prototype, not run on a device yet). One effect, set once
+  before `prepare` and reading its values on every frame: setting effects again
+  in mid-playback draws one more frame and then none.
+  - The chain draws nothing until it knows the surface's size, which a bare
+    `Surface` does not tell. The renderer gets it as a message, after every new
+    surface, and never without one, which fails the renderer. ExoPlayer itself
+    sends "unknown" as a size after a surface was cleared; the renderer drops
+    that.
+  - A decoder sizes its own buffers; the chain draws at the size the surface
+    was made with. So the surface is attached only once the format names a size,
+    and is let go and made again when that changes.
+  - The frame comes out upright, so nothing is left for Dart to turn, and the
+    surface has the upright size (`PictureLayout`).
+  - HDR is mapped down by Media3, as in an export, where the device can read
+    frames as YUV; elsewhere by the decoder, as without a chain.
+  - A player without a chain has the renderer, the surface and the first frame
+    it had before.
+- **The effect chain on Apple** (2026-12-24, measured on a Mac and the iOS
+  simulator): an `AVVideoComposition` with `mpx_core`'s `MpxVideoCompositor`,
+  the one an export draws with.
+  - The item gets its composition before the player gets the item: one set
+    later leaves the first frames without it. The compositor takes the values
+    when it starts a frame, so nothing is set again in mid-playback.
+  - It turns the frame upright too, in place of the composition a turned video
+    has without a chain. A frame the player shows and the same frame read are
+    equal, HDR included, so Flutter can draw the paused picture.
+  - A player without a chain has no compositor.
 - **Picture in picture**: `PictureInPicture` on `PlayerBackend`; the pool
   counts the window as a view. Apple: a hidden one-point `AVPlayerLayer` on
   the same player in the key window. Android: activity picture in picture
