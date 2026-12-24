@@ -61,7 +61,7 @@ final class EditSessionPolicy {
   /// The paint's.
   final PaintPolicy? paint;
 
-  /// The entities'.
+  /// The entities'. The preview and the result are drawn with its typefaces.
   final EntitiesPolicy? entities;
 
   /// The video tools'.

@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 // layers under its own; the ones in one layer do not know each other.
 const _layers = [
   {'policy', 'text', 'canvas', 'stroke'},
+  {'surface'},
+  {'color'},
   _engines,
   {'render'},
   {'session'},

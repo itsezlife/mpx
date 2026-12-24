@@ -13,6 +13,7 @@ final class CanvasPointer {
     this.time = Duration.zero,
     this.pressure,
     this.isSecondary = false,
+    this.isConstrained = false,
   });
 
   /// Tells it from the other pointers that are down.
@@ -34,6 +35,9 @@ final class CanvasPointer {
   /// Whether it is the button that opens menus, a mouse's right one.
   final bool isSecondary;
 
+  /// Whether the key that keeps lines straight and sides even is held: Shift.
+  final bool isConstrained;
+
   @override
   bool operator ==(Object other) =>
       other is CanvasPointer &&
@@ -42,11 +46,19 @@ final class CanvasPointer {
       other.kind == kind &&
       other.time == time &&
       other.pressure == pressure &&
-      other.isSecondary == isSecondary;
+      other.isSecondary == isSecondary &&
+      other.isConstrained == isConstrained;
 
   @override
-  int get hashCode =>
-      Object.hash(id, position, kind, time, pressure, isSecondary);
+  int get hashCode => Object.hash(
+    id,
+    position,
+    kind,
+    time,
+    pressure,
+    isSecondary,
+    isConstrained,
+  );
 
   @override
   String toString() => 'CanvasPointer($id, $position, ${kind.name})';

@@ -1,0 +1,7 @@
+/// What the editor's own surfaces are made of: the sheet that comes up from
+/// the bottom, and the button everything that is tapped is. Under the engines,
+/// so that a tool's widget, the render and the skin use the same ones.
+library;
+
+export 'editor_press.dart';
+export 'editor_sheet.dart';

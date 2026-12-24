@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
+import 'package:mpx_editor/testing.dart';
 
 import 'paint_driver.dart';
 
@@ -173,17 +174,39 @@ void main() {
     expect(driver.stroke.brush, PaintBrush.eraser);
   });
 
-  test('the blur brush is not taken in hand', () {
-    paint.setBrush(PaintBrush.blur);
-
-    expect(paint.value.brush, PaintBrush.pen);
-    expect(
-      PaintController(
-        source: PaintDriver.picture,
-        brush: PaintBrush.blur,
-      ).value.brush,
-      PaintBrush.pen,
+  test('the blur brush is not there for a video, whatever is asked or '
+      'remembered', () async {
+    final paint = PaintController(
+      source: PaintDriver.picture,
+      kind: EditSourceKind.video,
+      brush: PaintBrush.blur,
+      memory: FakeEditorMemory({
+        'paint.tools': const PaintSettingsCodec().encode(
+          const PaintSettings(
+            brush: PaintBrush.blur,
+            tools: {},
+            fillsShapes: true,
+          ),
+        ),
+      }),
     );
+    await pumpEventQueue();
+    expect(paint.value.fillsShapes, isTrue);
+    expect(paint.brushes, isNot(contains(PaintBrush.blur)));
+    expect(paint.value.brush, PaintBrush.pen);
+
+    paint.setBrush(PaintBrush.blur);
+    expect(paint.value.brush, PaintBrush.pen);
+  });
+
+  test('the blur brush draws a stroke without a colour', () {
+    paint
+      ..setBrush(PaintBrush.blur)
+      ..setColor(const EditColor(0xFF0A84FF));
+    driver.draw(const Offset(100, 150), const Offset(200, 150));
+
+    expect(driver.stroke.brush, PaintBrush.blur);
+    expect(driver.stroke.color, const EditColor(0xFF000000));
   });
 
   test('past the most items nothing is added, and it is told once a try', () {

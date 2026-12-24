@@ -1,5 +1,8 @@
+import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_editor/src/canvas/canvas.dart';
+import 'package:mpx_editor/src/paint/paint_gestures.dart';
 import 'package:mpx_editor/src/paint/paint_tool.dart';
 import 'package:mpx_editor/src/policy/policy.dart';
 import 'package:mpx_editor/src/stroke/stroke.dart';
@@ -13,6 +16,13 @@ import 'package:mpx_editor/src/stroke/stroke.dart';
 /// | [step] | 5 | 2 | 2 | 12 |
 /// | sizes | of the width | of the longer side | 1 to 25 px | 2 to 32 px |
 /// | [maxItems] | 1000 | 500 | 1000 | 1000 |
+/// | [fill]: a finger that rests | paints over everything | the same, taken back for 0.25 s | draws a dot | draws a dot |
+/// | [recognition]: a pause at a stroke's end | offers a shape | nothing | nothing | nothing |
+/// | [straightens]: Shift | nothing | nothing | nothing | draws straight |
+/// | [snapping]: a shape moved or turned | stays free | snaps | stays free | stays free |
+/// | [duplicate]: a copy lies | there is none | 10 % of the result away | a third of itself away | a third of itself away |
+/// | [drawsShapes]: a chosen shape | is put in the middle | is put in the middle | is drawn from corner to corner | is drawn by a mouse, put for a finger |
+/// | [arrowHead]: the head of an arrow | grows in 240 ms | 200 ms | is there | 120 ms |
 @immutable
 final class PaintPolicy {
   /// Creates a policy; the defaults are [$Android]'s.
@@ -39,6 +49,13 @@ final class PaintPolicy {
     this.tapReach = 12,
     this.maxItems = 1000,
     this.raster = PaintRaster.$Android,
+    this.fill = const PaintFill(),
+    this.recognition = const PaintRecognition(),
+    this.straightens = false,
+    this.snapping,
+    this.duplicate,
+    this.drawsShapes = false,
+    this.arrowHead = const PaintMotion(Duration(milliseconds: 240)),
   });
 
   /// Android's behaviour.
@@ -58,12 +75,17 @@ final class PaintPolicy {
     shapeReach: 14,
     maxItems: 500,
     raster: PaintRaster.$IOS,
+    fill: PaintFill.$IOS,
+    recognition: null,
+    snapping: CanvasSnapping.$IOSShapes,
+    duplicate: PaintDuplicate(0.1, PaintDuplicateUnit.result),
+    arrowHead: PaintMotion(Duration(milliseconds: 200), Curves.easeInOut),
   );
 
   /// The behaviour of macOS, Windows and Linux.
   static const PaintPolicy $Desktop = PaintPolicy(
     sizes: PaintSizes(1, 25, PaintSizeUnit.pixel),
-    brushSizes: {},
+    brushSizes: {PaintBrush.blur: PaintSizes(3, 75, PaintSizeUnit.pixel)},
     step: 2,
     dynamicBrushes: {},
     reshapes: true,
@@ -71,6 +93,11 @@ final class PaintPolicy {
     shapeReach: 4,
     tapReach: 2,
     raster: PaintRaster.$Desktop,
+    fill: null,
+    recognition: null,
+    duplicate: PaintDuplicate(1 / 3, PaintDuplicateUnit.shape),
+    drawsShapes: true,
+    arrowHead: PaintMotion.none,
   );
 
   /// A browser's behaviour, on a phone or a computer; [forEnvironment] gives
@@ -85,6 +112,12 @@ final class PaintPolicy {
     shapeReach: 4,
     tapReach: 2,
     raster: PaintRaster.$Web,
+    fill: null,
+    recognition: null,
+    straightens: true,
+    duplicate: PaintDuplicate(1 / 3, PaintDuplicateUnit.shape),
+    drawsShapes: true,
+    arrowHead: PaintMotion(Duration(milliseconds: 120)),
   );
 
   /// The preset for [environment].
@@ -99,6 +132,7 @@ final class PaintPolicy {
             handleReach: 24,
             shapeReach: 14,
             tapReach: 12,
+            drawsShapes: false,
           ),
         },
       };
@@ -141,10 +175,35 @@ final class PaintPolicy {
   /// How finished strokes are kept for the screen.
   final PaintRaster raster;
 
+  /// How a resting finger paints over everything; null for not at all.
+  final PaintFill? fill;
+
+  /// How a pen's or a marker's stroke becomes a shape; null for not at all.
+  final PaintRecognition? recognition;
+
+  /// Whether a stroke goes straight while Shift is held, at multiples of 45
+  /// degrees as seen.
+  final bool straightens;
+
+  /// How a shape that is moved or turned snaps; null for not at all. An arrow
+  /// never does.
+  final CanvasSnapping? snapping;
+
+  /// Where the copy of a shape goes; null when shapes are not copied.
+  final PaintDuplicate? duplicate;
+
+  /// Whether a chosen shape is drawn from corner to corner, or put where a
+  /// click is; else it is put in the middle at once.
+  final bool drawsShapes;
+
+  /// How the arrow brush's head grows once the finger lifts.
+  final PaintMotion arrowHead;
+
   /// The sizes of [brush].
   PaintSizes sizesOf(PaintBrush brush) => brushSizes[brush] ?? sizes;
 
-  /// This policy with the given fields replaced.
+  /// This policy with the given fields replaced. What may be null is given as
+  /// a function, so that it can be taken away: `fill: () => null`.
   PaintPolicy copyWith({
     PaintSizes? sizes,
     Map<PaintBrush, PaintSizes>? brushSizes,
@@ -157,6 +216,13 @@ final class PaintPolicy {
     double? tapReach,
     int? maxItems,
     PaintRaster? raster,
+    PaintFill? Function()? fill,
+    PaintRecognition? Function()? recognition,
+    bool? straightens,
+    CanvasSnapping? Function()? snapping,
+    PaintDuplicate? Function()? duplicate,
+    bool? drawsShapes,
+    PaintMotion? arrowHead,
   }) => PaintPolicy(
     sizes: sizes ?? this.sizes,
     brushSizes: brushSizes ?? this.brushSizes,
@@ -169,6 +235,13 @@ final class PaintPolicy {
     tapReach: tapReach ?? this.tapReach,
     maxItems: maxItems ?? this.maxItems,
     raster: raster ?? this.raster,
+    fill: fill == null ? this.fill : fill(),
+    recognition: recognition == null ? this.recognition : recognition(),
+    straightens: straightens ?? this.straightens,
+    snapping: snapping == null ? this.snapping : snapping(),
+    duplicate: duplicate == null ? this.duplicate : duplicate(),
+    drawsShapes: drawsShapes ?? this.drawsShapes,
+    arrowHead: arrowHead ?? this.arrowHead,
   );
 
   @override
@@ -185,7 +258,14 @@ final class PaintPolicy {
           other.shapeReach == shapeReach &&
           other.tapReach == tapReach &&
           other.maxItems == maxItems &&
-          other.raster == raster;
+          other.raster == raster &&
+          other.fill == fill &&
+          other.recognition == recognition &&
+          other.straightens == straightens &&
+          other.snapping == snapping &&
+          other.duplicate == duplicate &&
+          other.drawsShapes == drawsShapes &&
+          other.arrowHead == arrowHead;
 
   @override
   int get hashCode => Object.hash(
@@ -200,6 +280,13 @@ final class PaintPolicy {
     tapReach,
     maxItems,
     raster,
+    fill,
+    recognition,
+    straightens,
+    snapping,
+    duplicate,
+    drawsShapes,
+    arrowHead,
   );
 }
 

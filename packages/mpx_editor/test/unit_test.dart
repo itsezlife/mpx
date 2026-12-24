@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'adjust/adjust_suite.dart' as adjust;
 import 'canvas/canvas_suite.dart' as canvas;
+import 'color/color_suite.dart' as color;
 import 'crop/crop_suite.dart' as crop;
 import 'cutout/cutout_suite.dart' as cutout;
 import 'entities/entities_suite.dart' as entities;
@@ -19,6 +20,7 @@ import 'session/session_suite.dart' as session;
 import 'shell/shell_suite.dart' as shell;
 import 'skin/skin_suite.dart' as skin;
 import 'stroke/stroke_suite.dart' as stroke;
+import 'surface/surface_suite.dart' as surface;
 import 'text/text_suite.dart' as text;
 import 'video/video_suite.dart' as video;
 import 'web_compile_test.dart' as web_compile_test;
@@ -26,6 +28,7 @@ import 'web_compile_test.dart' as web_compile_test;
 void main() {
   group('adjust', adjust.main);
   group('canvas', canvas.main);
+  group('color', color.main);
   group('crop', crop.main);
   group('cutout', cutout.main);
   group('entities', entities.main);
@@ -37,6 +40,7 @@ void main() {
   group('shell', shell.main);
   group('skin', skin.main);
   group('stroke', stroke.main);
+  group('surface', surface.main);
   group('text', text.main);
   group('video', video.main);
   group('web_compile_test', web_compile_test.main);

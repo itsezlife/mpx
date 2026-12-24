@@ -24,6 +24,7 @@ final class SessionDriver {
     Uint8List? saved,
     ExportSettings settings = const ExportSettings(),
     EntityPicture? entityPicture,
+    EntitiesPolicy? entities,
   }) : files = files ?? FakeEditFiles() {
     this.encoder = encoder ?? pixels;
     final environment = EditEnvironment(
@@ -42,6 +43,7 @@ final class SessionDriver {
       policy: EditSessionPolicy(
         environment: environment,
         historyDepth: historyDepth,
+        entities: entities,
         undoCrossesTools:
             undoCrossesTools ??
             EditSessionPolicy.forEnvironment(environment).undoCrossesTools,
@@ -63,6 +65,7 @@ final class SessionDriver {
     Uint8List? saved,
     ExportSettings settings = const ExportSettings(),
     EntityPicture? entityPicture,
+    EntitiesPolicy? entities,
   }) async {
     final driver = SessionDriver(
       item: item,
@@ -75,6 +78,7 @@ final class SessionDriver {
       saved: saved,
       settings: settings,
       entityPicture: entityPicture,
+      entities: entities,
     );
     expect(await driver.session.loaded, isA<EditSessionState$Editing>());
     return driver;
@@ -149,8 +153,11 @@ final class SessionDriver {
       ..pointerMove(_finger(40, 30));
   }
 
-  /// The finger that draws goes up.
-  void releaseStroke() => session.paint.pointerUp(_finger(40, 30));
+  /// The finger that draws goes up, and what comes by itself after that, an
+  /// arrow's head, is there.
+  void releaseStroke() => session.paint
+    ..pointerUp(_finger(40, 30))
+    ..advance(const Duration(seconds: 1));
 
   /// A turn that is still on its way.
   void startTurn() => session.crop

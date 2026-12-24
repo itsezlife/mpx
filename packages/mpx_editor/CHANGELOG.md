@@ -30,12 +30,19 @@
   `EditRender.still` draw every tool of a photo. Skin is offered only for a
   picture with a face: a host with a detector sets `AdjustController.hasFace`.
 - Painting without its toolbar: `PaintController` with strokes, an eraser and
-  shapes, its `PaintPolicy` presets, and the paint in the render. A recipe with
-  the blur brush is refused for now.
+  shapes, its `PaintPolicy` presets, and the paint in the render. The blur brush
+  is there for photos only. Resting, Shift, snapping, copies and shapes drawn
+  by hand are fields of the policy. Colours and sizes come back from the
+  `EditorMemory`.
+- Choosing a colour, for every tool: `ColorPalette`, `ColorLine`,
+  `ColorPickerSheet`, `Eyedropper` and `ColorMemory`, on the editor's own
+  `EditorSheet`.
 - Texts, host content and photos over the picture: `EntitiesController`, its
   `EntitiesPolicy` presets, and the `EntitiesScene` a canvas draws. The render
-  draws them; host content comes through `RenderContent.entityPicture`. Every
-  text is plain letters for now, and a picture inside a text is refused.
+  draws them; host content comes through `RenderContent.entityPicture`.
+- Texts in four styles, with typefaces by key (`EntityTypefaces`) and the
+  host's pictures among the letters, and `EntityTextField` to edit one on the
+  canvas. A large paste gets smaller letters (`EntityPasteFit`).
 - `EditSession` joins the tools without a widget: saved edits open again, one
   undo over all tools, cancel per tool, and Done to an `EditResult` with its
   files. `EditFiles` is where they go, with a fake and a contract suite in

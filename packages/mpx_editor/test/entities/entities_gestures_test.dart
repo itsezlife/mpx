@@ -13,7 +13,7 @@ const _android = EntitiesPolicy.$Android;
 
 /// No snapping: the numbers of a gesture alone.
 final _free = _android.copyWith(
-  snapping: const EntitySnapping(reach: 0, angleReach: 0, startsHeld: false),
+  snapping: const CanvasSnapping(reach: 0, angleReach: 0, startsHeld: false),
 );
 
 void main() {
