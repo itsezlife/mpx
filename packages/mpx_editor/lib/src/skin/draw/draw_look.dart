@@ -701,7 +701,7 @@ final class EditorDrawGlyphs {
     this.edit = const EditorGlyph.icon(Icons.edit_outlined),
     this.flip = const EditorGlyph.icon(Icons.flip_rounded),
     this.bringForward = const EditorGlyph.icon(Icons.flip_to_front_rounded),
-    this.typeface = const EditorGlyph.icon(Icons.font_download_outlined),
+    this.typeface = const EditorGlyph.icon(Icons.text_fields_rounded),
     this.alignLeft = const EditorGlyph.icon(Icons.format_align_left_rounded),
     this.alignCenter = const EditorGlyph.icon(
       Icons.format_align_center_rounded,
