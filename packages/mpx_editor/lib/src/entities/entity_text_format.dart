@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/painting.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -14,8 +15,8 @@ import 'package:mpx_editor/src/entities/entity_typeface.dart';
 /// not do: the advances of emoji, for one, are not in proportion to the font
 /// size, and now and then a line breaks elsewhere.
 ///
-/// Nothing comes from the device's settings. A larger or a bolder system text
-/// is for reading the interface; this is a part of a picture.
+/// Nothing comes from the interface's settings: a larger or a bolder text is
+/// for reading, and this is a part of a picture.
 final class EntityTextFormat {
   /// Creates the format of [text] over a picture of [source] size.
   factory EntityTextFormat(
@@ -80,6 +81,12 @@ final class EntityTextFormat {
   /// The direction the text is read in: that of its first letter, as there is
   /// none in the recipe and it must not depend on the interface's.
   final TextDirection direction;
+
+  /// Whose shapes of a letter the languages do not agree on, and with them
+  /// which font and how high a line. The device's, not the app's: a field
+  /// would take the app's when it is not told, and a render has no app around
+  /// it.
+  final Locale locale = PlatformDispatcher.instance.locale;
 
   /// Where the lines break. The frame, or the room for one, is outside of it,
   /// so another style does not move a word.

@@ -24,6 +24,7 @@ final class EntityTextPainter {
             text: format.span(pictureOf: (_) => const _PictureSpan()),
             textAlign: format.align,
             textDirection: format.direction,
+            locale: format.locale,
             textScaler: TextScaler.noScaling,
             strutStyle: format.strut,
             textHeightBehavior: EntityTextFormat.heights,

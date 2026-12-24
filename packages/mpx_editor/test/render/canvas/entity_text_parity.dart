@@ -224,6 +224,10 @@ abstract final class EntityTextParity {
           .renderEditable;
       final text = painter.format.inline.text;
       if (field.plainText != text) return 'says "${field.plainText}"';
+      // Seen in the letters' places only with fonts that differ by language.
+      if (field.locale != painter.letters.locale) {
+        return 'is in ${field.locale}, drawn in ${painter.letters.locale}';
+      }
       for (var i = 0; i < text.length; i++) {
         final at = TextPosition(offset: i);
         final line = field.getLineAtOffset(at);

@@ -351,6 +351,7 @@ class _FieldState extends State<_Field>
       textScaler: TextScaler.noScaling,
       textAlign: format.align,
       textDirection: format.direction,
+      locale: format.locale,
       maxLines: null,
       cursorColor: color,
       cursorWidth: caret,
