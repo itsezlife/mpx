@@ -20,6 +20,7 @@ import 'package:mpx_editor/src/video/video_playback.dart';
 /// | [clickSlop] | no click | no click | 10 |
 /// | [keepsQualityOpen] | no | no | yes |
 /// | [previewLength] | 5 s | 15 s | 15 s |
+/// | [previewsStill] | yes | yes | no |
 /// | [frameRest] | 400 ms | 400 ms | 400 ms |
 /// | [playback], [avatarPlayback] | [VideoPlayback]'s own table | | |
 /// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 | as iOS |
@@ -45,6 +46,7 @@ final class VideoEditPolicy {
     this.clickSlop,
     this.keepsQualityOpen = false,
     this.previewLength = const Duration(seconds: 5),
+    this.previewsStill = true,
     this.frameRest = const Duration(milliseconds: 400),
     this.ladder = VideoLadder.$Android,
     this.playback = VideoPlayback.$Android,
@@ -83,6 +85,7 @@ final class VideoEditPolicy {
     clickSlop: 10,
     keepsQualityOpen: true,
     previewLength: Duration(seconds: 15),
+    previewsStill: false,
     ladder: VideoLadder.$IOS,
     playback: VideoPlayback.$Desktop,
     avatarPlayback: VideoPlayback.$Desktop,
@@ -164,6 +167,11 @@ final class VideoEditPolicy {
   /// show none. See `VideoQualityPreview`.
   final Duration? previewLength;
 
+  /// Whether the frame the video stands on is shown in the chosen quality
+  /// first, which takes a fraction of the time, while [previewLength] of it is
+  /// made. Not where the steps are always at hand: the video plays on there.
+  final bool previewsStill;
+
   /// How long a paused video stands on a frame before that is read for the
   /// colours, while none are changed yet: read at every stop of a finger on
   /// the timeline, it would take the decoder from the seeks.
@@ -201,6 +209,7 @@ final class VideoEditPolicy {
     bool withoutClick = false,
     bool? keepsQualityOpen,
     Duration? previewLength,
+    bool? previewsStill,
     bool withoutPreview = false,
     Duration? frameRest,
     VideoLadder? ladder,
@@ -223,6 +232,7 @@ final class VideoEditPolicy {
     clickSlop: withoutClick ? null : clickSlop ?? this.clickSlop,
     keepsQualityOpen: keepsQualityOpen ?? this.keepsQualityOpen,
     previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
+    previewsStill: previewsStill ?? this.previewsStill,
     frameRest: frameRest ?? this.frameRest,
     ladder: ladder ?? this.ladder,
     playback: playback ?? this.playback,
@@ -248,6 +258,7 @@ final class VideoEditPolicy {
       other.clickSlop == clickSlop &&
       other.keepsQualityOpen == keepsQualityOpen &&
       other.previewLength == previewLength &&
+      other.previewsStill == previewsStill &&
       other.frameRest == frameRest &&
       other.ladder == ladder &&
       other.playback == playback &&
@@ -270,7 +281,7 @@ final class VideoEditPolicy {
     uploadMargin,
     clickSlop,
     keepsQualityOpen,
-    previewLength,
+    Object.hash(previewLength, previewsStill),
     frameRest,
     ladder,
     playback,

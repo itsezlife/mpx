@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `PickerVideoDesk.still`: the frame a video stands on in the chosen quality,
+  shown over the page's video until the excerpt is there.
 - While a chosen quality is made to be shown, a spinner turns in the play
   button's place: `ViewerVideoHold.isBusy`, `ViewerBufferingSpinner.isBusy`.
 - **Breaking:** `PickerVideoDesk.editsOf` is given the session, for a video that

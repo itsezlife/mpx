@@ -42,7 +42,8 @@ final class TranscodePlan {
   /// their own, not part of the video.
   ///
   /// With an [excerpt] it is the plan of that range alone: everything but the
-  /// length is what the whole would get, also what depends on the length. A
+  /// length is what the whole would get, also what depends on the length; it
+  /// has no sound, being there to be seen. A
   /// source whose samples would be copied has no excerpt, being what would be
   /// seen; that fails with the code [noExcerpt].
   ///
@@ -165,7 +166,7 @@ final class TranscodePlan {
       compression: compression,
       duration: range.end - range.start,
       trim: trim,
-      muted: muted,
+      muted: true,
       tone: tone,
       geometry: geometry,
       overlayPath: overlayPath,

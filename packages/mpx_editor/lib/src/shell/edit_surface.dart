@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:mpx_core/mpx_core.dart' show VideoSurface;
 import 'package:mpx_editor/src/color/color.dart';
 import 'package:mpx_editor/src/render/render.dart';
 import 'package:mpx_editor/src/session/session.dart';
@@ -539,13 +540,8 @@ class _Picture extends StatelessWidget {
               preview: preview,
               padding: padding,
               clip: clip,
-              // Of the crop it was made with, not of one under way.
-              excerpt: switch (qualityPreview?.value.excerpt) {
-                (final surface, isShown: _)
-                    when isCrop && !session.crop.value.isReady =>
-                  (surface, isShown: false),
-                final excerpt => excerpt,
-              },
+              excerpt: _placed(qualityPreview?.value.excerpt),
+              still: _placed(qualityPreview?.value.still),
               excerptIn: isCrop ? session.crop.scene : null,
               overlay: overlay,
             ),
@@ -608,6 +604,17 @@ class _Picture extends StatelessWidget {
       },
     );
   }
+
+  // Of the crop it was made with, not of one under way.
+  (VideoSurface surface, {bool isShown})? _placed(
+    (VideoSurface surface, {bool isShown})? layer,
+  ) => switch (layer) {
+    (final picture, isShown: _)
+        when surface.value.mode == EditMode.crop &&
+            !surface.session.crop.value.isReady =>
+      (picture, isShown: false),
+    _ => layer,
+  };
 
   Rect? _placeIn(Rect area) {
     if (area.width <= 0 || area.height <= 0) return null;

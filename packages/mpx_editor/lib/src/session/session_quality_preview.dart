@@ -40,7 +40,7 @@ final class SessionQualityPreview
     required VideoQualityPreview? Function(VideoEditController video) previewOf,
     required PreparationEdits? Function(EditResult result) editsOf,
     required ValueChanged<EditResult> onSaved,
-    this.quiet = const Duration(milliseconds: 120),
+    this.quiet = const Duration(milliseconds: 50),
   }) : _session = session,
        _editsOf = editsOf,
        _onSaved = onSaved {

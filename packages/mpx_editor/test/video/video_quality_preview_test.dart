@@ -87,10 +87,23 @@ final class _Driver {
     ),
   );
 
+  /// Makes what is asked for: a frame to be seen first, and the excerpt.
   Future<void> make() async {
+    while (excerpts.last.isRunning) {
+      excerpts.last.complete();
+      await pumpEventQueue();
+    }
+  }
+
+  /// Makes only the frame that is seen first.
+  Future<void> makeStill() async {
     excerpts.last.complete();
     await pumpEventQueue();
+    pass(_ms * 100);
   }
+
+  /// Whether the frame is seen in place of the original.
+  bool get isStillShown => preview.value.still?.isShown ?? false;
 
   /// How much longer the original stands still though it plays.
   Duration stall = Duration.zero;
@@ -137,6 +150,7 @@ final class _Driver {
 /// it.
 const VideoEditPolicy _playingOn = VideoEditPolicy(
   playback: VideoPlayback.$Desktop,
+  previewsStill: false,
 );
 
 const _ms = Duration(milliseconds: 1);
@@ -375,12 +389,122 @@ void main() {
 
       test('$on: one that cannot be made gives the video back', () async {
         final d = opened()..begin();
-        d.excerpts.last.fail();
-        await pumpEventQueue();
+        for (var i = 0; i < 2; i++) {
+          d.excerpts.last.fail();
+          await pumpEventQueue();
+        }
         expect(waits(d), isFalse);
         d.video.tools.togglePlay();
         expect(plays(d), isTrue);
         d.preview.dispose();
+      });
+
+      test('$on: the frame it stands on is seen first, and the excerpt takes '
+          'its place', () async {
+        final d = opened()..begin();
+        expect(d.excerpts.made, hasLength(1));
+        expect(d.range.duration, _ms * 160);
+        await d.makeStill();
+        expect(d.isStillShown, isTrue);
+        expect(waits(d), isFalse);
+        expect(plays(d), isFalse);
+        expect(d.excerpts.made, hasLength(2));
+        expect(d.range.duration, policy.previewLength);
+        await d.make();
+        expect(d.isStillShown, isTrue);
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        expect(d.preview.value.still, isNull);
+        await pumpEventQueue();
+        expect(d.excerpts.held, hasLength(1));
+        expect(d.open, hasLength(1));
+        expect(plays(d), playsItself);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: told to play on the frame, it waits for the excerpt and '
+          'plays', () async {
+        final d = opened()..begin();
+        await d.makeStill();
+        for (var i = 0; i < 5; i++) {
+          d.video.tools.togglePlay();
+        }
+        expect(plays(d), isFalse);
+        expect(waits(d), isTrue);
+        await d.make();
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        expect(plays(d), isTrue);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: a step seen before is not made again', () async {
+        final d = opened()..begin();
+        await d.make();
+        d.pass(_ms * 200);
+        d
+          ..choose(1)
+          ..begin();
+        await d.make();
+        d.pass(_ms * 200);
+        d
+          ..choose()
+          ..begin();
+        await d.make();
+        d.pass(_ms * 200);
+        final made = d.excerpts.made.length;
+        for (final step in [1, 0, 1]) {
+          d.choose(step);
+          expect(waits(d), isTrue);
+          d.begin();
+          await pumpEventQueue();
+          d.pass(_ms * 200);
+          expect(d.isShowing, isTrue);
+        }
+        expect(d.excerpts.made, hasLength(made));
+        d.video.tools.closeQuality();
+        await d.expectNothingHeld();
+        d.preview.dispose();
+      });
+
+      test('$on: the frame goes when the video is moved from it', () async {
+        final d = opened()..begin();
+        await d.makeStill();
+        d.original.seekTo(_s * 11);
+        d.pass(_ms * 50);
+        expect(d.preview.value.still, isNull);
+        expect(waits(d), isTrue);
+        await d.make();
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: a frame that cannot be made leaves the excerpt', () async {
+        final d = opened()..begin();
+        d.excerpts.last.fail();
+        await pumpEventQueue();
+        expect(d.excerpts.made, hasLength(2));
+        await d.make();
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: closed on the frame, or before it, nothing is left', () async {
+        for (final isMade in [true, false]) {
+          final d = opened()..begin();
+          if (isMade) await d.makeStill();
+          d.video.tools.closeQuality();
+          expect(d.preview.value, const QualityPreviewPhase$Idle());
+          await d.expectNothingHeld();
+          expect(d.excerpts.made, hasLength(isMade ? 2 : 1));
+          d.preview.dispose();
+        }
       });
 
       for (var seed = 0; seed < 10; seed++) {

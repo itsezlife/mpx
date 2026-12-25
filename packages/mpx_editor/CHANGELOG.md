@@ -8,6 +8,11 @@
   played, on iOS it plays by itself without a sound; it stands once the steps
   close. It played on, and its picture seldom changed.
 - Once the chosen quality shows, the original does not come back in between.
+- The frame the video stands on is seen in the chosen quality first, in a
+  fraction of the time the excerpt takes; told to play on it, the video plays
+  once the excerpt is there. A step seen before is not made again while the
+  steps are open. `VideoEditPolicy.previewsStill` turns it off,
+  `QualityPreviewPhase.still` and `EditCanvas.still` are the frame.
 - `VideoPlaybackEvent.qualityChosen`, `qualityShown` and `qualityClosed`: that
   behaviour, per platform. `VideoEditPhase$ChoosingQuality.isWaiting` says that
   the picture is on its way, and `VideoEditController.togglePlay` does nothing

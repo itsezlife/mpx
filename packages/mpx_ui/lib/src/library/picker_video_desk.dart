@@ -124,7 +124,7 @@ final class PickerVideoDesk extends ChangeNotifier {
 
   /// How long a chosen quality stands before it is made to be shown: the user
   /// waits for it, and a finger that slides over the steps makes none.
-  static const Duration previewQuiet = Duration(milliseconds: 120);
+  static const Duration previewQuiet = Duration(milliseconds: 50);
 
   /// The item.
   final LibraryAsset asset;
@@ -231,6 +231,11 @@ final class PickerVideoDesk extends ChangeNotifier {
   (VideoSurface surface, {bool isShown})? get excerpt => _excerpt;
   (VideoSurface surface, {bool isShown})? _excerpt;
 
+  /// The frame the video stands on in that quality, and whether it is shown in
+  /// place of the picture; until the [excerpt] is there.
+  (VideoSurface surface, {bool isShown})? get still => _still;
+  (VideoSurface surface, {bool isShown})? _still;
+
   /// What will be sent; null until [isOpen].
   VideoOutput? get output => _session?.video?.value.output;
 
@@ -321,9 +326,10 @@ final class PickerVideoDesk extends ChangeNotifier {
   }
 
   void _onPreview() {
-    final excerpt = _preview!.value.excerpt;
-    if (excerpt == _excerpt) return;
+    final QualityPreviewPhase(:excerpt, :still) = _preview!.value;
+    if (excerpt == _excerpt && still == _still) return;
     _excerpt = excerpt;
+    _still = still;
     if (!_isDisposed) notifyListeners();
   }
 
@@ -586,22 +592,27 @@ class _DeskPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final PickerVideoDesk(:excerpt, :session) = desk;
+    final PickerVideoDesk(:excerpt, :still, :session) = desk;
     final own = KeyedSubtree(
       key: const ValueKey('own'),
       child: desk.isChanged
           ? PickerDeskPicture(session: session!)
           : session!.video!.surface.buildPicture(context),
     );
-    if (excerpt == null) return Stack(fit: StackFit.expand, children: [own]);
-    final (surface, :isShown) = excerpt;
-    final other = KeyedSubtree(
-      key: ObjectKey(surface),
-      child: IgnorePointer(child: surface.buildPicture(context)),
-    );
+    List<Widget> layers({required bool isShown}) => [
+      for (final layer in [excerpt, still])
+        if (layer case (
+          final surface,
+          isShown: final isOver,
+        ) when isOver == isShown)
+          KeyedSubtree(
+            key: ObjectKey(surface),
+            child: IgnorePointer(child: surface.buildPicture(context)),
+          ),
+    ];
     return Stack(
       fit: StackFit.expand,
-      children: isShown ? [own, other] : [other, own],
+      children: [...layers(isShown: false), own, ...layers(isShown: true)],
     );
   }
 }
@@ -657,9 +668,9 @@ final class PickerVideoHost implements ViewerVideoHost {
   @override
   Widget? buildPicture(BuildContext context, GalleryItem item) =>
       switch (_deskOf(item)) {
-        final desk? when desk.isChanged || desk.excerpt != null => _DeskPicture(
-          desk,
-        ),
+        final desk?
+            when desk.isChanged || desk.excerpt != null || desk.still != null =>
+          _DeskPicture(desk),
         _ => null,
       };
 

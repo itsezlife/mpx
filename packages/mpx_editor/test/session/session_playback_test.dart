@@ -446,8 +446,11 @@ void main() {
           directory: '/edits',
         ),
       );
-      excerpts.last.complete();
-      await pumpEventQueue();
+      // The frame it stands on first, then the excerpt.
+      while (excerpts.last.isRunning) {
+        excerpts.last.complete();
+        await pumpEventQueue();
+      }
       timers.elapse(const Duration(seconds: 1));
       expect(preview.value, isA<QualityPreviewPhase$Showing>());
 

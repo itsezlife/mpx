@@ -98,6 +98,9 @@ final class _Page {
   PickerVideoDesk get desk => editor.desk.value!;
   VideoEditController get video => desk.session!.video!;
   bool get isShown => desk.excerpt?.isShown ?? false;
+
+  /// Whether the quality is seen: in one frame, or in the excerpt.
+  bool get isSeen => isShown || (desk.still?.isShown ?? false);
   int get filesHeld => excerpts.existsSync() ? excerpts.listSync().length : 0;
 
   Future<void> open() async {
@@ -369,7 +372,11 @@ void main() {
       expect(number, (seconds * page.source.frameRate! + 0.001).floor());
       final watch = Stopwatch()..start();
       page.choose(index);
-      final seen = await page.watch('the excerpt', () => page.isShown);
+      int? stood;
+      final seen = await page.watch('the excerpt', () {
+        if (page.isSeen) stood ??= watch.elapsedMilliseconds;
+        return page.isShown;
+      });
       final took = watch.elapsedMilliseconds;
       expect(seen.map((one) => one.number).toSet(), {number});
       await page.wait(300);
@@ -382,7 +389,7 @@ void main() {
         null => null,
       };
       debugPrintSynchronously(
-        'QUALITY at $seconds s frame $number, shown after $took ms '
+        'QUALITY at $seconds s frame $number, seen after $stood ms, the excerpt after $took ms '
         '(${seen.length} pictures), $range, '
         'mean difference ${difference.toStringAsFixed(2)}',
       );

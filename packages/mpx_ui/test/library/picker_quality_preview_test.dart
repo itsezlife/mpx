@@ -13,7 +13,7 @@ final LibraryAsset _other = PickerEditorDriver.video(1);
 final MediaKey _key = PickerEditorDriver.keyOf(_video);
 
 /// How far a preview is when something comes between.
-enum _Stage { waiting, making, shown }
+enum _Stage { waiting, making, still, shown }
 
 final List<PickerEditorDriver> _drivers = [];
 
@@ -46,8 +46,13 @@ Future<PickerEditorDriver> _at(WidgetTester tester, _Stage stage) async {
   await d.until(tester, () => d.excerpts.made.isNotEmpty);
   if (stage == _Stage.making) return d;
   d.excerpts.last.complete();
+  await d.until(tester, () => d.desk.still?.isShown ?? false);
+  expect(d.excerpts.made, hasLength(2));
+  if (stage == _Stage.still) return d;
+  d.excerpts.last.complete();
   await d.until(tester, () => d.desk.excerpt?.isShown ?? false);
-  expect(d.excerptPlayers, hasLength(1));
+  await d.until(tester, () => d.excerptPlayers.length == 1);
+  expect(d.desk.still, isNull);
   return d;
 }
 
@@ -69,19 +74,25 @@ void main() {
     d.tools.selectStep(step);
     await d.until(tester, () => d.excerpts.made.isNotEmpty);
 
-    final made = d.excerpts.last;
     final result = d.resultOf(_video)!;
-    expect(made.source, '/clip.mp4');
-    expect(made.edits.settings.videoStep, step);
-    expect(made.edits.recipe, result.recipe);
-    expect(made.edits.overlay, result.overlay);
-    expect(made.edits.overlay, isNotNull);
-    expect(made.edits.directory, '/edits');
+    d.excerpts.last.complete();
+    await d.until(tester, () => d.excerpts.made.length == 2);
+    final [still, made] = d.excerpts.made;
+    for (final one in [still, made]) {
+      expect(one.source, '/clip.mp4');
+      expect(one.edits.settings.videoStep, step);
+      expect(one.edits.recipe, result.recipe);
+      expect(one.edits.overlay, result.overlay);
+      expect(one.edits.overlay, isNotNull);
+      expect(one.edits.directory, '/edits');
+    }
+    expect(still.range.duration, lessThan(const Duration(milliseconds: 200)));
     expect(made.range.duration, const Duration(seconds: 5));
     expect(d.desk.excerpt, isNull);
 
     made.complete();
     await d.until(tester, () => d.desk.excerpt?.isShown ?? false);
+    await d.until(tester, () => d.excerptPlayers.length == 1);
     expect(d.excerptPlayers.single.state.value.volume, 0);
   });
 
@@ -91,7 +102,7 @@ void main() {
     for (var round = 0; round < 4; round++) {
       for (final step in [steps[0], steps[2], steps[1]]) {
         d.tools.selectStep(step);
-        await tester.pump(const Duration(milliseconds: 60));
+        await tester.pump(const Duration(milliseconds: 30));
       }
     }
     expect(d.excerpts.made, isEmpty);
@@ -109,8 +120,9 @@ void main() {
       ..selectStep(steps[1])
       ..selectStep(steps[0]);
     expect(d.desk.isUnsaved, isFalse);
-    await d.until(tester, () => d.excerpts.made.length == 2);
-    expect(d.excerpts.last.edits.settings.videoStep, steps[0]);
+    expect(d.desk.excerpt, isNull);
+    await d.until(tester, () => d.desk.excerpt?.isShown ?? false);
+    expect(d.excerpts.made, hasLength(2), reason: 'it was made before');
   });
 
   group('is ended, with all it held', () {
@@ -133,9 +145,16 @@ void main() {
           final d = await _at(tester, stage);
           final before = [...d.excerpts.made];
           await take(tester, d);
+          // What was seen is kept for the case that it is chosen again.
+          final kept = [
+            if (name == 'by another choice' && stage == _Stage.shown)
+              before.last,
+          ];
           await d.until(
             tester,
-            () => before.every((excerpt) => !excerpt.isHeld),
+            () => before.every(
+              (excerpt) => excerpt.isHeld == kept.contains(excerpt),
+            ),
           );
           await tester.pump();
           await tester.pump();
@@ -183,6 +202,8 @@ void main() {
     // Null without one.
     bool? isShown(WidgetTester tester) =>
         tester.widget<EditCanvas>(find.byType(EditCanvas)).excerpt?.isShown;
+    bool? isStillShown(WidgetTester tester) =>
+        tester.widget<EditCanvas>(find.byType(EditCanvas)).still?.isShown;
 
     _test('a choice is shown over the picture, and its files go with it', (
       tester,
@@ -198,6 +219,12 @@ void main() {
       );
       expect(isShown(tester), isNull);
 
+      d.excerpts.last.complete();
+      await d.until(
+        tester,
+        () => isStillShown(tester) ?? false,
+        hasWidget: true,
+      );
       d.excerpts.last.complete();
       await d.until(tester, () => isShown(tester) ?? false, hasWidget: true);
 
@@ -225,6 +252,12 @@ void main() {
       expect(sign, findsNothing);
       expect(spinner, findsOneWidget);
       await d.until(tester, () => d.excerpts.made.isNotEmpty, hasWidget: true);
+      d.excerpts.last.complete();
+      await d.until(
+        tester,
+        () => isStillShown(tester) ?? false,
+        hasWidget: true,
+      );
       d.excerpts.last.complete();
       await d.until(tester, () => isShown(tester) ?? false, hasWidget: true);
       await tester.pump();
@@ -276,11 +309,14 @@ void main() {
   _test('one that fails says nothing', (tester) async {
     final d = await _at(tester, _Stage.making);
     d.excerpts.last.fail();
+    await d.until(tester, () => d.excerpts.made.length == 2);
+    d.excerpts.last.fail();
     await tester.pump(const Duration(seconds: 1));
     expect(d.editor.notice.value, isNull);
     expect(d.desk.excerpt, isNull);
     expect(d.resultOf(_video), isNotNull);
-    expect(d.excerpts.made, hasLength(1), reason: 'and is not tried again');
+    expect(d.desk.still, isNull);
+    expect(d.excerpts.made, hasLength(2), reason: 'and is not tried again');
   });
 
   _test('a send does not wait for it', (tester) async {
@@ -333,12 +369,25 @@ void main() {
     await d.until(tester, () => d.excerpts.made.isNotEmpty);
     expect(shown(), isEmpty);
     d.excerpts.last.complete();
+    await d.until(tester, () => d.desk.still != null);
+    await tester.pump();
+    final still = shown().first;
+    expect(ExcerptPlayerSources.handles(still), isTrue);
+    expect(shown(), [still, _key]);
+    await d.until(tester, () => d.desk.still!.isShown);
+    await tester.pump();
+    expect(shown(), [_key, still]);
+
+    d.excerpts.last.complete();
     await d.until(tester, () => d.desk.excerpt != null);
     await tester.pump();
     final excerpt = shown().first;
     expect(ExcerptPlayerSources.handles(excerpt), isTrue);
-    expect(shown(), [excerpt, _key]);
-    final states = tester.stateList(find.byType(PlayerView)).toSet();
+    expect(shown(), [excerpt, _key, still]);
+    final states = tester
+        .stateList<State>(find.byType(PlayerView))
+        .take(2)
+        .toSet();
 
     await d.until(tester, () => d.desk.excerpt!.isShown);
     await tester.pump();

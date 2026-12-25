@@ -72,7 +72,7 @@ void main() {
         final whole = TranscodePlan.of(source, edits: edits);
         final part = TranscodePlan.of(source, edits: edits, excerpt: range);
         expect(part.compression, whole.compression);
-        expect(part.muted, whole.muted);
+        expect(part.muted, isTrue, reason: 'it is there to be seen');
         expect(part.geometry, whole.geometry);
         expect(part.overlayPath, whole.overlayPath);
         expect(part.trim, range);

@@ -27,6 +27,7 @@ class EditCanvas extends StatefulWidget {
     this.clip,
     this.overlay,
     this.excerpt,
+    this.still,
     this.excerptIn,
     super.key,
   });
@@ -55,6 +56,10 @@ class EditCanvas extends StatefulWidget {
   /// same. While a tool places the whole picture itself, only with
   /// [excerptIn].
   final (VideoSurface surface, {bool isShown})? excerpt;
+
+  /// A frame of it that stands in for the [excerpt] until that is shown,
+  /// placed as it is.
+  final (VideoSurface surface, {bool isShown})? still;
 
   /// The crop, whose frame is the place of the [excerpt] while it places the
   /// picture; null for none there.
@@ -250,17 +255,20 @@ class _EditCanvasState extends State<EditCanvas>
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = constraints.biggest;
-      final isOver = widget.excerpt?.isShown ?? false;
-      final excerpt = switch (widget.excerpt) {
-        (final surface, isShown: _) => ExcerptLayer(
-          key: ObjectKey(surface),
-          controller: _canvas,
-          surface: surface,
-          padding: widget.padding,
-          crop: widget.excerptIn,
-        ),
-        null => null,
-      };
+      List<Widget> layers({required bool isShown}) => [
+        for (final layer in [widget.excerpt, widget.still])
+          if (layer case (
+            final surface,
+            isShown: final isOver,
+          ) when isOver == isShown)
+            ExcerptLayer(
+              key: ObjectKey(surface),
+              controller: _canvas,
+              surface: surface,
+              padding: widget.padding,
+              crop: widget.excerptIn,
+            ),
+      ];
       if (size != _size) {
         _size = size;
         _tell();
@@ -269,7 +277,7 @@ class _EditCanvasState extends State<EditCanvas>
         alignment: Alignment.topLeft,
         fit: StackFit.expand,
         children: [
-          if (!isOver) ?excerpt,
+          ...layers(isShown: false),
           Listener(
             key: const ValueKey('picture'),
             onPointerSignal: _onSignal,
@@ -313,7 +321,7 @@ class _EditCanvasState extends State<EditCanvas>
               ),
             ),
           ),
-          if (isOver) ?excerpt,
+          ...layers(isShown: true),
           ?widget.overlay,
         ],
       );

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An excerpt has no sound, which was made for nothing.
 - iOS and macOS: a finished export lets go of its file and of the encoder. They
   were kept until the app ended, and each next export was slower.
 - iOS and macOS: an edited video whose picture begins later than its sound is

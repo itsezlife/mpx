@@ -791,7 +791,21 @@ void main() {
       expect(engine.state.value.playing, isFalse);
 
       h.edit.excerpts.last.complete();
+      await h.until(() => h.edit.desk.still?.isShown ?? false);
+      await h.frames(6);
+      expect(spinner, findsNothing);
+      expect(play(), 1);
+      // Nothing is there to be played yet: it waits, and then plays.
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-play')));
+      await h.frames(6);
+      expect(engine.state.value.playing, isFalse);
+      expect(spinner, findsOneWidget);
+      h.edit.excerpts.last.complete();
       await h.until(() => h.edit.desk.excerpt?.isShown ?? false);
+      await h.frames(6);
+      expect(spinner, findsNothing);
+      expect(engine.state.value.playing, isTrue);
+      h.edit.tools.togglePlay();
       await h.frames(6);
       expect(spinner, findsNothing);
       expect(play(), 1);
