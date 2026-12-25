@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A back (the system's, or Escape) closes the viewer's open menu or video
+  settings alone, and the next one the viewer; it closed both at once. A menu
+  the host presents (`ViewerChrome.presentMenu`) is closed the same way.
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
   can show its press feedback. The builder gets a `ViewerBarButton` (label,

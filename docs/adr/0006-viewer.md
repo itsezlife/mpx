@@ -657,6 +657,11 @@ were drawn inside `ViewerChromeOverlay`, with no seam.
   button toggles. While a presented menu is up the controls stay (the hold
   the package's own menu has); the menu closes when the controls hide, when
   the item changes and when the viewer goes.
+- **A back steps out of one thing** (2026-12-25): the system's back or
+  Escape closes the menu that is up, the package's or a presented one, or the
+  settings panel, and the next one the viewer. A host's menu that takes the
+  back itself may be asked to close by the viewer too: `PresentedMenu.close`
+  on a closing menu does nothing.
 - **A press dragged down out of the button** opens the menu with `held` and
   goes on driving it through `PresentedMenu.track`, `release` and `cancel`:
   the reference's classic menus open the same way and choose the row the

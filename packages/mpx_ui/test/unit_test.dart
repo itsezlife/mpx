@@ -32,6 +32,7 @@ import 'library/picker_viewer_test.dart' as picker_viewer_test;
 import 'viewer/media_viewer_test.dart' as media_viewer_test;
 import 'viewer/origin_bridge_contract_test.dart' as origin_bridge_contract_test;
 import 'viewer/viewer_animated_text_test.dart' as viewer_animated_text_test;
+import 'viewer/viewer_back_test.dart' as viewer_back_test;
 import 'viewer/viewer_backdrop_test.dart' as viewer_backdrop_test;
 import 'viewer/viewer_bottom_bar_test.dart' as viewer_bottom_bar_test;
 import 'viewer/viewer_change_test.dart' as viewer_change_test;
@@ -79,6 +80,7 @@ void main() {
   group('media_viewer_test', media_viewer_test.main);
   group('origin_bridge_contract_test', origin_bridge_contract_test.main);
   group('viewer_animated_text_test', viewer_animated_text_test.main);
+  group('viewer_back_test', viewer_back_test.main);
   group('viewer_backdrop_test', viewer_backdrop_test.main);
   group('viewer_bottom_bar_test', viewer_bottom_bar_test.main);
   group('viewer_change_test', viewer_change_test.main);

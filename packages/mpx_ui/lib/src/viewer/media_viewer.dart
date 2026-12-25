@@ -552,6 +552,7 @@ class MediaViewerState extends State<MediaViewer>
   final ValueNotifier<bool> _settingsOpen = ValueNotifier(false);
   bool _menuOpen = false;
   bool _captionScrolled = false;
+  final GlobalKey<ViewerChromeOverlayState> _chromeKey = GlobalKey();
 
   // Something the controls opened keeps them shown.
   void _syncHold() {
@@ -1085,7 +1086,7 @@ class MediaViewerState extends State<MediaViewer>
     }
     switch (key) {
       case LogicalKeyboardKey.escape:
-        unawaited(close());
+        _back();
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
         final forward = key == LogicalKeyboardKey.arrowRight;
         if (_fullscreen && _session != null) {
@@ -1396,6 +1397,17 @@ class MediaViewerState extends State<MediaViewer>
       position,
       picture: _pictureNow(_index),
     );
+  }
+
+  // A back (the system's, or Escape) steps out of one thing: the menu or the
+  // settings open over the picture, else the viewer.
+  void _back() {
+    if (_chromeKey.currentState?.closeMenu() ?? false) return;
+    if (_settingsOpen.value) {
+      _settingsOpen.value = false;
+      return;
+    }
+    unawaited(close());
   }
 
   /// Closes the viewer on the item it shows.
@@ -1763,7 +1775,7 @@ class MediaViewerState extends State<MediaViewer>
       Widget viewer = PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) unawaited(close());
+          if (!didPop) _back();
         },
         // The layers that come and go with the item (a video brings its
         // controls, spinner and failure) are keyed. Unkeyed, a layer put in
@@ -1865,6 +1877,7 @@ class MediaViewerState extends State<MediaViewer>
               _fadingWithMorph(
                 const ValueKey('mpx-viewer-chrome-layer'),
                 ViewerChromeOverlay(
+                  key: _chromeKey,
                   chrome: chrome,
                   index: _index,
                   source: widget.source,

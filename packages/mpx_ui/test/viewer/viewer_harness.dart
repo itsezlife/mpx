@@ -163,6 +163,17 @@ final class ViewerHarness {
     expectThemedText(tester);
   }
 
+  /// A [pump] surface that puts the viewer on a route of an app, so a system
+  /// back reaches it.
+  static Widget onRoute(Widget viewer) => WidgetsApp(
+    color: const Color(0xFF000000),
+    textStyle: unthemedTextStyle,
+    onGenerateRoute: (settings) => PageRouteBuilder<void>(
+      settings: settings,
+      pageBuilder: (context, _, _) => viewer,
+    ),
+  );
+
   /// The surface a backdrop scope zooms behind the viewer, in the scope's
   /// tests.
   static const Key behindKey = ValueKey('harness-behind');
