@@ -233,6 +233,25 @@ void main() {
     }
   });
 
+  testWidgets('on iOS the button is Cancel and drops what was typed', (
+    tester,
+  ) async {
+    final driver = await tester.openSkin(
+      platform: EditPlatform.iOS,
+      policy: (preset) =>
+          EditPolicy.$IOS.copyWith(environment: preset.environment),
+    );
+    await tester.goInto(driver, EditTool.text);
+    final entities = driver.session.session.entities;
+    await tester.type(driver);
+    expect(findPress(_draw.clearText), findsNothing);
+    await tester.tap(findPress(_labels.cancel).hitTestable());
+    await tester.pump();
+    // A new one goes; one that was there says what it did (the table).
+    expect(entities.value.part, isNull);
+    expect(entities.value.phase, isA<EntitiesPhase$Idle>());
+  });
+
   group('a burst of taps is one', () {
     for (final isStill in [false, true]) {
       for (final (label, says) in [

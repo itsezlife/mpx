@@ -436,7 +436,8 @@ final class EditorDrawLabels {
   /// Takes all strokes and shapes away.
   final String clear;
 
-  /// Takes the text that is typed away.
+  /// Takes the text that is typed away. Where the policy drops what was
+  /// typed instead, the button says the editor's Cancel.
   final String clearText;
 
   // --- Shapes ---

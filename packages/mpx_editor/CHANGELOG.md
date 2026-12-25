@@ -9,7 +9,8 @@
   height.
 - On phones the system's back keeps the text that is typed. It dropped it.
   `EditPolicy.typing` (`EditTypingPolicy`) says what Clear, Done and back do;
-  `EditSurfaceController.endTyping` does it.
+  `EditSurfaceController.endTyping` does it. On iOS the button is Cancel and
+  drops what was typed.
 - `EditKeyboard` tells a panel of your own whether the keyboard is up;
   `EditSurfaceMetrics.covered` tells a layout how far. A skin of your own in
   `EditSurfaceLayout$Narrow` with a tool that is typed in: show what ends the

@@ -86,6 +86,7 @@ final class EditPolicy {
     undo: EditUndoScope.paint,
     asksOnToolCancel: {},
     asksOnClose: true,
+    typing: EditTypingPolicy.$IOS,
   );
 
   /// The behaviour of macOS, Windows and Linux.

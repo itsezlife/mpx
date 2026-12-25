@@ -424,8 +424,10 @@ asset of an animated entity (held, below).
   both, and nothing races the keyboard. Clear and Done take the place of undo at
   the top once half of the bar is covered, not when a text is typed: with a
   keyboard on the desk, or closed by the system, the bar has what is needed.
-- **Clear takes a text away on iOS too**, where the reference has Cancel: one look
-  for both phones. `EditTypingPolicy` is the host's to change.
+- **The start button is Clear on Android and Cancel on iOS**, as the reference
+  has them: Clear takes the text away, Cancel has it say what it said before
+  and takes a new one away. The word comes from the policy's answer
+  (`EditTypingPolicy`), so the two cannot part.
 - **A line without letters has no background**, a new last one neither: so do
   the phones and the desktop of the reference; only its web client covers it.
 - **The desktop's numbers follow its reference** (thinnest line, blur, the size of

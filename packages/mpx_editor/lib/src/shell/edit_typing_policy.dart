@@ -2,7 +2,8 @@ import 'package:flutter/foundation.dart';
 
 /// What the user does to be done with the text that is typed.
 enum EditTypingEvent {
-  /// The button that clears it.
+  /// The button at the start: Clear where it takes the text away, Cancel
+  /// where it drops what was typed.
   clear,
 
   /// The button that is done with it.
@@ -27,11 +28,11 @@ enum EditTypingAnswer {
 
 /// What each way out of a text that is typed does.
 ///
-/// | | [$Phone] | [$Desktop], a browser |
-/// | --- | --- | --- |
-/// | [EditTypingEvent.clear] | removes | removes |
-/// | [EditTypingEvent.done] | keeps | keeps |
-/// | [EditTypingEvent.back] | keeps | drops |
+/// | | [$Phone] | [$IOS] | [$Desktop], a browser |
+/// | --- | --- | --- | --- |
+/// | [EditTypingEvent.clear] | removes | drops | removes |
+/// | [EditTypingEvent.done] | keeps | keeps | keeps |
+/// | [EditTypingEvent.back] | keeps | keeps | drops |
 ///
 /// Everywhere a tap beside the text keeps it, the Escape key drops what was
 /// typed, and a keyboard that the system closes ends nothing.
@@ -40,11 +41,16 @@ final class EditTypingPolicy {
   /// Creates a policy; an event that [answers] does not name has [$Phone]'s.
   const EditTypingPolicy(this.answers);
 
-  /// Android's and iOS's behaviour.
+  /// Android's behaviour.
   static const EditTypingPolicy $Phone = EditTypingPolicy({
     EditTypingEvent.clear: EditTypingAnswer.removes,
     EditTypingEvent.done: EditTypingAnswer.keeps,
     EditTypingEvent.back: EditTypingAnswer.keeps,
+  });
+
+  /// iOS's behaviour.
+  static const EditTypingPolicy $IOS = EditTypingPolicy({
+    EditTypingEvent.clear: EditTypingAnswer.drops,
   });
 
   /// The behaviour of a desktop and of a browser.

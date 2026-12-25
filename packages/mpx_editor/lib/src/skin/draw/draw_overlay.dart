@@ -146,7 +146,16 @@ class _Top extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             for (final (label, event) in [
-                              (draw.labels.clearText, EditTypingEvent.clear),
+                              (
+                                // The word says what the button does.
+                                switch (surface.policy.typing.of(
+                                  EditTypingEvent.clear,
+                                )) {
+                                  EditTypingAnswer.drops => labels.cancel,
+                                  _ => draw.labels.clearText,
+                                },
+                                EditTypingEvent.clear,
+                              ),
                               (labels.done, EditTypingEvent.done),
                             ])
                               Flexible(

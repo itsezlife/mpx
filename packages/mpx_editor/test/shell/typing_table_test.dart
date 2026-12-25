@@ -42,7 +42,7 @@ void main() {
 
   for (final (platform, clear, done, back) in [
     (EditPlatform.android, removes, keeps, keeps),
-    (EditPlatform.iOS, removes, keeps, keeps),
+    (EditPlatform.iOS, drops, keeps, keeps),
     (EditPlatform.macOS, removes, keeps, drops),
     (EditPlatform.desktop, removes, keeps, drops),
     (EditPlatform.web, removes, keeps, drops),
