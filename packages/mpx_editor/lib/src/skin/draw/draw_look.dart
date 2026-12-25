@@ -376,7 +376,7 @@ final class EditorDrawLabels {
     this.addText = 'Add text',
     this.emoji = 'Emoji',
     this.keyboard = 'Keyboard',
-    this.textHint = 'Text',
+    this.textHint = 'Add text',
     this.style = 'Style',
     this.styleFilled = 'Filled',
     this.styleSemi = 'Semi-transparent',

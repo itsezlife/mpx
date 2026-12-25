@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The frame around a new text is around its hint. It was as narrow as no
+  letters, with the hint hanging out on both sides. A hint wraps, and stands on
+  the side its language begins on, as a text that says it.
+- **Breaking:** what an empty text shows is `EntitiesController.textHint`, not
+  `EntityTextField.hint`; a skin gives it with `EditSkin.textHint`. The default
+  `EditorDrawLabels.textHint` is "Add text".
 - A tool over the picture plays a video that stands, and it plays on after the
   tool (Android), or plays what is kept from its start without a sound and
   stands after it (iOS). In a window it plays as the editor opens.

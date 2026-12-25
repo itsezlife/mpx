@@ -61,7 +61,6 @@ class EditorDrawOverlay extends StatelessWidget {
         EntityTextField(
           controller: entities,
           pictures: session.preview?.pictures,
-          hint: draw.labels.textHint,
           framesHint: look.formOf(surface) == EditorForm.window,
           onEscape: surface.closeTextPanel,
         ),

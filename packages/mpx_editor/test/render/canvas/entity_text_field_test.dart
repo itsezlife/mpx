@@ -2,6 +2,7 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -20,10 +21,12 @@ final class _Stage {
     double degrees = 0,
     String says = 'abcd',
     EntityTextLook look = const EntityTextLook(size: 1 / 8),
+    String hint = 'Text',
   }) : tool = EntitiesController(
          source: RenderFixtures.size,
          policy: EntitiesPolicy.$Android,
          look: look,
+         textHint: hint,
          part: EntitiesPart([
            EditEntity$Text(
              id: const EntityId('text'),
@@ -60,11 +63,7 @@ final class _Stage {
     this.canvas = EditCanvas(
       controller: canvas,
       preview: preview,
-      overlay: EntityTextField(
-        controller: tool,
-        hint: 'Text',
-        framesHint: framesHint,
-      ),
+      overlay: EntityTextField(controller: tool, framesHint: framesHint),
     );
     await show();
     host.requestFocus();
@@ -111,6 +110,31 @@ final class _Stage {
     _ => null,
   };
 }
+
+Finder _hint(String says) =>
+    find.byWidgetPredicate((widget) => widget is Text && widget.data == says);
+
+/// Where the painted letters of [text] are, without the space a line ends
+/// with.
+Rect _lettersOf(WidgetTester tester, Finder text) {
+  final paragraph = tester.renderObject<RenderParagraph>(
+    find.descendant(of: text, matching: find.byType(RichText)),
+  );
+  final box = _wordsIn(paragraph.text.toPlainText())
+      .expand(paragraph.getBoxesForSelection)
+      .map((box) => box.toRect())
+      .reduce((all, line) => all.expandToInclude(line));
+  return Rect.fromPoints(
+    paragraph.localToGlobal(box.topLeft),
+    paragraph.localToGlobal(box.bottomRight),
+  );
+}
+
+Iterable<TextSelection> _wordsIn(String text) => RegExp(r'\S+')
+    .allMatches(text)
+    .map(
+      (word) => TextSelection(baseOffset: word.start, extentOffset: word.end),
+    );
 
 void main() {
   testWidgets('an edit opens with the keyboard and the caret at the end', (
@@ -311,6 +335,79 @@ void main() {
       expect(hint, findsNothing);
     });
   }
+
+  group('the frame is around the hint as around a text that says so', () {
+    for (final hint in ['Your text', 'نص جديد']) {
+      for (final style in EntityTextStyle.values) {
+        for (final align in EntityTextAlign.values) {
+          for (final size in [0.5 / 9, 1 / 9, 2 / 9]) {
+            testWidgets('$hint, ${style.name}, ${align.name}, '
+                '${size.toStringAsFixed(2)}', (tester) async {
+              final stage = _Stage(
+                tester,
+                hint: hint,
+                look: EntityTextLook(style: style, align: align, size: size),
+              );
+              await stage.open();
+              stage.tool.addText();
+              await tester.pump();
+              await tester.pump();
+              final box = stage.tool.scene.value!.selection!;
+              final letters = _lettersOf(tester, _hint(hint));
+              final frame = box.frame.shift(stage.at(0, 0));
+              for (final corner in [letters.topLeft, letters.bottomRight]) {
+                expect(
+                  frame.contains(corner),
+                  isTrue,
+                  reason: '$letters in $frame',
+                );
+              }
+              expect(
+                letters.center.dx,
+                moreOrLessEquals(frame.center.dx, epsilon: 1),
+              );
+
+              // Letter by letter: many at once are a paste, which is fitted.
+              for (var i = 1; i <= hint.length; i++) {
+                tester.testTextInput.enterText(hint.substring(0, i));
+              }
+              await tester.pump();
+              expect(_hint(hint), findsNothing);
+              expect(stage.tool.scene.value!.selection, box);
+              final typed = stage.field.renderEditable;
+              final first = _wordsIn(hint)
+                  .expand(typed.getBoxesForSelection)
+                  .map((box) => box.toRect())
+                  .reduce((all, line) => all.expandToInclude(line));
+              expect(
+                typed.localToGlobal(first.topLeft),
+                within(distance: 0.5, from: letters.topLeft),
+              );
+            });
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('another hint while a text is empty moves its frame', (
+    tester,
+  ) async {
+    final stage = _Stage(tester);
+    await stage.open();
+    stage.tool.addText();
+    await tester.pump();
+    final before = stage.tool.scene.value!.selection!.size.width;
+    stage.tool.textHint = 'Longer';
+    await tester.pump();
+    expect(find.text('Longer'), findsOneWidget);
+    expect(stage.tool.scene.value!.selection!.size.width, greaterThan(before));
+    stage.tool.textHint = null;
+    await tester.pump();
+    expect(find.text('Longer'), findsNothing);
+    expect(stage.tool.scene.value!.selection!.size.width, lessThan(before));
+    expect(stage.steps, 0);
+  });
 
   testWidgets('Escape drops what was typed, but not while an input method '
       'composes', (tester) async {

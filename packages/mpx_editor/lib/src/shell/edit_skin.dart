@@ -68,6 +68,9 @@ abstract class EditSkin {
   /// How long a popup that is closed takes to go.
   Duration get popupFade => const Duration(milliseconds: 150);
 
+  /// What a text that is still empty shows; null for nothing.
+  String? get textHint => null;
+
   /// Where the regions lie on [surface]. It is asked for again when the live
   /// environment changes, `surface.policy.environment`: build the panels and
   /// the bars for the same answer.

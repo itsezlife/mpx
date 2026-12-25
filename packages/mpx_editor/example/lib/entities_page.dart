@@ -59,7 +59,10 @@ class _EntitiesPageState extends State<EntitiesPage> {
       preview.dispose();
       return photo.dispose();
     }
-    final entities = EntitiesController(source: preview.sourceSize);
+    final entities = EntitiesController(
+      source: preview.sourceSize,
+      textHint: 'Text',
+    );
     entities.addListener(
       () => preview.recipe = preview.recipe.withEntities(
         entities.value.partUnderEdit,
@@ -130,7 +133,6 @@ class _EntitiesPageState extends State<EntitiesPage> {
         overlay: EntityTextField(
           controller: entities,
           pictures: preview.pictures,
-          hint: 'Text',
         ),
       ),
       bottomNavigationBar: BottomAppBar(

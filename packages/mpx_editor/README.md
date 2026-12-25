@@ -362,13 +362,14 @@ A panel that has the keyboard's place while a text is typed is an
 keeps clear of it or the keyboard, whichever is higher.
 
 A text is typed where it stands: lay `EntityTextField` over the canvas and
-show `entities.value.partUnderEdit` in the preview.
+show `entities.value.partUnderEdit` in the preview. While it is empty it shows
+`entities.textHint`, with the frame around that.
 
 ```dart
 EditCanvas(
   controller: canvas,
   preview: preview,
-  overlay: EntityTextField(controller: entities, content: content, hint: 'Text'),
+  overlay: EntityTextField(controller: entities, pictures: preview.pictures),
 )
 ```
 

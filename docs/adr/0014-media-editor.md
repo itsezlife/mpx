@@ -410,9 +410,13 @@ asset of an animated entity (held, below).
   live width decides. `EditorLook.forEnvironment` is the one place that asks for
   the platform: macOS, Windows and Linux have the window at every width.
 - **A text that is not there yet looks as it will.** In the window the hint has
-  the text's colour at .38 and its frame, and nothing dashed is around it: a
-  selection's frame around no letters is narrower than the hint. Phones keep the
-  white hint and the selection's frame.
+  the text's colour at .38 and its frame, and nothing dashed is around it, as in
+  the reference. Phones have the white hint and the selection's frame. An empty
+  text is measured, laid out and shown as one that says the hint
+  (`EntitiesController.shown`), so the frame is around the hint and stays where
+  it is when the same letters are typed.
+- **A line without letters has no background**, a new last one neither: so do
+  the phones and the desktop of the reference; only its web client covers it.
 - **The desktop's numbers follow its reference** (thinnest line, blur, the size of
   a new sticker, signs, menus). Left as they are, with a reason: a handle is
   taken from 20 around, not 10, for it is easier to hit. Left because the value

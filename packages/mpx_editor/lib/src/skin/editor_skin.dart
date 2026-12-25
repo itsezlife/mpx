@@ -103,6 +103,9 @@ class EditorSkin extends EditSkin {
   double get barExtent => look.tokens.barExtent;
 
   @override
+  String? get textHint => look.draw.labels.textHint;
+
+  @override
   EditSurfaceLayout layoutOf(EditSurfaceController surface) =>
       switch (look.formOf(surface)) {
         EditorForm.phone => const EditSurfaceLayout$Narrow(),

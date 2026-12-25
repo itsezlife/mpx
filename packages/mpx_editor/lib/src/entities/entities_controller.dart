@@ -57,6 +57,7 @@ final class EntitiesController
   /// the user points with. [look] is how a new text looks; when null, the
   /// preset look in the colour the last text had, by what [memory] holds.
   /// [measureText] is the size the render draws a text at when null.
+  /// [textHint] is what an empty text shows.
   EntitiesController({
     required this.source,
     EntitiesPart? part,
@@ -65,7 +66,9 @@ final class EntitiesController
     EntityTextLook? look,
     EditorMemory? memory,
     EntityTextMeasure? measureText,
-  }) : _colors = ColorMemory(memory),
+    String? textHint,
+  }) : _textHint = textHint,
+       _colors = ColorMemory(memory),
        _measureText = measureText {
     final place = environment ?? EditEnvironment.forPlatform();
     _policy = policy ?? EntitiesPolicy.forEnvironment(place);
@@ -95,6 +98,7 @@ final class EntitiesController
   final MediaDimensions source;
 
   final EntityTextMeasure? _measureText;
+  String? _textHint;
   late EntityTextPainters _painters;
   late EntitiesPolicy _policy;
   // What the policy is the preset of; null when it is the host's.
@@ -186,6 +190,23 @@ final class EntitiesController
     _wantsKeyboard.dispose();
     _painters.dispose();
   }
+
+  /// What an empty text shows, in the app's language; null for nothing. It is
+  /// never in the recipe.
+  String? get textHint => _textHint;
+  set textHint(String? hint) {
+    if (hint == _textHint) return;
+    _textHint = hint;
+    _publish();
+  }
+
+  /// [text] as it is seen here: while it is empty, one that says [textHint].
+  /// Whoever measures or shows a text under edit takes this one, so the frame
+  /// is around what is there.
+  EditEntity$Text shown(EditEntity$Text text) => switch (_textHint) {
+    final hint? when text.text.isEmpty => text.copyWith(text: hint),
+    _ => text,
+  };
 
   // --- Commands: the selection ------------------------------------------------
 
@@ -1509,8 +1530,10 @@ final class EntitiesController
     );
   }
 
-  SourceSize _sizeOf(EditEntity$Text text) =>
-      _measureText?.call(text) ?? _painters.of(text).size;
+  SourceSize _sizeOf(EditEntity$Text text) {
+    final seen = shown(text);
+    return _measureText?.call(seen) ?? _painters.of(seen).size;
+  }
 
   // Nearer to a handle than to the middle: a small entity can still be moved.
   bool _isOnHandle(Offset position) {

@@ -111,6 +111,15 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
   /// way on.
   EditSwitchTiming timing;
 
+  /// What an empty text shows ([EntitiesController.textHint]). `EditSurface`
+  /// keeps it: the word is the skin's.
+  String? get textHint => _textHint;
+  String? _textHint;
+  set textHint(String? hint) {
+    _textHint = hint;
+    if (_canvas != null) session.entities.textHint = hint;
+  }
+
   /// Whether the user types into something of the host's, a caption: no tool
   /// is entered meanwhile. `EditSurface` keeps it for the host's bars; a host
   /// whose field lies elsewhere sets it.
@@ -307,6 +316,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       policy: _canvasPolicy,
     );
     _colours = AdjustCanvas(session.adjust, source: recipe.source.size);
+    session.entities.textHint = _textHint;
     session.paint.addEventListener(_onPaint);
     session.cutout.addEventListener(_onCutout);
     if (slots.textPanel != null) {

@@ -214,6 +214,7 @@ class _SurfaceState extends State<_Surface>
 
   void _applyPolicy() {
     _surface
+      ..textHint = widget.skin.textHint
       ..policy = EditPolicyScope.resolve(context, policy: widget.policy)
       ..timing = MediaQuery.disableAnimationsOf(context)
           ? EditSwitchTiming.none
