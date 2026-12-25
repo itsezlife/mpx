@@ -99,6 +99,7 @@ class LibraryPicker extends StatefulWidget {
     this.tapSelects = false,
     this.swipeSelects = true,
     this.chromeOverGrid = EdgeInsets.zero,
+    this.topInset = 0,
     this.active = true,
     this.captures,
     this.opensFirstCapture = true,
@@ -284,6 +285,11 @@ class LibraryPicker extends StatefulWidget {
   /// chrome leaves the grid uncovered; under the chrome the grid's flight
   /// layer draws it, and the chrome covers it as it covers the cells.
   final EdgeInsets chromeOverGrid;
+
+  /// The room the grid leaves over its first row, for a host's header
+  /// floating over it: the rows scroll through it, under the header. Name
+  /// the header in [chromeOverGrid] too.
+  final double topInset;
 
   /// Whether the host's page holding the picker is active and uncovered.
   final bool active;
@@ -693,7 +699,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       swipeSelects: widget.swipeSelects,
       viewerOpen: _viewerOpen,
       active: widget.active,
-      leading: banners,
+      leading: _underHeader(banners),
       press: widget.press,
     );
     return ColoredBox(
@@ -735,6 +741,19 @@ class LibraryPickerState extends State<LibraryPicker> {
       ),
     );
   }
+
+  // What leads the grid: the room for a header floating over it, then the
+  // banners.
+  Widget? _underHeader(Widget? banners) => widget.topInset == 0
+      ? banners
+      : Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(height: widget.topInset),
+            ?banners,
+          ],
+        );
 
   Widget _state(BuildContext context, LibraryPickerStatus status) =>
       widget.statusBuilder?.call(context, status) ??

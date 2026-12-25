@@ -505,4 +505,22 @@ void main() {
       }
     }
   });
+
+  testWidgets('with a top inset the first row starts under it, and the rows '
+      'scroll through it', (tester) async {
+    final harness = PickerHarness();
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await harness.pump(tester, controller: controller);
+    final flush = tester.getRect(cell(0)).top;
+    await tester.pumpWidget(const SizedBox());
+    final inset = PickerHarness();
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await inset.pump(tester, controller: scroll, topInset: 68);
+    expect(tester.getRect(cell(0)).top, flush + 68);
+    scroll.jumpTo(68);
+    await tester.pump();
+    expect(tester.getRect(cell(0)).top, flush);
+  });
 }

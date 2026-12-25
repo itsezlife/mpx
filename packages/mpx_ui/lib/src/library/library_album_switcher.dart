@@ -95,7 +95,7 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
   PresentedMenu? _present(Rect anchor, {required bool held}) {
     final present = widget.presentMenu;
     if (present == null || _presented != null) return null;
-    final shown = _presented = present(
+    final shown = present(
       context,
       LibraryAlbumMenu(
         anchor: anchor,
@@ -108,9 +108,12 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
         },
       ),
     );
+    setState(() => _presented = shown);
     unawaited(
       shown.closed.then((_) {
-        if (identical(_presented, shown)) _presented = null;
+        if (!identical(_presented, shown)) return;
+        _presented = null;
+        if (mounted) setState(() {});
       }),
     );
     return shown;
@@ -152,45 +155,49 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
           onTap: _tap,
           color: tokens.pressed,
           radius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    labels.titleOf(selected),
-                    style: tokens.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+          child: Opacity(
+            // `$IOS`: the title is dimmed while its list is up.
+            opacity: _ios && _presented != null ? 0.5 : 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      labels.titleOf(selected),
+                      style: tokens.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                ),
-                // `$Android`: the drop-down triangle, a 10 x 5 filled arrow in a
-                // 24 box, right after the title. `$IOS`: a chevron 5 after it,
-                // at 40% of the title's colour.
-                if (_ios)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 5),
-                    child: Opacity(
-                      opacity: 0.4,
-                      child: CustomPaint(
-                        key: const ValueKey('mpx-album-arrow'),
-                        size: const Size(10, 6),
-                        painter: _Chevron(
-                          tokens.title.color ?? const Color(0xFFFFFFFF),
+                  // `$Android`: the drop-down triangle, a 10 x 5 filled arrow in a
+                  // 24 box, right after the title. `$IOS`: a 14 x 8 chevron in
+                  // a 24 box 1 after it, at 40% of the title's colour.
+                  if (_ios)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 1),
+                      child: Opacity(
+                        opacity: 0.4,
+                        child: CustomPaint(
+                          key: const ValueKey('mpx-album-arrow'),
+                          size: const Size.square(24),
+                          painter: _Chevron(
+                            tokens.title.color ?? const Color(0xFFFFFFFF),
+                          ),
                         ),
                       ),
+                    )
+                  else
+                    CustomPaint(
+                      key: const ValueKey('mpx-album-arrow'),
+                      size: const Size.square(24),
+                      painter: _DropTriangle(
+                        tokens.title.color ?? const Color(0xFFFFFFFF),
+                      ),
                     ),
-                  )
-                else
-                  CustomPaint(
-                    key: const ValueKey('mpx-album-arrow'),
-                    size: const Size.square(24),
-                    painter: _DropTriangle(
-                      tokens.title.color ?? const Color(0xFFFFFFFF),
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -396,10 +403,11 @@ class _Chevron extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawPath(
+    // Stroked 1.8 wide, so 14 x 8 as drawn.
     Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..lineTo(size.width, 0),
+      ..moveTo(size.width / 2 - 6.1, size.height / 2 - 3.1)
+      ..lineTo(size.width / 2, size.height / 2 + 3.1)
+      ..lineTo(size.width / 2 + 6.1, size.height / 2 - 3.1),
     Paint()
       ..color = color
       ..style = PaintingStyle.stroke

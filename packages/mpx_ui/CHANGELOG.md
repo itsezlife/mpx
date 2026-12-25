@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `LibraryPicker.topInset`: the room over the grid's first row for a host's
+  header floating over it.
+- `LibraryAlbumSwitcher` on `$IOS`: a 14 x 8 chevron 1 after the title, the
+  title dimmed while its list is up.
 - `LibraryCheck`: the check with an order number, by a `LibraryCheckStyle`
   (`$Android`, `$IOS`) with its metrics and its `LibraryCheckMotion`: `sweep`
   (outline, disc inward, number) or `pop`. The grid's cells and the
