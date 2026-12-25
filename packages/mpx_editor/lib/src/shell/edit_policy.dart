@@ -6,6 +6,7 @@ import 'package:mpx_editor/src/policy/edit_tool.dart';
 import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/edit_scenario.dart';
 import 'package:mpx_editor/src/shell/edit_shortcut.dart';
+import 'package:mpx_editor/src/shell/edit_typing_policy.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// Where the user is offered undo and redo. The history is one either way.
@@ -30,6 +31,7 @@ enum EditUndoScope {
 /// | Keys | standard | standard | desktop | standard |
 /// | One tap away | presets, the last ones made | the same | ten colours | as Android |
 /// | All colours can be cancelled | no | no | yes | no |
+/// | Back while a text is typed | keeps it | keeps it | drops it | drops it |
 ///
 /// Only behaviour differs between them: what it looks like, and how the parts
 /// lie, is the skin's. An engine's own rules (gestures,
@@ -48,6 +50,7 @@ final class EditPolicy {
     this.colours = ColorPalette.standardPresets,
     this.recentColours = ColorPalette.standardRecents,
     this.cancelsColours = false,
+    this.typing = EditTypingPolicy.$Phone,
     this.turnedOn = const {},
     this.turnedOff = const {},
     this.video,
@@ -100,6 +103,7 @@ final class EditPolicy {
     colours: ColorPalette.desktopPresets,
     recentColours: [],
     cancelsColours: true,
+    typing: EditTypingPolicy.$Desktop,
   );
 
   /// A browser's behaviour, on a phone or a computer: which of the two it is
@@ -113,6 +117,7 @@ final class EditPolicy {
     undo: EditUndoScope.everywhere,
     asksOnToolCancel: {},
     asksOnClose: true,
+    typing: EditTypingPolicy.$Desktop,
   );
 
   /// The preset for [environment], which it carries.
@@ -160,6 +165,9 @@ final class EditPolicy {
   /// gives back the colour there was. Else what was picked last stays,
   /// whichever way they are closed.
   final bool cancelsColours;
+
+  /// What becomes of the text that is typed.
+  final EditTypingPolicy typing;
 
   /// The tools the host turns on beside the defaults.
   final Set<EditTool> turnedOn;
@@ -223,6 +231,7 @@ final class EditPolicy {
     List<EditColor>? colours,
     List<EditColor>? recentColours,
     bool? cancelsColours,
+    EditTypingPolicy? typing,
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
     VideoEditPolicy? Function()? video,
@@ -236,6 +245,7 @@ final class EditPolicy {
     colours: colours ?? this.colours,
     recentColours: recentColours ?? this.recentColours,
     cancelsColours: cancelsColours ?? this.cancelsColours,
+    typing: typing ?? this.typing,
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
     video: video == null ? this.video : video(),
@@ -260,6 +270,7 @@ final class EditPolicy {
       listEquals(other.colours, colours) &&
       listEquals(other.recentColours, recentColours) &&
       other.cancelsColours == cancelsColours &&
+      other.typing == typing &&
       setEquals(other.turnedOn, turnedOn) &&
       setEquals(other.turnedOff, turnedOff) &&
       other.video == video;
@@ -275,6 +286,7 @@ final class EditPolicy {
     Object.hashAll(colours),
     Object.hashAll(recentColours),
     cancelsColours,
+    typing,
     Object.hashAllUnordered(turnedOn),
     Object.hashAllUnordered(turnedOff),
     video,

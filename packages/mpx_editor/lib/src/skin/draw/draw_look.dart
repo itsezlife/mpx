@@ -366,6 +366,7 @@ final class EditorDrawLabels {
     this.size = 'Size',
     this.colour = 'Colour',
     this.clear = 'Clear drawing',
+    this.clearText = 'Clear',
     this.addShape = 'Add a shape',
     this.rectangle = 'Rectangle',
     this.ellipse = 'Circle',
@@ -434,6 +435,9 @@ final class EditorDrawLabels {
 
   /// Takes all strokes and shapes away.
   final String clear;
+
+  /// Takes the text that is typed away.
+  final String clearText;
 
   // --- Shapes ---
 
@@ -598,6 +602,7 @@ final class EditorDrawLabels {
     String? size,
     String? colour,
     String? clear,
+    String? clearText,
     String? addShape,
     String? rectangle,
     String? ellipse,
@@ -639,6 +644,7 @@ final class EditorDrawLabels {
     size: size ?? this.size,
     colour: colour ?? this.colour,
     clear: clear ?? this.clear,
+    clearText: clearText ?? this.clearText,
     addShape: addShape ?? this.addShape,
     rectangle: rectangle ?? this.rectangle,
     ellipse: ellipse ?? this.ellipse,

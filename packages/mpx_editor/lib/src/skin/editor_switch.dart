@@ -26,6 +26,7 @@ class EditorSwitch extends StatefulWidget {
     required this.id,
     required this.motion,
     required this.child,
+    this.calm = Duration.zero,
     super.key,
   });
 
@@ -38,17 +39,27 @@ class EditorSwitch extends StatefulWidget {
   /// The controls of [id].
   final Widget child;
 
+  /// How long what came takes no pointer, also where nothing moves. For
+  /// controls that lie under the last ones and do something else: the rest of a
+  /// burst of taps was not for them.
+  final Duration calm;
+
   @override
   State<EditorSwitch> createState() => _EditorSwitchState();
 }
 
 class _EditorSwitchState extends State<EditorSwitch>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   // How much of what is seen is there.
   late final AnimationController _there = AnimationController(
     vsync: this,
     value: 1,
   )..addStatusListener(_onStatus);
+  // Its time is not for the eye: it is not shorter for who wants no motion.
+  late final AnimationController _calms = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  );
   late Object _seen = widget.id;
   // As it was last built while it was wanted.
   late Widget _child = widget.child;
@@ -70,6 +81,7 @@ class _EditorSwitchState extends State<EditorSwitch>
   @override
   void dispose() {
     _there.dispose();
+    _calms.dispose();
     super.dispose();
   }
 
@@ -93,6 +105,10 @@ class _EditorSwitchState extends State<EditorSwitch>
   }
 
   void _change() {
+    if (widget.calm > Duration.zero) {
+      _calms.duration = widget.calm;
+      unawaited(_calms.forward(from: 0));
+    }
     _seen = widget.id;
     _child = widget.child;
     _gone = widget.motion.arriving;
@@ -117,13 +133,13 @@ class _EditorSwitchState extends State<EditorSwitch>
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _there,
+    animation: Listenable.merge([_there, _calms]),
     child: KeyedSubtree(key: ValueKey(_seen), child: _child),
     builder: (context, child) {
       final there = _there.value;
       final isLeaving = _there.status == AnimationStatus.reverse;
       return IgnorePointer(
-        ignoring: isLeaving,
+        ignoring: isLeaving || _calms.isAnimating,
         child: ExcludeFocus(
           excluding: isLeaving,
           child: ExcludeSemantics(

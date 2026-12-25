@@ -415,6 +415,17 @@ asset of an animated entity (held, below).
   text is measured, laid out and shown as one that says the hint
   (`EntitiesController.shown`), so the frame is around the hint and stays where
   it is when the same letters are typed.
+- **The keyboard has one measure.** The surface reads the insets, takes the
+  higher of the keyboard and the host's panel, and everything on a phone goes by
+  that value frame by frame: the open tool's bar stays and is covered, its
+  controls stand on the higher of the two, and `EditKeyboard` tells the panels.
+  Android's reference times its bars (320 ms) as it is told only the last height;
+  iOS binds them to the keyboard. Flutter is told each frame, so ours are bound on
+  both, and nothing races the keyboard. Clear and Done take the place of undo at
+  the top once half of the bar is covered, not when a text is typed: with a
+  keyboard on the desk, or closed by the system, the bar has what is needed.
+- **Clear takes a text away on iOS too**, where the reference has Cancel: one look
+  for both phones. `EditTypingPolicy` is the host's to change.
 - **A line without letters has no background**, a new last one neither: so do
   the phones and the desktop of the reference; only its web client covers it.
 - **The desktop's numbers follow its reference** (thinnest line, blur, the size of

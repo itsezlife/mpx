@@ -211,7 +211,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pumpAndSettle();
       final area = surface.canvas!.view.value!.area;
-      expect(area.bottom, 800 - 300 - 48 - 64);
+      expect(area.bottom, 800 - 300 - 64);
       expect(
         tester.getRect(find.byType(EditableText)).bottom,
         lessThan(area.bottom + 1),

@@ -19,6 +19,7 @@ import 'package:mpx_editor/src/shell/edit_popups.dart';
 import 'package:mpx_editor/src/shell/edit_slots.dart';
 import 'package:mpx_editor/src/shell/edit_surface_state.dart';
 import 'package:mpx_editor/src/shell/edit_switch_timing.dart';
+import 'package:mpx_editor/src/shell/edit_typing_policy.dart';
 import 'package:mpx_editor/src/shell/edit_video_controls.dart';
 import 'package:mpx_editor/src/surface/surface.dart';
 import 'package:mpx_editor/src/video/video.dart';
@@ -680,6 +681,22 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     return true;
   }
 
+  /// Is done with the text that is typed, as [EditPolicy.typing] says for
+  /// [event]. False when none is, so a burst of taps is one.
+  bool endTyping(EditTypingEvent event) {
+    if (!_mayCommand || !_isTypingText) return false;
+    final entities = session.entities;
+    switch (policy.typing.of(event)) {
+      case EditTypingAnswer.keeps:
+        entities.select(null);
+      case EditTypingAnswer.drops:
+        entities.cancelEdit();
+      case EditTypingAnswer.removes:
+        entities.remove();
+    }
+    return true;
+  }
+
   /// One level back, for the system's back and Escape: closes a popup, puts
   /// the eyedropper away, takes finishing back, closes the panel of a text,
   /// puts the colours away, takes back the choice of a shape to draw, ends what is selected or typed, ends the picking of an
@@ -699,7 +716,11 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
     if (!_isInTool || !_mayGo) return close();
     if (!value.isResting) return cancel();
     if (value.mode == EditMode.draw) {
-      if (session.paint.disarmShape() || session.entities.back()) return true;
+      if (session.paint.disarmShape() ||
+          endTyping(EditTypingEvent.back) ||
+          session.entities.back()) {
+        return true;
+      }
       if (session.paint.value.shape != null) {
         session.paint.releaseShape();
         return true;

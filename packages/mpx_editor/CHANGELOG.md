@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- On a phone the keyboard comes over the bar with Cancel, the tabs and Done,
+  which fades under it, and the look of the text stands right on the keyboard.
+  The bar rode on top of it. Undo and the rest at the top make way for Clear and
+  Done, and come back as the keyboard goes; the picture no longer jumps by their
+  height.
+- On phones the system's back keeps the text that is typed. It dropped it.
+  `EditPolicy.typing` (`EditTypingPolicy`) says what Clear, Done and back do;
+  `EditSurfaceController.endTyping` does it.
+- `EditKeyboard` tells a panel of your own whether the keyboard is up;
+  `EditSurfaceMetrics.covered` tells a layout how far. A skin of your own in
+  `EditSurfaceLayout$Narrow` with a tool that is typed in: show what ends the
+  typing over the picture, the tool's bar is under the keyboard.
+- `EditorDrawLabels.clearText`, `EditorMotion.drawTop`, and `EditorSwitch.calm`:
+  how long what came takes no press.
 - The frame around a new text is around its hint. It was as narrow as no
   letters, with the hint hanging out on both sides. A hint wraps, and stands on
   the side its language begins on, as a text that says it.

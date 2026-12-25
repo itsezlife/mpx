@@ -10,6 +10,7 @@ import 'package:mpx_editor/src/skin/draw/draw_size.dart';
 import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_switch.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_entry.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_policy.dart';
@@ -83,9 +84,12 @@ class EditorDrawOverlay extends StatelessWidget {
   }
 }
 
-/// Undo, redo, and a way to begin anew. Away while something is typed.
+/// Undo, redo, and a way to begin anew; Clear and Done in their place while
+/// the keyboard is there for a text.
 class _Top extends StatelessWidget {
   const _Top({required this.surface, required this.look});
+
+  static const Duration _calm = Duration(milliseconds: 400);
 
   final EditSurfaceController surface;
   final EditorLook look;
@@ -107,65 +111,83 @@ class _Top extends StatelessWidget {
           ),
           _ => (false, false),
         };
-        final isTyping = session.entities.value.phase is EntitiesPhase$Editing;
         final canClear =
             actions.section == EditorDrawSection.paint &&
             session.paint.value.paint != null;
+        final isTyping =
+            session.entities.value.phase is EntitiesPhase$Editing &&
+            EditKeyboard.isUpOf(context);
         return Align(
           alignment: Alignment.topCenter,
-          child: _Shown(
-            tokens: tokens,
-            isShown: !isTyping,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    tokens.topShade,
-                    tokens.topShade.withValues(alpha: 0),
-                  ],
-                ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [tokens.topShade, tokens.topShade.withValues(alpha: 0)],
               ),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  safe.left + 8,
-                  safe.top,
-                  safe.right + 8,
-                  0,
-                ),
-                child: SizedBox(
-                  height: EditorDrawOverlay.topExtent,
-                  child: Row(
-                    children: [
-                      _TopGlyph(
-                        glyph: glyphs.undo,
-                        label: labels.undo,
-                        tokens: tokens,
-                        onPressed: canUndo ? surface.undo : null,
-                      ),
-                      _TopGlyph(
-                        glyph: glyphs.redo,
-                        label: labels.redo,
-                        tokens: tokens,
-                        onPressed: canRedo ? surface.redo : null,
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: _Shown(
-                            tokens: tokens,
-                            isShown: canClear,
-                            child: EditorButton(
-                              label: draw.labels.clear,
-                              tokens: bars,
-                              onPressed: session.paint.clear,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                safe.left + 8,
+                safe.top,
+                safe.right + 8,
+                0,
+              ),
+              child: SizedBox(
+                height: EditorDrawOverlay.topExtent,
+                child: EditorSwitch(
+                  id: isTyping,
+                  motion: look.motion.drawTop,
+                  // Undo lies under Clear, and clearing all under Done.
+                  calm: _calm,
+                  child: isTyping
+                      ? Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final (label, event) in [
+                              (draw.labels.clearText, EditTypingEvent.clear),
+                              (labels.done, EditTypingEvent.done),
+                            ])
+                              Flexible(
+                                child: EditorButton(
+                                  label: label,
+                                  tokens: bars,
+                                  onPressed: () => surface.endTyping(event),
+                                ),
+                              ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            _TopGlyph(
+                              glyph: glyphs.undo,
+                              label: labels.undo,
+                              tokens: tokens,
+                              onPressed: canUndo ? surface.undo : null,
                             ),
-                          ),
+                            _TopGlyph(
+                              glyph: glyphs.redo,
+                              label: labels.redo,
+                              tokens: tokens,
+                              onPressed: canRedo ? surface.redo : null,
+                            ),
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: _Shown(
+                                  tokens: tokens,
+                                  isShown: canClear,
+                                  child: EditorButton(
+                                    label: draw.labels.clear,
+                                    tokens: bars,
+                                    onPressed: session.paint.clear,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),

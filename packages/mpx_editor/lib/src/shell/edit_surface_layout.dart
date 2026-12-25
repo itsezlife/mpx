@@ -60,7 +60,8 @@ final class EditSurfaceMetrics {
   /// What the device's edges take.
   final EdgeInsets safe;
 
-  /// How much of the bottom the on-screen keyboard covers.
+  /// How much of the bottom the on-screen keyboard covers, or the host's
+  /// panel in its place, at this moment of its way.
   final double keyboard;
 
   /// The height of the row of tools and of the open tool's bar.
@@ -78,6 +79,11 @@ final class EditSurfaceMetrics {
   /// Whether the bars around the picture belong to what is open: outside of
   /// the tools, and in the tool the surface rests in.
   final bool hasBars;
+
+  /// How much of the [bar] at the bottom is under the [keyboard], from 0 to 1.
+  double get covered => bar <= 0
+      ? (keyboard > safe.bottom ? 1 : 0)
+      : ((keyboard - safe.bottom) / bar).clamp(0, 1);
 
   /// Kept free around the picture outside of the tools, where the surface
   /// takes the place of something that shows it there. The bars may lie over
@@ -160,7 +166,9 @@ final class EditSurfaceRegions {
 
 /// The layout of a phone: the picture over the whole surface, the host's bar
 /// at the top, the rest at the bottom. The open tool's bar takes the place of
-/// the row of tools, its controls stand on it, and the keyboard lifts both.
+/// the row of tools and its controls stand on it. The keyboard comes over that
+/// bar, which fades under it, and lifts the controls from there: a tool that is
+/// typed in shows what leaves the typing where it is seen ([EditKeyboard]).
 final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
   /// Creates the layout.
   const EditSurfaceLayout$Narrow();
@@ -174,15 +182,16 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
             top: safe.top + metrics.top,
             bottom: safe.bottom + bar + metrics.bottom,
           )
-        : EdgeInsets.only(top: safe.top, bottom: _floor(metrics) + bar);
+        : EdgeInsets.only(top: safe.top, bottom: _floor(metrics));
     return covered +
         EdgeInsets.only(bottom: panel.extent) +
         panel.margin +
         EdgeInsets.only(left: safe.left, right: safe.right);
   }
 
+  // What the controls stand on: the bar, or the keyboard over it.
   double _floor(EditSurfaceMetrics metrics) =>
-      math.max(metrics.safe.bottom, metrics.keyboard);
+      math.max(metrics.safe.bottom + metrics.bar, metrics.keyboard);
 
   @override
   Widget build(
@@ -204,7 +213,7 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
             right: safe.right,
             bottom: metrics.hasBars
                 ? safe.bottom + bar + metrics.bottom
-                : _floor(metrics) + bar,
+                : _floor(metrics),
             height: controlsExtent,
             child: EditComing(
               share: open,
@@ -249,17 +258,59 @@ final class EditSurfaceLayout$Narrow extends EditSurfaceLayout {
           Positioned(
             left: 0,
             right: 0,
-            bottom: metrics.keyboard > safe.bottom ? metrics.keyboard : 0,
-            height: bar + (metrics.keyboard > safe.bottom ? 0 : safe.bottom),
+            bottom: 0,
+            height: bar + safe.bottom,
             child: EditComing(
               share: open,
               from: const Offset(0, 0.5),
-              child: modeBar,
+              child: _Covered(share: metrics.covered, child: modeBar),
             ),
           ),
       ],
     );
   }
+}
+
+/// Fades [child] as the keyboard comes over it.
+class _Covered extends StatelessWidget {
+  const _Covered({required this.share, required this.child});
+
+  final double share;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: share > 0,
+    child: ExcludeFocus(
+      excluding: share > 0,
+      child: ExcludeSemantics(
+        excluding: share > 0,
+        child: Opacity(opacity: 1 - share, child: child),
+      ),
+    ),
+  );
+}
+
+/// How much of the bar at the bottom is under the on-screen keyboard, or under
+/// the host's panel in its place, for what is built inside of an
+/// `EditSurface`. It is the surface's own measure, frame by frame: a control
+/// that goes by it needs neither the insets nor a motion of its own.
+class EditKeyboard extends InheritedWidget {
+  /// Tells [child] of [covered].
+  const EditKeyboard({required this.covered, required super.child, super.key});
+
+  /// From 0 to 1.
+  final double covered;
+
+  /// Whether it is there, half way or more; false without a surface.
+  static bool isUpOf(BuildContext context) =>
+      (context.dependOnInheritedWidgetOfExactType<EditKeyboard>()?.covered ??
+          0) >=
+      0.5;
+
+  @override
+  bool updateShouldNotify(EditKeyboard oldWidget) =>
+      oldWidget.covered != covered;
 }
 
 /// A region that comes in from beside its place and fades, for a layout. All

@@ -355,82 +355,85 @@ class _SurfaceState extends State<_Surface>
       final isEditing = _surface.session.value is EditSessionState$Editing;
       final isOpen = panel != null && !state.isHome;
 
-      final content = Stack(
-        fit: StackFit.expand,
-        children: [
-          // The bars stay in reach while the item opens, to close it; the
-          // tools refuse.
-          layout.build(
-            context,
-            metrics,
-            EditSurfaceRegions(
-              bars: _surface.bars,
-              open: _surface.panel,
-              canvas: AbsorbPointer(
-                key: _canvasKey,
-                absorbing: !state.isResting || !isEditing,
-                child: _Picture(
-                  surface: _surface,
-                  background: background,
-                  padding: layout.paddingOf(metrics),
-                  resting: _surface.isBetweenTools
-                      ? layout.betweenOf(metricsOf(null))
-                      : layout.paddingOf(metricsOf(null)),
-                  overlay: panel?.buildOverlay(context, _surface),
-                  qualityPreview: widget.qualityPreview,
-                  skin: skin,
+      final content = EditKeyboard(
+        covered: metrics.covered,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // The bars stay in reach while the item opens, to close it; the
+            // tools refuse.
+            layout.build(
+              context,
+              metrics,
+              EditSurfaceRegions(
+                bars: _surface.bars,
+                open: _surface.panel,
+                canvas: AbsorbPointer(
+                  key: _canvasKey,
+                  absorbing: !state.isResting || !isEditing,
+                  child: _Picture(
+                    surface: _surface,
+                    background: background,
+                    padding: layout.paddingOf(metrics),
+                    resting: _surface.isBetweenTools
+                        ? layout.betweenOf(metricsOf(null))
+                        : layout.paddingOf(metricsOf(null)),
+                    overlay: panel?.buildOverlay(context, _surface),
+                    qualityPreview: widget.qualityPreview,
+                    skin: skin,
+                  ),
                 ),
+                top: switch (slots.top) {
+                  final slot? => Focus(
+                    key: _topKey,
+                    focusNode: _slots,
+                    child: slot.builder(context, _surface),
+                  ),
+                  null => null,
+                },
+                bottom: switch (slots.bottom) {
+                  final slot? => Focus(
+                    key: _bottomKey,
+                    focusNode: _bottomSlot,
+                    child: slot.builder(context, _surface),
+                  ),
+                  null => null,
+                },
+                toolRow: skin.buildToolRow(context, _surface),
+                pageRow: widget.toolRow,
+                modeBar: isOpen
+                    ? skin.buildModeBar(
+                        context,
+                        _surface,
+                        panel.buildActions(context, _surface),
+                      )
+                    : null,
+                controls: panel?.buildControls(context, _surface),
+                ends: widget.toolRow == null
+                    ? skin.buildEnds(context, _surface)
+                    : null,
+                isInReach:
+                    state.phase == EditSurfacePhase.leaving &&
+                    _surface.timing.isInterruptible,
               ),
-              top: switch (slots.top) {
-                final slot? => Focus(
-                  key: _topKey,
-                  focusNode: _slots,
-                  child: slot.builder(context, _surface),
-                ),
-                null => null,
-              },
-              bottom: switch (slots.bottom) {
-                final slot? => Focus(
-                  key: _bottomKey,
-                  focusNode: _bottomSlot,
-                  child: slot.builder(context, _surface),
-                ),
-                null => null,
-              },
-              toolRow: skin.buildToolRow(context, _surface),
-              pageRow: widget.toolRow,
-              modeBar: isOpen
-                  ? skin.buildModeBar(
-                      context,
-                      _surface,
-                      panel.buildActions(context, _surface),
-                    )
-                  : null,
-              controls: panel?.buildControls(context, _surface),
-              ends: widget.toolRow == null
-                  ? skin.buildEnds(context, _surface)
-                  : null,
-              isInReach:
-                  state.phase == EditSurfacePhase.leaving &&
-                  _surface.timing.isInterruptible,
             ),
-          ),
-          if (slots.textPanel case final textPanel?)
-            Builder(builder: textPanel.build),
-          if (!isEditing)
-            switch (skin.buildCover(context, _surface)) {
-              final cover
-                  when widget.coverDelay > Duration.zero &&
-                      _surface.session.value is EditSessionState$Finishing =>
-                _LateCover(delay: widget.coverDelay, cover: cover),
-              final cover => cover,
-            },
-          _NoticeHost(
-            surface: _surface,
-            skin: skin,
-            padding: layout.noticeOf(metrics),
-          ),
-        ],
+            if (slots.textPanel case final textPanel?)
+              Builder(builder: textPanel.build),
+            if (!isEditing)
+              switch (skin.buildCover(context, _surface)) {
+                final cover
+                    when widget.coverDelay > Duration.zero &&
+                        _surface.session.value is EditSessionState$Finishing =>
+                  _LateCover(delay: widget.coverDelay, cover: cover),
+                final cover => cover,
+              },
+            _NoticeHost(
+              surface: _surface,
+              skin: skin,
+              padding: layout.noticeOf(metrics),
+            ),
+          ],
+        ),
       );
       return Stack(
         fit: StackFit.expand,

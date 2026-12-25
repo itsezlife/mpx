@@ -21,4 +21,5 @@ export 'edit_surface_layout_window.dart';
 export 'edit_surface_state.dart';
 export 'edit_switch_timing.dart';
 export 'edit_text_panel.dart';
+export 'edit_typing_policy.dart';
 export 'edit_video_controls.dart';

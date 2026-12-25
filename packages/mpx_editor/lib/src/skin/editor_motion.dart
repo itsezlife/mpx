@@ -36,6 +36,18 @@ final class EditorMotion {
         scale: 0.9,
       ),
     ),
+    this.drawTop = const EditorSwitchMotion(
+      leaving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 90),
+        curve: Curves.easeIn,
+        shift: -16,
+      ),
+      arriving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 250),
+        curve: Curves.easeOutQuint,
+        shift: -16,
+      ),
+    ),
     this.glyph = const EditorSwitchMotion(
       leaving: EditorSwitchLeg(
         duration: Duration(milliseconds: 75),
@@ -131,6 +143,10 @@ final class EditorMotion {
   /// each other in their bar.
   final EditorSwitchMotion drawRow;
 
+  /// Undo and the rest over a drawing, and what ends the typing of a text in
+  /// their place.
+  final EditorSwitchMotion drawTop;
+
   /// The sign of a drawing's button that is another one now.
   final EditorSwitchMotion glyph;
 
@@ -170,6 +186,7 @@ final class EditorMotion {
     Duration? choice,
     Curve? choiceCurve,
     EditorSwitchMotion? drawRow,
+    EditorSwitchMotion? drawTop,
     EditorSwitchMotion? glyph,
     EditorSwitchMotion? videoStage,
     Duration? loopTurn,
@@ -191,6 +208,7 @@ final class EditorMotion {
     choice: choice ?? this.choice,
     choiceCurve: choiceCurve ?? this.choiceCurve,
     drawRow: drawRow ?? this.drawRow,
+    drawTop: drawTop ?? this.drawTop,
     glyph: glyph ?? this.glyph,
     videoStage: videoStage ?? this.videoStage,
     loopTurn: loopTurn ?? this.loopTurn,
