@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A surface that does not loop (`AssetProfile.loop` false) and takes over an
+  entry another surface looped goes on from the frame on show, plays that pass
+  to its end and holds its rest frame. `AssetPlaybackContract` checks it.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

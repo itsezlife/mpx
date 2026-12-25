@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A paint that does not loop, after ones that did, plays the pass under way to
+  its end and then holds. It used to hold at once, jumping to the rest frame.
 - The macOS and iOS library is linked with room to rewrite its install name
   (`-headerpad_max_install_names`). Before this, the Flutter tool's
   `install_name_tool` failed when the app's build folder had a long path.

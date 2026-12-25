@@ -119,6 +119,8 @@ final class VideoAnimationPaintable extends AssetPaintable {
   // The time of the last advancePlayback: a paint at the same time comes from
   // a surface that composites.
   Duration? _advancedAt;
+  // How many passes of the lease were painted looping.
+  int _looped = 0;
   bool _holding = false;
   bool _failed = false;
   bool _disposed = false;
@@ -254,6 +256,7 @@ final class VideoAnimationPaintable extends AssetPaintable {
 
   void _beginPass() {
     _holding = false;
+    _looped = 0;
     _played = Duration.zero;
     _lastTime = null;
     // A new lease rewinds the clip: the pass starts at its first frame.
@@ -340,7 +343,11 @@ final class VideoAnimationPaintable extends AssetPaintable {
     _position = lease.passPosition;
     // The seek's frame drawn: the cover goes now, not at the next read.
     _keepsCover();
-    if (!context.loop && lease.isPassComplete) {
+    // What looped is over: the pass under way is what may end. A new lease or
+    // a seek counts from zero again.
+    final passes = lease.passesPlayed;
+    if (context.loop || passes < _looped) _looped = passes;
+    if (!context.loop && passes > _looped) {
       _holding = true;
       if (context.restFrame == AssetRestFrame.last) {
         lease.hold();

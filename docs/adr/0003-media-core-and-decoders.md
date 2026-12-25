@@ -112,6 +112,15 @@ then forward to it on the decoder's side, its time standing still until that
 frame is decoded. `holdPlayback` stops an entry on its frame while something
 else plays the content; `pictureSizeOf` gives the content's proportion.
 
+A surface may take content over from one that loops it and let it come to
+rest (a picture handed back from an open picker to the row it came from).
+There is no call for it: the new surface attaches the same spec with
+`AssetProfile.loop` false before the loop detaches. The entry is one playback,
+so the picture goes on from its frame, plays the pass under way to its end and
+holds the rest frame. The pass that ends is the one under way, not the first
+one since the entry began to play (`AssetPlaybackContract` checks this).
+Rejected: a frame index on the binding for the surface to stop at by itself.
+
 Rejected: a second entry at the viewer's size that takes the thumbnail's
 phase. A forward-only decoder has to decode its way to the phase, so the copy
 showed its first frame or jumped back while it caught up.

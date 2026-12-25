@@ -58,7 +58,9 @@ import 'package:mpx_lottie/src/renderer/lottie_source.dart';
 /// A paint that does not loop plays the animation once. When the last frame's
 /// time is over it holds the rest frame (`AssetPaintContext.restFrame`), asks
 /// for nothing and says so ([isHolding]); [restart], or a paint that loops,
-/// plays another pass from the first frame. [rewind] does so whatever the
+/// plays another pass from the first frame. A paint that does not loop after
+/// ones that did ends the pass under way, not a new one, nor at once. [rewind]
+/// starts a pass whatever the
 /// pass is at: a surface that plays its own pass (a content preview).
 ///
 /// ## Failure
@@ -117,6 +119,8 @@ final class LottieAnimationPaintable extends AssetPaintable {
   // The time of the last advancePlayback: a paint at the same time comes from
   // a surface that composites.
   Duration? _advancedAt;
+  // Where the pass under way begins, in frames played: past those looped.
+  int _passFrom = 0;
   bool _holding = false;
   bool _failed = false;
   bool _disposed = false;
@@ -183,6 +187,7 @@ final class LottieAnimationPaintable extends AssetPaintable {
   void _beginPass() {
     _holding = false;
     _played = Duration.zero;
+    _passFrom = 0;
     _lastTime = null;
   }
 
@@ -249,9 +254,14 @@ final class LottieAnimationPaintable extends AssetPaintable {
       final step = context.time - last;
       if (!step.isNegative && step <= resumeGap) _played += step;
     }
-    final index = _played.inMicroseconds * _info.frameRate ~/ 1000000;
+    final played = _played.inMicroseconds * _info.frameRate ~/ 1000000;
     final step = context.frameStepFor(_info.frameRate);
-    if (context.loop) return _onStep((index % count + 1) % count, step);
+    if (context.loop) {
+      final index = played % count;
+      _passFrom = played - index;
+      return _onStep((index + 1) % count, step);
+    }
+    final index = played - _passFrom;
     if (index >= count) {
       _holding = true;
       return _restFrame(context.restFrame);

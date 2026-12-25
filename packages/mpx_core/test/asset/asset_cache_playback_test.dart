@@ -416,6 +416,68 @@ void main() {
     });
   });
 
+  group('a surface that takes over from a loop', () {
+    // Three frames of 40 ms, playing for a looping binding.
+    (AssetBinding, FakeAssetPaintable) loop() {
+      final binding = scope.attach(_key, _large, _plays);
+      final paintable = producer.last.advance(
+        AssetStage.full,
+        tier: AssetTier.animated,
+        frames: [_ms(40), _ms(40), _ms(40)],
+      );
+      return (binding, paintable);
+    }
+
+    void frame(AssetBinding binding, int ms) {
+      ticks.tick(_ms(ms));
+      final recorder = PictureRecorder();
+      binding.paint(Canvas(recorder), const Rect.fromLTWH(0, 0, 10, 10));
+      recorder.endRecording().dispose();
+    }
+
+    test('goes on from its frame, plays the pass out and ends at rest', () {
+      final (looping, paintable) = loop();
+      for (var ms = 0; ms <= 280; ms += 20) {
+        frame(looping, ms);
+      }
+      // The third pass, 40 ms in.
+      expect(paintable.frameShown, 1);
+
+      final resting = scope.attach(
+        _key,
+        _large,
+        const AssetProfile(animate: true, loop: false),
+      );
+      looping.detach();
+      expect(paintable.rewinds + paintable.restarts, 0);
+      frame(resting, 300);
+      expect(paintable.frameShown, 1, reason: 'no step at the hand-over');
+      expect(resting.playback, AssetPlayback.playing);
+
+      frame(resting, 320);
+      expect(paintable.frameShown, 2);
+      frame(resting, 360);
+      expect(paintable.frameShown, 0);
+      ticks.tick(_ms(380));
+      expect(resting.playback, AssetPlayback.ended);
+      expect(ticks.isRunning, isFalse, reason: 'at rest it costs no ticks');
+    });
+
+    test('waits for a loop that is still painted', () {
+      final (looping, paintable) = loop();
+      final resting = scope.attach(
+        _key,
+        _large,
+        const AssetProfile(animate: true, loop: false),
+      );
+      for (var ms = 0; ms <= 400; ms += 20) {
+        frame(looping, ms);
+      }
+      expect(paintable.isHolding, isFalse);
+      expect(resting.playback, AssetPlayback.playing);
+    });
+  });
+
   group('position and seek', () {
     test('read and move the playback of an entry, whoever binds it', () {
       final binding = scope.attach(_key, _large, _plays);

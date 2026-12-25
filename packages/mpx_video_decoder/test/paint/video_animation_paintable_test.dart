@@ -851,6 +851,26 @@ void main() {
     });
 
     test(
+      'not looping any more, it plays the pass under way out and holds',
+      () async {
+        final p = paintable();
+        addTearDown(p.dispose);
+        // A clip of 100 ms: two passes and 60 ms of the third.
+        for (var ms = 0; ms <= 260; ms += 20) {
+          await paintAt(p, ms);
+        }
+        expect(p.isHolding, isFalse);
+
+        await paintAt(p, 280, loop: false);
+        expect(p.isHolding, isFalse, reason: '80 ms of 100');
+        for (var ms = 300; ms <= 360; ms += 20) {
+          await paintAt(p, ms, loop: false);
+        }
+        expect(p.isHolding, isTrue);
+      },
+    );
+
+    test(
       'a pass that does not loop holds the rest frame, and restarts',
       () async {
         final p = paintable();

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A paint that does not loop, after ones that did, plays the pass under way to
+  its end and then holds. It used to hold at once, jumping to the rest frame.
+  A frame lease says how many passes were played (`passesPlayed`, in place of
+  `isPassComplete`).
 - iOS plays VP9 WebM (stickers with alpha). The recipe's iOS libvpx step
   installed headers and no library, so FFmpeg's configure dropped
   libvpx-vp9 with a warning and the wrapper refused every VP9 clip as

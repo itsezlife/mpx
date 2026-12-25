@@ -119,10 +119,10 @@ final class VideoFrameLease {
   /// Whether the lease ended.
   bool get isReleased => _released;
 
-  /// Whether the clip has played to its end once, in clip time: a pass that
-  /// does not loop is over. False while the length is unknown (a container
-  /// that declares no duration, before the stream first ends).
-  bool get isPassComplete => _player.isPassComplete;
+  /// How many times the clip has played to its end, in clip time. Zero while
+  /// the length is unknown (a container that declares no duration, before the
+  /// stream first ends).
+  int get passesPlayed => _player.passesPlayed;
 
   /// How far into its pass the clip's time is.
   Duration get passPosition => _player.passPosition;
@@ -1303,10 +1303,11 @@ final class _ClipPlayer implements VideoFrameSource {
   Duration _lastPts = Duration.zero;
   int _framesInPass = 0;
 
-  bool get isPassComplete {
-    final length = _passLength;
-    return length != null && _clipTime - _origin >= length;
-  }
+  int get passesPlayed => switch (_passLength) {
+    final length? when length > Duration.zero =>
+      (_clipTime - _origin).inMicroseconds ~/ length.inMicroseconds,
+    _ => 0,
+  };
 
   // The clip time at which the pass that is playing began: zero, or where a
   // seek put it.
