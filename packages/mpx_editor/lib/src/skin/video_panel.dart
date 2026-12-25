@@ -31,7 +31,7 @@ class EditorVideoPanel extends EditModePanel {
 
   @override
   Widget? buildOverlay(BuildContext context, EditSurfaceController surface) =>
-      _isWindow(surface) && surface.session.video != null
+      surface.session.video != null
       ? EditorWindowVideoPicture(surface: surface, look: look)
       : null;
 

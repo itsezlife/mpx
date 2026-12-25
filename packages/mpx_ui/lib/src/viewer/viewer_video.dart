@@ -397,7 +397,7 @@ class ViewerVideoControls extends StatefulWidget {
 
   /// How the host holds the video still for the moment; null while it does
   /// not. The button in the centre is as before the hold, or fades away with
-  /// [ViewerVideoHold.hidesPlay], and a tap on it does nothing.
+  /// [ViewerVideoHold.hidesPlay] or [ViewerVideoHold.isBusy], and a tap on it does nothing.
   final ViewerVideoHold? hold;
 
   /// The play button's icon in both states, built with the play state; it
@@ -642,7 +642,10 @@ class ViewerVideoControlsState extends State<ViewerVideoControls>
 
   bool _isPlaying(PlayerState state) => widget.hold?.isPlaying ?? state.playing;
 
-  bool get _hasPlay => !(widget.hold?.hidesPlay ?? false);
+  bool get _hasPlay => switch (widget.hold) {
+    ViewerVideoHold(:final hidesPlay, :final isBusy) => !hidesPlay && !isBusy,
+    null => true,
+  };
 
   // The play button, faded out by as much as another control takes the
   // centre: the one centre control is either the spinner or

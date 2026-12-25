@@ -5,6 +5,7 @@ import 'package:mpx_editor/src/session/session.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/surface/editor_press.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// Where the picture of [surface] lies in it, for what a window has over a
@@ -28,10 +29,12 @@ extension type EditorWindowVideoPlace(EditSurfaceController surface) {
       : surface.canvas?.view.value?.result;
 }
 
-/// Over a video's picture in a window: a click plays the video and pauses it
-/// (`VideoEditPolicy.clickSlop`), and a paused one has a sign in its middle.
+/// Over a video's picture: a paused video has a sign in its middle, and a
+/// spinner turns there while the picture in a chosen quality is on its way. In
+/// a window a click on the picture plays the video and pauses it
+/// (`VideoEditPolicy.clickSlop`); without one the sign itself is a button.
 ///
-/// It lets every pointer through, so the crop goes on under it.
+/// It lets every other pointer through, so the crop goes on under it.
 class EditorWindowVideoPicture extends StatefulWidget {
   /// Lies over the picture of [surface].
   const EditorWindowVideoPicture({
@@ -106,11 +109,13 @@ class _EditorWindowVideoPictureState extends State<EditorWindowVideoPicture> {
           final EditorLook(:labels) = widget.look;
           final isPlaying = _video.isPlaying;
           final isReady = _video.surface.state.value is VideoSurfaceState$Ready;
-          final badge = IgnorePointer(
-            child: Center(
-              child: isPlaying || !isReady ? null : _Badge(look: widget.look),
-            ),
-          );
+          final sign = switch (_video.value.phase) {
+            VideoEditPhase$ChoosingQuality(isWaiting: true) =>
+              const MediaStatusControl(status: MediaStatus.spinner()),
+            _ when isPlaying || !isReady => null,
+            _ => _Badge(look: widget.look),
+          };
+          final badge = IgnorePointer(child: Center(child: sign));
           return Stack(
             children: [
               Positioned.fromRect(
@@ -121,6 +126,14 @@ class _EditorWindowVideoPictureState extends State<EditorWindowVideoPicture> {
                         label: isPlaying ? labels.pause : labels.play,
                         onTap: _toggle,
                         child: badge,
+                      )
+                    : sign is _Badge
+                    ? Center(
+                        child: EditorPress(
+                          label: labels.play,
+                          onPressed: _toggle,
+                          child: sign,
+                        ),
                       )
                     : badge,
               ),

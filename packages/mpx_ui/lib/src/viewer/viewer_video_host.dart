@@ -1,8 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:mpx_ui/src/viewer/gallery_source.dart';
 
-/// The host holds a video still for a moment: a hand is on its timeline, or the
-/// user looks for a frame of it.
+/// The host holds a video still for a moment: a hand is on its timeline, the
+/// user looks for a frame of it, or a picture of it is being made.
 ///
 /// The viewer leaves its play button as it was before, and whatever plays or
 /// pauses the video by hand (the button, a click on the picture, a key) does
@@ -10,7 +10,11 @@ import 'package:mpx_ui/src/viewer/gallery_source.dart';
 @immutable
 final class ViewerVideoHold {
   /// Creates the hold.
-  const ViewerVideoHold({required this.isPlaying, this.hidesPlay = false});
+  const ViewerVideoHold({
+    required this.isPlaying,
+    this.hidesPlay = false,
+    this.isBusy = false,
+  });
 
   /// Whether the video plays on after it: the play button is as over one that
   /// plays, though the player stands still.
@@ -19,14 +23,19 @@ final class ViewerVideoHold {
   /// Whether the picture is free of the play button meanwhile.
   final bool hidesPlay;
 
+  /// Whether the host makes a picture of the video meanwhile: a spinner turns
+  /// in the play button's place.
+  final bool isBusy;
+
   @override
   bool operator ==(Object other) =>
       other is ViewerVideoHold &&
       other.isPlaying == isPlaying &&
-      other.hidesPlay == hidesPlay;
+      other.hidesPlay == hidesPlay &&
+      other.isBusy == isBusy;
 
   @override
-  int get hashCode => Object.hash(isPlaying, hidesPlay);
+  int get hashCode => Object.hash(isPlaying, hidesPlay, isBusy);
 }
 
 /// A host's hand on the videos a `MediaViewer` plays: an editor, whose

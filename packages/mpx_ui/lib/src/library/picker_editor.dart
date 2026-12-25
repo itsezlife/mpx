@@ -642,7 +642,10 @@ final class PickerEditor {
       onNotice: (notice) => _tellOf(key, notice),
       onSaved: (result) => _store(key, result),
       excerpts: excerpts,
-      editsOf: () => _editsOf(key),
+      editsOf: (session) => switch (_results.value[key]) {
+        final result? => _editsIn(result),
+        null => _untouched(session),
+      },
       open: (cancellation) async {
         await before;
         return videoOf!(
@@ -694,24 +697,34 @@ final class PickerEditor {
         onSaved: (result) => visit.made.addAll(result.files),
       );
 
-  PreparationEdits? _editsOf(MediaKey key) => switch (_results.value[key]) {
-    final result? => _editsIn(result),
-    null => null,
-  };
-
   // Null in a browser, which has no paths.
-  PreparationEdits? _editsIn(EditResult result) {
+  String? get _directory {
     final name = RecipeAssetId('excerpt');
     final path = files.pathOf(name);
-    if (path == null) return null;
-    return PreparationEdits(
+    return path?.substring(0, path.length - name.value.length - 1);
+  }
+
+  PreparationEdits? _editsIn(EditResult result) => switch (_directory) {
+    final directory? => PreparationEdits(
       recipe: result.recipe,
       settings: result.settings,
       overlay: result.overlay,
       motion: result.motion,
-      directory: path.substring(0, path.length - name.value.length - 1),
-    );
-  }
+      directory: directory,
+    ),
+    null => null,
+  };
+
+  // Of a video nothing was done to: it goes at the step it opens with.
+  PreparationEdits? _untouched(EditSession session) =>
+      switch ((_directory, session.recipe.value, session.video)) {
+        (final directory?, final recipe?, final video?) => PreparationEdits(
+          recipe: recipe,
+          settings: video.settingsOver(session.settings.value),
+          directory: directory,
+        ),
+        _ => null,
+      };
 
   Future<void> _deskEnds(MediaKey key) => Future.wait([
     for (final desk in _desks)

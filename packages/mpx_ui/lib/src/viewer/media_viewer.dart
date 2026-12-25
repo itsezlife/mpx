@@ -2058,6 +2058,7 @@ class MediaViewerState extends State<MediaViewer>
                 rules: _policy.loading,
                 presence: _spinnerShown,
                 suppressed: _pageStatusShows,
+                isBusy: _hold?.isBusy ?? false,
               ),
             // A video that failed says so over the controls, in the
             // middle, where the play button would be.

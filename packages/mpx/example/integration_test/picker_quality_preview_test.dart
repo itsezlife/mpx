@@ -442,15 +442,18 @@ void main() {
     session.undo();
     await page.wait(700);
 
-    // Playing: the numbers go on through the swap, round after round of the
-    // range, and back once the steps are closed.
-    page.video.openQuality();
+    // Playing it stands at once, and the excerpt that shows is played: round
+    // after round of the range, never the original in between.
     surface.seekTo(Duration.zero);
-    await page.wait(400);
     surface.play();
     await page.wait(300);
+    page.video.openQuality();
+    expect(surface.state.value.playing, isFalse);
     page.choose(1);
+    surface.seekTo(Duration.zero);
     final seen = await page.watch('the excerpt', () => page.isShown);
+    expect(surface.state.value.playing, isFalse);
+    page.video.togglePlay();
     final shown = Stopwatch()..start();
     var turns = 0;
     var last = surface.position;
@@ -497,7 +500,7 @@ void main() {
       );
       expect(jump.abs(), lessThanOrEqualTo(2));
     }
-    expect(surface.state.value.playing, isTrue);
+    expect(surface.state.value.playing, isFalse);
     await page.until('no file', () => page.filesHeld == 0);
     expect(page.enginesOfExcerpts, 0);
 

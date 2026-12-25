@@ -154,16 +154,18 @@ final class VideoEditPhase$Dragging extends VideoEditPhase {
 /// The quality steps are open.
 final class VideoEditPhase$ChoosingQuality extends VideoEditPhase {
   /// Creates the phase.
-  const VideoEditPhase$ChoosingQuality();
+  const VideoEditPhase$ChoosingQuality({this.isWaiting = false});
+
+  /// Whether the picture in the chosen quality is on its way: the video stands
+  /// until it is there, and does not play by hand.
+  final bool isWaiting;
 
   @override
-  bool operator ==(Object other) => other is VideoEditPhase$ChoosingQuality;
+  bool operator ==(Object other) =>
+      other is VideoEditPhase$ChoosingQuality && other.isWaiting == isWaiting;
 
   @override
-  int get hashCode => (VideoEditPhase$ChoosingQuality).hashCode;
-
-  @override
-  String toString() => 'choosingQuality';
+  int get hashCode => Object.hash(VideoEditPhase$ChoosingQuality, isWaiting);
 }
 
 /// The cover is being picked, with a `VideoCoverPicker`.

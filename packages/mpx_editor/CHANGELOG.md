@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- On phones the video stands as the quality steps open and as another one is
+  chosen, under a spinner, until its picture is there in that quality. The step
+  it has is shown at once, not only a new one. On Android it then waits to be
+  played, on iOS it plays by itself without a sound; it stands once the steps
+  close. It played on, and its picture seldom changed.
+- Once the chosen quality shows, the original does not come back in between.
+- `VideoPlaybackEvent.qualityChosen`, `qualityShown` and `qualityClosed`: that
+  behaviour, per platform. `VideoEditPhase$ChoosingQuality.isWaiting` says that
+  the picture is on its way, and `VideoEditController.togglePlay` does nothing
+  meanwhile. `VideoEditController.waitForQuality` is for a preview of your own.
+- A paused video on a phone has a play button in an editor of its own, not only
+  in a window.
 - On a phone the keyboard comes over the bar with Cancel, the tabs and Done,
   which fades under it, and the look of the text stands right on the keyboard.
   The bar rode on top of it. Undo and the rest at the top make way for Clear and

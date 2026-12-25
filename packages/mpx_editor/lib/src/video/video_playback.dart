@@ -15,6 +15,9 @@ import 'package:flutter/foundation.dart';
 /// | [VideoPlaybackEvent.trimmed] | pause | pause | resume | play |
 /// | [VideoPlaybackEvent.scrubbed] | resume | resume | resume | play |
 /// | [VideoPlaybackEvent.muted] | keep | play | keep | keep |
+/// | [VideoPlaybackEvent.qualityChosen] | pause | pause | keep | keep |
+/// | [VideoPlaybackEvent.qualityShown] | keep | play | keep | keep |
+/// | [VideoPlaybackEvent.qualityClosed] | pause | pause | keep | keep |
 /// | [isSilentInTools] | no | yes | no | yes |
 ///
 /// A video stands for as long as a handle is held or a cover is chosen, on
@@ -32,6 +35,8 @@ final class VideoPlayback {
     VideoPlaybackEvent.coverClosed: VideoPlaybackAnswer.pause,
     VideoPlaybackEvent.trimmed: VideoPlaybackAnswer.pause,
     VideoPlaybackEvent.scrubbed: VideoPlaybackAnswer.resume,
+    VideoPlaybackEvent.qualityChosen: VideoPlaybackAnswer.pause,
+    VideoPlaybackEvent.qualityClosed: VideoPlaybackAnswer.pause,
   });
 
   /// iOS's behaviour: a tool plays what is kept from its start, without a
@@ -43,6 +48,9 @@ final class VideoPlayback {
     VideoPlaybackEvent.trimmed: VideoPlaybackAnswer.pause,
     VideoPlaybackEvent.scrubbed: VideoPlaybackAnswer.resume,
     VideoPlaybackEvent.muted: VideoPlaybackAnswer.play,
+    VideoPlaybackEvent.qualityChosen: VideoPlaybackAnswer.pause,
+    VideoPlaybackEvent.qualityShown: VideoPlaybackAnswer.play,
+    VideoPlaybackEvent.qualityClosed: VideoPlaybackAnswer.pause,
   }, isSilentInTools: true);
 
   /// The behaviour in a window: it plays from the start on, until the user
@@ -75,7 +83,8 @@ final class VideoPlayback {
   /// What the video does; see [answerTo].
   final Map<VideoPlaybackEvent, VideoPlaybackAnswer> answers;
 
-  /// Whether the video has no sound while a tool is open. What is sent has it.
+  /// Whether the video has no sound while a tool or the quality steps are open.
+  /// What is sent has it.
   final bool isSilentInTools;
 
   /// What the video does at [event].
@@ -135,6 +144,15 @@ enum VideoPlaybackEvent {
 
   /// The sound was turned off.
   muted,
+
+  /// The quality steps were opened, or another one was chosen in them.
+  qualityChosen,
+
+  /// The picture is in the quality chosen there.
+  qualityShown,
+
+  /// The quality steps were closed.
+  qualityClosed,
 }
 
 /// What the video does at a [VideoPlaybackEvent].

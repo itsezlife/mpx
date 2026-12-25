@@ -40,7 +40,7 @@ final class SessionQualityPreview
     required VideoQualityPreview? Function(VideoEditController video) previewOf,
     required PreparationEdits? Function(EditResult result) editsOf,
     required ValueChanged<EditResult> onSaved,
-    this.quiet = const Duration(milliseconds: 400),
+    this.quiet = const Duration(milliseconds: 120),
   }) : _session = session,
        _editsOf = editsOf,
        _onSaved = onSaved {
@@ -159,7 +159,8 @@ final class SessionQualityPreview
         _isStale = true;
         return;
       }
-      if (_editsOf(result) case final edits?) preview.begin(edits);
+      final edits = _editsOf(result);
+      edits == null ? preview.stop() : preview.begin(edits);
     }
   }
 }

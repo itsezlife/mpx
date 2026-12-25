@@ -259,6 +259,8 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
       return false;
     }
     _phase = const VideoEditPhase$ChoosingQuality();
+    _applySound();
+    _answer(VideoPlaybackEvent.qualityChosen);
     _publish();
     return true;
   }
@@ -267,7 +269,22 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   void closeQuality() {
     if (_phase is! VideoEditPhase$ChoosingQuality) return;
     _phase = const VideoEditPhase$Idle();
+    _applySound();
     _publish();
+    _answer(VideoPlaybackEvent.qualityClosed);
+  }
+
+  /// Tells whether the picture in the chosen quality is on its way
+  /// ([VideoEditPhase$ChoosingQuality.isWaiting]); nothing while the steps are
+  /// closed. What makes that picture tells it.
+  void waitForQuality({required bool isWaiting}) {
+    if (_isDisposed) return;
+    if (_phase case VideoEditPhase$ChoosingQuality(
+      isWaiting: final was,
+    ) when was != isWaiting) {
+      _phase = VideoEditPhase$ChoosingQuality(isWaiting: isWaiting);
+      _publish();
+    }
   }
 
   /// Sends the video at [step], one of the offered, and remembers it. It
@@ -281,6 +298,9 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
       return;
     }
     _step = step;
+    if (_phase is VideoEditPhase$ChoosingQuality) {
+      _answer(VideoPlaybackEvent.qualityChosen);
+    }
     _publish();
     unawaited(_remember(step));
   }
@@ -412,10 +432,11 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     VideoEditPhase$ChoosingQuality() => surface.state.value.playing,
   };
 
-  /// Plays the video, or pauses it. Dropped while a handle is held or a cover
-  /// is picked.
+  /// Plays the video, or pauses it. Dropped while a handle is held, a cover is
+  /// picked or the picture in a chosen quality is on its way.
   void togglePlay() {
     if (!_isIdleOrChoosing) return;
+    if (_phase case VideoEditPhase$ChoosingQuality(isWaiting: true)) return;
     isPlaying ? surface.pause() : surface.play();
   }
 
@@ -446,7 +467,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   }
 
   void _applySound() => surface.setMuted(
-    muted: _isMuted || _isInTool && _playback.isSilentInTools,
+    muted:
+        _isMuted ||
+        _playback.isSilentInTools &&
+            (_isInTool || _phase is VideoEditPhase$ChoosingQuality),
   );
 
   void _answer(VideoPlaybackEvent event) {

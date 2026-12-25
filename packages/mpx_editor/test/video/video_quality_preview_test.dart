@@ -12,10 +12,11 @@ import 'video_driver.dart';
 /// players are the test's.
 final class _Driver {
   _Driver({
-    VideoEditPolicy policy = VideoEditPolicy.$Android,
+    VideoEditPolicy policy = _playingOn,
     Duration duration = const Duration(seconds: 60),
     VideoPart? part,
     this.isSlow = false,
+    bool isQuiet = true,
   }) : video = VideoDriver(policy: policy, duration: duration, part: part) {
     preview = VideoQualityPreview(
       video: video.tools,
@@ -25,6 +26,9 @@ final class _Driver {
       startTimer: video.timers.start,
     )..addListener(() => phases.add(preview.value));
     video.tools.openQuality();
+    // What the opened steps ask for has tests of its own.
+    if (isQuiet) preview.stop();
+    phases.clear();
   }
 
   final VideoDriver video;
@@ -128,6 +132,12 @@ final class _Driver {
   /// How far the picture shown is from the original's.
   Duration get gap => range.start + excerpt.position - original.position;
 }
+
+/// Android's steps over a video that plays on under them, as a host may have
+/// it.
+const VideoEditPolicy _playingOn = VideoEditPolicy(
+  playback: VideoPlayback.$Desktop,
+);
 
 const _ms = Duration(milliseconds: 1);
 const _s = Duration(seconds: 1);
@@ -290,8 +300,144 @@ void main() {
     final d = _Driver()..video.tools.closeQuality();
     d.choose();
     expect(d.preview.value, const QualityPreviewPhase$Idle());
+    // Once the steps open, it is seen.
     d.video.tools.openQuality();
-    expect(d.preview.value, const QualityPreviewPhase$Idle());
+    expect(d.preview.value, const QualityPreviewPhase$Chosen());
+    d.preview.dispose();
+  });
+
+  group('where the steps are opened and closed', () {
+    for (final (on, policy, playsItself) in [
+      ('Android', VideoEditPolicy.$Android, false),
+      ('iOS', VideoEditPolicy.$IOS, true),
+    ]) {
+      bool plays(_Driver d) => d.original.state.value.playing;
+      bool waits(_Driver d) => switch (d.video.value.phase) {
+        VideoEditPhase$ChoosingQuality(:final isWaiting) => isWaiting,
+        _ => false,
+      };
+
+      /// A minute that played as the steps were opened.
+      _Driver opened() {
+        final d = _Driver(policy: policy, isQuiet: false);
+        d.video.tools.closeQuality();
+        d.original
+          ..seekTo(_s * 10)
+          ..play();
+        expect(d.video.tools.openQuality(), isTrue);
+        return d;
+      }
+
+      test('$on: the video stands at once, the step it has is made, and it '
+          'does not play by hand before it shows', () async {
+        final d = opened();
+        expect(plays(d), isFalse);
+        expect(waits(d), isTrue);
+        expect(d.preview.value, const QualityPreviewPhase$Chosen());
+        d.begin();
+        d.video.tools.togglePlay();
+        expect(plays(d), isFalse);
+        await d.make();
+        d.video.tools.togglePlay();
+        expect(plays(d), isFalse);
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        expect(waits(d), isFalse);
+        expect(plays(d), playsItself);
+        expect(d.original.position, greaterThanOrEqualTo(_s * 10));
+        expect(d.original.position, lessThan(_s * 11));
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: another step stops it again, and closing them leaves the '
+          'original standing', () async {
+        final d = opened()..begin();
+        await d.make();
+        d.pass(_ms * 200);
+        if (!playsItself) d.video.tools.togglePlay();
+        d.pass(_s);
+        expect(plays(d), isTrue);
+        expect(d.excerpt.state.value.playing, isTrue);
+        d.choose(d.video.value.quality.step.index == 0 ? 1 : 0);
+        expect(plays(d), isFalse);
+        expect(waits(d), isTrue);
+        d.begin();
+        await d.make();
+        d.pass(_ms * 200);
+        expect(d.isShowing, isTrue);
+        d.video.tools.closeQuality();
+        expect(plays(d), isFalse);
+        expect(waits(d), isFalse);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: one that cannot be made gives the video back', () async {
+        final d = opened()..begin();
+        d.excerpts.last.fail();
+        await pumpEventQueue();
+        expect(waits(d), isFalse);
+        d.video.tools.togglePlay();
+        expect(plays(d), isTrue);
+        d.preview.dispose();
+      });
+
+      for (var seed = 0; seed < 10; seed++) {
+        test('$on: once it shows the original never comes back, however its '
+            'player starts, $seed', () async {
+          final random = math.Random(seed);
+          final d = opened()
+            ..startups = [
+              for (var i = 0; i < 40; i++) _ms * (20 + random.nextInt(700)),
+            ]
+            ..begin();
+          await d.make();
+          d.pass(_ms * 200);
+          expect(d.isShowing, isTrue);
+          d.phases.clear();
+          if (!playsItself) d.video.tools.togglePlay();
+          for (var i = 0; i < 4; i++) {
+            d.pass(_s * 4);
+            d.video.tools.togglePlay();
+            d.pass(_ms * 300);
+            expect(d.excerpt.state.value.playing, isFalse);
+            d.video.tools.togglePlay();
+          }
+          expect(d.phases, isEmpty);
+          d.preview.dispose();
+          await d.expectNothingHeld();
+        });
+      }
+    }
+
+    test(
+      'a step that sends the video as it is plays by itself on iOS alone',
+      () {
+        for (final (policy, plays) in [
+          (VideoEditPolicy.$Android, false),
+          (VideoEditPolicy.$IOS, true),
+        ]) {
+          final d = _Driver(policy: policy);
+          d.video.tools.describe(
+            const SourceVideo(
+              dimensions: MediaDimensions(1920, 1080),
+              duration: Duration(seconds: 60),
+              codec: SourceCodec.h264,
+              videoBitrate: 2000000,
+              frameRate: 25,
+            ),
+          );
+          d
+            ..choose()
+            ..choose(d.video.value.quality.steps.length - 1);
+          expect(d.video.value.output.compression.passthrough, isTrue);
+          expect(d.preview.value, const QualityPreviewPhase$Idle());
+          expect(d.original.state.value.playing, plays);
+          d.preview.dispose();
+        }
+      },
+    );
   });
 
   test('without a length it stays idle', () {
@@ -652,16 +798,25 @@ void main() {
       d.preview.dispose();
     });
 
-    test('is brought back when it falls behind', () async {
-      final d = await shown(playing: true);
-      d.phases.clear();
-      d.pass(_ms * 200);
-      d.excerpt.seekTo(Duration.zero);
-      d.pass(_s);
-      expect(d.phases.map(_nameOf), ['aiming', 'showing']);
-      expect(d.gap.abs(), lessThan(_ms * 60));
-      d.preview.dispose();
-    });
+    for (final (name, policy, phases) in [
+      ('in its place', _playingOn, <String>[]),
+      (
+        'under the original where the steps are always at hand',
+        VideoEditPolicy.$Desktop,
+        ['aiming', 'showing'],
+      ),
+    ]) {
+      test('is brought back when it falls behind, $name', () async {
+        final d = await shown(playing: true, policy: policy);
+        d.phases.clear();
+        d.pass(_ms * 200);
+        d.excerpt.seekTo(Duration.zero);
+        d.pass(_s);
+        expect(d.phases.map(_nameOf), phases);
+        expect(d.gap.abs(), lessThan(_ms * 60));
+        d.preview.dispose();
+      });
+    }
   });
 
   test('an excerpt that is made after all is not opened', () async {

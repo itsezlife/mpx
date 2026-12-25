@@ -214,6 +214,30 @@ void main() {
       expect(d.resultOf(_video), isNull);
     });
 
+    _test('its sign waits with the picture, and then plays it', (tester) async {
+      final (d, surface) = await open(tester);
+      final video = surface.session.video!;
+      final sign = find.bySemanticsLabel('Play');
+      final spinner = find.byType(MediaStatusControl);
+      expect(sign, findsOneWidget);
+      video.openQuality();
+      await tester.pump();
+      expect(sign, findsNothing);
+      expect(spinner, findsOneWidget);
+      await d.until(tester, () => d.excerpts.made.isNotEmpty, hasWidget: true);
+      d.excerpts.last.complete();
+      await d.until(tester, () => isShown(tester) ?? false, hasWidget: true);
+      await tester.pump();
+      expect(spinner, findsNothing);
+      await tester.tap(sign);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(video.isPlaying, isTrue);
+      expect(sign, findsNothing);
+      video.closeQuality();
+      surface.session.discard();
+      await d.until(tester, () => d.lent == 0, hasWidget: true);
+    });
+
     _test('without a maker the original stays', (tester) async {
       final (d, surface) = await open(tester, hasExcerpts: false);
       final video = surface.session.video!..openQuality();

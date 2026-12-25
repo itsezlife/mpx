@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- While a chosen quality is made to be shown, a spinner turns in the play
+  button's place: `ViewerVideoHold.isBusy`, `ViewerBufferingSpinner.isBusy`.
+- **Breaking:** `PickerVideoDesk.editsOf` is given the session, for a video that
+  has no result yet.
 - **Breaking:** `PickerEditor.textLook` may be null, and is by default: a new
   text has the size of the policy, smaller on desktops, and the colour the last
   one had.

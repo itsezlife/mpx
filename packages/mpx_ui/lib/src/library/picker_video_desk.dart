@@ -122,6 +122,10 @@ final class PickerVideoDesk extends ChangeNotifier {
   /// How long nothing changes before the files are made.
   static const Duration quiet = Duration(milliseconds: 400);
 
+  /// How long a chosen quality stands before it is made to be shown: the user
+  /// waits for it, and a finger that slides over the steps makes none.
+  static const Duration previewQuiet = Duration(milliseconds: 120);
+
   /// The item.
   final LibraryAsset asset;
 
@@ -140,8 +144,10 @@ final class PickerVideoDesk extends ChangeNotifier {
   /// Makes a range of the video as it would be sent; null to show none.
   final VideoExcerpts? excerpts;
 
-  /// What sending the last result would apply; null where it cannot be told.
-  final PreparationEdits? Function()? editsOf;
+  /// What sending the video now would apply, once all of the session is in the
+  /// last result, or there is nothing to have one of; null where it cannot be
+  /// told.
+  final PreparationEdits? Function(EditSession session)? editsOf;
 
   final CancellationToken _cancellation = CancellationToken();
   final Completer<bool> _opened = Completer();
@@ -368,6 +374,8 @@ final class PickerVideoDesk extends ChangeNotifier {
           isPlaying: video.isPlaying,
           hidesPlay: true,
         ),
+        VideoEditPhase$ChoosingQuality(isWaiting: true) =>
+          const ViewerVideoHold(isPlaying: false, isBusy: true),
         VideoEditPhase$Idle() || VideoEditPhase$ChoosingQuality() => null,
       },
     );
@@ -381,7 +389,9 @@ final class PickerVideoDesk extends ChangeNotifier {
       onNotice(EditNotice$VideoRefused(refusal));
     }
     _quiet?.cancel();
-    if (isUnsaved || _isPreviewWaiting) _quiet = Timer(quiet, _saveAtRest);
+    if (isUnsaved || _isPreviewWaiting) {
+      _quiet = Timer(_isPreviewWaiting ? previewQuiet : quiet, _saveAtRest);
+    }
   }
 
   void _saveAtRest() {
@@ -391,8 +401,11 @@ final class PickerVideoDesk extends ChangeNotifier {
     unawaited(
       save().then((isSaved) {
         // Later changes ask again.
-        if (!isSaved || isUnsaved || !_isPreviewWaiting) return;
-        if (editsOf?.call() case final edits?) _preview!.begin(edits);
+        if (_isDisposed || !_isPreviewWaiting) return;
+        if (!isSaved) return _preview!.stop();
+        if (isUnsaved) return;
+        final edits = editsOf?.call(_session!);
+        edits == null ? _preview!.stop() : _preview!.begin(edits);
       }),
     );
   }

@@ -285,8 +285,34 @@ void main() {
         ..openQuality()
         ..selectStep(video.tools.value.quality.steps.first)
         ..closeQuality(),
+      android: _Does.stands,
+      iOS: _Does.stands,
+      macOS: _Does.keeps,
+      avatar: _Does.keeps,
+    );
+    _row(
+      'the quality steps open',
+      (video) => expect(video.tools.openQuality(), isTrue),
+      android: _Does.stands,
+      iOS: _Does.stands,
+      macOS: _Does.keeps,
+      avatar: _Does.keeps,
+    );
+    _row(
+      'another step is chosen in them',
+      (video) => video.tools.selectStep(video.tools.value.quality.steps.first),
+      before: (video) => video.tools.openQuality(),
+      android: _Does.stands,
+      iOS: _Does.stands,
+      macOS: _Does.keeps,
+      avatar: _Does.keeps,
+    );
+    _row(
+      'the picture is there in the chosen quality',
+      (video) => video.tools.happened(VideoPlaybackEvent.qualityShown),
+      before: (video) => video.tools.openQuality(),
       android: _Does.keeps,
-      iOS: _Does.keeps,
+      iOS: _Does.plays,
       macOS: _Does.keeps,
       avatar: _Does.keeps,
     );

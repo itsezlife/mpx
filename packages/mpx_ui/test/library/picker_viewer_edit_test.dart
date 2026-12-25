@@ -22,9 +22,13 @@ const _blue = Color(0xFF3366CC);
 /// A picker with an editor, its viewer open on the first photo; what the page
 /// shows and what the editor opens have one colour.
 final class _Host {
-  _Host(this.tester, {bool hasVideos = false, bool isEncodable = true})
-    : edit = PickerEditorDriver(hasVideos: hasVideos)
-        ..isEncodable = isEncodable;
+  _Host(
+    this.tester, {
+    bool hasVideos = false,
+    bool isEncodable = true,
+    bool hasExcerpts = false,
+  }) : edit = PickerEditorDriver(hasVideos: hasVideos, hasExcerpts: hasExcerpts)
+         ..isEncodable = isEncodable;
 
   final WidgetTester tester;
   final PickerHarness picker = PickerHarness();
@@ -35,12 +39,18 @@ final class _Host {
     int index = 0,
     bool hasVideos = false,
     bool isEncodable = true,
+    bool hasExcerpts = false,
     double keyboard = 0,
     bool slotHoldsKeyboard = false,
     Widget Function(BuildContext context, PickerViewerItem item)? slotBuilder,
     TargetPlatform? platform,
   }) async {
-    final host = _Host(tester, hasVideos: hasVideos, isEncodable: isEncodable);
+    final host = _Host(
+      tester,
+      hasVideos: hasVideos,
+      isEncodable: isEncodable,
+      hasExcerpts: hasExcerpts,
+    );
     await host.picker.pump(
       tester,
       editor: host.edit.editor,
@@ -742,6 +752,60 @@ void main() {
       tools.closeOpen();
       await h.frames(12);
       expect(play(), 1);
+    });
+
+    testWidgets('while the chosen quality is on its way the video stands under '
+        'a spinner, and the play button comes back with it', (tester) async {
+      final h = await _Host.open(
+        tester,
+        index: 3,
+        hasVideos: true,
+        hasExcerpts: true,
+      );
+      await h.until(() => h.edit.editor.desk.value?.isOpen ?? false);
+      await h.frames();
+      final engine = h.edit.backend.live.single;
+      double play() => tester
+          .widget<Opacity>(find.byKey(const ValueKey('mpx-viewer-play-fade')))
+          .opacity;
+      final spinner = find.descendant(
+        of: find.byKey(const ValueKey('mpx-viewer-spinner-layer')),
+        matching: find.byType(MediaStatusControl),
+      );
+      h.edit.tools.togglePlay();
+      await h.frames(4);
+      expect(engine.state.value.playing, isTrue);
+
+      await h.tapWord('Quality');
+      await tester.pump();
+      expect(engine.state.value.playing, isFalse);
+      await tester.pump();
+      expect(spinner, findsOneWidget);
+      // Nothing was changed, and what it opens with is made all the same.
+      await h.until(() => h.edit.excerpts.made.isNotEmpty);
+      expect(h.edit.resultOf(PickerEditorDriver.video()), isNull);
+      await h.frames(6);
+      expect(play(), 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      expect(engine.state.value.playing, isFalse);
+
+      h.edit.excerpts.last.complete();
+      await h.until(() => h.edit.desk.excerpt?.isShown ?? false);
+      await h.frames(6);
+      expect(spinner, findsNothing);
+      expect(play(), 1);
+      expect(engine.state.value.playing, isFalse);
+      await tester.tap(find.byKey(const ValueKey('mpx-viewer-play')));
+      await h.frames(4);
+      expect(engine.state.value.playing, isTrue);
+      expect(h.edit.excerptPlayers.single.state.value.playing, isTrue);
+      await _back(tester);
+      await h.frames(6);
+      expect(engine.state.value.playing, isFalse);
+      expect(h.edit.excerptPlayers, isEmpty);
+      await _back(tester);
+      await h.frames();
     });
 
     testWidgets('a hand on the timeline of a video that plays never shows the '
