@@ -13,6 +13,9 @@ final class EntityTypefaces {
   const EntityTypefaces(this.all);
 
   /// Six typefaces of the system's fonts: none is shipped.
+  ///
+  /// The handwriting of Android and of Apple's systems has Latin letters only.
+  /// A host whose users write in another script gives a font that has it.
   static const EntityTypefaces system = EntityTypefaces({
     TypefaceKey('default'): EntityTypeface(),
     TypefaceKey('italic'): EntityTypeface(isItalic: true),

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `EditPolicy.entities`: the full editor takes a host's `EntitiesPolicy`, its
+  typefaces among it. They could be given to a session alone.
 - On phones the video stands as the quality steps open and as another one is
   chosen, under a spinner, until its picture is there in that quality. The step
   it has is shown at once, not only a new one. On Android it then waits to be

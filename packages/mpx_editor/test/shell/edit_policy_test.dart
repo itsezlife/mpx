@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart' show TypefaceKey;
 import 'package:mpx_editor/mpx_editor.dart';
 
 EditPolicy _on(
@@ -76,6 +77,25 @@ void main() {
     expect(tools, contains(EditTool.wheel));
     expect(tools, isNot(contains(EditTool.trim)));
     expect(tools, isNot(contains(EditTool.stickers)));
+  });
+
+  test('texts are written in the typefaces of the host', () {
+    const typefaces = EntityTypefaces({
+      TypefaceKey('hand'): EntityTypeface(families: ['Own']),
+    });
+    for (final platform in EditPlatform.values) {
+      final policy = _on(platform);
+      expect(policy.session.entities, isNull, reason: platform.name);
+
+      final preset = EntitiesPolicy.forEnvironment(policy.environment);
+      final own = policy.copyWith(
+        entities: () => preset.copyWith(typefaces: typefaces),
+      );
+      expect(own, isNot(policy));
+      expect(own.session.entities?.typefaces, typefaces);
+      expect(own.session.entities?.menu, preset.menu);
+      expect(own.copyWith(entities: () => null), policy);
+    }
   });
 
   test('the video tools behave as the platform does, or as the host says', () {

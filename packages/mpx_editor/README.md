@@ -374,7 +374,10 @@ EditCanvas(
 ```
 
 Typefaces of your own go to `EntitiesPolicy.typefaces` and to
-`RenderContent.typefaces`; an `EditSession` passes them on by itself.
+`RenderContent.typefaces`; an `EditSession` passes them on by itself. The full
+editor takes them through `EditPolicy.entities`. The system's handwriting on
+Android and on Apple's systems has Latin letters only, and a text in another
+script falls back to the usual font: ship a font for the scripts you need.
 
 The video tools work on a `VideoSurface` and what a transcoder read from the
 file:

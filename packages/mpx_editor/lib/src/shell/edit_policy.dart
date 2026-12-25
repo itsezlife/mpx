@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/src/color/color.dart';
+import 'package:mpx_editor/src/entities/entities.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 import 'package:mpx_editor/src/policy/edit_tool.dart';
 import 'package:mpx_editor/src/session/session.dart';
@@ -54,6 +55,7 @@ final class EditPolicy {
     this.turnedOn = const {},
     this.turnedOff = const {},
     this.video,
+    this.entities,
   });
 
   /// Android's behaviour.
@@ -181,6 +183,12 @@ final class EditPolicy {
   /// opened.
   final VideoEditPolicy? video;
 
+  /// How texts, stickers and photos on the picture behave, and the typefaces
+  /// a text may have ([EntitiesPolicy.typefaces]); null for the preset of the
+  /// [environment] ([EntitiesPolicy.forEnvironment]). It is read once, when
+  /// the item is opened.
+  final EntitiesPolicy? entities;
+
   /// The tools to show for a [kind] of source in [scenario]. Empty when the
   /// source cannot be edited here and goes as it is.
   Set<EditTool> toolsFor(EditScenario scenario, EditSourceKind kind) => scenario
@@ -218,10 +226,11 @@ final class EditPolicy {
     environment: environment,
     undoCrossesTools: undo == EditUndoScope.everywhere,
     video: video,
+    entities: entities,
   );
 
-  /// This policy with the given fields replaced; a [video] that gives null
-  /// goes back to the preset.
+  /// This policy with the given fields replaced; a [video] or [entities]
+  /// that gives null goes back to the preset.
   EditPolicy copyWith({
     EditEnvironment? environment,
     EditUndoScope? undo,
@@ -236,6 +245,7 @@ final class EditPolicy {
     Set<EditTool>? turnedOn,
     Set<EditTool>? turnedOff,
     VideoEditPolicy? Function()? video,
+    EntitiesPolicy? Function()? entities,
   }) => EditPolicy(
     environment: environment ?? this.environment,
     undo: undo ?? this.undo,
@@ -250,6 +260,7 @@ final class EditPolicy {
     turnedOn: turnedOn ?? this.turnedOn,
     turnedOff: turnedOff ?? this.turnedOff,
     video: video == null ? this.video : video(),
+    entities: entities == null ? this.entities : entities(),
   );
 
   static bool _sameKeys(
@@ -274,7 +285,8 @@ final class EditPolicy {
       other.typing == typing &&
       setEquals(other.turnedOn, turnedOn) &&
       setEquals(other.turnedOff, turnedOff) &&
-      other.video == video;
+      other.video == video &&
+      other.entities == entities;
 
   @override
   int get hashCode => Object.hash(
@@ -291,5 +303,6 @@ final class EditPolicy {
     Object.hashAllUnordered(turnedOn),
     Object.hashAllUnordered(turnedOff),
     video,
+    entities,
   );
 }
