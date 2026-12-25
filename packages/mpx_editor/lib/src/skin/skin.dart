@@ -33,6 +33,7 @@ export 'editor_notice.dart';
 export 'editor_prompt.dart';
 export 'editor_skin.dart';
 export 'editor_slider.dart';
+export 'editor_switch.dart';
 export 'editor_tokens.dart';
 export 'media_editor.dart';
 export 'menu/editor_menu.dart';

@@ -11,6 +11,7 @@ import 'package:mpx_editor/src/skin/draw/draw_colour.dart';
 import 'package:mpx_editor/src/skin/draw/draw_look.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_switch.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_entry.dart';
 import 'package:mpx_editor/src/skin/menu/editor_menu_policy.dart';
@@ -172,71 +173,26 @@ class EditorDrawRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final section = actions.section;
-    return _Changing(
-      tokens: look.draw.tokens,
-      child: KeyedSubtree(
-        key: ValueKey(section),
-        child: switch (section) {
-          EditorDrawSection.paint => _BrushRow(
-            actions,
-            look,
-            hasShapes: hasAdding && actions.hasShapes,
-            onColours: onColours,
-          ),
-          EditorDrawSection.stickers => _ContentRow(actions, look),
-          EditorDrawSection.text => _TextRow(
-            actions,
-            look,
-            hasAdding: hasAdding,
-            onColours: onColours,
-          ),
-        },
-      ),
+    return EditorSwitch(
+      id: section,
+      motion: look.motion.drawRow,
+      child: switch (section) {
+        EditorDrawSection.paint => _BrushRow(
+          actions,
+          look,
+          hasShapes: hasAdding && actions.hasShapes,
+          onColours: onColours,
+        ),
+        EditorDrawSection.stickers => _ContentRow(actions, look),
+        EditorDrawSection.text => _TextRow(
+          actions,
+          look,
+          hasAdding: hasAdding,
+          onColours: onColours,
+        ),
+      },
     );
   }
-}
-
-/// One row gives way to another: the first is gone before the second is seen.
-class _Changing extends StatelessWidget {
-  const _Changing({required this.tokens, required this.child});
-
-  static const double _shift = 16;
-  static const double _least = 0.6;
-
-  final EditorDrawTokens tokens;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : tokens.changes,
-    transitionBuilder: (child, share) => AnimatedBuilder(
-      animation: share,
-      child: child,
-      builder: (context, child) {
-        final isGoing = share.status == AnimationStatus.reverse;
-        final there = tokens.curve.transform(share.value);
-        return IgnorePointer(
-          ignoring: isGoing,
-          child: ExcludeSemantics(
-            excluding: isGoing,
-            child: Opacity(
-              opacity: const Interval(0.75, 1).transform(there),
-              child: Transform.translate(
-                offset: Offset(0, (isGoing ? -1 : 1) * _shift * (1 - there)),
-                child: Transform.scale(
-                  scale: _least + (1 - _least) * there,
-                  child: child,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-    child: child,
-  );
 }
 
 class _BrushRow extends StatelessWidget {
@@ -292,6 +248,7 @@ class _BrushRow extends StatelessWidget {
                           label: labels.nameOfBrush(brush),
                           isChosen: actions.brush == brush,
                           tokens: tokens,
+                          motion: look.motion.glyph,
                           onPressed: () => actions.takeBrush(brush),
                         ),
                       ),
@@ -311,6 +268,7 @@ class _BrushRow extends StatelessWidget {
                                       '${labels.nameOfShape(shape)}',
                             isChosen: shape != null,
                             tokens: tokens,
+                            motion: look.motion.glyph,
                             onPressed: () => EditorDrawControls.openShapes(
                               context,
                               actions: actions,
@@ -342,6 +300,7 @@ class _GlyphCell extends StatelessWidget {
     required this.glyph,
     required this.label,
     required this.tokens,
+    required this.motion,
     required this.onPressed,
     this.isChosen,
   });
@@ -349,6 +308,7 @@ class _GlyphCell extends StatelessWidget {
   final EditorGlyph glyph;
   final String label;
   final EditorDrawTokens tokens;
+  final EditorSwitchMotion motion;
   final VoidCallback onPressed;
   final bool? isChosen;
 
@@ -361,13 +321,11 @@ class _GlyphCell extends StatelessWidget {
     child: SizedBox(
       height: tokens.pillExtent,
       child: Center(
-        child: AnimatedSwitcher(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : tokens.fades,
+        child: EditorSwitch(
+          id: glyph,
+          motion: motion,
           child: EditorGlyphView(
             glyph,
-            key: ValueKey(glyph),
             color: tokens.foreground,
             size: tokens.glyph,
             isOn: isChosen ?? false,
@@ -571,6 +529,7 @@ class _TextRow extends StatelessWidget {
             glyph: glyph,
             label: label,
             tokens: tokens,
+            motion: look.motion.glyph,
             onPressed: onPressed,
           ),
         );

@@ -9,6 +9,7 @@ import 'package:mpx_editor/src/skin/editor_button.dart';
 import 'package:mpx_editor/src/skin/editor_glyph.dart';
 import 'package:mpx_editor/src/skin/editor_labels.dart';
 import 'package:mpx_editor/src/skin/editor_look.dart';
+import 'package:mpx_editor/src/skin/editor_switch.dart';
 import 'package:mpx_editor/src/skin/video/video_quality_sign.dart';
 import 'package:mpx_editor/src/skin/video/video_quality_steps.dart';
 import 'package:mpx_editor/src/skin/video/video_timeline.dart';
@@ -19,7 +20,7 @@ import 'package:mpx_editor/src/video/video.dart';
 /// A video's quick controls: the sound, the cover and the quality over the
 /// timeline. The quality steps and the choice of a cover come in its place, so
 /// the height is always the same ([EditorVideoControls.extentOf]).
-class EditorVideoControls extends StatefulWidget {
+class EditorVideoControls extends StatelessWidget {
   /// The controls of [controls].
   const EditorVideoControls({
     required this.controls,
@@ -37,130 +38,54 @@ class EditorVideoControls extends StatefulWidget {
   final EditorLook look;
 
   @override
-  State<EditorVideoControls> createState() => _EditorVideoControlsState();
-}
-
-enum _Stage { timeline, quality, cover }
-
-class _EditorVideoControlsState extends State<EditorVideoControls>
-    with SingleTickerProviderStateMixin {
-  // How much of the stage that is seen is there. The next one comes only once
-  // it is gone.
-  late final AnimationController _there = AnimationController(
-    vsync: this,
-    value: 1,
-  )..addStatusListener(_onStatus);
-  late _Stage _seen = _wanted;
-  // Kept while its stage goes.
-  VideoCoverPicker? _picker;
-
-  VideoEditController get _video => widget.controls.video;
-
-  _Stage get _wanted => switch (_video.value.phase) {
-    VideoEditPhase$ChoosingQuality() => _Stage.quality,
-    VideoEditPhase$PickingCover() => _Stage.cover,
-    VideoEditPhase$Idle() || VideoEditPhase$Dragging() => _Stage.timeline,
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _picker = _video.coverPicker;
-    _video.addListener(_follow);
-  }
-
-  @override
-  void didUpdateWidget(EditorVideoControls oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final old = oldWidget.controls.video;
-    if (identical(old, _video)) return;
-    old.removeListener(_follow);
-    _video.addListener(_follow);
-    _picker = _video.coverPicker;
-    _seen = _wanted;
-    _there.value = 1;
-  }
-
-  @override
-  void dispose() {
-    _video.removeListener(_follow);
-    _there.dispose();
-    super.dispose();
-  }
-
-  void _follow() {
-    _picker = _video.coverPicker ?? _picker;
-    if (_wanted == _seen) {
-      if (_there.status == AnimationStatus.reverse) _come();
-      return;
-    }
-    if (_there.status == AnimationStatus.reverse) return;
-    final length = _length;
-    if (length == Duration.zero) return _change();
-    unawaited(_there.animateBack(0, duration: length, curve: Curves.easeIn));
-  }
-
-  Duration get _length => MediaQuery.disableAnimationsOf(context)
-      ? Duration.zero
-      : widget.look.motion.videoStage;
-
-  void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) _change();
-  }
-
-  void _change() {
-    setState(() => _seen = _wanted);
-    _come();
-  }
-
-  void _come() {
-    final length = _length;
-    if (length == Duration.zero) {
-      _there.value = 1;
-    } else {
-      unawaited(_there.animateTo(1, duration: length, curve: Curves.easeOut));
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final EditorVideoControls(:look, :controls) = widget;
+    final video = controls.video;
     return SizedBox(
-      height: EditorVideoControls.extentOf(look),
+      height: extentOf(look),
       child: ClipRect(
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
-          child: AnimatedBuilder(
-            animation: _there,
-            builder: (context, child) => IgnorePointer(
-              ignoring: _there.value < 1,
-              child: Opacity(
-                opacity: _there.value,
-                child: Transform.translate(
-                  offset: Offset(0, 24 * (1 - _there.value)),
-                  child: child,
+          child: ListenableBuilder(
+            listenable: video,
+            builder: (context, _) {
+              final (stage, child) = switch ((
+                video.value.phase,
+                video.coverPicker,
+              )) {
+                (VideoEditPhase$ChoosingQuality(), _) => (
+                  _Stage.quality,
+                  _QualityStage(video: video, look: look),
                 ),
-              ),
-            ),
-            child: ListenableBuilder(
-              listenable: _video,
-              builder: (context, _) => switch ((_seen, _picker)) {
-                (_Stage.quality, _) => _QualityStage(video: _video, look: look),
-                (_Stage.cover, final picker?) => _CoverStage(
-                  key: ObjectKey(picker),
-                  picker: picker,
-                  pick: controls.pickCover,
-                  look: look,
+                (VideoEditPhase$PickingCover(), final picker?) => (
+                  _Stage.cover,
+                  _CoverStage(
+                    key: ObjectKey(picker),
+                    picker: picker,
+                    pick: controls.pickCover,
+                    look: look,
+                  ),
                 ),
-                _ => _TimelineStage(controls: controls, look: look),
-              },
-            ),
+                _ => (
+                  _Stage.timeline,
+                  _TimelineStage(controls: controls, look: look),
+                ),
+              };
+              return EditorSwitch(
+                // Of another video there is nothing to go.
+                key: ObjectKey(video),
+                id: stage,
+                motion: look.motion.videoStage,
+                child: child,
+              );
+            },
           ),
         ),
       ),
     );
   }
 }
+
+enum _Stage { timeline, quality, cover }
 
 /// The row of buttons, and under it what a stage has.
 class _Rows extends StatelessWidget {

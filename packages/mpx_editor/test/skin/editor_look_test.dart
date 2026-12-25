@@ -98,6 +98,7 @@ void main() {
       ('video/video_cover_motion.dart', ['VideoCoverTiming']),
       ('skin/window/window_size_tokens.dart', ['EditorWindowSizeTokens']),
       ('skin/editor_motion.dart', ['EditorMotion']),
+      ('skin/editor_switch.dart', ['EditorSwitchMotion', 'EditorSwitchLeg']),
       ('crop/crop_motion.dart', ['CropMotion']),
       ('skin/editor_labels.dart', ['EditorLabels']),
       ('skin/editor_glyphs.dart', ['EditorGlyphs']),

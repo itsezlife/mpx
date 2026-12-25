@@ -1,6 +1,7 @@
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/shell/shell.dart';
+import 'package:mpx_editor/src/skin/editor_switch.dart';
 import 'package:mpx_editor/src/video/video.dart';
 
 /// The durations and curves of the editor's look.
@@ -20,7 +21,45 @@ final class EditorMotion {
     this.readoutCurve = Curves.decelerate,
     this.choice = const Duration(milliseconds: 200),
     this.choiceCurve = Curves.easeInOutSine,
-    this.videoStage = const Duration(milliseconds: 200),
+    this.drawRow = const EditorSwitchMotion(
+      leaving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 45),
+        curve: Curves.easeIn,
+        shift: 16,
+        scale: 0.9,
+      ),
+      arriving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 255),
+        // Nothing is there for a moment.
+        curve: Interval(0.15, 1, curve: Curves.easeOutExpo),
+        shift: -16,
+        scale: 0.9,
+      ),
+    ),
+    this.glyph = const EditorSwitchMotion(
+      leaving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 75),
+        scale: 0.5,
+        opacity: 1,
+      ),
+      arriving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 75),
+        scale: 0.5,
+        opacity: 1,
+      ),
+    ),
+    this.videoStage = const EditorSwitchMotion(
+      leaving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 200),
+        curve: Curves.easeIn,
+        shift: 24,
+      ),
+      arriving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        shift: 24,
+      ),
+    ),
     this.loopTurn = const Duration(milliseconds: 200),
     this.stripFrame = const Duration(milliseconds: 350),
     this.cover = const VideoCoverTiming(),
@@ -31,6 +70,21 @@ final class EditorMotion {
   /// The motion in a window.
   static const EditorMotion $Desktop = EditorMotion(
     switching: EditSwitchTiming.$Desktop,
+    // As the bars themselves: down out of the plate, the next one up into it.
+    drawRow: EditorSwitchMotion(
+      leaving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 100),
+        curve: Curves.easeInCirc,
+        shift: 48,
+        opacity: 1,
+      ),
+      arriving: EditorSwitchLeg(
+        duration: Duration(milliseconds: 100),
+        curve: Curves.easeOutCirc,
+        shift: 48,
+        opacity: 1,
+      ),
+    ),
     stripFrame: Duration.zero,
   );
 
@@ -73,9 +127,16 @@ final class EditorMotion {
   /// The curve of [choice].
   final Curve choiceCurve;
 
-  /// How long a video's timeline takes to go, and then what takes its place to
-  /// come: the quality steps, the choice of a cover.
-  final Duration videoStage;
+  /// The brushes, the look of a text and the host's content, in the place of
+  /// each other in their bar.
+  final EditorSwitchMotion drawRow;
+
+  /// The sign of a drawing's button that is another one now.
+  final EditorSwitchMotion glyph;
+
+  /// A video's timeline, the quality steps and the choice of a cover, in the
+  /// place of each other.
+  final EditorSwitchMotion videoStage;
 
   /// How long the play handle shrinks at the end of a loop while it grows at
   /// the start.
@@ -108,7 +169,9 @@ final class EditorMotion {
     Curve? readoutCurve,
     Duration? choice,
     Curve? choiceCurve,
-    Duration? videoStage,
+    EditorSwitchMotion? drawRow,
+    EditorSwitchMotion? glyph,
+    EditorSwitchMotion? videoStage,
     Duration? loopTurn,
     Duration? stripFrame,
     VideoCoverTiming? cover,
@@ -127,6 +190,8 @@ final class EditorMotion {
     readoutCurve: readoutCurve ?? this.readoutCurve,
     choice: choice ?? this.choice,
     choiceCurve: choiceCurve ?? this.choiceCurve,
+    drawRow: drawRow ?? this.drawRow,
+    glyph: glyph ?? this.glyph,
     videoStage: videoStage ?? this.videoStage,
     loopTurn: loopTurn ?? this.loopTurn,
     stripFrame: stripFrame ?? this.stripFrame,
