@@ -16,6 +16,12 @@ abstract interface class MediaPreparation {
   /// Starts preparing [input] as [intent] says and returns its handle. Items
   /// may queue behind others, by the implementation's limits; a queued item
   /// reports progress 0.
+  ///
+  /// An input with edits (`PreparationInput.edits`) gives a file with every
+  /// one of them applied, or fails with
+  /// [PreparationFailed.unsupportedEdits]; never the original as if it had
+  /// not been edited. A file of the edits that is gone fails with
+  /// [PreparationFailed.missingFile].
   PreparationHandle prepare(PreparationInput input, PreparationIntent intent);
 }
 
@@ -62,8 +68,22 @@ final class PreparationFailed extends PreparationException {
   /// Creates the exception.
   const PreparationFailed(this.code, {this.cause});
 
-  /// A short, stable reason: `unreadable`, `unsupported`, `noSpace`, or the
-  /// implementation's own.
+  /// The [code] of an item whose edits this implementation cannot apply.
+  static const String unsupportedEdits = 'unsupportedEdits';
+
+  /// The [code] of an item whose edits name a file that is not there.
+  static const String missingFile = 'missingFile';
+
+  /// The [code] of an item whose edits name a file that is there and is not
+  /// what it should be, as a loop cut short.
+  static const String damagedFile = 'damagedFile';
+
+  /// The [code] of an item this device can show and cannot make another of
+  /// (`SourceVideo.isEncodable`).
+  static const String unsupported = 'unsupported';
+
+  /// A short, stable reason: `unreadable`, [unsupported], `noSpace`,
+  /// [unsupportedEdits], [missingFile], or the implementation's own.
   final String code;
 
   /// The underlying error, for logs; may carry user content.

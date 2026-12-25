@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -76,6 +77,30 @@ final class PlayerBudget {
 /// frame as the `PlayerView`'s stand-in until the engine reports its first
 /// frame, so nothing flashes black. On close it reads [PlayerLease.position]
 /// for the bubble to continue from, then releases its lease.
+///
+/// ## Effect chains
+///
+/// A lease taken with `effects` wishes for an engine with an effect chain,
+/// for as long as the lease is held: its [PlayerLease.effects] changes the
+/// colours of the frames, live. Every engine the player gets meanwhile has the
+/// chain and starts with the values set last, also one made anew after the
+/// budget took the last. Platforms cannot put a chain into a running player,
+/// so a player that has none is started anew from where it is, once, when the
+/// lease prepares or plays it.
+///
+/// The frames are every lease's, as the player is. With two such leases the
+/// newer one's values are drawn. When the last of them is released the frames
+/// are untouched at once; the engine keeps its idle chain while a view shows
+/// it, and is replaced by a plain one the next time it is prepared off screen.
+///
+/// A player nobody wished a chain for never has one.
+///
+/// ## Companions
+///
+/// A player leased as a companion shows a picture beside the video that plays:
+/// the same moment in another quality. It is always silent and plays without
+/// pausing anyone, and its engine, which the capacity counts, goes with its
+/// last lease: nobody comes back to it.
 ///
 /// ## The sound owner
 ///
@@ -199,10 +224,23 @@ final class PlayerPool {
   /// A lease of the player for [key], created if the pool has none. Taking a
   /// lease makes the player the most recently used.
   ///
+  /// With [effects] the lease has an effect chain ([PlayerLease.effects]),
+  /// where the platform has them.
+  ///
+  /// With [isCompanion] the player is one, see above; the first lease of a key
+  /// decides.
+  ///
   /// Throws a [StateError] after [dispose].
-  PlayerLease lease(MediaKey key) {
+  PlayerLease lease(
+    MediaKey key, {
+    bool effects = false,
+    bool isCompanion = false,
+  }) {
     if (_disposed) throw StateError('PlayerPool.lease called after dispose.');
-    final player = _players.putIfAbsent(key, () => _Player(this, key));
+    final player = _players.putIfAbsent(
+      key,
+      () => _Player(this, key, isCompanion: isCompanion),
+    );
     player.leases++;
     player.touch();
     final warmth = !player.holdsEngine
@@ -211,7 +249,25 @@ final class PlayerPool {
         ? 'shown'
         : 'warm';
     PlayerTrace.mark('lease', PlayerTrace.keyId(key), warmth);
-    return PlayerLease._(player);
+    final support = _backend.effects;
+    return PlayerLease._(
+      player,
+      effects && support != AdjustSupport.none
+          ? _PlayerEffectChain(player, support)
+          : null,
+    );
+  }
+
+  /// Single frames of [key]'s media: a strip, a cover, the paused picture. It
+  /// needs no lease, takes no part in the budget and moves no player; the
+  /// caller releases it.
+  ///
+  /// Throws a [StateError] after [dispose].
+  PlayerFrameReader openFrames(MediaKey key) {
+    if (_disposed) {
+      throw StateError('PlayerPool.openFrames called after dispose.');
+    }
+    return _backend.openFrames(key);
   }
 
   /// Releases every engine and gives the audio focus back. Leases still
@@ -248,8 +304,9 @@ final class PlayerPool {
   // sparing [keep], the player that just asked for its engine or to play.
   void _enforce({_Player? keep}) {
     if (_disposed) return;
-    final playing = _players.values.where((p) => p.isPlaying).toList()
-      ..sort(_byWarmth);
+    final playing =
+        _players.values.where((p) => p.isPlaying && !p.isCompanion).toList()
+          ..sort(_byWarmth);
     while (playing.length > _budget.active) {
       final coldest = playing.firstWhere(
         (p) => !identical(p, keep),
@@ -371,6 +428,7 @@ final class PlayerPool {
   }
 
   void _forget(_Player player) {
+    if (player.isCompanion) _busyOffScreen.remove(player.key);
     if (identical(_players[player.key], player)) _players.remove(player.key);
     player.dispose();
   }
@@ -384,9 +442,12 @@ final class PlayerPool {
 /// and are applied when it gets one. After [release] the lease is silent:
 /// commands do nothing.
 final class PlayerLease {
-  PlayerLease._(this._player);
+  PlayerLease._(this._player, this._chain) {
+    if (_chain case final chain?) _player.chains.add(chain);
+  }
 
   final _Player _player;
+  final _PlayerEffectChain? _chain;
   bool _released = false;
 
   /// Which media.
@@ -398,6 +459,10 @@ final class PlayerLease {
   /// The playhead now; read it when painting. A player without an engine
   /// answers the position it will prepare from.
   Duration get position => _player.position;
+
+  /// The effect chain the lease was taken with; null without one, or where the
+  /// platform has none. It is silent once the lease is released.
+  VideoEffectChain? get effects => _chain;
 
   /// How many views show the player, through any lease.
   int get viewCount => _player.views;
@@ -462,6 +527,7 @@ final class PlayerLease {
   void release() {
     if (_released) return;
     _released = true;
+    _chain?._end();
     if (!_player.disposed) _player.leaseReleased();
   }
 }
@@ -486,14 +552,55 @@ final class PlayerViewAttachment {
 
 // --- Internals --------------------------------------------------------------
 
+/// The chain of one lease: its values, drawn by whatever engine the player has.
+final class _PlayerEffectChain implements VideoEffectChain {
+  _PlayerEffectChain(this._player, this.support);
+
+  final _Player _player;
+  final ValueNotifier<AdjustPart?> _adjust = ValueNotifier(null);
+  bool _ended = false;
+
+  @override
+  final AdjustSupport support;
+
+  @override
+  ValueListenable<AdjustPart?> get adjust => _adjust;
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (_ended || _player.disposed) return;
+    final drawn = adjust == null ? null : support.of(adjust);
+    final next = drawn == null || drawn.isIdentity ? null : drawn;
+    if (next == _adjust.value) return;
+    _adjust.value = next;
+    _player.drawEffects();
+  }
+
+  void _end() {
+    _ended = true;
+    _player.chains.remove(this);
+    if (!_player.disposed) _player.drawEffects();
+  }
+}
+
 final class _Player {
-  _Player(this.pool, this.key);
+  _Player(this.pool, this.key, {required this.isCompanion})
+    : state = ValueNotifier(
+        isCompanion ? const PlayerState(volume: 0) : const PlayerState(),
+      );
 
   final PlayerPool pool;
   final MediaKey key;
-  final ValueNotifier<PlayerState> state = ValueNotifier(const PlayerState());
+  final bool isCompanion;
+  final ValueNotifier<PlayerState> state;
 
   PlayerEngine? _engine;
+  // Whether [_engine] was made with an effect chain.
+  bool _engineHasEffects = false;
+
+  /// The chains of the leases that wish for one, the newest last.
+  final List<_PlayerEffectChain> chains = [];
+
   // Where the next engine starts: the last engine's position when it was
   // released, or a seek made without an engine.
   Duration _resumeAt = Duration.zero;
@@ -518,15 +625,24 @@ final class _Player {
 
   PlayerEngine _ensureEngine() {
     final current = _engine;
-    if (current != null && current.state.value.phase != PlayerPhase.failed) {
-      return current;
-    }
-    if (current != null) {
+    final failed = current?.state.value.phase == PlayerPhase.failed;
+    if (current != null && !failed) {
+      if (_fits) return current;
+      PlayerDiagnostics.log(
+        'pool: $key starts anew ${chains.isEmpty ? 'without' : 'with'} an '
+        'effect chain',
+      );
+      _resumeAt = current.position;
+      _dropEngine(current);
+    } else if (current != null) {
       PlayerDiagnostics.log('pool: $key drops its failed engine for a new one');
       _dropEngine(current);
     }
     final wish = state.value;
-    final engine = pool._backend.create(key)
+    _engineHasEffects = chains.isNotEmpty;
+    final engine = pool._backend.create(key, withEffects: _engineHasEffects);
+    if (_engineHasEffects) engine.setAdjust(_effects);
+    engine
       ..setSpeed(wish.speed)
       ..setLooping(looping: wish.looping)
       ..setVolume(wish.volume)
@@ -537,6 +653,20 @@ final class _Player {
     _mirror();
     pool._enforce(keep: this);
     return engine;
+  }
+
+  // Whether the engine is made the way the leases want it. A chain nobody
+  // wishes for any more is kept by a player that is seen or heard: starting
+  // it anew would show or sound.
+  bool get _fits =>
+      _engineHasEffects == chains.isNotEmpty ||
+      (_engineHasEffects && (views > 0 || isPlaying));
+
+  AdjustPart? get _effects => chains.lastOrNull?._adjust.value;
+
+  /// Hands the values of the newest chain to the engine.
+  void drawEffects() {
+    if (_engineHasEffects) _engine?.setAdjust(_effects);
   }
 
   void _mirror() {
@@ -665,6 +795,7 @@ final class _Player {
   }
 
   void setVolume(double volume) {
+    if (isCompanion) return;
     touch();
     _engine?.setVolume(volume);
     if (_engine == null) state.value = state.value.copyWith(volume: volume);
@@ -676,7 +807,7 @@ final class _Player {
     touch();
     if (leases > 0) return;
     pause();
-    if (_engine == null) pool._forget(this);
+    if (_engine == null || isCompanion) pool._forget(this);
   }
 
   void releaseEngine() {

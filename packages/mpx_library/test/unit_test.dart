@@ -18,6 +18,7 @@ import 'intake/fake_drop_intake_contract_test.dart'
 import 'intake/fake_file_intake_contract_test.dart'
     as fake_file_intake_contract_test;
 import 'intake/intake_test.dart' as intake_test;
+import 'intake/native_drop_source_test.dart' as native_drop_source_test;
 import 'intake/native_file_intake_test.dart' as native_file_intake_test;
 import 'library/fake_media_library_contract_test.dart'
     as fake_media_library_contract_test;
@@ -51,6 +52,7 @@ void main() {
   group('fake_drop_intake_contract_test', fake_drop_intake_contract_test.main);
   group('fake_file_intake_contract_test', fake_file_intake_contract_test.main);
   group('intake_test', intake_test.main);
+  group('native_drop_source_test', native_drop_source_test.main);
   group('native_file_intake_test', native_file_intake_test.main);
   group(
     'fake_media_library_contract_test',

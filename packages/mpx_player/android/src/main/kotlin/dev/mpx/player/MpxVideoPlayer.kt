@@ -9,6 +9,7 @@ import android.view.Surface
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
@@ -17,6 +18,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE as DEFAULT_VIDEO_BUFFER_BYTES
 import androidx.media3.exoplayer.ExoPlayer
@@ -25,6 +27,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.mpx.core.VideoTone
 import io.flutter.view.TextureRegistry
 
 /**
@@ -46,6 +49,7 @@ internal class MpxVideoPlayer(
     source: NativePlayerSource,
     settings: NativePlayerSettings,
     private val producer: TextureRegistry.SurfaceProducer,
+    private val chain: EffectChain?,
     renderers: RenderersFactory,
     parts: StreamParts,
     private val report: (NativePlayerSnapshot) -> Unit,
@@ -64,6 +68,17 @@ internal class MpxVideoPlayer(
     private var failedCodec: String? = null
     private var disposed = false
     private var surfaceSize: Pair<Int, Int>? = null
+
+    // The frame the picture stands on, for a player with a chain, and whether
+    // the chain may hold frames drawn with an older tone.
+    private val standing = StandingFrame()
+    private var toneChanged = false
+
+    // The seeks of a paused player, and the look now and then at the one under
+    // way.
+    private val seeks = SeekQueue()
+    private val seekCheck = Runnable { checkSeek() }
+    private val settle = Runnable { if (standing.settle(moves)) send() }
 
     private val tick =
         object : Runnable {
@@ -100,6 +115,16 @@ internal class MpxVideoPlayer(
                 id,
                 "init=${initializationDurationMs}ms at=${initializedTimestampMs}ms $decoderName",
             )
+
+            // The chain's surface waits for the video's size, and the first
+            // frame for the surface: not until the next tick.
+            override fun onVideoInputFormatChanged(
+                eventTime: AnalyticsListener.EventTime,
+                format: Format,
+                decoderReuseEvaluation: DecoderReuseEvaluation?,
+            ) {
+                if (chain != null) send()
+            }
         }
 
     // The surface the player draws into now; null while the engine has taken
@@ -150,15 +175,22 @@ internal class MpxVideoPlayer(
                 // Only the surface it holds is cleared: a cleanup that comes
                 // after a newer surface was attached never clears that one.
                 override fun onSurfaceCleanup() {
-                    if (disposed) return
-                    val held = surface ?: return
-                    Log.d(TAG, "player $id clears surface $held")
-                    exo.clearVideoSurface(held)
-                    surface = null
+                    if (!disposed) detachSurface("cleanup")
                 }
             },
         )
-        attachSurface("create")
+        if (chain == null) {
+            attachSurface("create")
+        } else {
+            chain.install(exo)
+            chain.follow(exo) { timeUs, atNs ->
+                val ms = maxOf(0, (atNs - System.nanoTime()) / 1_000_000)
+                handler.postDelayed({ onFrameShown(timeUs) }, ms + TEXTURE_MS)
+            }
+            // Not drawn into before its size is known, but made: the copying
+            // producer cannot be released without having had one.
+            producer.surface
+        }
         MpxPlayerTrace.section("prepare", id) {
             exo.setMediaSource(mediaSource, settings.startAtUs / 1000)
             exo.prepare()
@@ -235,38 +267,123 @@ internal class MpxVideoPlayer(
     }
 
     private fun attachSurface(reason: String) {
+        // A chain draws at the surface's own size, so not before it has one.
+        val size = surfaceSize
+        if (chain != null && size == null) return
         val next = producer.surface
         if (next === surface) return
         Log.d(TAG, "player $id surface $next ($reason), texture ${producer.id()}")
         surface = next
-        MpxPlayerTrace.section("set-surface", id, reason) { exo.setVideoSurface(next) }
+        MpxPlayerTrace.section("set-surface", id, reason) {
+            if (chain != null && size != null) {
+                chain.show(exo, next, size.first, size.second)
+            } else {
+                exo.setVideoSurface(next)
+            }
+        }
+    }
+
+    // Returns once nothing draws into it any more.
+    private fun detachSurface(reason: String) {
+        val held = surface ?: return
+        Log.d(TAG, "player $id clears surface $held ($reason)")
+        exo.clearVideoSurface(held)
+        surface = null
     }
 
     fun play() {
         if (disposed) return
         Log.d(TAG, "player $id play")
         // Playing at the end of a pass that does not loop starts it again.
-        if (exo.playbackState == Player.STATE_ENDED) exo.seekTo(0)
+        if (exo.playbackState == Player.STATE_ENDED) {
+            seek(0)
+        } else if (seeks.nextUs != null) {
+            // From where the finger was last, not from where the seek under way
+            // goes, and without waiting for that one.
+            endSeek()
+        } else {
+            dropFramesAhead()
+        }
         exo.playWhenReady = true
         send()
+    }
+
+    // The chain holds frames ahead, and those of a paused player are drawn
+    // already when its tone changes: played on, they would show the older one.
+    // Only a seek has them drawn again, so the player starts from one to the
+    // frame it stands on: the first at or after the whole millisecond.
+    private fun dropFramesAhead() {
+        if (toneChanged) seek(standing.redrawUs ?: (exo.currentPosition * 1000))
+    }
+
+    // What the chain draws from here on has the tone of now.
+    private fun seek(positionUs: Long) {
+        toneChanged = false
+        standing.sought(positionUs)
+        exo.seekTo(positionUs / 1000)
+    }
+
+    private val moves: Boolean
+        get() = exo.playWhenReady && exo.playbackState != Player.STATE_ENDED
+
+    private fun onFrameShown(timeUs: Long) {
+        if (disposed) return
+        val isThere = exo.playbackState != Player.STATE_BUFFERING
+        if (standing.shown(timeUs, moves, isThere)) send()
+        settleSoon()
+    }
+
+    // Stands, unless another frame comes before.
+    private fun settleSoon() {
+        if (chain == null) return
+        handler.removeCallbacks(settle)
+        if (!moves) handler.postDelayed(settle, SETTLE_MS)
     }
 
     fun pause() {
         if (disposed) return
         Log.d(TAG, "player $id pause")
         exo.playWhenReady = false
+        settleSoon()
         send()
     }
 
     fun seekTo(positionUs: Long, id: Long) {
         if (disposed) return
+        seekId = id
+        if (exo.playWhenReady || seeks.asks(positionUs)) startSeek(positionUs)
+        send()
+    }
+
+    private fun startSeek(positionUs: Long) {
         // A read blocked on bytes the seek no longer needs would hold the
         // loader until they land.
         readers.cancelAll()
-        seekId = id
-        Log.d(TAG, "player ${this.id} seek ${positionUs / 1000} ms")
-        exo.seekTo(positionUs / 1000)
-        send()
+        Log.d(TAG, "player $id seek ${positionUs / 1000} ms")
+        seek(positionUs)
+        handler.removeCallbacks(seekCheck)
+        if (exo.playWhenReady) {
+            seeks.stop()
+        } else {
+            seeks.started(SystemClock.elapsedRealtime())
+            handler.postDelayed(seekCheck, SeekQueue.CHECK_MS)
+        }
+    }
+
+    private fun checkSeek() {
+        val isGivenUp =
+            seeks.isGivenUp(
+                nowMs = SystemClock.elapsedRealtime(),
+                waitMs = readers.waitMs,
+                hasMedia = exo.bufferedPosition > exo.currentPosition,
+            )
+        if (isGivenUp) endSeek() else handler.postDelayed(seekCheck, SeekQueue.CHECK_MS)
+    }
+
+    // Its frame shows, or it is not waited for any longer.
+    private fun endSeek() {
+        handler.removeCallbacks(seekCheck)
+        seeks.ended()?.let(::startSeek)
     }
 
     fun setSpeed(speed: Double) {
@@ -294,6 +411,19 @@ internal class MpxVideoPlayer(
         send()
     }
 
+    /**
+     * Draws the coming frames with [tone], or untouched when null. A player
+     * without a chain ignores it.
+     */
+    fun setTone(tone: VideoTone?) {
+        if (chain == null || disposed) return
+        chain.tone = tone
+        toneChanged = true
+        // Told to play a moment ago, it still stands: what comes next must not
+        // be of the older tone.
+        if (moves && standing.atUs != null) dropFramesAhead()
+    }
+
     /** Whether it plays with sound now. */
     val isAudible: Boolean
         get() = !disposed && exo.isPlaying && exo.volume > 0f
@@ -315,7 +445,7 @@ internal class MpxVideoPlayer(
         if (disposed) return
         Log.d(TAG, "player $id release")
         disposed = true
-        handler.removeCallbacks(tick)
+        handler.removeCallbacksAndMessages(null)
         // Wake the loader before release waits for it.
         readers.cancelAll()
         exo.removeListener(this)
@@ -331,6 +461,9 @@ internal class MpxVideoPlayer(
             if (!prepared) MpxPlayerTrace.mark("ready", id)
             prepared = true
         }
+        if (playbackState == Player.STATE_ENDED) settleSoon()
+        // Ready again after a seek only with its frame on the surface.
+        if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) endSeek()
         send()
     }
 
@@ -395,24 +528,21 @@ internal class MpxVideoPlayer(
         var height: Long? = null
         var quarterTurns = 0L
         if (format != null && format.width > 0 && format.height > 0) {
-            val turns = ((format.rotationDegrees / 90) % 4 + 4) % 4
-            // The zero-copy (ImageReader) producer ignores the buffer's
-            // transform: the picture comes unrotated and Dart turns it. The
-            // copying producer below API 29 applies it, and the picture is
-            // upright at its shown size.
-            if (producer.handlesCropAndRotation()) {
-                val odd = turns % 2 != 0
-                width = (if (odd) format.height else format.width).toLong()
-                height = (if (odd) format.width else format.height).toLong()
-            } else {
-                width = format.width.toLong()
-                height = format.height.toLong()
-                quarterTurns = turns.toLong()
-            }
-            resizeSurface(format.width, format.height)
+            val layout =
+                PictureLayout.of(
+                    format.width,
+                    format.height,
+                    format.rotationDegrees,
+                    producerTurns = producer.handlesCropAndRotation(),
+                    drawnUpright = chain != null,
+                )
+            width = layout.width.toLong()
+            height = layout.height.toLong()
+            quarterTurns = layout.quarterTurns.toLong()
+            resizeSurface(layout.surfaceWidth, layout.surfaceHeight)
         }
         val duration = exo.duration
-        val positionUs = exo.currentPosition * 1000
+        val positionUs = seeks.nextUs ?: (exo.currentPosition * 1000)
         return NativePlayerSnapshot(
             playerId = id,
             phase = phase,
@@ -431,19 +561,37 @@ internal class MpxVideoPlayer(
             textureId = if (failed) null else producer.id(),
             error = error,
             failedCodec = failedCodec,
+            standingAtUs = if (failed) null else standing.atUs,
         )
     }
 
     private fun resizeSurface(width: Int, height: Int) {
         if (surfaceSize == width to height) return
         surfaceSize = width to height
+        if (chain == null) {
+            producer.setSize(width, height)
+            return
+        }
+        // A decoder sizes its own buffers whatever the surface says; the chain
+        // draws at the size the surface was made with. A new size makes the
+        // zero-copy producer a new surface, so the old one is let go first.
+        detachSurface("resize")
         producer.setSize(width, height)
+        attachSurface("resize")
     }
 
     companion object {
         const val SCHEME = "mpx-hbc"
         private const val TAG = "mpx_player"
         private const val TICK_MS = 100L
+
+        // How long after its release a frame is surely in the texture that is
+        // drawn: two frames at 60 Hz. Told late, nothing is seen of it; told
+        // early, the frame before would be.
+        private const val TEXTURE_MS = 32L
+
+        // Longer than a released frame needs to be told of.
+        private const val SETTLE_MS = 80L
         private const val FAST_PITCH = 0.98f
         private const val START_BUFFER_MS = 100
         private const val RESTART_BUFFER_MS = 1000

@@ -16,6 +16,7 @@ import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_pages.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/press/request_guard.dart';
@@ -141,6 +142,7 @@ class LibraryGrid extends StatefulWidget {
     this.onCameraLongPress,
     this.decorationBuilder,
     this.highQuality = false,
+    this.editor,
     this.physics,
     this.controller,
     this.viewerOpen = false,
@@ -210,6 +212,9 @@ class LibraryGrid extends StatefulWidget {
 
   /// Whether checked photos go in high quality: their badges say HD.
   final bool highQuality;
+
+  /// The picker's editor: edited items show edited, with their mark.
+  final PickerEditor? editor;
 
   /// The scroll physics, from the host.
   final ScrollPhysics? physics;
@@ -352,6 +357,7 @@ class LibraryGridState extends State<LibraryGrid>
   @override
   void initState() {
     super.initState();
+    widget.editor?.results.addListener(_rebuild);
     widget.selection.addListener(_rebuild);
     _controller.addListener(_onScroll);
     widget.lookup?._grid = this;
@@ -387,6 +393,10 @@ class LibraryGridState extends State<LibraryGrid>
     if (!identical(old.selection, widget.selection)) {
       old.selection.removeListener(_rebuild);
       widget.selection.addListener(_rebuild);
+    }
+    if (!identical(old.editor, widget.editor)) {
+      old.editor?.results.removeListener(_rebuild);
+      widget.editor?.results.addListener(_rebuild);
     }
     if (!identical(old.library, widget.library) ||
         old.album.id != widget.album.id ||
@@ -425,6 +435,7 @@ class LibraryGridState extends State<LibraryGrid>
 
   @override
   void dispose() {
+    widget.editor?.results.removeListener(_rebuild);
     widget.selection.removeListener(_rebuild);
     _controller.removeListener(_onScroll);
     widget.lookup?._detach(this);
@@ -851,13 +862,15 @@ class LibraryGridState extends State<LibraryGrid>
     }
     final index = camera ? child - 1 : child;
     final asset = _items.assetAt(index);
+    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
+    final edited = key == null ? null : widget.editor?.pictureOf(key);
     if (asset != null) {
       _known.tell(
         scope,
-        PickerCaptureKeys.thumbnailDescriptorOf(asset, pixels),
+        edited?.descriptor ??
+            PickerCaptureKeys.thumbnailDescriptorOf(asset, pixels),
       );
     }
-    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
     return LibraryGridCell(
       key: key == null ? null : ValueKey<MediaKey>(key),
       originIndex: index,
@@ -875,6 +888,7 @@ class LibraryGridState extends State<LibraryGrid>
           : widget.decorationBuilder?.call(context, asset),
       highQuality: widget.highQuality,
       press: widget.press,
+      edited: edited,
       onToggle: () {
         if (asset != null) _check(asset);
       },

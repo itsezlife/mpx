@@ -588,6 +588,56 @@ void main() {
       expect(live.size, const Size(22, 18));
     });
 
+    for (final (name, policy) in const [
+      (r'$Android', LibraryGridPolicy.$Android),
+      (r'$IOS', LibraryGridPolicy.$IOS),
+    ]) {
+      testWidgets('$name: an edited item has a pencil before its new length, '
+          'or alone', (tester) async {
+        Future<void> pump(LibraryAssetKind kind, {Duration? duration}) =>
+            tester.pumpWidget(
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 100,
+                    child: LibraryAssetMarks(
+                      asset: LibraryAsset(
+                        id: const LibraryAssetId('marked'),
+                        kind: kind,
+                        duration: switch (kind) {
+                          LibraryAssetKind.video => const Duration(seconds: 8),
+                          _ => null,
+                        },
+                      ),
+                      policy: policy,
+                      tokens: const LibraryGridTokens(),
+                      labels: _labels,
+                      edited: true,
+                      duration: duration,
+                    ),
+                  ),
+                ),
+              ),
+            );
+        final pencil = find.byKey(const ValueKey('mpx-mark-edited'));
+
+        await pump(
+          LibraryAssetKind.video,
+          duration: const Duration(seconds: 5),
+        );
+        expect(find.text('0:08'), findsNothing);
+        expect(
+          tester.getRect(pencil).right,
+          lessThan(tester.getRect(find.text('0:05')).left),
+        );
+
+        await pump(LibraryAssetKind.photo);
+        expect(pencil, findsOneWidget);
+        expect(find.byType(Text), findsNothing);
+      });
+    }
+
     testWidgets('a checked photo sent in high quality says HD', (tester) async {
       await pumpGrid(tester, highQuality: true);
       expect(mark(0, 'badge'), findsNothing);

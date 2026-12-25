@@ -161,7 +161,15 @@ final class _NativeStillBackend implements PlatformStillBackend {
     CancellationToken cancellation,
   ) async {
     final id = _nextId++;
-    cancellation.onCancel(() => unawaited(_cancel(id)));
+    final forget = cancellation.onCancel(() => unawaited(_cancel(id)));
+    try {
+      return await _extract(id, request);
+    } finally {
+      forget();
+    }
+  }
+
+  Future<PlatformStill?> _extract(int id, PlatformStillRequest request) async {
     final source = request.source;
     final still = await _host.extractStill(
       NativeStillRequest(

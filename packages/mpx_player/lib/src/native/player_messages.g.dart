@@ -263,6 +263,56 @@ class NativeStreamPart {
   }
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+class NativeTone {
+  NativeTone({required this.values, this.curves});
+
+  /// The 17 numbers of the tools.
+  Float64List values;
+
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  Uint8List? curves;
+
+  List<Object?> _toList() {
+    return <Object?>[values, curves];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeTone decode(Object result) {
+    result as List<Object?>;
+    return NativeTone(
+      values: result[0]! as Float64List,
+      curves: result[1] as Uint8List?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeTone || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(values, other.values) &&
+        _deepEquals(curves, other.curves);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeTone(values: $values, curves: $curves)';
+  }
+}
+
 /// The settings a native player starts with.
 class NativePlayerSettings {
   NativePlayerSettings({
@@ -274,6 +324,8 @@ class NativePlayerSettings {
     required this.volume,
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
+    required this.effects,
+    this.tone,
   });
 
   int startAtUs;
@@ -297,6 +349,15 @@ class NativePlayerSettings {
 
   int preparedBufferBytes;
 
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  bool effects;
+
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  NativeTone? tone;
+
   List<Object?> _toList() {
     return <Object?>[
       startAtUs,
@@ -307,6 +368,8 @@ class NativePlayerSettings {
       volume,
       preparedBufferMs,
       preparedBufferBytes,
+      effects,
+      tone,
     ];
   }
 
@@ -325,6 +388,8 @@ class NativePlayerSettings {
       volume: result[5]! as double,
       preparedBufferMs: result[6]! as int,
       preparedBufferBytes: result[7]! as int,
+      effects: result[8]! as bool,
+      tone: result[9] as NativeTone?,
     );
   }
 
@@ -344,7 +409,9 @@ class NativePlayerSettings {
         _deepEquals(looping, other.looping) &&
         _deepEquals(volume, other.volume) &&
         _deepEquals(preparedBufferMs, other.preparedBufferMs) &&
-        _deepEquals(preparedBufferBytes, other.preparedBufferBytes);
+        _deepEquals(preparedBufferBytes, other.preparedBufferBytes) &&
+        _deepEquals(effects, other.effects) &&
+        _deepEquals(tone, other.tone);
   }
 
   @override
@@ -353,7 +420,7 @@ class NativePlayerSettings {
 
   @override
   String toString() {
-    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes)';
+    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, tone: $tone)';
   }
 }
 
@@ -375,6 +442,7 @@ class NativePlayerSnapshot {
     this.textureId,
     this.error,
     this.failedCodec,
+    this.standingAtUs,
   });
 
   int playerId;
@@ -417,6 +485,15 @@ class NativePlayerSnapshot {
   /// The video MIME type whose decoder failed, when that was the cause.
   String? failedCodec;
 
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  int? standingAtUs;
+
   List<Object?> _toList() {
     return <Object?>[
       playerId,
@@ -434,6 +511,7 @@ class NativePlayerSnapshot {
       textureId,
       error,
       failedCodec,
+      standingAtUs,
     ];
   }
 
@@ -459,6 +537,7 @@ class NativePlayerSnapshot {
       textureId: result[12] as int?,
       error: result[13] as String?,
       failedCodec: result[14] as String?,
+      standingAtUs: result[15] as int?,
     );
   }
 
@@ -485,7 +564,8 @@ class NativePlayerSnapshot {
         _deepEquals(height, other.height) &&
         _deepEquals(textureId, other.textureId) &&
         _deepEquals(error, other.error) &&
-        _deepEquals(failedCodec, other.failedCodec);
+        _deepEquals(failedCodec, other.failedCodec) &&
+        _deepEquals(standingAtUs, other.standingAtUs);
   }
 
   @override
@@ -494,7 +574,7 @@ class NativePlayerSnapshot {
 
   @override
   String toString() {
-    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec)';
+    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec, standingAtUs: $standingAtUs)';
   }
 }
 
@@ -777,6 +857,130 @@ class NativeStill {
   }
 }
 
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+class NativeFrameRequest {
+  NativeFrameRequest({
+    required this.readerId,
+    required this.positionUs,
+    required this.exact,
+    this.maxSide,
+  });
+
+  int readerId;
+
+  int positionUs;
+
+  bool exact;
+
+  int? maxSide;
+
+  List<Object?> _toList() {
+    return <Object?>[readerId, positionUs, exact, maxSide];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeFrameRequest decode(Object result) {
+    result as List<Object?>;
+    return NativeFrameRequest(
+      readerId: result[0]! as int,
+      positionUs: result[1]! as int,
+      exact: result[2]! as bool,
+      maxSide: result[3] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeFrameRequest || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(readerId, other.readerId) &&
+        _deepEquals(positionUs, other.positionUs) &&
+        _deepEquals(exact, other.exact) &&
+        _deepEquals(maxSide, other.maxSide);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeFrameRequest(readerId: $readerId, positionUs: $positionUs, exact: $exact, maxSide: $maxSide)';
+  }
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+class NativeFrame {
+  NativeFrame({
+    required this.positionUs,
+    required this.width,
+    required this.height,
+    required this.rgba,
+  });
+
+  int positionUs;
+
+  int width;
+
+  int height;
+
+  Uint8List rgba;
+
+  List<Object?> _toList() {
+    return <Object?>[positionUs, width, height, rgba];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static NativeFrame decode(Object result) {
+    result as List<Object?>;
+    return NativeFrame(
+      positionUs: result[0]! as int,
+      width: result[1]! as int,
+      height: result[2]! as int,
+      rgba: result[3]! as Uint8List,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! NativeFrame || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(positionUs, other.positionUs) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(rgba, other.rgba);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'NativeFrame(positionUs: $positionUs, width: $width, height: $height, rgba: $rgba)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -799,23 +1003,32 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is NativeStreamPart) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    } else if (value is NativePlayerSettings) {
+    } else if (value is NativeTone) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    } else if (value is NativePlayerSnapshot) {
+    } else if (value is NativePlayerSettings) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    } else if (value is NativeDecoderInfo) {
+    } else if (value is NativePlayerSnapshot) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    } else if (value is NativeDeviceProbe) {
+    } else if (value is NativeDecoderInfo) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
-    } else if (value is NativeStillRequest) {
+    } else if (value is NativeDeviceProbe) {
       buffer.putUint8(138);
       writeValue(buffer, value.encode());
-    } else if (value is NativeStill) {
+    } else if (value is NativeStillRequest) {
       buffer.putUint8(139);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeStill) {
+      buffer.putUint8(140);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeFrameRequest) {
+      buffer.putUint8(141);
+      writeValue(buffer, value.encode());
+    } else if (value is NativeFrame) {
+      buffer.putUint8(142);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -839,17 +1052,23 @@ class _PigeonCodec extends StandardMessageCodec {
       case 133:
         return NativeStreamPart.decode(readValue(buffer)!);
       case 134:
-        return NativePlayerSettings.decode(readValue(buffer)!);
+        return NativeTone.decode(readValue(buffer)!);
       case 135:
-        return NativePlayerSnapshot.decode(readValue(buffer)!);
+        return NativePlayerSettings.decode(readValue(buffer)!);
       case 136:
-        return NativeDecoderInfo.decode(readValue(buffer)!);
+        return NativePlayerSnapshot.decode(readValue(buffer)!);
       case 137:
-        return NativeDeviceProbe.decode(readValue(buffer)!);
+        return NativeDecoderInfo.decode(readValue(buffer)!);
       case 138:
-        return NativeStillRequest.decode(readValue(buffer)!);
+        return NativeDeviceProbe.decode(readValue(buffer)!);
       case 139:
+        return NativeStillRequest.decode(readValue(buffer)!);
+      case 140:
         return NativeStill.decode(readValue(buffer)!);
+      case 141:
+        return NativeFrameRequest.decode(readValue(buffer)!);
+      case 142:
+        return NativeFrame.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -873,7 +1092,8 @@ class PlayerHostApi {
 
   final String pigeonVar_messageChannelSuffix;
 
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   Future<void> reset() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.mpx_player.PlayerHostApi.reset$pigeonVar_messageChannelSuffix';
@@ -1027,6 +1247,29 @@ class PlayerHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[playerId, volume],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  Future<void> setTone(int playerId, NativeTone? tone) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.setTone$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[playerId, tone],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
@@ -1251,6 +1494,114 @@ class PlayerStillHostApi {
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[requestId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+}
+
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+class PlayerFrameHostApi {
+  /// Constructor for [PlayerFrameHostApi]. The [binaryMessenger] named argument is
+  /// available for dependency injection. If it is left null, the default
+  /// BinaryMessenger will be used which routes to the host platform.
+  PlayerFrameHostApi({
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
+  final BinaryMessenger? pigeonVar_binaryMessenger;
+
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  final String pigeonVar_messageChannelSuffix;
+
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  Future<int> openFrames(NativePlayerSource source) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.openFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[source],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  Future<NativeFrame?> readFrame(NativeFrameRequest request) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.readFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[request],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as NativeFrame?;
+  }
+
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  Future<void> cancelFrame(int readerId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.cancelFrame$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[readerId],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  Future<void> closeFrames(int readerId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerFrameHostApi.closeFrames$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[readerId],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

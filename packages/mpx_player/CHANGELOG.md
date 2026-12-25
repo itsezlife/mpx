@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- `PlayerEngine.seekTo` says what quick seeks do, and the contract holds it.
+- Android: seeks of a paused player wait for each other's frame, and only the
+  last one asked for meanwhile is made. In a quick row of them no frame reached
+  the screen, and the picture could stay on an old one. A seek that waits for
+  missing bytes does not hold the next one up.
+- Android: frames of a video from the gallery (`content://`) are read. Its file was
+  closed before the first one, and a timeline stayed empty.
+- iOS and macOS: a paused player with effects, or of a turned video, no longer
+  stays on its old frame after some seeks. It did after playing, for one frame
+  about a second ahead, until the next play or seek.
+- iOS and macOS: a paused player with effects, sought between two frames of a
+  file, stands on the one that shows there and tells its time. It drew either.
+- A frame that could not be read is a diagnostics event, `PlayerOp.frameNotRead`.
+- iOS and macOS: a player with effects opens a video whose picture begins later
+  than its sound, and an exact frame at its start is its first one; both used to
+  fail.
+- Android: an exact frame is found by the player's own times, so it is no longer
+  the one before the frame a player stands on.
+- Android: a colour changed during a seek no longer sends the next play back to
+  where the video stood before.
+- A player can change the colours of its video live, for an editor's preview:
+  take its lease with `PlayerPool.lease(key, effects: true)` and set the values
+  on `PlayerLease.effects`, also while it plays. `PlayerBackend.effects` says
+  which tools it draws. Players without the wish are made as before.
+  Such a player's `standingAt` is the time of the frame it stands still on.
+- `PlayerPool.lease(key, isCompanion: true)`: a silent player that plays beside
+  the active one and is let go with its last lease, for a second picture of the
+  same moment.
+- iOS and macOS: a frame read from an HDR video has the player's colours; it
+  used to be a little darker.
+- The playhead no longer trails the player by up to a tenth of a second in
+  the first half second of playback (Apple reports playing before it moves);
+  a pause or a short loop there showed it jump.
+- `PlayerPool.openFrames(key)` reads single frames of a video beside its
+  player: exact (the very frame that shows at a time) or nearby (quick,
+  within about a second), at a size, upright and in standard range. Requests
+  are answered in order and can be cancelled. A `PlayerFrameReader` is the
+  core's `VideoFrameReader` with a `release`. A `PlayerBackend` of a host's
+  own gains `openFrames`; `FakePlayerBackend.frameReaders` holds the fakes.
 - Android: the native build uses the pinned Flutter's default NDK
   (28.2.13676358), as mpx_core does, instead of the Android Gradle plugin's
   own default (r27).

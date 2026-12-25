@@ -35,7 +35,9 @@ A new test file is added there; a test restores any global state it changes.
 | `packages/mpx_video_decoder` | Software video decoder for silent loops + native library | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_svg` | SVG decoder: sanitizer and limits for untrusted SVG, compile off the UI isolate, raster at the spec | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md) |
-| `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets, library grid, file browser | [0006](docs/adr/0006-viewer.md), [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
+| `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets, library grid, the picker with its editor, file browser | [0006](docs/adr/0006-viewer.md), [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
+| `packages/mpx_editor` | Optional: photo and video editor: headless tools over the core's edit recipe, render, session, the edit surface with scenarios and tool policy, the preset look | [0014](docs/adr/0014-media-editor.md) |
+| `packages/mpx_segmentation` | Optional plugin: the subjects of a still over the system's models (the core's `SubjectSegmenter`) | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_library` | Optional plugin: device media library, file intake, file sources, recent files, library keys and fetcher | [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
 | `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md) |
 | `packages/mpx_transfer` | Optional plugin: transfer jobs (uploads, tracked downloads), their state and query on the `Transfers` facade, the OS envelope seam | [0012](docs/adr/0012-transfers-and-publish-jobs.md) |
@@ -47,7 +49,9 @@ Dependency direction (arrows point at the dependency; ADR 0001):
 mpx_lottie, mpx_video_decoder, mpx_svg -> mpx_core
 mpx_player                    -> mpx_core, http_bytes_cache
 mpx_library                   -> mpx_core
-mpx_ui                        -> mpx_player, mpx_core, mpx_library
+mpx_editor                    -> mpx_core
+mpx_segmentation              -> mpx_core
+mpx_ui                        -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture, mpx              -> mpx_core, http_bytes_cache
 mpx_transfer                  -> mpx_core, http_bytes_cache
 ```
@@ -58,14 +62,22 @@ There are no workspace lints; review holds these:
 
 - Edges exactly as above. `mpx_core` and `http_bytes_cache` never depend on
   each other; `mpx` never depends on the decoders (`mpx_svg` included), the player, the UI,
-  the library, capture or transfer. Optional packages meet at seams in
-  `mpx_core` (`MediaPreparation`, `TrackedTransfers`), never through an edge
-  between them (`mpx_ui -> mpx_library` is the one exception).
+  the editor, segmentation, the library, capture or transfer. Optional packages meet at
+  seams in `mpx_core` (`MediaPreparation`, `TrackedTransfers`), never through an edge
+  between them (`mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor` are the two
+  exceptions).
 - No package re-exports another package's API, `mpx` included.
 - Fakes and contract suites only from each package's `lib/testing.dart`; every
   new seam gets a fake, and a contract suite when it has more than one
   implementer.
 - Media is keyed by `MediaKey`, never by URL.
+- `mpx_editor` is layered by folder: an engine folder (`crop`, `adjust`,
+  `paint`, `entities`, `cutout`, `video`) imports no sibling and no widgets
+  (`test/package_structure_test.dart`). A new export goes into its folder's
+  library (`src/crop/crop.dart`), a new test into its folder's suite
+  (`test/crop/crop_suite.dart`). Its text root is `EditorTextRoot`, checked
+  with `EditorTextCheck`. An engine worked by hand meets `CanvasTool`
+  (`src/canvas`, under the engines); its view is in `src/render`.
 - Text in `mpx_ui` sits under a text root: every route, overlay and popup it
   pushes, and its own surfaces, start from `MpxTextRoot` (the pusher's
   `DefaultTextStyle`, or the theme's body style when that is a fallback);
@@ -86,7 +98,7 @@ There are no workspace lints; review holds these:
 | What | Where |
 | --- | --- |
 | The whole system on one page, build order | [docs/spec.md](docs/spec.md) |
-| Decisions (topology, bytes cache, core, player, feed, viewer, capture, publishing, migration, loading stages, library and picking, transfers and publish jobs, diagnostics events, file browser) | [docs/adr/](docs/adr/) |
+| Decisions (topology, bytes cache, core, player, feed, viewer, capture, publishing, migration, loading stages, library and picking, transfers and publish jobs, diagnostics events, file browser, media editor) | [docs/adr/](docs/adr/) |
 
 Read the ADR for the package you touch before changing its shape. A decision
 that changes an ADR updates that ADR in the same change.

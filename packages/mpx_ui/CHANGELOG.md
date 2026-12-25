@@ -122,6 +122,58 @@
   one per library, and the album chosen in it outlives the picker. `LibraryGrid.tapSelects` and `swipeSelects`, also on
   `LibraryPicker`: whether a tap on a picture toggles it, and whether a swipe
   selects. `LibraryPages.assetOf`: an item read, by its id.
+- `PickerVideoDesk.still`: the frame a video stands on in the chosen quality,
+  shown over the page's video until the excerpt is there.
+- While a chosen quality is made to be shown, a spinner turns in the play
+  button's place: `ViewerVideoHold.isBusy`, `ViewerBufferingSpinner.isBusy`.
+- **Breaking:** `PickerVideoDesk.editsOf` is given the session, for a video that
+  has no result yet.
+- **Breaking:** `PickerEditor.textLook` may be null, and is by default: a new
+  text has the size of the policy, smaller on desktops, and the colour the last
+  one had.
+- A hand on a video's timeline leaves the play button as it was: there over a
+  paused video, away over one that plays. The button, a click on the picture and
+  the keys for it do nothing until the hand is gone.
+- **Breaking:** `ViewerVideoHost.holdOf` takes the place of `hidesPlay`, and
+  `ViewerVideoControls.hold` that of `hasPlay`: one `ViewerVideoHold`, or null.
+  `PickerVideoDesk.hold` takes the place of `isLooking`.
+- On desktops the picker's tools have the look of the editor's window. A video's
+  quick controls behave there as before; `EditPolicy.video` changes that.
+- **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is
+  the platform's.
+- A video this device cannot encode is told of once and offers no tools.
+- `PickerEditor.open` shows a video in the chosen quality, as the page does.
+- A zoomed picture on the picker's viewer asks for no frames while it lies
+  still; `ViewerController.whenPageRests`.
+- `FakePickerEditPage` and `FakeViewerVideoHost` in `testing.dart`.
+- `PickerEditor`: photos are edited on the picker's viewer page. Give one to
+  `LibraryPicker.editor`; the page gets a row of tools, and edited items show
+  edited, with a pencil, in the grid, the strip and `PickerSelectionPreview`.
+  `EditedFetcher` serves their pictures. Without an editor the picker is as it
+  was. The package now depends on `mpx_editor` and needs Flutter 3.41.
+- `PickerEditor.entityPicture` answers with a `HostPicture`, still or animated.
+  The page tells the user when something that moved does not in the result.
+- `EditedMark`: the pencil of an edited item, for a host's own surfaces.
+- Videos are edited there too, with `PickerEditor.videoOf`: a timeline, sound,
+  quality and cover over the video that plays, and the tools over the same
+  player. What was changed is saved as the user goes on, and when the page goes.
+  `PickerEditor.maySend` tells the user of a video that is too large.
+  With `PickerEditor.excerpts` a quality the user chooses is shown in place of
+  the video, for a few seconds from where it stands.
+  A change made in a tool that is still open when the page goes is lost, and
+  told (`EditLeftOpen`). A send that waits for `settled` gets what was changed while it waited.
+- `MediaViewer.videoHost` (`ViewerVideoHost`): a host leads a video's playback,
+  shows its timeline in place of the seek bar, and draws its picture.
+  `GalleryItem.poster` stands for an edited video.
+- An accepted edit is finished also when its page goes at once.
+- `ViewerController.hold` and `release`: a host's layer over the viewer takes
+  the page, with no paging, dismiss or zoom, and hears what would close it.
+  `whenAtRest` waits for the fitted picture; `prepare` decodes the next one.
+- `PlayerVideoSurface`: the core's `VideoSurface` over a `PlayerPool`, which a
+  video editor shows and drives. It takes over the player a viewer already
+  has, loops inside a range, and gives the player's volume and loop setting
+  back on `release`. Made with `effects: true` it draws colour changes into
+  the moving picture and tells the frame it stands on.
 - `LibraryPicker.statusBuilder`: a host draws the states without a grid
   itself. It is given a sealed `LibraryPickerStatus`:
   `LibraryPickerDenied` (with `ask`, the platform's way of asking for

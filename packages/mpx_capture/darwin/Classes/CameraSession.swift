@@ -54,6 +54,9 @@ final class CameraSession: NSObject, FlutterTexture,
   // The interface's quarter turns (`DisplayRotation`), copied onto the
   // queue for captures.
   private var turns = 0
+  // How far the device is held past that quarter, for a photo's level
+  // angle. On the queue.
+  private let tilt = DeviceTilt()
   // The turn and the interface's shape as Dart hears them, set on the main
   // thread when the interface turns. Under `sendLock`, which also orders
   // every event: a state built on the queue before a turn never reaches
@@ -93,7 +96,10 @@ final class CameraSession: NSObject, FlutterTexture,
   private var startPts: CMTime?
   private var lastPts = CMTime.zero
   private var stopping = false
-  private var photoRequests: [Int64: (URL, (Result<[String: Any], Error>) -> Void)] = [:]
+  // Per photo: its file, how the device was held as it was asked for, and
+  // who waits.
+  private var photoRequests:
+    [Int64: (URL, [String: Any], (Result<[String: Any], Error>) -> Void)] = [:]
 
   init(id: Int, textures: FlutterTextureRegistry, facing: String, frameRateCap: Int?, audio: Bool) {
     self.id = id
@@ -145,6 +151,7 @@ final class CameraSession: NSObject, FlutterTexture,
         return self.textures.register(self)
       }
       self.opened = done
+      self.tilt.start()
       self.session.startRunning()
       self.queue.asyncAfter(deadline: .now() + 5) {
         guard let opened = self.opened else { return }
@@ -339,6 +346,7 @@ final class CameraSession: NSObject, FlutterTexture,
     queue.async {
       guard !self.closed else { return }
       self.paused = true
+      self.tilt.stop()
       if self.session.isRunning { self.session.stopRunning() }
     }
   }
@@ -348,6 +356,7 @@ final class CameraSession: NSObject, FlutterTexture,
       self.awaitingFirstFrame = true
       guard !self.closed, self.paused else { return }
       self.paused = false
+      self.tilt.start()
       self.session.startRunning()
     }
   }
@@ -394,6 +403,13 @@ final class CameraSession: NSObject, FlutterTexture,
       if let connection = self.photoOutput.connection(with: .video) {
         Self.rotate(connection, turns: self.turns)
       }
+      var held: [String: Any] = [:]
+      if let up = self.tilt.up {
+        held = [
+          "up": up, "upTurns": self.turns,
+          "facesUser": self.facing == "front" && !mirrorFront,
+        ]
+      }
       let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
       #if os(iOS)
         let mode: AVCaptureDevice.FlashMode =
@@ -403,7 +419,7 @@ final class CameraSession: NSObject, FlutterTexture,
           settings.maxPhotoDimensions = self.photoOutput.maxPhotoDimensions
         }
       #endif
-      self.photoRequests[settings.uniqueID] = (URL(fileURLWithPath: output), done)
+      self.photoRequests[settings.uniqueID] = (URL(fileURLWithPath: output), held, done)
       self.photoOutput.capturePhoto(with: settings, delegate: self)
     }
   }
@@ -413,7 +429,7 @@ final class CameraSession: NSObject, FlutterTexture,
     error: Error?
   ) {
     queue.async {
-      guard let (url, done) = self.photoRequests.removeValue(forKey: photo.resolvedSettings.uniqueID)
+      guard let (url, held, done) = self.photoRequests.removeValue(forKey: photo.resolvedSettings.uniqueID)
       else { return }
       guard error == nil, let data = photo.fileDataRepresentation() else {
         return done(.failure(CaptureError.failed(error?.localizedDescription ?? "photo failed")))
@@ -422,11 +438,11 @@ final class CameraSession: NSObject, FlutterTexture,
         try FileManager.default.removeItemIfExists(url)
         try data.write(to: url)
         let facts = try StillCodec.probe(path: url.path)
-        done(
-          .success([
-            "path": url.path, "size": fileSize(url),
-            "width": facts["width"] ?? 0, "height": facts["height"] ?? 0,
-          ]))
+        let output: [String: Any] = [
+          "path": url.path, "size": fileSize(url),
+          "width": facts["width"] ?? 0, "height": facts["height"] ?? 0,
+        ]
+        done(.success(output.merging(held) { own, _ in own }))
       } catch {
         try? FileManager.default.removeItemIfExists(url)
         done(.failure(CaptureError.wrap(error)))
@@ -509,13 +525,14 @@ final class CameraSession: NSObject, FlutterTexture,
       guard !self.closed else { return }
       self.closed = true
       self.opened = nil
+      self.tilt.stop()
       if let writer = self.writer {
         writer.cancelWriting()
         if let url = self.recordingURL { try? FileManager.default.removeItemIfExists(url) }
         self.resetWriter()
       }
       for (_, request) in self.photoRequests {
-        request.1(.failure(CaptureError.failed("camera session closed")))
+        request.2(.failure(CaptureError.failed("camera session closed")))
       }
       self.photoRequests.removeAll()
       if self.session.isRunning { self.session.stopRunning() }

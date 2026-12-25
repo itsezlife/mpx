@@ -77,6 +77,7 @@ final class CaptureOutput {
     required this.headerRewritten,
     this.reencoded = true,
     this.posterPath,
+    this.levelAngle,
   });
 
   /// Absolute path of the MP4 file.
@@ -104,6 +105,12 @@ final class CaptureOutput {
   /// It stays a file: moving the capture into a cache leaves it.
   final String? posterPath;
 
+  /// The turn that levels a photo, from how the camera's device was held at
+  /// the shutter: what an editor's crop may offer as its suggested angle.
+  /// Null for a level photo, a video, and wherever the way up is not known (a
+  /// device that lay flat, one without the sensor, a compressed file).
+  final EditAngle? levelAngle;
+
   @override
   bool operator ==(Object other) =>
       other is CaptureOutput &&
@@ -113,7 +120,8 @@ final class CaptureOutput {
       other.dimensions == dimensions &&
       other.headerRewritten == headerRewritten &&
       other.reencoded == reencoded &&
-      other.posterPath == posterPath;
+      other.posterPath == posterPath &&
+      other.levelAngle == levelAngle;
 
   @override
   int get hashCode => Object.hash(
@@ -124,12 +132,14 @@ final class CaptureOutput {
     headerRewritten,
     reencoded,
     posterPath,
+    levelAngle,
   );
 
   @override
   String toString() =>
       'CaptureOutput($path, $size B, $duration, $dimensions, '
-      'header rewritten: $headerRewritten, reencoded: $reencoded)';
+      'header rewritten: $headerRewritten, reencoded: $reencoded'
+      '${levelAngle == null ? '' : ', levels at ${levelAngle!.degrees}'})';
 }
 
 /// Why a capture or compression did not produce a file.
@@ -141,9 +151,10 @@ sealed class CaptureException implements Exception {
   final String message;
 
   /// The diagnostics-safe reason this stands for: `unreadable` for a file
-  /// the platform could not read or write, `permissionDenied`, `cancelled`.
+  /// the platform could not read or write (or [CaptureFailed]'s own code),
+  /// `permissionDenied`, `cancelled`.
   String get failureCode => switch (this) {
-    CaptureFailed() => 'unreadable',
+    CaptureFailed(:final code) => code,
     CapturePermissionDenied() => 'permissionDenied',
     CaptureCancelled() => 'cancelled',
   };
@@ -171,7 +182,10 @@ final class CapturePermissionDenied extends CaptureException {
 /// output; the output file is gone.
 final class CaptureFailed extends CaptureException {
   /// Creates the error with the platform's [message].
-  const CaptureFailed(super.message);
+  const CaptureFailed(super.message, {this.code = 'unreadable'});
+
+  /// The short, stable reason, free of user content.
+  final String code;
 
   @override
   String toString() => 'CaptureFailed: $message';

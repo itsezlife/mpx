@@ -150,11 +150,20 @@ final class ServerFileSearch implements FileSearchSource {
 - `FileSearchSource`: the seam for a host's own search, by page, in sections
   the host names. `FileNameMatcher` finds the files at hand by name with
   nothing asked, ignoring case and across Cyrillic and Latin letters.
-- `IntakeDropRegion` over a `DropSource` (enter / over / leave / drop,
-  nested enters counted, a 500 ms watchdog, files only, a size ceiling;
-  the pointer's position local to the region while hovering and at the
-  drop, so a host can split the region into zones),
-  `ClipboardReader`, `IntakeFiles.fromPath` / `fromBytes` for a host field
+- `IntakeDropRegion` over a `DropSource` (enter / over / leave / release /
+  drop, a size ceiling; the pointer's position local to the
+  region while hovering and at the drop, so a host can split the region into
+  zones, and `answers` to say where a drag is taken, refused in words or has
+  nothing to be let go on). `DropOffer` tells
+  before the drop what the platform does: the count, and per item the type,
+  name, size and whether it is a folder; what is not told is null, and an
+  offer may get better while the drag goes on. A dropped folder comes as its
+  files and those one level below. A picture without a file, and
+  one its source writes only after the drop, are written into the `directory`
+  of `PlatformIntake.dropSource`; the host deletes them. `onRefused` hears of
+  each item that gave no file, with why. A drop brings the window to the front
+  on macOS only. The keyboard's modifiers are not told.
+- `ClipboardReader`, `IntakeFiles.fromPath` / `fromBytes` for a host field
   that already reads pasted media, and `IntakeKind.classify` (photo, video,
   animation, audio, file).
 - `MediaSaver`: a batch of photos, videos, animations and files saved as

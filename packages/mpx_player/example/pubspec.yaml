@@ -14,6 +14,11 @@ dependencies:
     path: ../../http_bytes_cache
   mpx_core:
     path: ../../mpx_core
+  # The editor's preview over the platform's own player
+  # (integration_test/paused_frame_test.dart). Not a dev dependency: Flutter
+  # does not bundle the shaders of those.
+  mpx_editor:
+    path: ../../mpx_editor
   mpx_player:
     path: ..
 
@@ -22,6 +27,16 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # Exports a picked video, and names it
+  # (integration_test/picked_video_colour_test.dart).
+  mpx_capture:
+    path: ../../mpx_capture
+  mpx_library:
+    path: ../../mpx_library
+  # The player-backed video surface, checked on the platform's own player
+  # (integration_test/video_surface_test.dart).
+  mpx_ui:
+    path: ../../mpx_ui
 
 flutter:
   uses-material-design: true
@@ -29,6 +44,32 @@ flutter:
     # 12 s, 256x144 H.264 with a mono AAC tone; generated with ffmpeg's test
     # sources.
     - assets/clip.mp4
-    # The same clip cut into an HLS stream (ffmpeg's hls muxer, 4 s
+    # 6 s, 25 fps, H.264 Main with B-frames and one key frame every 4 s,
+    # stored as 192x108 and shown as 108x192: frame N is flat grey of luma
+    # 30 + N, with a white block in the shown top left corner; ffmpeg's geq.
+    - assets/turned.mp4
+    # 3 s, 25 fps, 320x180 H.264 Main, a key frame every second, BT.709:
+    # hue over the width and the time, lightness over the height, greys on the
+    # right; and the same samples turned by the track. ffmpeg's geq; mpx_capture's
+    # example has the same two files.
+    - assets/tones.mp4
+    - assets/tones_turned.mp4
+    # 2 s of the like in HLG, 320x180 HEVC Main 10; also in mpx_capture's
+    # example.
+    - assets/tones_hlg.mp4
+    # 3 s, 30 fps, 320x180, frames that name themselves: colours above, and
+    # below ten fields of white and black: white, black, the frame's number
+    # from its lowest bit on, their parity. H.264 Main with B-frames, BT.709;
+    # the same turned by the track; the same in HLG, HEVC Main 10. ffmpeg's geq.
+    - assets/named.mp4
+    - assets/named_turned.mp4
+    - assets/named_hlg.mp4
+    # 2 s, 30 fps, 320x180, sound from 0 and a picture that begins later: at
+    # 500 ms by an empty edit, at 67 ms as frames reordered without an edit
+    # list. Grey, white for frames 30 to 32, and a beep in the silence; ffmpeg's
+    # sources. Also in mpx_capture's example.
+    - assets/late_empty_edit.mp4
+    - assets/late_no_edit_list.mp4
+    # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

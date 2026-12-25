@@ -5,7 +5,7 @@ resolution: workspace
 
 environment:
   sdk: ^3.11.0
-  flutter: '>=3.38.0'
+  flutter: '>=3.41.0'
 
 # The example shows the whole set, so it takes the decoders, the player and
 # the UI that `mpx` itself never depends on. Save and share are the host's:
@@ -44,6 +44,9 @@ dependencies:
     path: ../../mpx_capture
   mpx_core:
     path: ../../mpx_core
+  # The picker's editor. The app depends on it itself: it bundles the shaders.
+  mpx_editor:
+    path: ../../mpx_editor
   # The device library: its plugin's native side, and the fake library the
   # grid benchmark scrolls.
   mpx_library:

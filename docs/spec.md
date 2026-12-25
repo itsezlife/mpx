@@ -51,7 +51,7 @@ domain (rich text, packs, the glyph atlas, embeds, presets).
   download service).
 - HLS on Apple. Apple v1 plays progressive MP4 only; HLS comes later through a
   loopback HTTP proxy for segments (ADR 0004).
-- The in-app camera for regular photo and video, and the pre-send editor.
+- The in-app camera for regular photo and video.
 - Upload while recording or converting. The capture output seam keeps it
   possible; v1 uploads the finished file.
 - FFmpeg encoders. The FFmpeg build stays decode-only under LGPL.
@@ -79,8 +79,10 @@ mpx_video_decoder        ---> mpx_core                    (+ build hook: FFmpeg 
 mpx_svg                  ---> mpx_core                    (SVG decoder: sanitizer, limits, worker compile)
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
+mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
+mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
-                              mpx_library                 library grid, file browser)
+                              mpx_library, mpx_editor     library grid, the picker's editor, file browser)
 mpx_capture              ---> mpx_core, http_bytes_cache  (plugin: CameraX, Transformer, MediaCodec / AVFoundation)
 mpx_transfer             ---> mpx_core, http_bytes_cache  (plugin: transfer jobs, journal, upload transports,
                                                            publish jobs, OS envelope)
@@ -89,8 +91,8 @@ mpx                      ---> mpx_core, http_bytes_cache  (plugin: composition r
 ```
 
 `mpx_core` and `http_bytes_cache` do not depend on each other; `mpx` joins
-them. `mpx` depends on no decoder, player, UI, library, capture or transfer
-package; the host passes decoders into the stack and wires the optional
+them. `mpx` depends on no decoder, player, UI, editor, segmentation, library,
+capture or transfer package; the host passes decoders into the stack and wires the optional
 packages. `mpx_ui` takes no edge to `mpx_capture`: the library grid leaves a
 camera slot the host fills (ADR 0011). The other optional packages meet at
 two seams in `mpx_core`, `MediaPreparation` and `TrackedTransfers`, never
@@ -276,6 +278,65 @@ rotation are built in. Tokens come from the host. ADR 0006.
   grid as a level), `FileBrowser` for a host with no header of its own, and
   `FileRow` with its badge. No in-app screen on desktop and web.
 
+### mpx_editor
+
+The optional media editor over the core's `EditRecipe`. ADR 0014.
+
+- Layers as folders, dependencies pointing down: engines (`crop`, `adjust`,
+  `paint`, `entities`, `cutout`, `video`; one headless controller each, no
+  widgets, no sibling), `render`, `session`, `shell`, `skin`. A host takes one
+  tool, its own screen over the session and canvas, or the full editor.
+- An **edit scenario** (`EditScenario.attach`, `replace`, `avatar`,
+  `avatarCropOnly`, `sticker`, `wallpaper`) is const data: an `EditToolTable`,
+  a `CropFrame`, an `OutputSpec` and `EditLimits`.
+- The **tool policy**: a scenario's rows give the tools on by default and the
+  ones a host may turn on, per platform and kind of source; `EditReach` leaves
+  out what the engines cannot do there. `EditPolicy.$Android`, `$IOS`,
+  `$Desktop`, `$Web` hold the behaviour, chosen by a live `EditEnvironment`
+  (platform, width class, input class); `EditPolicyScope` is the host's way in.
+- The render: `EditRender.still` makes a file from an `EditSource`, a recipe
+  and an `OutputSpec` through the core's `PixelEncoder`, without a widget;
+  `EditPreview` draws the same picture live. Both run one fixed list of steps,
+  one per tool; `EditFrame` maps source space to the result.
+- The colour engine: `AdjustController` with `AdjustPolicy` presets offers what
+  `AdjustReach` draws; `AdjustCanvas` is its hand on the picture. The per-pixel
+  tools and the tone curves (`ToneCurveTable`) are one shader over the core's
+  `ToneValues`; `ToneReference` (`mpx_core/testing.dart`) is their formulas.
+  Skin, enhance (`EnhanceTable`), sharpen and the regional blur have passes of
+  their own, whose intermediates are kept until something below them changes.
+- The cutout: `CutoutController` with `CutoutPolicy` presets takes a
+  `SubjectSegmenter` through `EditSlots.segmenter` and works by hand without
+  one. A picked object's mask is a file of the recipe; the outline is drawn
+  from what is left of the picture.
+- `EditRender.still` holds a file to a limit of bytes (`EditBrief.maxBytes`):
+  quality or a PNG's colours give way first, then the size.
+- The session: `EditSession` over an `EditItem`, an `EditBrief` (what a
+  scenario comes to) and `EditFiles` (where results go). Sealed states, one
+  history with tool marks, and an `EditResult` that names every file it owns.
+  Nothing is written before Done.
+- The shell: `EditSurface` over an `EditSurfaceController`, which guards the
+  way between tools (`EditSurfacePhase`), holds the one popup and the notices,
+  and asks before changes are dropped. `EditSlots` is the host's part.
+  `EditSkin` with an `EditModePanel` per mode is what draws it, and
+  `EditSurfaceLayout` puts the regions in place, per width: bars and panels
+  under the picture, or a column beside it above 800. The keys
+  (`EditShortcut`), the colours and whether a photo rests in the crop are values
+  of `EditPolicy`.
+- The look: `EditorSkin` over an `EditorLook` of const classes with `copyWith`.
+  `EditorLook.form` is the form, else the live width decides.
+  `MediaEditor.open` is the route form. The drawing has one row of controls at
+  a time (`EditorDrawActions` says which) and its own words, signs and tokens
+  in `EditorDrawLook`. Every menu is an `EditorMenu` with an
+  `EditorMenuPolicy` per platform.
+
+### mpx_segmentation
+
+`PlatformSubjectSegmenter`, the core's `SubjectSegmenter` over the system's
+own models: ML Kit subject segmentation through Play services on Android
+(fetched at the first `prepare`, with its progress), Vision's foreground
+instance mask on iOS 17 and macOS 14. Elsewhere it is unavailable and the cut
+is made by hand. No model is bundled. ADR 0014.
+
 ### mpx_library
 
 The device media library and the file intake, a plugin that declares no
@@ -313,7 +374,8 @@ facts, by a **preparation policy** (`PreparationPolicy.$Android` /
 (`CameraSessions.open`, one per process) gives a preview texture, photos,
 videos, a camera switch, a flash, pause and a frame-rate cap; the minimal
 **capture surface** (`CameraCaptureSurface`) takes the running session
-over from a small preview and gives it back without a restart. Output seam reports bytes written, final size and a header-rewritten
+over from a small preview and gives it back without a restart.
+`PlatformPixelEncoder` implements the core's `PixelEncoder` (ADR 0014). Output seam reports bytes written, final size and a header-rewritten
 signal; the result lands in `http_bytes_cache` as a local resource under a
 `MediaKey.local` key. The finished file is uploaded by `mpx_transfer` or by
 the host's own uploader; the server key is aliased to it after publish, with
@@ -425,6 +487,22 @@ The composition root, a plugin.
 | Publish job | Ordered items prepared through the core's `MediaPreparation`, uploaded and handed to a publisher as one durable unit |
 | Publisher | Host code registered by id that makes the request naming a publish job's items, with an idempotency key, and answers a `PublishOutcome` |
 
+### Glossary (media editor, ADR 0014)
+
+| Term | Meaning |
+| --- | --- |
+| Edit recipe | The immutable, versioned value that describes every change to one item over its untouched original |
+| Recipe part | One of the recipe's six closed parts: geometry, adjust, paint, entities, cutout, video; absent when it changes nothing |
+| Source space | The coordinates of the untouched original, in which paint and entities are stored, so a change of crop moves nothing |
+| Export settings | What the user chose about the result beside the recipe: the video quality step, a photo in high quality |
+| Output spec | What the host wants the result to be: longest side, format, quality, alpha |
+| Overlay image | One picture of the paint and the static entities in source space, drawn by Flutter and laid over a video by the native chain |
+| Transcode plan | The flat list of instructions preparation derives from a recipe and export settings for the native transcoder |
+| Edit session | One item's editing: the recipe as it changes, its history, the active tool, Done and discard |
+| Edit surface | The editor as a widget a viewer page mounts in place of its picture, or a route shows alone |
+| Edit scenario | A const description of what an edit is for: tool set, crop frame, output spec, limits |
+| Tool policy | Which tools an engine can run on a platform and which the platform's preset offers |
+
 ### Diagnostics (ADR 0013)
 
 `mpx_core`'s process-wide `MpxDiagnostics.current` (`silent`, `developer`,
@@ -449,7 +527,7 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
   code never downcasts to a fake or a concrete cache.
 - Native code lives in the package whose Dart calls it. Build hooks:
   `mpx_lottie`, `mpx_video_decoder`. Plugins (`mpx_core`, `mpx_player`,
-  `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
+  `mpx_segmentation`, `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
   Manager.
 - A new package needs a reason from ADR 0001's list (heavy native code,
   permissions, standalone pure Dart, large optional UI, wiring); anything else
@@ -457,9 +535,10 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - Native names (C symbols, libraries, asset ids, channel ids, env vars) start
   with the `mpx` prefix and the owning component: `mpx_lottie_*`, `dev.mpx.frame_texture`,
   `MPX_VIDEO_FFMPEG_DIR`, `http_bytes_cache_*` / `hbc_*`. No `chat_` remains.
-- `mpx_ui`, `mpx_library`, `mpx_capture` and `mpx_transfer` are optional.
+- `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and
+  `mpx_transfer` are optional.
   Nothing below them imports them, and none imports another except
-  `mpx_ui -> mpx_library`; they meet at seams in `mpx_core` (ADR 0012).
+  `mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor`; they meet at seams in `mpx_core` (ADR 0012).
 - No citations of the source clients (file names, line numbers, client names) in
   code, tests, READMEs or CHANGELOGs. Provenance lives in ADRs and planning
   scratch only.

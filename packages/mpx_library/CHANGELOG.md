@@ -29,6 +29,32 @@
   `FakeFileSource` and `FileSourceContract` are in `testing.dart`. Events
   under category `files` (`FilesOp`), a failure with its error's type and
   stack and without a name or a path. The plugin declares no new permission.
+- `IntakeKind.isMedia`: a photo, a video or an animation.
+- `DropOffer.items`: how many things a drag carries, and per item its MIME
+  type, name, size and whether it is a folder, as far as the platform tells
+  (null where it does not). `DropOver.offer` brings what is learned while the
+  drag goes on.
+- `IntakeDropRegion.answers` says what becomes of a drag where it is
+  (`DropAnswer`): taken, refused in words once let go, or nothing there at
+  all. `onHover` follows the pointer; `onRelease` is called
+  as the drag is let go, before its files are read.
+- A dropped picture without a file, and a file its source writes only once it
+  is let go (a browser's picture, a mail attachment), come as files in the
+  `directory` given to `PlatformIntake.dropSource`; they were refused.
+  `DropOfferItem.isBitmap`, `isPromised` and `isTakeable` tell them apart
+  before the drop.
+- `DropRefusal` gains `unreadable`, `emptyFolder` and `notHere`: every item
+  that gives no file says why.
+- A drop brings the window to the front on macOS
+  (`NativeDropSource.bringsWindowToFront`).
+- A dropped folder is its files and those one level below, by name
+  (`IntakeFiles.inFolder`); it was refused.
+- A drag no longer ends on macOS, Windows and Linux while the pointer rests
+  over the region for half a second.
+- Breaking for a host's own `DropSource`: `watchdog` (null where the platform
+  tells every leave) and `wrap`'s `answers`. `IntakeDropRegion.watchdog` is
+  gone. `DropDone.refusals` replaces its count `refused`. `DropEvent` gains `DropRelease`; a source without it is taken to let
+  go at `DropDone`.
 - `LibraryAsset.name`: the original's file name, read with the page. On
   iOS each asset also carries `byteSize` and `mimeType` now, from the
   resource `original` lends (the full-size render of an edit, named after

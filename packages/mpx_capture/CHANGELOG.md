@@ -2,6 +2,59 @@
 
 ## Unreleased
 
+- An excerpt has no sound, which was made for nothing.
+- iOS and macOS: a finished export lets go of its file and of the encoder. They
+  were kept until the app ended, and each next export was slower.
+- iOS and macOS: an edited video whose picture begins later than its sound is
+  exported, black until its first frame; it used to fail.
+- Android: an HDR video is encoded on devices whose shaders cannot read it, by
+  the decoder from Android 12. Where there is no way, it fails with
+  `unsupported` before it starts, and `SourceVideo.isEncodable` says so.
+- Testing: `TranscoderHarness.lateSources` runs the contract over videos whose
+  picture begins late.
+- `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
+  platform, and as WebP on Android and in browsers that have it: the
+  implementation of `mpx_core`'s `PixelEncoder`.
+- Edited videos on Android, iOS and macOS: `MediaPreparer` applies
+  `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
+  quarter turns, mirror, colour changes and the overlay image are applied, HDR
+  is reduced to SDR, and the thumbnail is of the chosen cover
+  (`PreparationEdits.still`) or of the result's first frame. When no pixel changes
+  and the start is kept the samples are copied. Elsewhere, and for a colour
+  tool for stills or a cutout, the item fails with `unsupportedEdits`; with
+  `missingFile` when a file of the edits is gone, and with `damagedFile` when a
+  loop is not whole.
+- What moves over a video (`PreparationEdits.motion`) is drawn into it on
+  Android, iOS and macOS, and a photo that something moves over is prepared as
+  a short video without sound: `PreparedMedia.kind` is then `video`, also for
+  `PreparationIntent.photo`.
+- Android: an HDR video that is compressed comes out as SDR H.264, edited or
+  not. On a phone that encodes HDR it used to come out as HDR H.265.
+- iOS and macOS: the first frame of an edited HDR video no longer flashes
+  brighter than the rest (seen on a Mac).
+- macOS: a compression in a sandboxed app no longer leaves a second file
+  (`….sb-…`) beside its output.
+- Android: a source's duration is its longest track's, so sound that goes on
+  after the last frame is kept; `SourceVideo.frameRate` is read too.
+- `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
+  edits. `TranscodeRequest` takes `edits`, and its `preset` may be null: the
+  source's own size and bitrate. `SourceVideo` has a `frameRate`.
+- `TranscodePlan` holds what moves over a video, or over a photo that becomes
+  one: `moving`, `overlayAbovePath` and `picturePath`.
+- **Breaking:** `SourceVideo`, `SourceCodec` and `CompressionPlan` moved to
+  `mpx_core`; import them from there. `CompressionPreset.planFor` stays here.
+- `CaptureVideoExcerpts` makes a short range of a video as its export would
+  look (`TranscodeRequest.excerpt`). An export stops one that runs, and none
+  starts while an export runs.
+- `CaptureFailed` carries a `code`, `unreadable` unless given.
+- Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
+  `TranscodePlan`s, and `TranscoderContract` checks edits
+  (`TranscoderHarness.appliesEdits`).
+- `CaptureOutput.levelAngle`: the turn that levels a photo taken with the
+  device held a little askew, for an editor's crop to offer. Read from the
+  gravity sensor at the shutter on Android and iOS, no permission needed; null
+  for a level photo, a video, a device lying flat and on macOS.
+  `FakeCameraSessions.levelAngle` sets it in tests.
 - The camera follows the interface's orientation for the whole session.
   On Android the preview's target rotation used to be fixed when the camera
   bound, so a camera opened in landscape stayed landscape after the phone

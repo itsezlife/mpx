@@ -1,4 +1,5 @@
 import AVFoundation
+import mpx_core
 
 #if os(iOS)
   import Flutter
@@ -94,6 +95,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
           progressive: args["progressive"] as? Bool ?? false,
           output: args["output"] as? String)
       }
+    case "pixelsEncode":
+      PixelCodec.handle(args, result: result)
     case "videoThumbnail":
       prepare(result) {
         try StillCodec.videoThumbnail(
@@ -300,9 +303,14 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 enum CaptureError: Error {
   case failed(String)
   case permission(String)
+  /// A file of the edits is not there.
+  case missingFile
+  /// A file of the edits is not what it should be.
+  case damagedFile(String)
 
   static func wrap(_ error: Error) -> CaptureError {
     if let error = error as? CaptureError { return error }
+    if let error = error as? MpxFrameLoopError { return .damagedFile(error.message) }
     return .failed(error.localizedDescription)
   }
 
@@ -310,12 +318,16 @@ enum CaptureError: Error {
     switch self {
     case .failed: return "failed"
     case .permission: return "permission"
+    case .missingFile: return "missingFile"
+    case .damagedFile: return "damagedFile"
     }
   }
 
   var message: String {
     switch self {
-    case .failed(let message), .permission(let message): return message
+    case .failed(let message), .permission(let message), .damagedFile(let message):
+      return message
+    case .missingFile: return "a file of the edits is gone"
     }
   }
 

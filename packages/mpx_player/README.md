@@ -107,6 +107,8 @@ warm neighbours (`state.lease`).
   sources (`PlayerSource`) are in `mpx_player.dart`, which web code may import
 - `PlayerDevice`: the hardware probe and the prepared-player gate
   (`PlayerDevice.budget`); a codec whose decoder failed is skipped next time
+- `PlayerPool.openFrames`: single frames of a key at any time and size, for a
+  trim strip, a cover or a paused picture, without moving its player
 - Picture in picture (`PlayerPool.startPictureInPicture`) and background
   audio
 - One sound owner app-wide: a new audible player pauses the previous;

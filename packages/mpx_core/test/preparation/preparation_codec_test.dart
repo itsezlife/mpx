@@ -218,6 +218,10 @@ void main() {
         'medium',
         'high',
         'veryHigh',
+        'side480',
+        'side854',
+        'side1280',
+        'side1920',
       ]);
     });
   });

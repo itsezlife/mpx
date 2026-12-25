@@ -1,5 +1,5 @@
 /// Optional media UI for mpx: a fullscreen media viewer, feed list and pager
-/// widgets, a library grid and a file browser.
+/// widgets, a media picker with an editor, and a file browser.
 ///
 /// `MediaViewer` pages through a host's `GallerySource`, opening from and
 /// closing to each item's place on the host's surface through an
@@ -50,6 +50,9 @@
 /// `FileBrowserStyle`, `FileBrowserLabels`, `FileBrowserTokens`, glyphs and
 /// press feedback (`MpxPressBuilder`). A builder gives the gallery level:
 /// `FileGalleryLevel`, the library grid picking items as files.
+///
+/// `PlayerVideoSurface` is the core's `VideoSurface` over a `PlayerPool`: what
+/// a video editor shows and drives without knowing the player.
 library;
 
 export 'src/feed/feed_clip.dart';
@@ -90,6 +93,9 @@ export 'src/gallery/gallery_pager.dart';
 export 'src/gallery/gallery_pager_physics.dart';
 export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
 export 'src/library/edge_auto_scroll.dart';
+export 'src/library/edited_keys.dart';
+export 'src/library/edited_mark.dart';
+export 'src/library/excerpt_player_sources.dart';
 export 'src/library/library_access_session.dart';
 export 'src/library/library_album_choice.dart';
 export 'src/library/library_album_menu.dart';
@@ -107,14 +113,19 @@ export 'src/library/library_picker_banner.dart';
 export 'src/library/library_picker_status.dart';
 export 'src/library/library_player_sources.dart';
 export 'src/library/picker_captures.dart';
+export 'src/library/picker_edit_layer.dart';
+export 'src/library/picker_edit_state.dart';
+export 'src/library/picker_editor.dart';
 export 'src/library/picker_selection.dart';
 export 'src/library/picker_selection_preview.dart';
 export 'src/library/picker_strip_controller.dart';
+export 'src/library/picker_video_desk.dart';
 export 'src/library/picker_viewer.dart';
 export 'src/menu/presented_menu.dart';
 export 'src/press/mpx_press.dart';
 export 'src/press/request_guard.dart';
 export 'src/text/middle_elided_text.dart';
+export 'src/video/player_video_surface.dart';
 export 'src/viewer/gallery_source.dart';
 export 'src/viewer/media_viewer.dart';
 export 'src/viewer/origin_bridge.dart';
@@ -138,5 +149,6 @@ export 'src/viewer/viewer_system_bars.dart';
 export 'src/viewer/viewer_text.dart';
 export 'src/viewer/viewer_tokens.dart';
 export 'src/viewer/viewer_video.dart';
+export 'src/viewer/viewer_video_host.dart';
 export 'src/viewer/viewer_video_page.dart';
 export 'src/viewer/viewer_video_session.dart';

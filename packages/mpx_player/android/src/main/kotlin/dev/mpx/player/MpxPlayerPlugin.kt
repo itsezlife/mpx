@@ -2,6 +2,7 @@ package dev.mpx.player
 
 import android.content.Context
 import androidx.media3.common.util.UnstableApi
+import dev.mpx.core.VideoTone
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -23,6 +24,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     private lateinit var background: MpxBackgroundAudio
     private lateinit var parts: StreamParts
     private var stills: MpxStillExtractor? = null
+    private var frames: MpxFrameReaders? = null
     private val players = HashMap<Long, MpxVideoPlayer>()
     private var nextId = 1L
 
@@ -42,14 +44,17 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         focus = MpxAudioFocus(context) { change -> flutter.onAudioFocusChange(change) {} }
         PlayerHostApi.setUp(binding.binaryMessenger, this)
         stills = MpxStillExtractor().also { PlayerStillHostApi.setUp(binding.binaryMessenger, it) }
+        frames = MpxFrameReaders(context).also { PlayerFrameHostApi.setUp(binding.binaryMessenger, it) }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         PlayerHostApi.setUp(binding.binaryMessenger, null)
         PlayerStillHostApi.setUp(binding.binaryMessenger, null)
+        PlayerFrameHostApi.setUp(binding.binaryMessenger, null)
         stills?.dispose()
         stills = null
         reset()
+        frames = null
         focus.abandon()
         background.enabled = false
     }
@@ -71,6 +76,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     override fun reset() {
         players.values.forEach { release(it) }
         players.clear()
+        frames?.closeAll()
         // A previous isolate's focus goes with its players.
         focus.abandon()
     }
@@ -83,6 +89,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
             "The bytes cache's native reader speaks version $version; " +
                 "this player expects ${HbcNative.expectedVersion()} or later."
         }
+        val chain = if (settings.effects) EffectChain(settings.tone?.toVideoTone()) else null
         val id = nextId++
         players[id] =
             MpxPlayerTrace.section("create", id) {
@@ -92,7 +99,8 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     source = source,
                     settings = settings,
                     producer = textures.createSurfaceProducer(),
-                    renderers = MpxRenderersFactory(context),
+                    chain = chain,
+                    renderers = MpxRenderersFactory(context, chain),
                     parts = parts,
                     report = { snapshot ->
                         flutter.onSnapshot(snapshot) {}
@@ -127,6 +135,12 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     override fun setVolume(playerId: Long, volume: Double) {
         players[playerId]?.setVolume(volume)
     }
+
+    override fun setTone(playerId: Long, tone: NativeTone?) {
+        players[playerId]?.setTone(tone?.toVideoTone())
+    }
+
+    private fun NativeTone.toVideoTone() = VideoTone(values, curves)
 
     override fun dispose(playerId: Long) {
         players.remove(playerId)?.let { release(it) }

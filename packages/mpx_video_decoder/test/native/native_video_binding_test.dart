@@ -466,15 +466,21 @@ void main() {
       }
 
       try {
-        // Warm up allocator pools, then measure.
-        for (var i = 0; i < 50; i++) {
-          cycle(webm.bytes);
+        final sources = [
+          mp4.bytes,
+          webm.bytes,
+          gif.bytes,
+          damaged,
+          Uint8List(64),
+        ];
+        // Warm up allocator pools with every source: each has a decoder of its
+        // own, whose first use grows the process once. Then measure.
+        for (var i = 0; i < 200; i++) {
+          cycle(sources[i % sources.length]);
         }
         final before = ProcessInfo.currentRss;
         for (var i = 0; i < 200; i++) {
-          cycle(
-            [mp4.bytes, webm.bytes, gif.bytes, damaged, Uint8List(64)][i % 5],
-          );
+          cycle(sources[i % sources.length]);
         }
         final grown = ProcessInfo.currentRss - before;
 

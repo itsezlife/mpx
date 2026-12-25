@@ -24,6 +24,9 @@ dependencies:
     sdk: flutter
   http_bytes_cache:
     path: ../http_bytes_cache
+  # JPEG and PNG on Windows and Linux, where the package has no native side
+  # and the engine writes no JPEG.
+  image: ^4.5.4
   mpx_core:
     path: ../mpx_core
   # The web's still encoder (createImageBitmap, OffscreenCanvas).

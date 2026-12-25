@@ -19,6 +19,7 @@ import 'package:mpx_ui/src/library/library_picker_banner_view.dart';
 import 'package:mpx_ui/src/library/library_picker_status.dart';
 import 'package:mpx_ui/src/library/library_picker_status_view.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/library/picker_strip_controller.dart';
 import 'package:mpx_ui/src/library/picker_viewer.dart';
@@ -107,8 +108,14 @@ class LibraryPicker extends StatefulWidget {
     this.statusBuilder,
     this.bannerBuilder,
     this.press,
+    this.editor,
     super.key,
   });
+
+  /// The editor the viewer's tools and the edited pictures come from. The
+  /// host makes and disposes it, and its asset pipeline serves the pictures
+  /// (`EditedFetcher`). Without one nothing can be edited here.
+  final PickerEditor? editor;
 
   /// Draws a state without a grid (loading, failed, denied, restricted, not
   /// allowed, an empty album) in place of the picker's own: given the
@@ -463,6 +470,8 @@ class LibraryPickerState extends State<LibraryPicker> {
       widget.captures?.addListener(_onCaptures);
       _captureCount = widget.captures?.value.length ?? 0;
       _bind(_album);
+    } else if (!identical(oldWidget.editor, widget.editor)) {
+      _bind(_album);
     }
     if (!identical(oldWidget.library, widget.library)) {
       oldWidget.library.access.removeListener(_onAccess);
@@ -551,7 +560,11 @@ class LibraryPickerState extends State<LibraryPicker> {
         : LibraryPages(library: widget.library, album: album);
     _gallery = _pages == null
         ? null
-        : LibraryGallerySource(_pages!, captures: widget.captures);
+        : LibraryGallerySource(
+            _pages!,
+            captures: widget.captures,
+            editor: widget.editor,
+          );
   }
 
   Future<void> _open(
@@ -692,6 +705,7 @@ class LibraryPickerState extends State<LibraryPicker> {
       onCameraLongPress: widget.onCameraLongPress,
       decorationBuilder: widget.decorationBuilder,
       highQuality: widget.highQuality,
+      editor: widget.editor,
       physics: widget.physics,
       controller: widget.controller,
       lookup: widget.lookup,

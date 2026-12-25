@@ -321,6 +321,14 @@ void main() {
     });
   });
 
+  testWidgets('a shot carries the angle that levels it', (tester) async {
+    sessions.levelAngle = EditAngle.degrees(-3);
+    await pumpSurface(tester);
+    await tester.tap(shutter());
+    await settle(tester);
+    expect(shots.single.output.levelAngle, EditAngle.degrees(-3));
+  });
+
   testWidgets('a tap takes a photo', (tester) async {
     await pumpSurface(tester);
     await tester.tap(shutter());

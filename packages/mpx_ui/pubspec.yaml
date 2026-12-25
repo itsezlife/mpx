@@ -11,10 +11,11 @@ resolution: workspace
 
 environment:
   sdk: ^3.11.0
-  flutter: '>=3.38.0'
+  # mpx_editor's, for its shaders.
+  flutter: '>=3.41.0'
 
 dependencies:
-  # Edges fixed by ADR 0001 and 0011; nothing else in the workspace.
+  # Edges fixed by ADR 0001, 0011 and 0014; nothing else in the workspace.
   flutter:
     sdk: flutter
   # Only lib/testing.dart needs it: its contract suites are written with the
@@ -26,6 +27,9 @@ dependencies:
     path: ../mpx_player
   mpx_core:
     path: ../mpx_core
+  # The picker's viewer enters the editor's tools (ADR 0001 and 0014).
+  mpx_editor:
+    path: ../mpx_editor
   # The library grid reads the media library (ADR 0011).
   mpx_library:
     path: ../mpx_library

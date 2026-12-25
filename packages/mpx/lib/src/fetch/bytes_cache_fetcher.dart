@@ -130,7 +130,7 @@ final class BytesCacheFetcher implements ContentFetcher {
   Future<FetchedContent> fetch(FetchRequest request) {
     final settled = Completer<FetchedContent>();
     final cancel = CancelToken();
-    request.cancellation.onCancel(() {
+    final forget = request.cancellation.onCancel(() {
       cancel.cancel();
       if (!settled.isCompleted) {
         settled.completeError(const FetchFailure.transient('cancelled'));
@@ -153,7 +153,7 @@ final class BytesCacheFetcher implements ContentFetcher {
         },
       );
     }
-    return settled.future;
+    return settled.future.whenComplete(forget);
   }
 
   @override

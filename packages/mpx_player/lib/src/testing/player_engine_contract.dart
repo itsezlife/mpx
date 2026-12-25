@@ -131,6 +131,27 @@ abstract final class PlayerEngineContract {
         expect(engine.position, engine.state.value.duration);
       });
 
+      test('of quick seeks the last counts, and none comes after it', () async {
+        final engine = await prepared();
+        for (var tenth = 1; tenth <= 40; tenth++) {
+          engine.seekTo(Duration(milliseconds: tenth * 100));
+        }
+        for (var i = 0; i < 5; i++) {
+          await harness.settle();
+          expect(engine.position, const Duration(seconds: 4));
+        }
+
+        engine
+          ..seekTo(const Duration(seconds: 1))
+          ..seekTo(const Duration(seconds: 2))
+          ..play();
+        await until(engine, (state) => state.playing);
+        expect(
+          engine.position,
+          greaterThanOrEqualTo(const Duration(seconds: 2)),
+        );
+      });
+
       test('a seek while preparing applies once ready', () async {
         final engine = engineFor(harness.playable)
           ..prepare()
@@ -161,6 +182,34 @@ abstract final class PlayerEngineContract {
         expect(engine.state.value.error, isNotNull);
         expect(engine.state.value.textureId, isNull);
       });
+
+      test(
+        'takes colour changes at any time, with a chain and without',
+        () async {
+          final adjust = AdjustPart(values: const {AdjustTool.exposure: 0.5});
+          for (final withEffects in [false, true]) {
+            final engine = harness.backend.create(
+              harness.playable,
+              withEffects: withEffects,
+            );
+            engines.add(engine);
+            engine
+              ..setAdjust(adjust)
+              ..prepare();
+            await until(engine, (state) => state.phase == PlayerPhase.ready);
+            engine
+              ..play()
+              ..setAdjust(null)
+              ..setAdjust(adjust)
+              ..seekTo(const Duration(seconds: 2));
+            await until(engine, (state) => state.firstFrameRendered);
+            expect(engine.state.value.phase, isNot(PlayerPhase.failed));
+            engine
+              ..dispose()
+              ..setAdjust(null);
+          }
+        },
+      );
 
       test('is silent after dispose, and dispose is idempotent', () async {
         final engine = await prepared();

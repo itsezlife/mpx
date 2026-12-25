@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.ExportException
+import dev.mpx.core.FrameLoopException
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -50,7 +54,7 @@ class MpxCapturePlugin :
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         context = binding.applicationContext
         textures = binding.textureRegistry
-        transcoder = CaptureTranscoder(context, ::emit)
+        transcoder = CaptureTranscoder(context, background, ::emit)
         methods = MethodChannel(binding.binaryMessenger, "dev.mpx.capture/methods")
         methods.setMethodCallHandler(this)
         events = EventChannel(binding.binaryMessenger, "dev.mpx.capture/events")
@@ -357,6 +361,7 @@ class MpxCapturePlugin :
                     call.argument<String>("output"),
                 )
             }
+            "pixelsEncode" -> PixelCodec.handle(call, result, preparation)
             "videoThumbnail" -> prepare(result) {
                 StillCodec.videoThumbnail(call.need("path"), call.need("maxSide"), call.need("quality"))
             }
@@ -414,6 +419,25 @@ class CaptureException(val code: String, override val message: String) : Excepti
 
     companion object {
         fun failed(message: String) = CaptureException("failed", message)
+        fun missingFile() = CaptureException("missingFile", "a file of the edits is gone")
         fun permission(message: String) = CaptureException("permission", message)
+
+        /** What [error] is to Dart: its own code when one of ours is behind it. */
+        @OptIn(UnstableApi::class)
+        fun of(error: Throwable): CaptureException {
+            // Media3 wraps what stopped an effect more than once.
+            for (cause in generateSequence(error) { it.cause }.take(8)) {
+                if (cause is CaptureException) return cause
+                if (cause is FrameLoopException) {
+                    return CaptureException("damagedFile", cause.message!!)
+                }
+                if (cause is ExportException &&
+                    cause.errorCode == ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+                ) {
+                    return CaptureException("unsupported", cause.message ?: "$cause")
+                }
+            }
+            return failed(error.message ?: "$error")
+        }
     }
 }

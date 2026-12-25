@@ -208,7 +208,7 @@ final class PlatformMediaLibrary implements MediaLibrary {
   }) async {
     final request = ++_lastRequest;
     if (onProgress != null) _downloads[request] = onProgress;
-    cancellation?.onCancel(
+    final forget = cancellation?.onCancel(
       () => unawaited(_invoke<void>('cancelOriginal', {'request': request})),
     );
     try {
@@ -224,6 +224,7 @@ final class PlatformMediaLibrary implements MediaLibrary {
         () => _invoke<void>('releaseOriginal', {'path': map['path']}),
       );
     } finally {
+      forget?.call();
       _downloads.remove(request);
     }
   }

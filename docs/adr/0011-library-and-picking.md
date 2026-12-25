@@ -112,7 +112,7 @@ host no permission and no store review flag:
 | --- | --- |
 | System file dialog | `pickFiles(filter, multiple)` on Android, iOS, macOS and web (and the desktop platforms the dialog plugin covers). Filters: all files, images and video. Web: a hidden file input with `accept` and `multiple`; a pick is dropped when the window returns from idle with nothing within 1000 ms. A web file is a blob handle |
 | System camera | `captureWithSystemCamera(kind)`: Android `ACTION_IMAGE_CAPTURE` / `ACTION_VIDEO_CAPTURE`, iOS `UIImagePickerController` camera; a local file back. The fallback when the camera session is unavailable |
-| Drag and drop | A drop region widget reporting enter, over, leave and drop with the dragged types and local files. macOS, iOS, Android and the other desktops through `super_drag_and_drop`; web through DOM events with enter/leave counting and a 500 ms watchdog. Files only; non-local URLs rejected; a size ceiling from the host. Safari's missing types are reported as unknown files |
+| Drag and drop | A drop region widget reporting enter, over, leave and drop with the dragged types and local files. macOS, iOS, Android and the other desktops through `super_drag_and_drop`; web through DOM events with enter/leave counting and a 500 ms watchdog. Files, and pictures without one (image data, a promised file), written into a folder the host names; links and text rejected; a size ceiling from the host. Safari's missing types are reported as unknown files |
 | Paste | A clipboard reader for files and image data (`super_drag_and_drop`'s clipboard reader) and a mapping from plain fields (bytes with a MIME, or a path) to intake files, so a host whose text field already reads pasted media (chat_scroll_view's rich clipboard) hands it over without a dependency either way |
 | Intake file | A path or a blob handle, with name, size, MIME, modification time, and a de-duplication key (name, size, modified) |
 | Classification | A helper from MIME, extension and probe facts to photo, video, animation (GIF, silent looping video), audio or file |
@@ -227,6 +227,13 @@ nothing checked, the host's bottom-slot action receives the current item. The
 grid cell under the viewer hides while open. The viewer structure, policies
 and seams of 0006 do not change; a slot the composition lacks is added to
 0006's pieces, not to a second viewer.
+
+### The editor on the picker's page (2026-12-24)
+
+`LibraryPicker.editor` takes a `PickerEditor`, which the host makes and owns.
+With one, the picker-mode viewer has a row of tools and the grid, the strip
+and the selected preview show edited items edited; without one nothing here
+changes. See ADR 0014, *Settled in implementation*.
 
 ### The album list a host presents (2026-12-08)
 

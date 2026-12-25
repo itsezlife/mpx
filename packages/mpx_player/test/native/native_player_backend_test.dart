@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
@@ -107,6 +107,112 @@ void main() {
       }
       fail('never ready: ${engine.state.value}');
     }
+
+    group('the effect chain', () {
+      tearDown(() => debugDefaultTargetPlatformOverride = null);
+      final warm = AdjustPart(values: const {AdjustTool.warmth: 0.5});
+      final curved = AdjustPart(
+        curves: ToneCurves(red: ToneCurve(const [0.2, 0.3, 0.5, 0.7, 1])),
+      );
+
+      test('is there where the platform has a player', () async {
+        for (final platform in TargetPlatform.values) {
+          debugDefaultTargetPlatformOverride = platform;
+          final has =
+              platform == TargetPlatform.android ||
+              platform == TargetPlatform.iOS ||
+              platform == TargetPlatform.macOS;
+          expect(backend.effects, has ? VideoTone.support : AdjustSupport.none);
+          final engine = await ready(
+            backend.create(clip, withEffects: true)..prepare(),
+          );
+          expect(host.live.single.settings.effects, has);
+          engine.dispose();
+          await settle();
+        }
+      });
+
+      test('is not set up unless it is asked for', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        final engine = await ready(
+          backend.create(clip)
+            ..setAdjust(warm)
+            ..prepare(),
+        );
+        engine.setAdjust(curved);
+
+        expect(host.live.single.settings.effects, isFalse);
+        expect(host.live.single.settings.tone, isNull);
+        expect(host.calls, isNot(contains(startsWith('setTone'))));
+        engine.dispose();
+      });
+
+      test('tells the frame the picture stands on', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        final engine = await ready(
+          backend.create(clip, withEffects: true)..prepare(),
+        );
+        final player = host.live.single;
+        expect(engine.state.value.standingAt, isNull);
+
+        player
+          ..standingAtUs = 33334
+          ..report();
+        expect(
+          engine.state.value.standingAt,
+          const Duration(microseconds: 33334),
+        );
+
+        player
+          ..standingAtUs = null
+          ..play();
+        expect(engine.state.value.standingAt, isNull);
+        engine.dispose();
+      });
+
+      test('starts with its values and takes new ones, each once', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        final engine = await ready(
+          backend.create(clip, withEffects: true)
+            ..setAdjust(warm)
+            ..prepare(),
+        );
+        final player = host.live.single;
+        expect(player.settings.tone!.values, VideoTone.of(warm)!.values);
+        expect(player.settings.tone!.curves, isNull);
+
+        engine
+          ..setAdjust(warm)
+          ..setAdjust(curved)
+          ..setAdjust(curved);
+        expect(host.calls.where((call) => call.startsWith('setTone')), [
+          'setTone ${player.id}',
+        ]);
+        expect(player.tone!.curves, VideoTone.of(curved)!.curves);
+
+        engine.setAdjust(null);
+        expect(player.tone, isNull);
+        engine.dispose();
+      });
+
+      test('takes a value changed while the player is created', () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        final gate = host.createGate = Completer<void>();
+        final engine = backend.create(clip, withEffects: true)
+          ..setAdjust(warm)
+          ..prepare();
+        for (var i = 0; i < 5; i++) {
+          await settle();
+        }
+        engine.setAdjust(curved);
+        gate.complete();
+        await ready(engine);
+
+        expect(host.live.single.settings.tone!.curves, isNull);
+        expect(host.live.single.tone!.curves, isNotNull);
+        engine.dispose();
+      });
+    });
 
     test('publishes the source and withdraws it on dispose', () async {
       final engine = await ready(backend.create(clip)..prepare());
@@ -584,6 +690,33 @@ void main() {
 
         expect(engine.state.value.phase, PlayerPhase.ready);
       });
+    });
+
+    test('a player that says it plays a while before it moves is followed '
+        'from its first step', () async {
+      final engine = await playing();
+      final player = host.live.single;
+      // It reports playing and stands: the sound is still starting.
+      for (var i = 0; i < 2; i++) {
+        clock.advance(const Duration(milliseconds: 5));
+        player.report();
+        await settle();
+      }
+      clock.advance(const Duration(milliseconds: 150));
+      player
+        ..positionUs = 100000
+        ..report();
+      await settle();
+      expect(engine.position, const Duration(milliseconds: 100));
+
+      clock.advance(const Duration(milliseconds: 60));
+      expect(engine.position, const Duration(milliseconds: 160));
+      player
+        ..positionUs = 160000
+        ..playing = false
+        ..report();
+      await settle();
+      expect(engine.position, const Duration(milliseconds: 160));
     });
 
     test('a seek still jumps, back as well', () async {

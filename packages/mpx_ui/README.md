@@ -1,6 +1,7 @@
 # mpx_ui
 
-Optional media UI for mpx: a fullscreen media viewer, feed list and pager widgets, a library grid and a file browser.
+Optional media UI for mpx: a fullscreen media viewer, feed list and pager
+widgets, a media picker with an editor, and a file browser.
 
 > Early: the API may still change before the first release.
 
@@ -137,6 +138,8 @@ where the viewer left it.
   its edge), a dismiss drag and a page drag; per-platform physics, tap
   timings, stacked, strip or instant pages, keep-alive, RTL order and
   semantics actions
+- `PlayerVideoSurface(pool: pool, key: key)`: a video for an editor (play,
+  pause, seek, loop range, sound, single frames) over the pool's player
 - Viewer video on the player pool: seek bar with preview, double-tap seek,
   auto-hide, speed (kept per item, per viewer or per session), quality,
   hold to play faster, the loop rule; GIFs loop muted without controls
@@ -200,6 +203,49 @@ picker-mode viewer (`PickerViewer`): the fullscreen viewer over the album
 with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with
 nothing checked its `keys` are the item shown).
+
+### Editing in the picker
+
+With a `PickerEditor` (over `mpx_editor`) the viewer's page has a row of tools
+and, on a video, its timeline, sound, quality and cover. Edited items show edited and marked in the grid, the strip and
+the selected preview:
+
+```dart
+final editor = PickerEditor(
+  sourceOf: (asset, cancellation) =>
+      PickerEditSource.ofLibrary(library, asset, cancellation),
+  // Without it videos go as they are. LibraryPicker.players is the same pool.
+  videoOf: (asset, cancellation, {required effects}) =>
+      PickerEditVideo.ofLibrary(library, asset, cancellation,
+          players: players,
+          probe: transcoder.probe,  // package:mpx_capture
+          effects: effects),
+  files: files,                     // an EditFiles
+  encoder: encoder,                 // a PixelEncoder
+  onChanged: (key, result) => draft.keep(key, result),
+);
+LibraryPicker(editor: editor, /* ... */);
+```
+
+- The app depends on `mpx_editor` itself, which brings its shaders.
+- The asset pipeline serves the edited pictures: send the keys
+  `EditedFetcher.handles` to an `EditedFetcher` over the same files.
+- Before sending, wait for `editor.settled`, then read `editor.results`: an
+  item without an entry goes as it is. `editor.maySend(keys)` is false, and has
+  told the user, when a video would be too large.
+- An edited video is made when it is sent, by a transcoder, from its original
+  and the result's `recipe`, `settings`, `overlay` and `stillFile`, the `still`
+  its thumbnail is made from (`PreparationEdits`). The `stillFile` is its
+  picture until then, too.
+- `excerpts` shows a video in the quality the user chooses, over the video, for
+  a few seconds of it. Give a `CaptureVideoExcerpts` on the transcoder your
+  sends use, and answer the players' `sourcesOf` for the keys
+  `ExcerptPlayerSources.handles` from there. A `PickerEditVideo` of your own
+  names its `path` and `players`. A send never waits for one.
+- `editor.drop(key)` forgets an item's edit and deletes its files.
+- `editor.open(context, asset)` shows the whole editor over a place that has no
+  viewer.
+- `EditPolicyScope`, or `PickerEditor.policy`, chooses the tools.
 
 ## File row
 

@@ -1,6 +1,7 @@
 package dev.mpx.player
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
@@ -23,6 +24,9 @@ import java.io.InterruptedIOException
 internal class OpenReaders(private val api: Long) {
     private val readers = HashSet<Long>()
 
+    // The threads that wait for bytes, and since when.
+    private val waits = HashMap<Thread, Long>()
+
     fun add(reader: Long) = synchronized(this) { readers.add(reader) }
 
     fun close(reader: Long) =
@@ -32,6 +36,29 @@ internal class OpenReaders(private val api: Long) {
         }
 
     fun cancelAll() = synchronized(this) { readers.forEach { HbcNative.cancel(api, it) } }
+
+    /**
+     * How long the longest wait for bytes under way lasts; 0 while there is
+     * none. Bytes that are there are read in no time, so a wait of some length
+     * is for missing ones.
+     */
+    val waitMs: Long
+        get() =
+            synchronized(waits) {
+                val since = waits.values.minOrNull() ?: return 0
+                SystemClock.elapsedRealtime() - since
+            }
+
+    /** Runs [read], which blocks this thread while its bytes are missing. */
+    fun <T> waiting(read: () -> T): T {
+        val thread = Thread.currentThread()
+        synchronized(waits) { waits[thread] = SystemClock.elapsedRealtime() }
+        try {
+            return read()
+        } finally {
+            synchronized(waits) { waits.remove(thread) }
+        }
+    }
 }
 
 /**
@@ -73,7 +100,7 @@ internal class HbcDataSource(
         reader = opening
         readers.add(opening)
         uri = dataSpec.uri
-        val length = HbcNative.length(api, opening, true)
+        val length = readers.waiting { HbcNative.length(api, opening, true) }
         if (length < 0) throw failure(length)
         if (dataSpec.position > length) {
             throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
@@ -101,7 +128,8 @@ internal class HbcDataSource(
         if (length == 0) return 0
         if (remaining == 0L) return C.RESULT_END_OF_INPUT
         val wanted = minOf(length.toLong(), remaining).toInt()
-        val read = HbcNative.read(api, reader, position, buffer, offset, wanted)
+        val read =
+            readers.waiting { HbcNative.read(api, reader, position, buffer, offset, wanted) }
         if (read == 0L) return C.RESULT_END_OF_INPUT
         if (read < 0) throw failure(read)
         position += read

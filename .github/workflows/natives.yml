@@ -4,7 +4,8 @@ name: Natives
 # for every target and uploads them as one artifact, laid out as the release
 # takes them (ADR 0008). Publishing stays a maintainer step: create the
 # release `natives-<sha7>` from the artifact, then commit both
-# native/prebuilts.json files. Run by hand, from the commit whose sources
+# native/prebuilts.json files and mpx_video_decoder's
+# native/encoder_prebuilts.json. Run by hand, from the commit whose sources
 # the binaries must match.
 on:
   workflow_dispatch:
@@ -37,13 +38,14 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
       - run: flutter pub get
-      - name: FFmpeg + libvpx, every target
+      - name: FFmpeg + libvpx and the animation encoder, every target
         working-directory: packages/mpx_video_decoder
         run: |
           for t in macos-arm64 macos-x64 ios-arm64 ios-sim-arm64 \
                    android-arm64 android-arm android-x64; do
             TARGET=$t native/recipe/build.sh all
             case $t in android-*|ios-*) TARGET=$t native/recipe/build.sh verify ;; esac
+            TARGET=$t native/encoder/build.sh
           done
       - name: Release files
         env:

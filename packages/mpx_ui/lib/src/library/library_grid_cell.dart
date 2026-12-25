@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/edited_mark.dart';
 import 'package:mpx_ui/src/library/library_check.dart';
 import 'package:mpx_ui/src/library/library_grid_diagnostics.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/viewer/viewer_origin.dart';
 
@@ -35,6 +37,7 @@ class LibraryGridCell extends StatelessWidget {
     this.highQuality = false,
     this.tapSelects = false,
     this.press,
+    this.edited,
     super.key,
   });
 
@@ -93,6 +96,10 @@ class LibraryGridCell extends StatelessWidget {
   /// picture shows none.
   final MpxPressBuilder? press;
 
+  /// The item's edited picture, shown and marked in place of its thumbnail;
+  /// null when it is as it was.
+  final EditedPicture? edited;
+
   bool get _selected => order != null;
 
   Widget _pressable(BuildContext context, Widget check) => policy.checkPress
@@ -133,7 +140,8 @@ class LibraryGridCell extends StatelessWidget {
       );
     }
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    final thumbnail = PickerCaptureKeys.thumbnailKeyOf(asset, thumbnailPixels);
+    final thumbnail =
+        edited?.key ?? PickerCaptureKeys.thumbnailKeyOf(asset, thumbnailPixels);
     final preset = AssetPresets.square(
       extent: extent,
       devicePixelRatio: dpr,
@@ -168,7 +176,7 @@ class LibraryGridCell extends StatelessWidget {
       children: [
         ColoredBox(color: tokens.cellPlaceholder),
         Semantics(
-          label: labels.describe(asset),
+          label: labels.describe(asset, edited: edited != null),
           selected: _selected,
           button: true,
           onTapHint: tapSelects ? labels.select : labels.open,
@@ -187,6 +195,8 @@ class LibraryGridCell extends StatelessWidget {
             tokens: tokens,
             labels: labels,
             highQuality: highQuality && _selected,
+            edited: edited != null,
+            duration: edited?.duration,
           ),
         ),
         PositionedDirectional(
@@ -231,7 +241,9 @@ class LibraryGridCell extends StatelessWidget {
 }
 
 /// The marks a library item's picture carries, as the grid draws them on a
-/// cell and the selected-items preview on its items. Fills the item's box.
+/// cell and the selected-items preview on its items. An
+/// edited item has a pencil before its duration or HD, or alone in their place.
+/// Fills the item's box.
 ///
 /// | | [LibraryGridPolicy.cornerMarks] off | on |
 /// | --- | --- | --- |
@@ -247,8 +259,13 @@ class LibraryAssetMarks extends StatelessWidget {
     required this.tokens,
     required this.labels,
     this.highQuality = false,
+    this.edited = false,
+    this.duration,
     super.key,
   });
+
+  /// How long a video is that is edited; null for the item's own length.
+  final Duration? duration;
 
   /// The item.
   final LibraryAsset asset;
@@ -265,11 +282,14 @@ class LibraryAssetMarks extends StatelessWidget {
   /// Whether a photo's badge says HD.
   final bool highQuality;
 
+  /// Whether the item is edited: a pencil among its marks.
+  final bool edited;
+
   bool get _video => asset.kind == LibraryAssetKind.video;
 
   String? get _text => switch (asset) {
     LibraryAsset(kind: LibraryAssetKind.video, :final duration?) =>
-      LibraryGridLabels.formatDuration(duration),
+      LibraryGridLabels.formatDuration(this.duration ?? duration),
     _ when highQuality && !_video && policy.highQualityBadge =>
       labels.highQuality,
     _ => null,
@@ -306,6 +326,15 @@ class LibraryAssetMarks extends StatelessWidget {
     painter: _MarkPainter(icon, tokens.badgeForeground),
   );
 
+  // Before the words, or alone.
+  Widget _pencil() => Padding(
+    padding: EdgeInsetsDirectional.only(end: _text == null ? 0 : 3),
+    child: EditedMark(
+      color: tokens.badgeForeground,
+      size: policy.durationFontSize + 1,
+    ),
+  );
+
   List<Widget> _bare() => [
     if (_icon case final icon?) ...[
       _shade(AlignmentDirectional.topStart),
@@ -317,18 +346,25 @@ class LibraryAssetMarks extends StatelessWidget {
         child: _mark(icon),
       ),
     ],
-    if (_text case final text?) ...[
+    if (_text != null || edited) ...[
       _shade(policy.durationAlignment),
       Align(
         alignment: policy.durationAlignment,
         child: Padding(
           padding: const EdgeInsets.all(6),
-          child: Text(
-            text,
-            style: _style.copyWith(
-              shadows: [Shadow(color: tokens.badgeShadow, blurRadius: 4)],
-            ),
-            maxLines: 1,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (edited) _pencil(),
+              if (_text case final text?)
+                Text(
+                  text,
+                  style: _style.copyWith(
+                    shadows: [Shadow(color: tokens.badgeShadow, blurRadius: 4)],
+                  ),
+                  maxLines: 1,
+                ),
+            ],
           ),
         ),
       ),
@@ -349,7 +385,7 @@ class LibraryAssetMarks extends StatelessWidget {
         height: 18,
         child: _mark(_MarkIcon.live),
       ),
-    if (_text case final text?)
+    if (_text != null || edited)
       Align(
         alignment: policy.durationAlignment,
         child: Padding(
@@ -367,8 +403,9 @@ class LibraryAssetMarks extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // The words start 13 after the pill's padding.
-                  if (_video)
+                  if (edited) _pencil(),
+                  // The words start 13 after the play mark's own start.
+                  if (_video && _text != null)
                     SizedBox(
                       width: 13,
                       child: Align(
@@ -380,7 +417,8 @@ class LibraryAssetMarks extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Text(text, style: _style, maxLines: 1),
+                  if (_text case final text?)
+                    Text(text, style: _style, maxLines: 1),
                 ],
               ),
             ),
