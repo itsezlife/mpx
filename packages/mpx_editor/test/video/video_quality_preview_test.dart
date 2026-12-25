@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -408,6 +410,48 @@ void main() {
       expect(d.gap.abs(), lessThanOrEqualTo(_ms * 40));
     });
 
+    // However uneven the starts are: a picture a few frames beside the
+    // original says more of the quality than none.
+    for (var seed = 0; seed < 40; seed++) {
+      test('playing, with a player that starts as it likes, $seed', () async {
+        final random = math.Random(seed);
+        final d = _Driver(policy: VideoEditPolicy.$IOS)
+          ..startups = [
+            for (var i = 0; i < 40; i++) _ms * (20 + random.nextInt(230)),
+          ]
+          ..original.play();
+        d
+          ..choose()
+          ..begin();
+        await d.make();
+        for (var i = 0; i < 240 && !d.isShowing; i++) {
+          d.pass(_ms * 25);
+        }
+        expect(d.isShowing, isTrue);
+        expect(d.gap.abs(), lessThanOrEqualTo(_ms * 125));
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+    }
+
+    for (final startup in [350, 500, 800]) {
+      test('playing, with a slow player that needs $startup ms', () async {
+        final d = _Driver()
+          ..startup = _ms * startup
+          ..original.play();
+        d
+          ..choose()
+          ..begin();
+        await d.make();
+        for (var i = 0; i < 400 && !d.isShowing; i++) {
+          d.pass(_ms * 25);
+        }
+        expect(d.isShowing, isTrue);
+        expect(d.gap.abs(), lessThanOrEqualTo(_ms * 60));
+        d.preview.dispose();
+      });
+    }
+
     test('one that is never there is given up without a word', () async {
       final d = _Driver(isSlow: true)
         ..choose()
@@ -420,8 +464,11 @@ void main() {
   });
 
   group('shown', () {
-    Future<_Driver> shown({bool playing = false}) async {
-      final d = _Driver();
+    Future<_Driver> shown({
+      bool playing = false,
+      VideoEditPolicy policy = VideoEditPolicy.$Android,
+    }) async {
+      final d = _Driver(policy: policy);
       d.original.seekTo(_s * 10);
       if (playing) d.original.play();
       d
@@ -449,31 +496,83 @@ void main() {
       d.preview.dispose();
     });
 
-    test(
-      'goes when the original plays past the range, before it ends',
-      () async {
-        final d = await shown(playing: true);
-        for (var i = 0; i < 1000 && d.isShowing; i++) {
-          d.pass(_ms * 10);
-        }
-        expect(d.preview.value, const QualityPreviewPhase$Idle());
-        expect(d.original.position, lessThan(d.range.end));
-        expect(d.original.position, greaterThan(d.range.end - _ms * 250));
-        expect(d.original.state.value.playing, isTrue);
-        await d.expectNothingHeld();
-      },
-    );
+    test('where the steps are always at hand it goes when the original plays '
+        'past the range, before it ends', () async {
+      final d = await shown(playing: true, policy: VideoEditPolicy.$Desktop);
+      for (var i = 0; i < 2000 && d.isShowing; i++) {
+        d.pass(_ms * 10);
+      }
+      expect(d.preview.value, const QualityPreviewPhase$Idle());
+      expect(d.original.position, lessThan(d.range.end));
+      expect(d.original.position, greaterThan(d.range.end - _ms * 250));
+      expect(d.original.state.value.playing, isTrue);
+      await d.expectNothingHeld();
+    });
 
-    test('goes when the original turns round its loop', () async {
-      final d = _Driver(duration: _s * 4);
-      d.original.play();
+    for (final (name, policy, duration) in [
+      ('of a part of the video', VideoEditPolicy.$Android, 60),
+      ('of all of it', VideoEditPolicy.$Android, 4),
+      ('of all of it, steps at hand', VideoEditPolicy.$Desktop, 4),
+    ]) {
+      for (final startup in [0, 80]) {
+        test(
+          '$name stays, round after round, starting in $startup ms',
+          () async {
+            final d = _Driver(policy: policy, duration: _s * duration)
+              ..startup = _ms * startup
+              ..original.play();
+            d
+              ..choose()
+              ..begin();
+            await d.make();
+            while (!d.isShowing) {
+              d.pass(_ms * 25);
+            }
+            d.phases.clear();
+            for (var i = 0; i < 20 * 40; i++) {
+              d.pass(_ms * 25);
+              expect(d.original.position, lessThanOrEqualTo(d.range.end));
+            }
+            expect(d.isShowing, isTrue);
+            expect(d.phases, isEmpty, reason: 'never the original in between');
+            d.preview.dispose();
+            await d.expectNothingHeld();
+          },
+        );
+      }
+    }
+
+    test('one that took longer to make than its range lasts is met', () async {
+      final d = _Driver()
+        ..original.play()
+        ..choose()
+        ..begin();
+      d.pass(_s * 8);
+      await d.make();
+      d.pass(_s * 6);
+      expect(d.isShowing, isTrue);
+      expect(d.gap.abs(), lessThan(_ms * 60));
+      d.preview.dispose();
+    });
+
+    test('once the steps are closed the original plays on past the range, '
+        'inside of the cut', () async {
+      final d = _Driver(part: VideoPart(trim: VideoDriver.trim(10, 30)))
+        ..original.play();
+      d.original.seekTo(_s * 12);
       d
         ..choose()
         ..begin();
       await d.make();
-      d.pass(_s * 5);
-      expect(d.preview.value, const QualityPreviewPhase$Idle());
-      expect(d.phases.whereType<QualityPreviewPhase$Showing>(), hasLength(1));
+      d.pass(_s * 12);
+      expect(d.original.position, lessThan(_s * 18));
+      final last = d.range.end;
+      d.video.tools.closeQuality();
+      d.pass(_s * 6);
+      expect(d.original.position, greaterThan(last));
+      d.pass(_s * 20);
+      expect(d.original.position, greaterThanOrEqualTo(_s * 10));
+      expect(d.original.position, lessThanOrEqualTo(_s * 30));
       await d.expectNothingHeld();
     });
 
@@ -528,8 +627,9 @@ void main() {
       );
     }
 
-    test('of a part of what plays is given up at its end', () async {
-      final d = _Driver();
+    test('of a part of what plays is given up at its end where the steps are '
+        'always at hand', () async {
+      final d = _Driver(policy: VideoEditPolicy.$Desktop);
       d.original.play();
       d
         ..choose()

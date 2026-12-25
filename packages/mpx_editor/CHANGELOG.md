@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- One row of controls is gone before the next comes. The brushes and the look of
+  a text lay over each other half way: in a window they now go down out of the
+  bar and come up into it, 100 ms each, on phones one fades out before the other
+  fades in. A button's sign shrinks, is swapped and grows.
+- `EditorSwitch`, `EditorSwitchMotion` and `EditorSwitchLeg`: that switch, for a
+  skin of your own. `EditorMotion.drawRow` and `glyph` are its values.
+- **Breaking:** `EditorMotion.videoStage` is an `EditorSwitchMotion`, not a
+  `Duration`.
+- A chosen quality is seen while the video plays, whatever its player takes to
+  start: an uneven or slow one was given up.
+- On phones the video plays round the previewed range while the
+  quality steps are open, with the preview over it, and goes on past it once
+  they close (`VideoEditController.loopInside`). The preview ended with its
+  range.
 - In a window the play handle of a video stays while an end or what is kept is
   held, whole inside what is kept (`EditorVideoTokens.keepsPlayhead`,
   `VideoEditController.stoodAt`). It went for as long.

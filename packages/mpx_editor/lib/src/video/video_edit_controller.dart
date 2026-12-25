@@ -857,10 +857,21 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     return part.isIdentity ? null : part;
   }
 
+  VideoTrim? _loopInside;
+
+  /// Plays round [range] only, a part of what is kept, until it is given null:
+  /// what is shown over the video has no more than that.
+  void loopInside(VideoTrim? range) {
+    if (_isDisposed || range == _loopInside) return;
+    _loopInside = range;
+    _applyLoop();
+  }
+
   void _applyLoop() => surface.setLoop(
-    _start > Duration.zero || _end < _source.duration
-        ? VideoTrim(_start, _end)
-        : null,
+    _loopInside ??
+        (_start > Duration.zero || _end < _source.duration
+            ? VideoTrim(_start, _end)
+            : null),
   );
 
   void _publish() => _state.value = _buildState();

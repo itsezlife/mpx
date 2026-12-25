@@ -162,7 +162,8 @@ final class EditorDrawTokens {
   /// How long the mark takes to the next brush.
   final Duration chooses;
 
-  /// How long one row of controls takes to give way to another.
+  /// How long the panel's tabs and the choice of a size take to change. One row
+  /// gives way to another as `EditorMotion.drawRow` says.
   final Duration changes;
 
   /// The curve of both.

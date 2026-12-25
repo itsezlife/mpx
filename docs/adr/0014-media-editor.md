@@ -258,7 +258,17 @@ asset of an animated entity (held, below).
   player instead would lose its place and its buffer both ways.
   - The excerpt is shown only once it stands on the original's frame, or plays
     within half a frame to a frame of it. How long its player takes to start is
-    learnt from each attempt; after five it is given up.
+    learnt from each attempt, and is counted only once it moved. After five
+    attempts a tenth of a second beside it will do, for a player whose starts
+    differ by more than a frame is never closer, and showing nothing says that
+    the choice changed nothing. It is given up after 6 s.
+  - Where the steps are opened and closed (phones), the original plays
+    round the range from the choice on, so the excerpt stays for as long as the
+    steps are open, as in the reference. Where they are always at hand
+    (desktops) it plays on past a part, and the excerpt goes there: nobody
+    closes the steps, and the rest of the video would never come.
+  - A photo's HD / SD changes the sign only. The reference shows its picture
+    in the chosen quality on no platform.
   - It is made when the files of the choice are (a quiet moment after the last
     tap), so a burst makes one. A failure is not told.
   - An editor without a page (`PickerEditor.open`) has it as well:
@@ -401,6 +411,11 @@ asset of an animated entity (held, below).
 - **The window's bars leave whole.** They go down two heights of the window and
   the next ones come from there, 100 ms each way, with no fade. A second bar has
   its place kept while there is one, so the picture stands when a tool comes.
+- **What takes a place inside of a bar has the same two legs** (`EditorSwitch`):
+  the brushes, a text's look, a video's stages, a button's sign. One of them is
+  in the tree at any time, so two rows never lie over each other. The motion is
+  a value of the look: a window's row moves as its bars do, a phone's fades and
+  shifts, and nothing is there for a moment between.
 - **A way between tools can be turned back** where the timing says so
   (`EditSwitchTiming.isInterruptible`). The leg that is under way goes on from
   the share it is at, for as much of its length as is left; the mode that

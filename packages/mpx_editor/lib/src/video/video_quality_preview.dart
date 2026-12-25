@@ -41,12 +41,17 @@ import 'package:mpx_editor/src/video/video_seeker.dart';
 ///
 /// A step that sends the video as it is has nothing to show and leads to
 /// idle. A failure is not told: the original is still there. A moved playhead,
-/// a start and a pause are followed, over the original. An excerpt of all that
-/// plays which is not there yet when the original turns round its loop is
-/// shown in the next round; one that was seen until then goes.
+/// a start and a pause are followed, over the original.
 ///
-/// Where the steps are always at hand ([VideoEditPolicy.keepsQualityOpen]) a
-/// held handle and a mute close them.
+/// From [begin] on a playing original goes round the range, so the chosen
+/// quality is seen for as long as the steps are open, and an excerpt that took
+/// longer to make than the range lasts is still met. Where the steps are
+/// always at hand ([VideoEditPolicy.keepsQualityOpen]) the original plays on
+/// past a range that is only a part of the video, and the excerpt goes there;
+/// a held handle and a mute close the steps.
+///
+/// A playing original is met to about a frame. A player that starts too
+/// unevenly for that is shown up to a tenth of a second beside it.
 ///
 /// [VideoEditPolicy.previewLength] is the length of the range; without one the
 /// preview stays idle.
@@ -81,13 +86,26 @@ final class VideoQualityPreview
   static const Duration _leadFrom = Duration(milliseconds: 300);
   static const Duration _leadTo = Duration(milliseconds: 1200);
 
+  /// The longest a player is believed to take to start: [_leadTo] less the
+  /// time a seek needs.
+  static const Duration _longestStart = Duration(milliseconds: 900);
+
   /// How long before its range ends a playing excerpt goes: before it runs
   /// out of frames.
   static const Duration _endMargin = Duration(milliseconds: 120);
 
-  /// The ticks and the attempts after which it is given up.
+  /// The ticks after which it is given up.
   static const int _patience = 120;
+
+  /// The attempts to meet a playing original to the frame. After them [_near]
+  /// will do: a player that takes a different time for each start may never be
+  /// closer, and to show nothing would say that the choice changed nothing.
   static const int _attempts = 5;
+  static const Duration _near = Duration(milliseconds: 100);
+
+  /// How far beside a playing original it may get once it is shown: less than
+  /// is heard against the original's sound.
+  static const Duration _drift = Duration(milliseconds: 150);
 
   /// The original's file.
   final String path;
@@ -135,6 +153,7 @@ final class VideoQualityPreview
     final range = _rangeAt(_at);
     final excerpt = _excerpts.make(path, edits: edits, range: range);
     _excerpt = excerpt;
+    if (_keepsToRange) _video.loopInside(range);
     _phase.value = QualityPreviewPhase$Making(range);
     unawaited(_watch(excerpt, range));
   }
@@ -184,6 +203,7 @@ final class VideoQualityPreview
     // The original shows before its stand-in goes.
     _phase.value = phase;
     if (excerpt == null) return;
+    _video.loopInside(null);
     final release = _giveBack(player, excerpt);
     _releases.add(release);
     release.whenComplete(() => _releases.remove(release)).ignore();
@@ -302,24 +322,29 @@ final class VideoQualityPreview
     }
   }
 
-  // Whether there is nothing more to see: the original left the range, or
-  // one of the two cannot play.
-  bool _isOver(VideoTrim range, VideoSurface excerpt) {
-    final original = _video.surface.state.value;
-    final end = original.playing ? range.end - _endMargin : range.end;
-    return original is VideoSurfaceState$Failed ||
-        excerpt.state.value is VideoSurfaceState$Failed ||
-        _at + _frame < range.start ||
-        _at > end;
+  // Whether one of the two cannot play.
+  bool _hasFailed(VideoSurface excerpt) =>
+      _video.surface.state.value is VideoSurfaceState$Failed ||
+      excerpt.state.value is VideoSurfaceState$Failed;
+
+  // Whether the original left the range, or is about to.
+  bool _isOutside(VideoTrim range) {
+    final isPlaying = _video.surface.state.value.playing;
+    final end = isPlaying ? range.end - _endMargin : range.end;
+    return _at + _frame < range.start || _at > end;
   }
 
-  // Whether the original comes back to the start of [range] at its end: the
-  // excerpt has all that plays, and can be met in the next round.
+  // Whether the original plays round the range while the choice is seen. Not
+  // where the steps are always at hand: nobody closes them there, and the rest
+  // of the video would never come.
+  bool get _keepsToRange => !_video.policy.keepsQualityOpen;
+
+  // Whether the original comes back to the start of [range] at its end, where
+  // the excerpt can be met in the next round.
   bool _comesRound(VideoTrim range) {
     final VideoTrim(:start, :end) = _video.value.range;
     return _video.surface.state.value.playing &&
-        range.start <= start &&
-        range.end >= end;
+        (_keepsToRange || range.start <= start && range.end >= end);
   }
 
   // Until the original goes on from another place: it is aimed anew then, and
@@ -334,12 +359,9 @@ final class VideoQualityPreview
 
   void _lookAiming(VideoTrim range, VideoSurface excerpt) {
     if (++_waited > _patience) return stop();
-    if (_isOver(range, excerpt)) {
-      return switch (excerpt.state.value) {
-        VideoSurfaceState$Failed() => stop(),
-        _ when _comesRound(range) => _waitForOriginal(excerpt),
-        _ => stop(),
-      };
+    if (_hasFailed(excerpt)) return stop();
+    if (_isOutside(range)) {
+      return _comesRound(range) ? _waitForOriginal(excerpt) : stop();
     }
     final (at, seen) = (_at, _lastSeen);
     final playing = _video.surface.state.value.playing;
@@ -389,7 +411,6 @@ final class VideoQualityPreview
   }
 
   void _aim(VideoTrim range, VideoSurface excerpt) {
-    if (_tries > _attempts) return stop();
     _next?.cancel();
     _isRunning = false;
     _landed = 0;
@@ -430,31 +451,64 @@ final class VideoQualityPreview
   void _run(VideoTrim range, VideoSurface excerpt) {
     if (!_video.surface.state.value.playing) return _await();
     _isRunning = true;
+    final from = excerpt.position;
     excerpt.play();
     // Counted from when it should move: before that nothing is to be seen.
-    _next = _startTimer(_startup + _settleTime, () {
-      if (!_video.surface.state.value.playing || _isOver(range, excerpt)) {
+    _compareIn(_startup + _settleTime, range, excerpt, from: from);
+  }
+
+  // Whether the excerpt, told to play at [from], runs with the original.
+  void _compareIn(
+    Duration time,
+    VideoTrim range,
+    VideoSurface excerpt, {
+    required Duration from,
+    Duration waited = Duration.zero,
+  }) {
+    _next = _startTimer(time, () {
+      if (!_video.surface.state.value.playing ||
+          _hasFailed(excerpt) ||
+          _isOutside(range)) {
         return _await();
       }
       if (_lastSeen case final seen? when _at < seen) {
         return _waitForOriginal(excerpt);
       }
+      // How long its start takes is not known before it moved.
+      if (excerpt.position - from < _settleTime ~/ 2 &&
+          waited < _longestStart) {
+        return _compareIn(
+          _settleTime,
+          range,
+          excerpt,
+          from: from,
+          waited: waited + _settleTime,
+        );
+      }
       final ahead = _aheadOf(range, excerpt);
       // Finer at first: how long a start takes is learnt from each.
-      final most = _tries < _attempts - 1 ? _tolerance ~/ 2 : _tolerance;
+      final most = switch (_tries) {
+        < _attempts - 1 => _tolerance ~/ 2,
+        <= _attempts => _tolerance,
+        _ => _near,
+      };
       if (ahead.abs() <= most) return _show(range, excerpt);
       // The mean of the starts so far: one takes longer than the next, and to
       // follow the last alone swings between them.
       _startup -= ahead ~/ ++_starts;
       if (_startup < Duration.zero) _startup = Duration.zero;
-      if (_startup > _leadFrom) _startup = _leadFrom;
+      if (_startup > _longestStart) _startup = _longestStart;
       _aim(range, excerpt);
     });
   }
 
   // How far the playing excerpt is before the original.
-  Duration _aheadOf(VideoTrim range, VideoSurface excerpt) =>
-      range.start + excerpt.position - _video.surface.position;
+  Duration _aheadOf(VideoTrim range, VideoSurface excerpt) {
+    final ahead = range.start + excerpt.position - _video.surface.position;
+    // One of them may be round already.
+    if (!_comesRound(range) || ahead.abs() < range.duration ~/ 2) return ahead;
+    return ahead.isNegative ? ahead + range.duration : ahead - range.duration;
+  }
 
   // About a frame, which the eye takes for the same picture.
   Duration get _tolerance =>
@@ -470,7 +524,9 @@ final class VideoQualityPreview
   }
 
   void _lookShowing(VideoTrim range, VideoSurface excerpt) {
-    if (_isOver(range, excerpt)) return stop();
+    if (_hasFailed(excerpt) || _isOutside(range) && !_comesRound(range)) {
+      return stop();
+    }
     final playing = _video.surface.state.value.playing;
     final at = _at;
     final (last, wasPlaying) = (_last, _isForPlaying);
@@ -490,15 +546,16 @@ final class VideoQualityPreview
       return;
     }
     if (at + _frame < last) {
-      // Round the loop's end: past the range, though inside of it again.
-      // Before the end it only set its clock right.
-      return last > range.end - _leadTo ? stop() : _aimAgain(range, excerpt);
+      // Round the loop's end, where the excerpt goes round as well; they are
+      // compared once both are. Before the end it only set its clock right.
+      _landed = 0;
+      return last > range.end - _leadTo ? null : _aimAgain(range, excerpt);
     }
     // Both start at their own pace; a moment decides nothing.
     if (++_landed * _tickTime.inMilliseconds < _settleTime.inMilliseconds) {
       return;
     }
-    if (_aheadOf(range, excerpt).abs() > _tolerance * 2) {
+    if (_aheadOf(range, excerpt).abs() > _drift) {
       _aimAgain(range, excerpt);
     }
   }

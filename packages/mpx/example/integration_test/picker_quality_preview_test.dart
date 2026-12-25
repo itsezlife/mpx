@@ -439,21 +439,39 @@ void main() {
     session.undo();
     await page.wait(700);
 
-    // Playing: the numbers go on, through the swap and back at the range's end.
+    // Playing: the numbers go on through the swap, round after round of the
+    // range, and back once the steps are closed.
     page.video.openQuality();
     surface.seekTo(Duration.zero);
     await page.wait(400);
     surface.play();
     await page.wait(300);
     page.choose(1);
-    final seen = [
-      ...await page.watch('the excerpt', () => page.isShown),
-      ...await page.watch('its end', () => !page.isShown),
-    ];
+    final seen = await page.watch('the excerpt', () => page.isShown);
+    final shown = Stopwatch()..start();
+    var turns = 0;
+    var last = surface.position;
+    seen.addAll(
+      await page.watch('two rounds', () {
+        expect(page.isShown, isTrue, reason: 'after ${shown.elapsed}');
+        // A little back is only its clock set right.
+        if (surface.position < last - const Duration(seconds: 1)) turns++;
+        last = surface.position;
+        return turns == 2 && last > const Duration(seconds: 1);
+      }),
+    );
+    debugPrintSynchronously(
+      'QUALITY playing: $turns turns in ${shown.elapsedMilliseconds} ms',
+    );
+    page.video.closeQuality();
+    await page.until('the original', () => !page.isShown);
+    // Two pictures over the turn may be on either side of it.
+    final round = 5 * page.source.frameRate!;
     for (final (name, isExcerpt) in [('original', false), ('excerpt', true)]) {
       final gaps = [
         for (final one in seen)
-          if (one.isExcerpt == isExcerpt) one.number - one.position,
+          if (one.isExcerpt == isExcerpt)
+            (one.number - one.position + round / 2) % round - round / 2,
       ]..sort();
       debugPrintSynchronously(
         'QUALITY playing, $name: ${gaps.length} pictures, frames from the '
@@ -461,6 +479,8 @@ void main() {
         '${gaps.last.toStringAsFixed(1)}, the middle '
         '${gaps[gaps.length ~/ 2].toStringAsFixed(1)}',
       );
+      expect(gaps.first, greaterThan(-10));
+      expect(gaps.last, lessThan(10));
     }
     for (var i = 1; i < seen.length; i++) {
       if (seen[i].isExcerpt == seen[i - 1].isExcerpt) continue;
@@ -480,6 +500,7 @@ void main() {
 
     // A send comes while one is made.
     surface.pause();
+    page.video.openQuality();
     page.choose(0);
     final count = page.made.count;
     await page.until('its start', () => page.made.count > count);
