@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -15,7 +16,10 @@ import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/library_pages.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
+import 'package:mpx_ui/src/press/request_guard.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// What the camera slot's host builder is told: whether the preview in the
@@ -138,6 +142,7 @@ class LibraryGrid extends StatefulWidget {
     this.onCameraLongPress,
     this.decorationBuilder,
     this.highQuality = false,
+    this.editor,
     this.physics,
     this.controller,
     this.viewerOpen = false,
@@ -146,6 +151,10 @@ class LibraryGrid extends StatefulWidget {
     this.pages,
     this.captures,
     this.lookup,
+    this.tapSelects = false,
+    this.swipeSelects = true,
+    this.leading,
+    this.press,
     super.key,
   });
 
@@ -190,7 +199,8 @@ class LibraryGrid extends StatefulWidget {
   /// ([CameraSlotSignals.cameraDenied]).
   final bool cameraDenied;
 
-  /// Called by a tap on the camera slot.
+  /// Called by a tap on the camera slot; a burst of taps and long presses
+  /// ([RequestGuard]) as one.
   final VoidCallback? onCameraTap;
 
   /// Called by a long press on the camera slot.
@@ -202,6 +212,9 @@ class LibraryGrid extends StatefulWidget {
 
   /// Whether checked photos go in high quality: their badges say HD.
   final bool highQuality;
+
+  /// The picker's editor: edited items show edited, with their mark.
+  final PickerEditor? editor;
 
   /// The scroll physics, from the host.
   final ScrollPhysics? physics;
@@ -228,6 +241,22 @@ class LibraryGrid extends StatefulWidget {
   /// Answers what the grid holds at a scroll offset, for the host; null for
   /// none. The host owns it.
   final LibraryGridLookup? lookup;
+
+  /// Whether a tap on a picture toggles it, as one on its check does, in
+  /// place of [onOpen]: a grid that only picks.
+  final bool tapSelects;
+
+  /// Whether a swipe across the cells selects them; false where one item is
+  /// picked by its tap.
+  final bool swipeSelects;
+
+  /// Stands over the first row and scrolls with it (a banner); as wide as
+  /// the grid, as high as it wants. Null for nothing.
+  final Widget? leading;
+
+  /// The press feedback of a cell's check, where the policy shows one
+  /// ([LibraryGridPolicy.checkPress]); null for the stock highlight.
+  final MpxPressBuilder? press;
 
   @override
   State<LibraryGrid> createState() => LibraryGridState();
@@ -285,6 +314,23 @@ class LibraryGridState extends State<LibraryGrid>
   double _padding = 0;
   bool _hasCamera = false;
 
+  // The cells' sliver, for how far [LibraryGrid.leading] pushes it down.
+  final GlobalKey _cells = GlobalKey();
+  final RequestGuard _camera = RequestGuard();
+
+  // The checks tapped within [LibraryGridPolicy.checkRepeat].
+  final Map<MediaKey, Timer> _checked = {};
+
+  // What this swipe was refused for so far: each reason is told once.
+  final Set<PickerRefusal> _swipeRefused = {};
+
+  // The height of what scrolls over the cells.
+  double get _leading => switch (_cells.currentContext?.findRenderObject()) {
+    RenderSliver(attached: true, geometry: _?, :final constraints) =>
+      constraints.precedingScrollExtent,
+    _ => 0,
+  };
+
   /// The pages read so far, for tests and diagnostics.
   LibraryPages get pages => _pages;
 
@@ -301,7 +347,7 @@ class LibraryGridState extends State<LibraryGrid>
 
   // Layout of the last build that the lookup answered from, to tell it when
   // a new one moves its answers.
-  (int, double, bool)? _toldLayout;
+  (int, double, bool, bool)? _toldLayout;
 
   void _dropPages() {
     _dropItems();
@@ -311,6 +357,7 @@ class LibraryGridState extends State<LibraryGrid>
   @override
   void initState() {
     super.initState();
+    widget.editor?.results.addListener(_rebuild);
     widget.selection.addListener(_rebuild);
     _controller.addListener(_onScroll);
     widget.lookup?._grid = this;
@@ -346,6 +393,10 @@ class LibraryGridState extends State<LibraryGrid>
     if (!identical(old.selection, widget.selection)) {
       old.selection.removeListener(_rebuild);
       widget.selection.addListener(_rebuild);
+    }
+    if (!identical(old.editor, widget.editor)) {
+      old.editor?.results.removeListener(_rebuild);
+      widget.editor?.results.addListener(_rebuild);
     }
     if (!identical(old.library, widget.library) ||
         old.album.id != widget.album.id ||
@@ -384,11 +435,16 @@ class LibraryGridState extends State<LibraryGrid>
 
   @override
   void dispose() {
+    widget.editor?.results.removeListener(_rebuild);
     widget.selection.removeListener(_rebuild);
     _controller.removeListener(_onScroll);
     widget.lookup?._detach(this);
     unawaited(_changes?.cancel());
     _edgeScroll?.dispose();
+    _camera.dispose();
+    for (final timer in _checked.values) {
+      timer.cancel();
+    }
     _dropPages();
     _ownController?.dispose();
     _signals.dispose();
@@ -411,13 +467,23 @@ class LibraryGridState extends State<LibraryGrid>
   // after the frame, as listeners may rebuild.
   void _tellLayout() {
     final layout = _layout;
-    final lookup = widget.lookup;
-    if (layout == null || lookup == null) return;
-    final now = (layout.columns, layout.extent, layout.cameraSlot);
+    if (layout == null) return;
+    final now = (
+      layout.columns,
+      layout.extent,
+      layout.cameraSlot,
+      widget.leading != null,
+    );
     if (now == _toldLayout) return;
     _toldLayout = now;
+    _tellAfterFrame();
+  }
+
+  void _tellAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.lookup?._tell();
+      if (!mounted) return;
+      _updateSignals();
+      widget.lookup?._tell();
     });
   }
 
@@ -430,7 +496,7 @@ class LibraryGridState extends State<LibraryGrid>
     if (layout == null || total == 0) return null;
     final stride = layout.extent + layout.gap;
     if (stride <= 0) return null;
-    final y = math.max(0, scrollOffset - _padding);
+    final y = math.max(0, scrollOffset - _leading - _padding);
     final row = y ~/ stride;
     final n = layout.columns;
     final index = !_hasCamera
@@ -458,7 +524,7 @@ class LibraryGridState extends State<LibraryGrid>
     final offset = _controller.hasClients ? _controller.offset : 0.0;
     final slotEnd = layout == null
         ? double.infinity
-        : _padding + 2 * layout.extent + layout.gap;
+        : _leading + _padding + 2 * layout.extent + layout.gap;
     _signals.value = CameraSlotSignals(
       onScreen: offset < slotEnd,
       viewerOpen: widget.viewerOpen,
@@ -472,6 +538,17 @@ class LibraryGridState extends State<LibraryGrid>
   void _report(MediaKey key, PickerRefusal reason) {
     if (widget.policy.errorHaptic) unawaited(HapticFeedback.heavyImpact());
     widget.onRefused?.call(key, reason);
+  }
+
+  // A tap on the check of [asset].
+  void _check(LibraryAsset asset) {
+    final key = PickerCaptureKeys.keyOf(asset);
+    if (_checked.containsKey(key)) return;
+    if (widget.policy.checkRepeat case final repeat
+        when repeat > Duration.zero) {
+      _checked[key] = Timer(repeat, () => _checked.remove(key));
+    }
+    _toggle(asset);
   }
 
   void _toggle(LibraryAsset asset) {
@@ -490,7 +567,7 @@ class LibraryGridState extends State<LibraryGrid>
     if (layout == null) return null;
     final offset = _controller.hasClients ? _controller.offset : 0.0;
     final x = local.dx - _padding;
-    final y = local.dy - _padding + offset;
+    final y = local.dy - _leading - _padding + offset;
     if (x < 0 || y < 0) return null;
     final stride = layout.extent + layout.gap;
     final row = y ~/ stride;
@@ -514,7 +591,9 @@ class LibraryGridState extends State<LibraryGrid>
     if (index == null || asset == null) return;
     final key = PickerCaptureKeys.keyOf(asset);
     final result = widget.selection.toggle(key);
+    _swipeRefused.clear();
     if (result case PickerToggle$Refused(:final reason)) {
+      _swipeRefused.add(reason);
       _report(key, reason);
       _selecting = true;
     } else {
@@ -572,7 +651,7 @@ class LibraryGridState extends State<LibraryGrid>
     ]) {
       if (keys.isEmpty) continue;
       for (final (key, reason) in selection.toggleRange(keys, to: state)) {
-        _report(key, reason);
+        if (_swipeRefused.add(reason)) _report(key, reason);
       }
     }
   }
@@ -684,7 +763,7 @@ class LibraryGridState extends State<LibraryGrid>
           final scope = AssetCacheProvider.maybeOf(context);
           final count = _items.total + (camera ? 1 : 0);
           return RawGestureDetector(
-            gestures: _gestures(size.width),
+            gestures: widget.swipeSelects ? _gestures(size.width) : const {},
             child: CustomScrollView(
               controller: _controller,
               physics: _swiping
@@ -693,7 +772,20 @@ class LibraryGridState extends State<LibraryGrid>
               // One screen of prefetch; cells past it are not built.
               cacheExtent: size.height.isFinite ? size.height : 500,
               slivers: [
+                if (widget.leading case final leading?)
+                  SliverToBoxAdapter(
+                    // Its height changed (its text wraps in a turned
+                    // screen): what the grid answers by offset moved.
+                    child: NotificationListener<SizeChangedLayoutNotification>(
+                      onNotification: (_) {
+                        _tellAfterFrame();
+                        return true;
+                      },
+                      child: SizeChangedLayoutNotifier(child: leading),
+                    ),
+                  ),
                 SliverPadding(
+                  key: _cells,
                   // The host's bars over the grid's bottom (a caption bar,
                   // tabs, the safe area) come as the bottom padding: the
                   // last row scrolls clear of them.
@@ -725,6 +817,13 @@ class LibraryGridState extends State<LibraryGrid>
     );
   }
 
+  // The camera's tap and long press each open a camera: one of them at a
+  // time.
+  VoidCallback? _once(VoidCallback? open) => switch (open) {
+    final open? => () => unawaited(_camera.run(open)),
+    null => null,
+  };
+
   Widget _cell(
     BuildContext context,
     int child, {
@@ -745,12 +844,12 @@ class LibraryGridState extends State<LibraryGrid>
       return Semantics(
         button: true,
         label: widget.labels.camera,
-        onTap: widget.onCameraTap,
-        onLongPress: widget.onCameraLongPress,
+        onTap: _once(widget.onCameraTap),
+        onLongPress: _once(widget.onCameraLongPress),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onCameraTap,
-          onLongPress: widget.onCameraLongPress,
+          onTap: _once(widget.onCameraTap),
+          onLongPress: _once(widget.onCameraLongPress),
           child: ClipRRect(
             borderRadius: radius,
             child: ColoredBox(
@@ -763,13 +862,15 @@ class LibraryGridState extends State<LibraryGrid>
     }
     final index = camera ? child - 1 : child;
     final asset = _items.assetAt(index);
+    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
+    final edited = key == null ? null : widget.editor?.pictureOf(key);
     if (asset != null) {
       _known.tell(
         scope,
-        PickerCaptureKeys.thumbnailDescriptorOf(asset, pixels),
+        edited?.descriptor ??
+            PickerCaptureKeys.thumbnailDescriptorOf(asset, pixels),
       );
     }
-    final key = asset == null ? null : PickerCaptureKeys.keyOf(asset);
     return LibraryGridCell(
       key: key == null ? null : ValueKey<MediaKey>(key),
       originIndex: index,
@@ -786,11 +887,16 @@ class LibraryGridState extends State<LibraryGrid>
           ? null
           : widget.decorationBuilder?.call(context, asset),
       highQuality: widget.highQuality,
+      press: widget.press,
+      edited: edited,
       onToggle: () {
-        if (asset != null) _toggle(asset);
+        if (asset != null) _check(asset);
       },
+      tapSelects: widget.tapSelects,
       onOpen: () {
-        if (asset != null) widget.onOpen?.call(asset, index);
+        if (asset == null) return;
+        if (widget.tapSelects) return _toggle(asset);
+        widget.onOpen?.call(asset, index);
       },
     );
   }

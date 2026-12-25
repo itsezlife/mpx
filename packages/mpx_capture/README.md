@@ -66,6 +66,37 @@ policy offers (`policy.offeredPresets(source)`) and its default
 user's choice); `PreparationIntent.file()` keeps the bytes and makes a
 thumbnail only.
 
+### Edited videos
+
+A video with `PreparationInput.edits` (an edit recipe, its overlay image and
+the export settings, `mpx_core`) comes out with them applied, in the pass that
+compresses it, on Android, iOS and macOS:
+
+```dart
+final job = preparer.prepare(
+  PreparationInput(path, edits: edits),
+  const PreparationIntent.video(preset: CompressionPreset.medium),
+  policy,
+);
+```
+
+- The step is `edits.settings.videoStep`, then the intent's preset, then the
+  source's own size and bitrate.
+- Applied: trim, mute, crop, free angle, quarter turns, mirror, colour changes
+  (`VideoTone.support` names the tools), the overlay, what moves
+  (`edits.motion`).
+  The result is SDR, at no more than 59 frames a second.
+- When only the end is trimmed or the sound removed and the H.264 source fits
+  the step, its samples are copied. A trimmed start is always encoded: a copy
+  would keep the cut frames in the file, hidden but readable.
+- Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
+  never sent without them: any on Windows, Linux and the web; a colour
+  tool for stills and a cutout everywhere. A file of theirs that is gone or
+  damaged fails with `missingFile` or `damagedFile`.
+- A photo whose `edits.motion` has a `picture` becomes a short video without
+  sound, with `PreparationIntent.photo()` too: look at the result's `kind`.
+- The recipe's cover is a still of its own and is left to the host.
+
 A host that hands preparation to a user such as a publish job passes
 `CaptureMediaPreparation(preparer: preparer, policy: policy)`, which is
 `mpx_core`'s `MediaPreparation`: the limits then hold for every caller, and
@@ -87,6 +118,26 @@ JPEGs only. On the web `WebPreparationCodec` takes object URLs of the picked
 blobs as paths and answers outputs in memory (`PreparedMedia.bytes`):
 `createImageBitmap` decodes and resizes, `OffscreenCanvas` encodes, both off
 the main thread; pass `PreparationInput.byteSize` there.
+
+### Rendered pixels
+
+`PlatformPixelEncoder` is `mpx_core`'s `PixelEncoder`: it turns pixels the
+engine drew into a file, which the engine cannot do for a JPEG. An editor
+takes it to save a still.
+
+```dart
+const encoder = PlatformPixelEncoder();
+final encoded = await encoder.encode(
+  await PixelImage.read(image), // a ui.Image
+  format: encoder.formatFor(StillFormat.webp), // PNG where there is no WebP
+  alpha: true,
+  outputPath: '${tempDir.path}/sticker',
+);
+```
+
+JPEG and PNG everywhere; WebP on Android and in browsers that write it. iOS
+and macOS have no WebP encoder. Windows and Linux encode in Dart on an
+isolate of their own.
 
 ### Camera session
 
@@ -125,6 +176,10 @@ the recording with `CaptureFailed` (taken over) and deletes its file. The surfac
 it shows and restores it on close; `CaptureKinds` limits it to photos or
 videos. The preview mirrors a front camera; captures are never mirrored.
 iOS records without sound during a call.
+
+A photo taken with the device a little askew carries the turn that levels it
+(`shot.output.levelAngle`), which a photo editor takes as the crop's suggested
+angle; it is null for a level photo and for a video.
 
 ### Round video
 
@@ -182,9 +237,15 @@ streams from.
 | `medium` | 848 | 1600 | 64 / 2 |
 | `high` | 1280 | 3000 | 64 / 2 |
 | `veryHigh` | 1920 | 6600 | 64 / 2 |
+| `side480` | 480 | 750 | 32 / 1 |
+| `side854` | 854 | 1000 | 64 / 2 |
+| `side1280` | 1280 | 2600 | 64 / 2 |
+| `side1920` | 1920 | 6800 | 64 / 2 |
 
 `tiny` is offered by the Android preparation policy only;
-`CompressionPreset.shared` holds the other five.
+`CompressionPreset.shared` holds the five after it. The `side` steps
+(`CompressionPreset.bySide`) are an editor's on Android: their bitrate follows
+the short side of the frame, and the table shows it for 16:9.
 H.264 High with a keyframe every second, AAC audio, MP4 out. The output
 bitrate never exceeds the source's, and the frame is never scaled up. An
 H.264 source that would not change is remuxed instead of re-encoded
@@ -261,6 +322,10 @@ them against the platform:
 cd example
 flutter test integration_test/transcoder_test.dart -d macos
 flutter test integration_test/capture_cache_test.dart -d macos
+flutter test integration_test/pixel_encoder_test.dart -d macos
+flutter test integration_test/video_edit_test.dart -d macos
+flutter test integration_test/moving_overlay_test.dart -d macos
+flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
 ```
 

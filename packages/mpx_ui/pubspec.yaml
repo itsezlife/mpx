@@ -1,7 +1,7 @@
 name: mpx_ui
 description: >
   Optional media UI for mpx: a fullscreen media viewer, feed list and pager
-  widgets, and a library grid with an ordered picker selection.
+  widgets, a library grid with an ordered selection, and a file browser.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_ui
@@ -11,10 +11,11 @@ resolution: workspace
 
 environment:
   sdk: ^3.11.0
-  flutter: '>=3.38.0'
+  # mpx_editor's, for its shaders.
+  flutter: '>=3.41.0'
 
 dependencies:
-  # Edges fixed by ADR 0001 and 0011; nothing else in the workspace.
+  # Edges fixed by ADR 0001, 0011 and 0014; nothing else in the workspace.
   flutter:
     sdk: flutter
   # Only lib/testing.dart needs it: its contract suites are written with the
@@ -26,6 +27,13 @@ dependencies:
     path: ../mpx_player
   mpx_core:
     path: ../mpx_core
+  # The picker's viewer enters the editor's tools (ADR 0001 and 0014).
+  mpx_editor:
+    path: ../mpx_editor
   # The library grid reads the media library (ADR 0011).
   mpx_library:
     path: ../mpx_library
+
+dev_dependencies:
+  # The file browser's controller waits (a debounce, a level change).
+  fake_async: ^1.3.3

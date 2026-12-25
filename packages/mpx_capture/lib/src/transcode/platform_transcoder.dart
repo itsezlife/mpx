@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/platform/capture_channel.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
+import 'package:mpx_capture/src/transcode/transcode_plan.dart';
+import 'package:mpx_capture/src/transcode/transcode_plan_encoder.dart';
+import 'package:mpx_capture/src/transcode/transcode_turns.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -10,15 +13,32 @@ import 'package:mpx_core/mpx_core.dart';
 /// Android, AVAssetReader into AVAssetWriter on iOS and macOS (an export
 /// session only for a passthrough).
 ///
-/// The plan ([CompressionPreset.planFor]) is made here from the native probe,
-/// so every platform applies one rule for size, bitrate and passthrough.
+/// The plan ([TranscodePlan]) is made here from the native probe, so every
+/// platform applies one rule for size, bitrate, passthrough and edits. Edits
+/// are applied on Android, iOS and macOS; elsewhere an edited video is refused
+/// with [PreparationFailed.unsupportedEdits].
+///
 /// Platforms run one compression at a time each; jobs started together queue
 /// natively.
 final class PlatformTranscoder implements Transcoder {
   /// Creates the transcoder; it holds no native resource until [compress].
   const PlatformTranscoder();
 
+  // The process has one encoder, whoever holds a transcoder.
+  static final TranscodeTurns _turns = TranscodeTurns();
+
   static CaptureChannel get _channel => CaptureChannel.instance;
+
+  // The platforms whose native side reads the edit keys of the plan. The
+  // others would skip them and send the video as if it had not been edited.
+  static bool get _appliesEdits =>
+      !kIsWeb &&
+      switch (defaultTargetPlatform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS => true,
+        _ => false,
+      };
 
   @override
   Future<SourceVideo> probe(String path) async {
@@ -35,7 +55,9 @@ final class PlatformTranscoder implements Transcoder {
         _ => SourceCodec.other,
       },
       videoBitrate: map['videoBitrate'] as int?,
+      frameRate: (map['frameRate'] as num?)?.toDouble(),
       hasAudio: map['hasAudio'] as bool? ?? false,
+      isEncodable: map['encodable'] as bool? ?? true,
     );
   }
 
@@ -52,7 +74,9 @@ final class PlatformTranscoder implements Transcoder {
         await _channel.invoke<void>('cancel', {'job': id});
       },
     );
-    unawaited(_start(id, request, job, () => cancelled));
+    if (_turns.enter(job, isExcerpt: request.excerpt != null)) {
+      unawaited(_start(id, request, job, () => cancelled));
+    }
     return job;
   }
 
@@ -63,21 +87,29 @@ final class PlatformTranscoder implements Transcoder {
     bool Function() cancelled,
   ) async {
     try {
-      final source = await probe(request.sourcePath);
+      // A photo that becomes a video has no source to probe.
+      final source =
+          request.edits?.motion?.picture?.video ??
+          await probe(request.sourcePath);
       if (cancelled()) return;
-      final plan = request.preset.planFor(source);
+      final plan = TranscodePlan.of(
+        source,
+        preset: request.preset,
+        edits: request.edits,
+        excerpt: request.excerpt,
+      );
+      if (plan.isEdited && !_appliesEdits) {
+        throw const CaptureFailed(
+          'edits are not applied on this platform',
+          code: PreparationFailed.unsupportedEdits,
+        );
+      }
       _channel.register(id, job);
       await _channel.invoke<void>('compress', {
+        ...const TranscodePlanEncoder().convert(plan),
         'job': id,
         'source': request.sourcePath,
         'output': request.outputPath,
-        'width': plan.size.width,
-        'height': plan.size.height,
-        'videoBitrate': plan.videoBitrate,
-        'audioBitrate': plan.audioBitrate,
-        'audioChannels': plan.audioChannels,
-        'passthrough': plan.passthrough,
-        'durationUs': source.duration.inMicroseconds,
       });
     } on CaptureException catch (error, stackTrace) {
       job.fail(error, stackTrace);

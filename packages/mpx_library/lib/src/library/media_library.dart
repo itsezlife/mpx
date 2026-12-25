@@ -83,8 +83,18 @@ abstract interface class MediaLibrary {
   /// The current access; listen for transitions.
   ValueListenable<LibraryAccess> get access;
 
-  /// Shows the system prompt when access is [LibraryAccess.notDetermined];
-  /// otherwise changes nothing. Completes with the access after it.
+  /// Whether the system would show its prompt on [requestAccess], as of the
+  /// last time [access] was read: before the first ask, and on Android after
+  /// a denial that was not for good. Never under an access that can read.
+  bool get canPrompt;
+
+  /// Asks the system for access: when it is [LibraryAccess.notDetermined],
+  /// and on Android when it is [LibraryAccess.denied] too, where the system
+  /// prompts again or, once it no longer does, answers by itself. Otherwise
+  /// changes nothing. Completes with the access after it.
+  ///
+  /// Whether the user saw a prompt: [canPrompt] held before it or holds
+  /// after it.
   Future<LibraryAccess> requestAccess();
 
   /// Lets the user change which items a limited or partial access covers

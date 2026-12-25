@@ -12,7 +12,7 @@ import 'package:mpx_ui/src/viewer/viewer_policy.dart';
 /// at its first frame yet. It shows only once the wait has lasted
 /// [ViewerLoadingRules.bufferingDelay], so a short spell shows nothing,
 /// fades in over [ViewerLoadingRules.bufferingFade], and goes at once when
-/// playback goes on.
+/// playback goes on. While [isBusy] it shows without a delay.
 ///
 /// It takes no taps; the picture under it keeps its gestures.
 class ViewerBufferingSpinner extends StatefulWidget {
@@ -22,8 +22,13 @@ class ViewerBufferingSpinner extends StatefulWidget {
     required this.rules,
     this.presence,
     this.suppressed,
+    this.isBusy = false,
     super.key,
   });
+
+  /// Whether the user waits for something else than the player: what the host
+  /// makes of the video.
+  final bool isBusy;
 
   /// While true, another control holds the centre (the page's download
   /// radial, [ViewerPageStatus.shows]) and the spinner does not show over it.
@@ -73,7 +78,13 @@ class _ViewerBufferingSpinnerState extends State<ViewerBufferingSpinner>
   void didUpdateWidget(ViewerBufferingSpinner oldWidget) {
     super.didUpdateWidget(oldWidget);
     _fade.duration = widget.rules.bufferingFade;
-    if (identical(widget.lease, oldWidget.lease)) return;
+    if (identical(widget.lease, oldWidget.lease)) {
+      if (widget.isBusy != oldWidget.isBusy) {
+        _hide(rebuild: false);
+        _onState();
+      }
+      return;
+    }
     oldWidget.lease.state.removeListener(_onState);
     widget.lease.state.addListener(_onState);
     // The build that follows shows the new state: no setState in an update.
@@ -90,6 +101,13 @@ class _ViewerBufferingSpinnerState extends State<ViewerBufferingSpinner>
   }
 
   void _onState() {
+    if (widget.isBusy) {
+      if (_shown) return;
+      // The build that follows shows it.
+      _shown = true;
+      unawaited(_fade.forward(from: 0));
+      return;
+    }
     if (!ViewerBufferingSpinner.waits(widget.lease.state.value)) {
       _hide();
       return;

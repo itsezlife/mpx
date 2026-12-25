@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_ui/mpx_ui.dart';
+import 'package:mpx_ui/testing.dart';
 
 import 'viewer_harness.dart';
 
@@ -38,6 +39,8 @@ void main() {
     WidgetTester tester,
     _Way way, {
     bool video = false,
+    ViewerVideoHost? videoHost,
+    ViewerController? controller,
   }) async {
     final harness = video
         ? ViewerHarness(
@@ -50,6 +53,8 @@ void main() {
       policy: way.policy,
       chrome: chrome,
       surface: ViewerHarness.onRoute,
+      videoHost: videoHost,
+      controller: controller,
     );
     return harness;
   }
@@ -120,6 +125,49 @@ void main() {
         await way.go(tester);
         await settle(tester);
         expect(harness.closed, 1);
+      });
+
+      testWidgets("closes the menu, then what the video's host has open, then "
+          'the viewer', (tester) async {
+        final host = FakeViewerVideoHost()..takesBack = true;
+        addTearDown(host.dispose);
+        final harness = await open(tester, way, video: true, videoHost: host);
+        await tester.tap(more);
+        await tester.pump();
+
+        await way.go(tester);
+        await settle(tester);
+        expect(menu, findsNothing);
+        expect(host.backs, 0);
+
+        await way.go(tester);
+        await settle(tester);
+        expect(host.backs, 1);
+        expect(harness.closed, 0);
+
+        host.takesBack = false;
+        await way.go(tester);
+        await settle(tester);
+        expect(harness.closed, 1);
+      });
+
+      testWidgets('is the host\'s alone while it holds the viewer', (
+        tester,
+      ) async {
+        final controller = ViewerController();
+        addTearDown(controller.dispose);
+        final harness = await open(tester, way, controller: controller);
+        await tester.tap(more);
+        await tester.pump();
+        var backs = 0;
+        expect(controller.hold(onBack: () => backs++), isTrue);
+        await tester.pump();
+
+        await way.go(tester);
+        await tester.pump();
+        expect(backs, 1);
+        expect(menu, findsOneWidget);
+        expect(harness.closed, 0);
       });
     });
   }

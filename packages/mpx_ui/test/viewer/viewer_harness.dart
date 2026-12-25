@@ -104,6 +104,7 @@ final class ViewerHarness {
     ValueChanged<int>? onIndexChanged,
     OriginBridge? bridge,
     ViewerFlightLink? flightLink,
+    ViewerVideoHost? videoHost,
     Widget Function(Widget viewer)? surface,
   }) async {
     tester.view.physicalSize = viewerSize;
@@ -150,6 +151,7 @@ final class ViewerHarness {
                 onOpenElsewhere: onOpenElsewhere,
                 onIndexChanged: onIndexChanged,
                 flightLink: flightLink,
+                videoHost: videoHost,
               ),
             ),
           ),

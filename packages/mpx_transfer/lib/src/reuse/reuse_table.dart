@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_transfer/src/diagnostics/journal_op.dart';
@@ -12,40 +13,50 @@ import 'package:mpx_transfer/src/journal/record_log.dart';
 import 'package:mpx_transfer/src/upload/remote_ref.dart';
 import 'package:mpx_transfer/src/upload/upload_transport.dart';
 
-/// What the reuse table knows one source by: its fingerprint and the
-/// preparation it is sent with.
+/// What the reuse table knows one source by: its fingerprint, the
+/// preparation it is sent with and the edits applied to it.
 ///
-/// The same file sent as a photo and as a file is two sources, since the
-/// bytes that reach the remote end differ. Two keys are equal when both
-/// parts are; the key is held in one canonical form, made once here.
+/// The same file sent as a photo and as a file is two sources, and so is one
+/// file edited in two ways, since the bytes that reach the remote end differ.
+/// Two keys are equal when all parts are; the key is held in one canonical
+/// form, made once here.
 @immutable
 final class ReuseKey {
   /// A source the host fingerprinted: [fingerprint] is the item's own
   /// value (for an item of the device's library, built from its asset id
   /// and modification date). [preparation] is how it is prepared; null for
-  /// a file that goes as it is.
-  ReuseKey.host(String fingerprint, {PreparationIntent? preparation})
-    : this._of('host:$fingerprint', preparation);
+  /// a file that goes as it is. [edits] are applied to it then.
+  ReuseKey.host(
+    String fingerprint, {
+    PreparationIntent? preparation,
+    PreparationEdits? edits,
+  }) : this._of('host:$fingerprint', preparation, edits);
 
   /// A file the host did not fingerprint, known by its [path], [size] and
   /// [modified] time: any change to the file makes another key.
   /// [preparation] is how it is prepared; null for a file that goes as it
-  /// is.
+  /// is. [edits] are applied to it then.
   ReuseKey.file({
     required String path,
     required int size,
     required DateTime modified,
     PreparationIntent? preparation,
+    PreparationEdits? edits,
   }) : this._of(
          'file:${modified.toUtc().microsecondsSinceEpoch}:$size:$path',
          preparation,
+         edits,
        );
 
-  ReuseKey._of(String fingerprint, PreparationIntent? preparation)
-    : _value = jsonEncode([
+  ReuseKey._of(
+    String fingerprint,
+    PreparationIntent? preparation,
+    PreparationEdits? edits,
+  ) : _value = jsonEncode([
         fingerprint,
         if (preparation != null)
           const PreparationIntentCodec().encode(preparation),
+        if (edits != null) _digest(edits),
       ]);
 
   const ReuseKey._(this._value);
@@ -60,6 +71,24 @@ final class ReuseKey {
 
   /// The canonical form, as the table stores it.
   final String _value;
+
+  // A digest, because a recipe with a long drawing is hundreds of kilobytes
+  // and the key is written at every change of a job. Without the directory:
+  // it says where the files are, not what they hold.
+  static String _digest(PreparationEdits edits) => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            const EditRecipeCodec().encode(edits.recipe),
+            const ExportSettingsCodec().encode(edits.settings),
+            edits.overlay?.value,
+            // A key made before there was motion stays what it was.
+            if (edits.motion case final motion?)
+              const EditMotionCodec().encode(motion),
+          ]),
+        ),
+      )
+      .toString();
 
   @override
   bool operator ==(Object other) => other is ReuseKey && other._value == _value;

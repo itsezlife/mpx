@@ -29,6 +29,7 @@ import 'package:mpx_ui/src/viewer/viewer_policy_scope.dart';
 import 'package:mpx_ui/src/viewer/viewer_system_bars.dart';
 import 'package:mpx_ui/src/viewer/viewer_tokens.dart';
 import 'package:mpx_ui/src/viewer/viewer_video.dart';
+import 'package:mpx_ui/src/viewer/viewer_video_host.dart';
 import 'package:mpx_ui/src/viewer/viewer_video_session.dart';
 
 // --- Controller -------------------------------------------------------------
@@ -83,6 +84,47 @@ final class ViewerController extends ChangeNotifier {
 
   /// Brings the picture shown back to rest.
   void resetZoom() => _viewer?._resetZoom();
+
+  /// Holds the viewer on the item it shows, for something the host lays over
+  /// the page (an editor): until [release] it takes no finger, wheel or key,
+  /// and pages nowhere. A zoomed picture goes back to rest ([whenAtRest] says
+  /// when it is there).
+  ///
+  /// Whatever would close the viewer meanwhile (the system's back, Escape, a
+  /// call of [close]) calls [onBack] instead.
+  ///
+  /// Refused while the viewer is not open, is held, or moves: a page or a
+  /// dismiss drag on its way.
+  bool hold({required VoidCallback onBack}) =>
+      _viewer?._holdFor(onBack) ?? false;
+
+  /// Ends a [hold].
+  void release() => _viewer?._releaseHold();
+
+  /// Whether a [hold] is on.
+  bool get isHeld => _viewer?._onBack != null;
+
+  /// Completes when the picture shown lies at its fitted place, or when the
+  /// viewer goes.
+  Future<void> whenAtRest() async {
+    while (_viewer?._atRest == false) {
+      await SchedulerBinding.instance.endOfFrame;
+    }
+  }
+
+  /// Completes when no page and no dismiss drag is on its way, whatever the
+  /// picture on the page is zoomed to, or when the viewer goes. It asks for no
+  /// frame.
+  Future<void> whenPageRests() async => _viewer?._whenPageRests();
+
+  /// Decodes the picture of [item] as the page shown would draw it and keeps
+  /// it, so that the gallery can put [item] in the place of the one shown with
+  /// no frame without a picture. Completes when it is there, when it cannot be
+  /// had, or after [patience].
+  Future<void> prepare(
+    GalleryItem item, {
+    Duration patience = const Duration(seconds: 1),
+  }) async => _viewer?._prepare(item, patience);
 
   /// Closes the viewer as the back button does; completes when it has run.
   Future<void> close() async => _viewer?.close();
@@ -240,6 +282,7 @@ class MediaViewer extends StatefulWidget {
     this.onOpenElsewhere,
     this.onPictureTap,
     this.flightLink,
+    this.videoHost,
   });
 
   /// The items.
@@ -330,6 +373,9 @@ class MediaViewer extends StatefulWidget {
   /// under the surface's chrome, as the item is. None when null: the flight
   /// is drawn in the viewer alone.
   final ViewerFlightLink? flightLink;
+
+  /// The host's hand on the videos on [players]; none when null.
+  final ViewerVideoHost? videoHost;
 
   /// Pushes a viewer as a transparent route over [context]'s navigator and
   /// completes when it has closed.
@@ -598,6 +644,7 @@ class MediaViewerState extends State<MediaViewer>
     widget.flightLink?.attach(this);
     _shownId = widget.source.itemAt(_index)?.id;
     widget.source.addListener(_onSource);
+    widget.videoHost?.changes.addListener(_onVideoHost);
     widget.source.loadAround(_index);
   }
 
@@ -632,6 +679,7 @@ class MediaViewerState extends State<MediaViewer>
 
   @override
   void dispose() {
+    _endMoves();
     _closeRequested = true;
     _syncSystemBars();
     _controls.removeListener(_syncSystemBars);
@@ -643,8 +691,10 @@ class MediaViewerState extends State<MediaViewer>
     widget.flightLink?.detach(this);
     _releaseVideo();
     _releaseNeighbours();
+    _dropPrepared();
     _focus.dispose();
     widget.source.removeListener(_onSource);
+    widget.videoHost?.changes.removeListener(_onVideoHost);
     for (final index in _hidden) {
       widget.bridge?.setHidden(index, hidden: false);
     }
@@ -685,6 +735,11 @@ class MediaViewerState extends State<MediaViewer>
     if (!identical(widget.flightLink, oldWidget.flightLink)) {
       oldWidget.flightLink?.detach(this);
       widget.flightLink?.attach(this);
+    }
+    if (!identical(widget.videoHost, oldWidget.videoHost)) {
+      oldWidget.videoHost?.changes.removeListener(_onVideoHost);
+      widget.videoHost?.changes.addListener(_onVideoHost);
+      _syncLed();
     }
     if (!identical(widget.source, oldWidget.source)) {
       oldWidget.source.removeListener(_onSource);
@@ -749,12 +804,13 @@ class MediaViewerState extends State<MediaViewer>
         widget.chrome?.stripGroupOf(_index, widget.source.count) == null
         ? 0.0
         : _policy.chrome.stripHeight;
-    final video = _session == null ? 0.0 : ViewerVideoControls.barHeight;
+    final video = _hasSeekBar ? ViewerVideoControls.barHeight : 0.0;
     if (strip + video == 0) return 0;
     return MediaQuery.paddingOf(context).bottom + strip + video;
   }
 
   void _pageTo(int index, {bool animate = true}) {
+    if (_onBack != null) return;
     if (index < 0 || index >= widget.source.count) return;
     if (animate) {
       unawaited(_pages.animateTo(index));
@@ -764,6 +820,124 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _resetZoom() => _pageKeys[_index]?.currentState?.zoomTo(_policy.minZoom);
+
+  // --- Held for the host ----------------------------------------------------
+
+  // What takes the place of a close while the host holds the viewer; null
+  // while it does not.
+  VoidCallback? _onBack;
+
+  // A back (the system's, or Escape) steps out of one thing: the menu or the
+  // settings open over the picture, then what the video's host has open, then
+  // the viewer. While the host holds the viewer its layer lies over all of
+  // them, and [close] gives it the back.
+  void _backOrClose() {
+    if (_onBack == null && (_closeOpen() || _hostBack())) return;
+    unawaited(close());
+  }
+
+  bool _closeOpen() {
+    if (_chromeKey.currentState?.closeMenu() ?? false) return true;
+    if (!_settingsOpen.value) return false;
+    _settingsOpen.value = false;
+    return true;
+  }
+
+  bool _hostBack() =>
+      _phase == _Phase.open && (widget.videoHost?.back() ?? false);
+
+  bool _holdFor(VoidCallback onBack) {
+    if (_phase != _Phase.open || _onBack != null || !_atPage) return false;
+    setState(() => _onBack = onBack);
+    _resetZoom();
+    return true;
+  }
+
+  void _releaseHold() {
+    if (_onBack == null) return;
+    setState(() => _onBack = null);
+    // What lay over the page had the keys.
+    if (_policy.desktopInput) _focus.requestFocus();
+  }
+
+  bool get _atPage =>
+      _drag == 0 && _pages.position.value == _pages.page && !_pages.isSettling;
+
+  // What moves a page or the drag of a dismiss, the drag's end by a spring.
+  late final Listenable _moves = Listenable.merge([
+    _pages,
+    _pages.position,
+    _springBack,
+  ]);
+  Completer<void>? _pageRests;
+
+  Future<void> _whenPageRests() async {
+    if (_atPage) return;
+    if (_pageRests == null) {
+      _pageRests = Completer();
+      _moves.addListener(_onMove);
+    }
+    return _pageRests!.future;
+  }
+
+  void _onMove() {
+    if (_atPage) _endMoves();
+  }
+
+  void _endMoves() {
+    final rests = _pageRests;
+    if (rests == null) return;
+    _pageRests = null;
+    _moves.removeListener(_onMove);
+    rests.complete();
+  }
+
+  bool get _atRest {
+    final page = _pageKeys[_index]?.currentState;
+    return _atPage &&
+        (page == null || page.zoom == 1 && page.pan == Offset.zero);
+  }
+
+  // Keeps the last picture prepared until the next one, or the viewer's end:
+  // by then a page has it, or it was not wanted.
+  AssetBinding? _prepared;
+  Completer<void>? _preparing;
+
+  Future<void> _prepare(GalleryItem item, Duration patience) async {
+    final cache = _cache;
+    if (cache == null || _size.isEmpty) return;
+    _know(item);
+    final size = item.size;
+    final fitted = size == null || size.isEmpty
+        ? _fittedRect(_index, null).size
+        : applyBoxFit(BoxFit.contain, size, _size).destination;
+    final preset = _presetOf(item, _boxOf(fitted));
+    final binding = cache.attach(item.key, preset.spec, preset.profile)
+      ..requestsDownload = true;
+    _dropPrepared();
+    _prepared = binding;
+    final there = _preparing = Completer<void>();
+    void look() {
+      if (there.isCompleted) return;
+      if (binding.readiness.isFinal || binding.lastError != null) {
+        there.complete();
+      }
+    }
+
+    binding.addListener(look);
+    look();
+    await there.future.timeout(patience, onTimeout: () {});
+    if (identical(_prepared, binding)) binding.removeListener(look);
+  }
+
+  void _dropPrepared() {
+    if (_preparing case final waiting? when !waiting.isCompleted) {
+      waiting.complete();
+    }
+    _preparing = null;
+    _prepared?.detach();
+    _prepared = null;
+  }
 
   void _onSource() {
     if (!mounted) return;
@@ -851,6 +1025,34 @@ class MediaViewerState extends State<MediaViewer>
 
   // --- Video ----------------------------------------------------------------
 
+  void _onVideoHost() {
+    if (!mounted) return;
+    _syncLed();
+    _syncBottomBar();
+    setState(() {});
+  }
+
+  bool _isLed(GalleryItem item) => widget.videoHost?.leads(item) ?? false;
+
+  // The item the session plays, for the host.
+  void _syncLed() {
+    if (_session case final session?) {
+      session
+        ..isLed = _isLed(session.item)
+        ..isHeld = _hold != null;
+    }
+  }
+
+  bool get _hasSeekBar => switch (_session?.item) {
+    final item? => !(widget.videoHost?.hasTimeline(item) ?? false),
+    null => false,
+  };
+
+  ViewerVideoHold? get _hold => switch (_session?.item) {
+    final item? => widget.videoHost?.holdOf(item),
+    null => null,
+  };
+
   // Plays the item on screen when it is a video (or prepares it, paused,
   // when the policy does not autoplay), and gives back the lease
   // of the one before. Only the item on screen holds a lease: the pool keeps
@@ -887,6 +1089,8 @@ class MediaViewerState extends State<MediaViewer>
       startAt: startAt,
       play: _video.autoplay,
       autoHide: _phase == _Phase.open,
+      effects: widget.videoHost?.usesEffects(item) ?? false,
+      isLed: _isLed(item),
     )..addListener(_onSession);
     _sessionIndex = _index;
     _syncHold();
@@ -937,7 +1141,10 @@ class MediaViewerState extends State<MediaViewer>
     for (final index in wanted) {
       if (_neighbours.containsKey(index)) continue;
       final item = widget.source.itemAt(index)!;
-      final lease = players!.lease(item.key);
+      final lease = players!.lease(
+        item.key,
+        effects: widget.videoHost?.usesEffects(item) ?? false,
+      );
       // A warm player stays where it was left, unless the policy restarts.
       if (_video.restarts || !lease.state.value.holdsEngine) {
         final startAt = _startOf(index, item);
@@ -1040,6 +1247,11 @@ class MediaViewerState extends State<MediaViewer>
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
+    if (_onBack != null) {
+      if (key != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+      if (event is KeyDownEvent) unawaited(close());
+      return KeyEventResult.handled;
+    }
     final space = key == LogicalKeyboardKey.space;
     if (event is KeyUpEvent) {
       if (!space) return KeyEventResult.ignored;
@@ -1086,7 +1298,7 @@ class MediaViewerState extends State<MediaViewer>
     }
     switch (key) {
       case LogicalKeyboardKey.escape:
-        _back();
+        _backOrClose();
       case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
         final forward = key == LogicalKeyboardKey.arrowRight;
         if (_fullscreen && _session != null) {
@@ -1146,7 +1358,11 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || _phase != _Phase.open) return;
+    if (event is! PointerScrollEvent ||
+        _phase != _Phase.open ||
+        _onBack != null) {
+      return;
+    }
     final keyboard = HardwareKeyboard.instance;
     final delta = event.scrollDelta.dy != 0
         ? event.scrollDelta.dy
@@ -1184,7 +1400,7 @@ class MediaViewerState extends State<MediaViewer>
   }
 
   void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
-    if (_phase != _Phase.open) return;
+    if (_phase != _Phase.open || _onBack != null) return;
     if ((event.scale - _pinchAt).abs() >= _pinchStep) {
       final zoomIn = event.scale > _pinchAt;
       _pinchAt += zoomIn ? _pinchStep : -_pinchStep;
@@ -1399,21 +1615,11 @@ class MediaViewerState extends State<MediaViewer>
     );
   }
 
-  // A back (the system's, or Escape) steps out of one thing: the menu or the
-  // settings open over the picture, else the viewer.
-  void _back() {
-    if (_chromeKey.currentState?.closeMenu() ?? false) return;
-    if (_settingsOpen.value) {
-      _settingsOpen.value = false;
-      return;
-    }
-    unawaited(close());
-  }
-
   /// Closes the viewer on the item it shows.
   Future<void> close() async {
     // Ignored while the viewer opens, as while it closes.
     if (_phase != _Phase.open) return;
+    if (_onBack case final onBack?) return onBack();
     // Every close fades the chrome out with it, as a dismiss drag does: a
     // back press, a close button, a call from the host.
     _closeRequested = true;
@@ -1775,7 +1981,7 @@ class MediaViewerState extends State<MediaViewer>
       Widget viewer = PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back();
+          if (!didPop) _backOrClose();
         },
         // The layers that come and go with the item (a video brings its
         // controls, spinner and failure) are keyed. Unkeyed, a layer put in
@@ -1848,6 +2054,8 @@ class MediaViewerState extends State<MediaViewer>
                     pauseIcon: widget.chrome?.pauseIcon,
                     playPauseIcon: widget.chrome?.playPauseIcon,
                     settingsIcon: widget.chrome?.settingsIcon,
+                    hasBar: _hasSeekBar,
+                    hold: _hold,
                   ),
                 ),
               ),
@@ -1860,6 +2068,7 @@ class MediaViewerState extends State<MediaViewer>
                 rules: _policy.loading,
                 presence: _spinnerShown,
                 suppressed: _pageStatusShows,
+                isBusy: _hold?.isBusy ?? false,
               ),
             // A video that failed says so over the controls, in the
             // middle, where the play button would be.
@@ -1885,9 +2094,7 @@ class MediaViewerState extends State<MediaViewer>
                   tokens: widget.tokens,
                   policy: _policy,
                   scope: widget.scope,
-                  bottomInset: _session == null
-                      ? 0
-                      : ViewerVideoControls.barHeight,
+                  bottomInset: _hasSeekBar ? ViewerVideoControls.barHeight : 0,
                   settingsOpen: _session == null ? null : _settingsOpen,
                   settingsLabel: widget.videoStrings.settings,
                   videoSettings: switch (_session) {
@@ -1993,46 +2200,49 @@ class MediaViewerState extends State<MediaViewer>
 
   Widget _pagesView() {
     final policy = _policy;
-    return Transform.translate(
-      offset: Offset(0, _drag),
-      child: GalleryPager(
-        controller: _pages,
-        count: widget.source.count,
-        gap: policy.pageGap,
-        physics: policy.pager,
-        transition: policy.transition,
-        taps: policy.taps,
-        // The item and its neighbours keep their state (zoom, the origin's
-        // frame); preparation beyond them is the viewer's own.
-        keepAlive: const GalleryKeepAlive.around(1),
-        // Media never mirrors the gallery.
-        textDirection: TextDirection.ltr,
-        dismiss: policy.dismissClaim,
-        onDismissStart: _dragEvents.onStart,
-        onDismissUpdate: _dragEvents.onUpdate,
-        onDismissEnd: _dragEvents.onEnd,
-        onPageChanged: (index) {
-          if (_relocating) return;
-          final previous = _index;
-          setState(() => _index = index);
-          _shownId = widget.source.itemAt(index)?.id;
-          // The surface hides the cell of the item the viewer shows, as the
-          // overlays over it fade: paged on, the cell of the item left shows
-          // again and the new one is empty, so a drag to close shows the
-          // picture over an empty place, not over its own twin.
-          if (_phase == _Phase.open) {
-            _hide(previous, hidden: false);
-            _hide(index, hidden: true);
-          }
-          _cover(index);
-          _dropOriginFrames(around: index);
-          _notifyController();
-          _syncVideo();
-          _syncNeighbours();
-          widget.source.loadAround(index);
-          widget.onIndexChanged?.call(index);
-        },
-        pageBuilder: (context, index) => _page(index),
+    return AbsorbPointer(
+      absorbing: _onBack != null,
+      child: Transform.translate(
+        offset: Offset(0, _drag),
+        child: GalleryPager(
+          controller: _pages,
+          count: widget.source.count,
+          gap: policy.pageGap,
+          physics: policy.pager,
+          transition: policy.transition,
+          taps: policy.taps,
+          // The item and its neighbours keep their state (zoom, the origin's
+          // frame); preparation beyond them is the viewer's own.
+          keepAlive: const GalleryKeepAlive.around(1),
+          // Media never mirrors the gallery.
+          textDirection: TextDirection.ltr,
+          dismiss: policy.dismissClaim,
+          onDismissStart: _dragEvents.onStart,
+          onDismissUpdate: _dragEvents.onUpdate,
+          onDismissEnd: _dragEvents.onEnd,
+          onPageChanged: (index) {
+            if (_relocating) return;
+            final previous = _index;
+            setState(() => _index = index);
+            _shownId = widget.source.itemAt(index)?.id;
+            // The surface hides the cell of the item the viewer shows, as the
+            // overlays over it fade: paged on, the cell of the item left shows
+            // again and the new one is empty, so a drag to close shows the
+            // picture over an empty place, not over its own twin.
+            if (_phase == _Phase.open) {
+              _hide(previous, hidden: false);
+              _hide(index, hidden: true);
+            }
+            _cover(index);
+            _dropOriginFrames(around: index);
+            _notifyController();
+            _syncVideo();
+            _syncNeighbours();
+            widget.source.loadAround(index);
+            widget.onIndexChanged?.call(index);
+          },
+          pageBuilder: (context, index) => _page(index),
+        ),
       ),
     );
   }
@@ -2488,7 +2698,7 @@ class MediaViewerState extends State<MediaViewer>
     Widget picture = _OriginContent(
       frame: frame,
       originFit: widget.bridge?.originOf(index)?.fit ?? BoxFit.cover,
-      content: item.key,
+      content: item.poster?.key ?? item.key,
       scope: widget.scope,
       preset: _presetOf(item, box),
       downloadContext: item.downloadContext,
@@ -2515,18 +2725,22 @@ class MediaViewerState extends State<MediaViewer>
         ],
       );
     }
+    final hosted = session == null
+        ? null
+        : widget.videoHost?.buildPicture(context, item);
     return FittedBox(
       fit: fit,
       clipBehavior: Clip.hardEdge,
       child: SizedBox.fromSize(
         size: box,
-        child: session == null
+        child: session == null || (item.poster != null && hosted == null)
             ? picture
             // The player fills the box the picture fills: the box has the
             // content's proportion, so covering it crops nothing visible.
             : _PlayerOverPicture(
                 lease: session.lease,
                 picture: picture,
+                player: hosted,
                 fit: BoxFit.cover,
                 shown: identical(_movingSession, session),
                 onMoving: () => _movingSession = session,
@@ -2546,6 +2760,7 @@ class MediaViewerState extends State<MediaViewer>
   void _know(GalleryItem item) {
     _known.tell(_cache, item.descriptor);
     _known.tell(_cache, item.standIn);
+    _known.tell(_cache, item.poster);
   }
 
   // Whether the page of [item] at [index] asks for its content whatever the
@@ -2575,11 +2790,11 @@ class MediaViewerState extends State<MediaViewer>
       },
       // A video's loop shows the frame it stands on until the player
       // has one: the player is the one playback of it meanwhile.
-      GalleryMediaKind.video => AssetPresets.animation(
+      GalleryMediaKind.video when item.poster == null => AssetPresets.animation(
         size: box,
         profile: const AssetProfile(),
       ),
-      GalleryMediaKind.photo => AssetPresets.media(
+      GalleryMediaKind.video || GalleryMediaKind.photo => AssetPresets.media(
         size: box,
         devicePixelRatio: dpr,
         profile: const AssetProfile(animate: true),
@@ -2844,11 +3059,15 @@ class _PlayerOverPicture extends StatefulWidget {
     required this.shown,
     required this.onMoving,
     required this.rules,
+    this.player,
     this.showsPaused = false,
   });
 
   final PlayerLease lease;
   final Widget picture;
+
+  /// What shows the player; its plain view when null.
+  final Widget? player;
   final BoxFit fit;
 
   /// Whether a paused player shows once its first frame is drawn, sharp
@@ -2957,7 +3176,8 @@ class _PlayerOverPictureState extends State<_PlayerOverPicture>
         }),
         builder: (context, opacity, child) =>
             Opacity(opacity: opacity, child: child),
-        child: PlayerView(lease: widget.lease, fit: widget.fit),
+        child:
+            widget.player ?? PlayerView(lease: widget.lease, fit: widget.fit),
       ),
     ],
   );

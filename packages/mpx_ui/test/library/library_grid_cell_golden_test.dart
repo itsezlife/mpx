@@ -12,7 +12,6 @@ const _labels = LibraryGridLabels(
   video: 'Video',
   open: 'Open',
   select: 'Select',
-  gif: 'GIF',
 );
 
 const _photo = LibraryAsset(

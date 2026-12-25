@@ -197,6 +197,84 @@ void main() {
     );
   });
 
+  test('edits are part of the reuse key: only the same edits of the same '
+      'source are found again', () async {
+    final preparation = FakeMediaPreparation(
+      onPrepare: (handle) => handle.complete(),
+    );
+    final h = await publishing([fakeTransport()], preparation: preparation);
+    h.transfers.registerPublisher(publisherId, FakePublisher());
+    final source = inputOf(500);
+    Future<void> send({
+      int? trimmedTo,
+      String directory = '/edits',
+      String? fingerprint,
+      Duration? moving,
+    }) async {
+      final input = PreparationInput(
+        source.path,
+        edits: trimmedTo == null
+            ? null
+            : PreparationEdits(
+                recipe: EditRecipe(
+                  source: const RecipeSource(MediaDimensions(1280, 720)),
+                  video: VideoPart(
+                    trim: VideoTrim(
+                      Duration.zero,
+                      Duration(seconds: trimmedTo),
+                    ),
+                  ),
+                ),
+                motion: moving == null
+                    ? null
+                    : EditMotion(
+                        overlays: [
+                          MovingOverlay(
+                            loop: RecipeAssetId('duck.mpxf'),
+                            period: moving,
+                            frameRate: 30,
+                            center: SourcePoint(100, 100),
+                            size: SourceSize(100, 100),
+                          ),
+                        ],
+                      ),
+                directory: directory,
+              ),
+      );
+      h.transfers.publish(
+        requestOf([
+          itemOf(
+            'x',
+            PublishSource.prepare(input, const PreparationIntent.video()),
+            fingerprint: fingerprint,
+          ),
+        ]),
+      );
+      await pumpEventQueue();
+    }
+
+    for (final (index, fingerprint) in [null, 'asset-1'].indexed) {
+      final before = index * 4;
+      await send(fingerprint: fingerprint);
+      await send(trimmedTo: 2, fingerprint: fingerprint);
+      await send(trimmedTo: 3, fingerprint: fingerprint);
+      expect(preparation.handles, hasLength(before + 3));
+
+      // The files may have moved between runs; the edits are the same.
+      await send(trimmedTo: 3, directory: '/moved', fingerprint: fingerprint);
+      expect(preparation.handles, hasLength(before + 3));
+
+      for (var times = 0; times < 2; times++) {
+        await send(
+          trimmedTo: 3,
+          moving: const Duration(seconds: 1),
+          fingerprint: fingerprint,
+        );
+        expect(preparation.handles, hasLength(before + 4));
+      }
+    }
+  });
+
   test('without a fingerprint the file path, size and time are the reuse '
       'key, so a changed file uploads again', () async {
     final transport = fakeTransport();

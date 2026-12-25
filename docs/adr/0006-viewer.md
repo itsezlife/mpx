@@ -661,7 +661,10 @@ were drawn inside `ViewerChromeOverlay`, with no seam.
   Escape closes the menu that is up, the package's or a presented one, or the
   settings panel, and the next one the viewer. A host's menu that takes the
   back itself may be asked to close by the viewer too: `PresentedMenu.close`
-  on a closing menu does nothing.
+  on a closing menu does nothing. What a video's host has open
+  (`ViewerVideoHost.back`) is asked after the menu and the settings, which lie
+  over it. While a host holds the viewer (`ViewerController.hold`) its layer
+  lies over everything, so the back is the host's alone.
 - **A press dragged down out of the button** opens the menu with `held` and
   goes on driving it through `PresentedMenu.track`, `release` and `cancel`:
   the reference's classic menus open the same way and choose the row the

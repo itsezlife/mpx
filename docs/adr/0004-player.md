@@ -185,6 +185,87 @@ Tickets 23-26, 28, 29 (2026-11-13).
   containers only, so an HLS source is skipped for the next. DASH is not
   wired (another extension and no data type per request to tell manifest
   from segment).
+- **Single frames** (2026-12-24): `PlayerBackend.openFrames(key)` and
+  `PlayerPool.openFrames`, the core's `VideoFrameReader` with an owner. A
+  reader decodes beside the players and takes no part in the budget; its
+  queue is in Dart, one frame at a time on the platform. An exact frame is
+  the one that shows at the time, never the nearest: Android finds its time
+  with Media3's `MediaExtractorCompat` (past reordered samples; the platform's
+  own extractor times samples otherwise than the player does) and asks
+  `MediaMetadataRetriever` for that time, Apple uses
+  `AVAssetImageGenerator` with no tolerance. Nearby is the closest key frame
+  within a second. Not Media3's frame extractor: it gives the first frame at
+  or after a time, as a seeked `ExoPlayer` shows. Apple draws a frame in the
+  values the player's output gives, which differ by platform (measured on a
+  Mac and the iOS simulator, no iPhone): BT.709, but a video that names no
+  space as it is, and on a Mac every narrow one. So a paused picture and its frame
+  agree within 3 of 255. HDR is brought to SDR in the way of the effect
+  chain below, within 1 of the player; Android's is about 10 off (HLG bars).
+- **The effect chain on Android** (2026-12-24; read from Media3 1.11.1's
+  source and a prototype, not run on a device yet). One effect, set once
+  before `prepare` and reading its values on every frame: setting effects again
+  in mid-playback draws one more frame and then none.
+  - The chain draws nothing until it knows the surface's size, which a bare
+    `Surface` does not tell. The renderer gets it as a message, after every new
+    surface, and never without one, which fails the renderer. ExoPlayer itself
+    sends "unknown" as a size after a surface was cleared; the renderer drops
+    that.
+  - A decoder sizes its own buffers; the chain draws at the size the surface
+    was made with. So the surface is attached only once the format names a size,
+    and is let go and made again when that changes.
+  - The frame comes out upright, so nothing is left for Dart to turn, and the
+    surface has the upright size (`PictureLayout`).
+  - HDR is mapped down by Media3, as in an export, where the device can read
+    frames as YUV; elsewhere by the decoder, as without a chain.
+  - A player without a chain has the renderer, the surface and the first frame
+    it had before.
+- **The effect chain on Apple** (2026-12-24, measured on a Mac and the iOS
+  simulator): an `AVVideoComposition` with `mpx_core`'s `MpxVideoCompositor`,
+  the one an export draws with.
+  - The item gets its composition before the player gets the item: one set
+    later leaves the first frames without it. The compositor takes the values
+    when it starts a frame, so nothing is set again in mid-playback.
+  - It turns the frame upright too, in place of the composition a turned video
+    has without a chain. A frame the player shows and the same frame read are
+    equal, HDR included, so Flutter can draw the paused picture.
+  - A player without a chain has no compositor.
+  - Until a track has its first picture the compositor draws black, in the
+    player as in an export. The frame it waits for may come a little after the
+    first moment even in a plain file (a B-frame offset with no edit list);
+    a composition used to fail there.
+- **A player with a chain tells the frame it stands on** (2026-12-24):
+  `PlayerState.standingAt`, `VideoSurface.standingAt` in the core. It is
+  the time of that frame, not of the playhead, sent only when the texture has
+  the frame, and null again only when it has another one. A play or a seek
+  alone changes nothing: until the next frame the old one is on the screen.
+  Microseconds are rounded up, or they would name the frame before.
+- **No frame drawn ahead with an older value is shown.** Both platforms hold
+  frames that are drawn already (Apple about a third of a second of them), so
+  after a value changed in a paused video, playing on shows the old one.
+  Measured on a Mac: ten frames, up to 66 of 255 off. A composition set anew
+  does not drop them; a seek does. So after such a change a play starts with a
+  seek to the standing frame and moves when that is done, which took up to
+  20 ms longer for a small clip. Android does the same by its source, not run;
+  while a seek is on its way there, it goes to where that one went.
+  A value changed while the video plays still arrives with those frames.
+- **A stuck seek on Apple goes by the frame beside** (2026-12-25, measured on a
+  Mac, outside Flutter too). While a player with a video composition plays,
+  frames are read ahead. Paused and sought to one certain frame about forty
+  ahead, AVFoundation asks the compositor for nothing and the seek never ends:
+  one target in some 60 to 120 from the places where it happens, always the
+  same. Any composition has this, AVFoundation's own too; a player without one
+  never did.
+  - No tolerance, other time in the frame, pause before the seek or new
+    composition helps. Asked again for the same time the player says it is
+    there and shows the old frame. A seek to the frame before, and from there
+    to the wanted one, does help.
+  - So the first seeks of a paused player that has played are given 300 ms, or
+    twice the slowest seek so far, and then go that way. A seek asked again for
+    the time it is on its way to waits for the first one.
+- **Android names a frame by the chain's time**, counted from where playback
+  began. The renderer sees both times as a frame goes in and keeps the pair
+  (`FrameTimes`). A frame is told of two display frames after its release:
+  late is not seen, early would be.
 - **Picture in picture**: `PictureInPicture` on `PlayerBackend`; the pool
   counts the window as a view. Apple: a hidden one-point `AVPlayerLayer` on
   the same player in the key window. Android: activity picture in picture
@@ -193,6 +274,10 @@ Tickets 23-26, 28, 29 (2026-11-13).
   hidden (not while in picture in picture). With it: Android's
   `MpxPlaybackService` (a `MediaSessionService` the host declares); Apple
   needs nothing native since frames go to a video output, not a layer.
+- A lease may be a companion's (`PlayerPool.lease(isCompanion: true)`): a second
+  picture of the video that plays, always silent, which plays without counting
+  as one of the active players. It takes a place of the capacity, and is
+  forgotten with its last lease, since its file is a passing one.
 
 ## Open in implementation
 

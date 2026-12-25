@@ -74,6 +74,18 @@ class NativeStreamPart {
   Uint8List? bytes;
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+class NativeTone {
+  NativeTone({required this.values, this.curves});
+
+  /// The 17 numbers of the tools.
+  Float64List values;
+
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  Uint8List? curves;
+}
+
 /// The settings a native player starts with.
 class NativePlayerSettings {
   NativePlayerSettings({
@@ -85,6 +97,8 @@ class NativePlayerSettings {
     required this.volume,
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
+    required this.effects,
+    this.tone,
   });
 
   int startAtUs;
@@ -102,6 +116,15 @@ class NativePlayerSettings {
   /// and a short start. Lifted at the first play. 0 lifts it from the start.
   int preparedBufferMs;
   int preparedBufferBytes;
+
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  bool effects;
+
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  NativeTone? tone;
 }
 
 /// One native player's state at the moment it was sent.
@@ -122,6 +145,7 @@ class NativePlayerSnapshot {
     this.textureId,
     this.error,
     this.failedCodec,
+    this.standingAtUs,
   });
 
   int playerId;
@@ -156,6 +180,15 @@ class NativePlayerSnapshot {
 
   /// The video MIME type whose decoder failed, when that was the cause.
   String? failedCodec;
+
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  int? standingAtUs;
 }
 
 /// How a request takes the platform's sound; see `PlayerAudioFocus`.
@@ -216,7 +249,8 @@ class NativeDeviceProbe {
 
 @HostApi()
 abstract class PlayerHostApi {
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   void reset();
 
   /// Creates a player, starts preparing it and returns its id.
@@ -228,6 +262,11 @@ abstract class PlayerHostApi {
   void setSpeed(int playerId, double speed);
   void setLooping(int playerId, bool looping);
   void setVolume(int playerId, double volume);
+
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  void setTone(int playerId, NativeTone? tone);
   void dispose(int playerId);
 
   void requestAudioFocus(NativeAudioFocusMode mode);
@@ -293,6 +332,60 @@ abstract class PlayerStillHostApi {
   /// Wakes the reads of request [requestId], which then ends; its answer
   /// no longer matters.
   void cancelStill(int requestId);
+}
+
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+class NativeFrameRequest {
+  NativeFrameRequest({
+    required this.readerId,
+    required this.positionUs,
+    required this.exact,
+    this.maxSide,
+  });
+
+  int readerId;
+  int positionUs;
+  bool exact;
+  int? maxSide;
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+class NativeFrame {
+  NativeFrame({
+    required this.positionUs,
+    required this.width,
+    required this.height,
+    required this.rgba,
+  });
+
+  int positionUs;
+  int width;
+  int height;
+  Uint8List rgba;
+}
+
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+@HostApi()
+abstract class PlayerFrameHostApi {
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  int openFrames(NativePlayerSource source);
+
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  @async
+  NativeFrame? readFrame(NativeFrameRequest request);
+
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  void cancelFrame(int readerId);
+
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  void closeFrames(int readerId);
 }
 
 @FlutterApi()

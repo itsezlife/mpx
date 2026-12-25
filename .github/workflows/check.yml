@@ -39,6 +39,8 @@ jobs:
           - mpx_video_decoder
           - mpx_player
           - mpx_ui
+          - mpx_editor
+          - mpx_segmentation
           - mpx_capture
           - mpx
     defaults:

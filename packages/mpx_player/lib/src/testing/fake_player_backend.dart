@@ -3,9 +3,11 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart' show FakeVideoFrameReader;
 import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 
 /// A [PlayerBackend] that plays nothing: its engines move through the phases
@@ -26,7 +28,13 @@ final class FakePlayerBackend implements PlayerBackend {
     this.duration = const Duration(seconds: 60),
     this.unplayable = const {},
     this.autoFirstFrame = true,
+    this.effects = VideoTone.support,
   });
+
+  /// What the effect chain of its engines draws: nothing really, it is kept in
+  /// [FakePlayerEngine.adjust]. [AdjustSupport.none] for a platform without.
+  @override
+  final AdjustSupport effects;
 
   /// Whether a ready engine shows its first frame at once.
   final bool autoFirstFrame;
@@ -59,6 +67,23 @@ final class FakePlayerBackend implements PlayerBackend {
   List<FakePlayerEngine> get live =>
       _created.where((engine) => !engine.isDisposed).toList();
 
+  /// Every frame reader opened, oldest first.
+  final List<FakePlayerFrameReader> frameReaders = [];
+
+  @override
+  FakePlayerFrameReader openFrames(MediaKey key) {
+    final frames = FakeVideoFrameReader(
+      size: MediaDimensions(videoSize.width.round(), videoSize.height.round()),
+      duration: duration,
+    );
+    if (unplayable.contains(key)) {
+      frames.failure = const VideoFrameFailed(VideoFrameFailed.unreadable);
+    }
+    final reader = FakePlayerFrameReader._(key, frames);
+    frameReaders.add(reader);
+    return reader;
+  }
+
   /// The newest engine created for [key], or null.
   FakePlayerEngine? latestFor(MediaKey key) {
     for (final engine in _created.reversed) {
@@ -68,21 +93,68 @@ final class FakePlayerBackend implements PlayerBackend {
   }
 
   @override
-  FakePlayerEngine create(MediaKey key) {
-    final engine = FakePlayerEngine._(this, key);
+  FakePlayerEngine create(MediaKey key, {bool withEffects = false}) {
+    final engine = FakePlayerEngine._(
+      this,
+      key,
+      hasEffects: withEffects && effects != AdjustSupport.none,
+    );
     _created.add(engine);
     return engine;
   }
 }
 
+/// A frame reader of [FakePlayerBackend]: the core's [FakeVideoFrameReader]
+/// ([frames], which records the requests) with an owner.
+final class FakePlayerFrameReader implements PlayerFrameReader {
+  FakePlayerFrameReader._(this.key, this.frames);
+
+  /// The media it reads.
+  final MediaKey key;
+
+  /// What answers; a test holds or fails its answers.
+  final FakeVideoFrameReader frames;
+
+  /// Whether [release] has run.
+  bool get isReleased => _released;
+  bool _released = false;
+
+  @override
+  Future<VideoFrame?> frameAt(
+    Duration position, {
+    int? maxSide,
+    VideoFramePrecision precision = VideoFramePrecision.exact,
+    CancellationToken? cancellation,
+  }) => frames.frameAt(
+    position,
+    maxSide: maxSide,
+    precision: precision,
+    cancellation: cancellation,
+  );
+
+  @override
+  void release() {
+    if (_released) return;
+    _released = true;
+    frames.release();
+  }
+}
+
 /// An engine of [FakePlayerBackend].
 final class FakePlayerEngine implements PlayerEngine {
-  FakePlayerEngine._(this._backend, this.key);
+  FakePlayerEngine._(this._backend, this.key, {required this.hasEffects});
 
   final FakePlayerBackend _backend;
 
   /// The media this engine plays.
   final MediaKey key;
+
+  /// Whether it was created with an effect chain.
+  final bool hasEffects;
+
+  /// What its chain draws; null for untouched frames.
+  AdjustPart? get adjust => _adjust;
+  AdjustPart? _adjust;
 
   final ValueNotifier<PlayerState> _state = ValueNotifier(const PlayerState());
   Duration _position = Duration.zero;
@@ -143,15 +215,36 @@ final class FakePlayerEngine implements PlayerEngine {
         firstFrameRendered: _backend.autoFirstFrame,
       ),
     );
+    _land();
   }
 
   /// Shows the first frame in the texture of a ready engine.
   void renderFirstFrame() {
     if (_disposed || !_state.value.holdsEngine) return;
     _emit(_state.value.copyWith(firstFrameRendered: true));
+    _land();
   }
 
   static const Duration _ahead = Duration(seconds: 5);
+
+  /// How long a frame shows: the frame readers'.
+  static const Duration _frame = Duration(milliseconds: 40);
+
+  // The texture has the frame of the playhead. Only a chain's engine tells.
+  void _land() {
+    final state = _state.value;
+    if (!hasEffects || !state.firstFrameRendered) return;
+    final moves = state.playing && state.phase != PlayerPhase.ended;
+    final last = _clamp(_backend.duration) - _frame;
+    final at = _position > last ? last : _position;
+    _emit(
+      state.copyWith(
+        standingAt: () => moves
+            ? null
+            : _frame * (at.inMicroseconds ~/ _frame.inMicroseconds),
+      ),
+    );
+  }
 
   /// Ends a preparation, or playback, with [error].
   void fail(Object error) {
@@ -192,6 +285,7 @@ final class FakePlayerEngine implements PlayerEngine {
       _position = duration;
       _emit(current.copyWith(phase: PlayerPhase.ended));
     }
+    _land();
   }
 
   @override
@@ -210,6 +304,7 @@ final class FakePlayerEngine implements PlayerEngine {
   void pause() {
     if (_disposed) return;
     _emit(_state.value.copyWith(playing: false));
+    _land();
   }
 
   @override
@@ -224,6 +319,7 @@ final class FakePlayerEngine implements PlayerEngine {
     if (phase == PlayerPhase.ended && _position < (_state.value.duration!)) {
       _emit(_state.value.copyWith(phase: PlayerPhase.ready));
     }
+    if (!_state.value.playing) _land();
   }
 
   @override
@@ -242,6 +338,11 @@ final class FakePlayerEngine implements PlayerEngine {
   void setVolume(double volume) {
     if (_disposed) return;
     _emit(_state.value.copyWith(volume: volume.clamp(0, 1)));
+  }
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (!_disposed && hasEffects) _adjust = adjust;
   }
 
   @override

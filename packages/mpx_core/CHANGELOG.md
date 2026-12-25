@@ -5,6 +5,86 @@
 - A surface that does not loop (`AssetProfile.loop` false) and takes over an
   entry another surface looped goes on from the frame on show, plays that pass
   to its end and holds its rest frame. `AssetPlaybackContract` checks it.
+- `VideoSurface.seekTo` says what quick seeks do, and the contract holds it: the
+  last place counts, and none comes after it.
+- `ExportSettings.cornerRadius` and `ExportSettings.outputOf`: the corners the
+  user chose for a picture that is cut to a rounded rectangle.
+- `PixelImage.straight`: its colours without the alpha multiplied in.
+- iOS and macOS: `MpxVideoCompositor.frameTime`: when the frame that shows at a
+  time begins.
+- iOS and macOS: `MpxVideoCompositor` draws black until a video has its first
+  picture. An export or a player with effects used to fail on a video whose
+  picture begins later than its sound.
+- `SourceVideo.isEncodable` is false for a video this device can play and not
+  encode; `PreparationFailed.unsupported` is the code for it.
+- `EditRecipe` describes every edit of a picture or a video as one immutable
+  value over the untouched original. It has six parts, each usable alone:
+  `GeometryPart`, `AdjustPart`, `PaintPart`, `EntitiesPart`, `CutoutPart` and
+  `VideoPart`. A part that changes nothing is absent and values are rounded
+  where they are made, so "has changes" is plain inequality.
+  `EditRecipeCodec` (a JSON-safe map) and `EditRecipeBytesCodec` store it;
+  `RestoredRecipe.read` gives back the whole recipe or says why not (corrupt,
+  newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
+  what the user chose about the file, `OutputSpec` what the host wants of an
+  exported still.
+- `CancellationToken.onCancel` returns a function that takes the callback back.
+  Call it when the work has ended: a token that serves many pieces of work held
+  each one's data for its whole life.
+- `AnimationEncoder.encodeAnimation`: the seam through which rendered frames
+  become an animated file with transparency (WebM), held to a limit of bytes.
+  Optional: `isAvailable` says whether there is an encoder.
+  `FakeAnimationEncoder` and `AnimationEncoderContract` in `testing.dart`.
+  `FrameLoopIndex` reads a frame loop one frame at a time.
+- `VideoExcerpts`: the seam through which an editor sees a range of a video as
+  its export would look. `FakeVideoExcerpts` and `VideoExcerptsContract` in
+  `testing.dart`.
+- `PreparationEdits.still`: the picture that stands for an edited video, which
+  its prepared thumbnail is made from.
+- An editor's seams to the platform, each with a fake and a contract suite in
+  `testing.dart`. `PixelEncoder` writes rendered pixels (`PixelImage`) as
+  JPEG, PNG or, where there is an encoder, WebP. `VideoSurface` is a video as
+  an editor sees it: play, pause, seek, a loop range and its picture;
+  `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
+  live colour changes, with `AdjustSupport` saying which it can draw.
+  `SubjectSegmenter` finds the subjects of a still.
+- `VideoSurface.standingAt` tells the frame the picture stands still on, until
+  it has another. A surface of a host's own gains it.
+- `VideoTone` holds the colour changes of a video as the platform sides read
+  them, and `VideoTone.support` the tools a video can have. On Android the
+  package brings `VideoTone` and `ToneProgram` (Kotlin), the OpenGL ES program
+  the export and the player draw with; on iOS and macOS `MpxVideoCompositor`
+  (Swift), a video compositor with a Metal pass. `VideoToneParity` in `testing.dart`
+  holds a renderer to the formulas.
+- `VideoOutput` works out what sending a video makes of it before anything
+  runs: the frame, the length, whether samples are copied, and about how many
+  bytes. `SourceVideo`, `SourceCodec` and `CompressionPlan` moved here from
+  `mpx_capture`, whose transcode plan is built from it.
+- Four more steps in `CompressionPreset` (`bySide`: `side480`, `side854`,
+  `side1280`, `side1920`), whose bitrate follows the short side of the frame.
+  The steps before them and what is offered by default are unchanged.
+- `ToneValues` turns an `AdjustPart` into the numbers a colour shader takes,
+  the same for pictures and videos; `ToneReference` in `testing.dart` is every
+  formula in Dart, to test a shader against. `ToneCurveTable` is the tone
+  curves as the small picture a shader looks them up in, `EnhanceTable` what
+  the local contrast tool learns from a picture; `EnhanceReference` is that
+  tool's formula.
+- `PreparationInput.edits` carries the edits of an item to its preparation:
+  the recipe, the overlay image, the export settings and the directory of
+  their files. An implementation that cannot apply them fails with
+  `PreparationFailed.unsupportedEdits` instead of sending the original. An
+  edited input is stored as version 2; an input without edits is stored as
+  before.
+- `PreparationEdits.motion` carries what moves over an edited item
+  (`EditMotion`): the loops with their places, the image drawn above them,
+  and for a photo the picture that becomes a short video. A `FrameLoop` is
+  such a loop, `FrameLoopPacker` writes its file and `FrameLoopFile` reads
+  it; `FrameLoopSample` in `testing.dart` has small ones to test a reader
+  with. An input with motion is stored as version 3.
+- `PreparationFailed.damagedFile`: a file the edits name is not what it should
+  be.
+- For the native sides: readers of a loop's file and a pass that blends
+  pictures over a frame, `FrameLoopFile`, `FrameLoopTexture` and `LayerProgram`
+  in Kotlin, `MpxVideoMovingOverlay` and `MpxVideoStill` in Swift.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

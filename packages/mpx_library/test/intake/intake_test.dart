@@ -30,7 +30,9 @@ void main() {
 
     test('the watchdog ends a drag without an over for 500 ms', () {
       fakeAsync((async) {
-        final tracker = DropTracker();
+        final tracker = DropTracker(
+          watchdog: const Duration(milliseconds: 500),
+        );
         final changes = <bool>[];
         tracker.addListener(() => changes.add(tracker.active));
         tracker.add(const DropEnter(DropOffer()));
@@ -45,6 +47,56 @@ void main() {
       });
     });
 
+    test('a silent drag goes on with its next move', () {
+      fakeAsync((async) {
+        final tracker = DropTracker(
+          watchdog: const Duration(milliseconds: 500),
+        );
+        const offer = DropOffer(types: ['Files']);
+        tracker
+          ..add(const DropEnter(offer))
+          ..add(const DropEnter(offer));
+        async.elapse(const Duration(seconds: 1));
+        expect(tracker.active, isFalse);
+        tracker.add(const DropOver(position: Offset(1, 2)));
+        expect(tracker.offer, offer);
+        expect(tracker.position, const Offset(1, 2));
+        tracker.add(const DropLeave());
+        expect(tracker.active, isTrue, reason: 'one of two elements left');
+        tracker
+          ..add(const DropLeave())
+          ..add(const DropOver());
+        expect(tracker.active, isFalse, reason: 'left, not silent');
+        tracker.dispose();
+      });
+    });
+
+    test('without a watchdog a resting pointer keeps the drag', () {
+      fakeAsync((async) {
+        final tracker = DropTracker()..add(const DropEnter(DropOffer()));
+        async.elapse(const Duration(minutes: 1));
+        expect(tracker.active, isTrue);
+        tracker.dispose();
+      });
+    });
+
+    test('an offer gets better while the drag goes on', () {
+      final tracker = DropTracker();
+      addTearDown(tracker.dispose);
+      var changes = 0;
+      tracker
+        ..addListener(() => changes++)
+        ..add(const DropEnter(DropOffer(items: [DropOfferItem()])));
+      expect(tracker.offer?.count, 1);
+      expect(tracker.offer?.items?.single.kind, isNull, reason: 'not guessed');
+      const better = DropOffer(items: [DropOfferItem(name: 'a.jpg', size: 3)]);
+      tracker.add(const DropOver(offer: better));
+      expect(tracker.offer?.items?.single.kind, IntakeKind.photo);
+      expect(changes, 2);
+      tracker.add(const DropOver(offer: better));
+      expect(changes, 2, reason: 'nothing new');
+    });
+
     test('a drop ends the drag and a later leave changes nothing', () {
       final tracker = DropTracker();
       addTearDown(tracker.dispose);
@@ -53,6 +105,20 @@ void main() {
         ..add(const DropDone([]))
         ..add(const DropLeave());
       expect(tracker.active, isFalse);
+    });
+
+    test('the files of a drop let go before do not end the next drag', () {
+      final tracker = DropTracker();
+      addTearDown(tracker.dispose);
+      tracker
+        ..add(const DropEnter(DropOffer()))
+        ..add(const DropRelease())
+        ..add(const DropEnter(DropOffer()));
+      expect(tracker.awaitsFiles, isTrue);
+      tracker.add(const DropDone([]));
+      expect(tracker.active, isTrue);
+      tracker.add(const DropDone([]));
+      expect(tracker.active, isFalse, reason: 'a source that tells no release');
     });
 
     test('a drag that tells no types is offered as unknown files', () {
@@ -105,7 +171,7 @@ void main() {
     source.add(
       DropDone(
         [_file('a.png', 10), _file('big.mov', 1000)],
-        refused: 1,
+        refusals: const [DropRefusal.notAFile],
         position: const Offset(260, 210),
       ),
     );
@@ -119,6 +185,120 @@ void main() {
     );
     expect(refused, [DropRefusal.notAFile, DropRefusal.tooLarge]);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a release is told at once, with the drag as it was; the files '
+      'follow', (tester) async {
+    final source = FakeDropSource();
+    final log = <String>[];
+    final hovers = <Offset?>[];
+    await tester.pumpWidget(
+      IntakeDropRegion(
+        source: source,
+        answers: (hover) => switch (hover.position!.dy) {
+          < 100 => DropAnswer.ignore,
+          < 200 => DropAnswer.take,
+          _ => DropAnswer.refuse,
+        },
+        onHover: (hover) => hovers.add(hover?.position),
+        onRelease: (hover) =>
+            log.add('release ${hover.offer.count} ${hover.position}'),
+        onDrop: (drop) => log.add('drop ${drop.files.length}'),
+        onRefused: (reason, _) => log.add('refused ${reason.name}'),
+        builder: (context, hover) {
+          log.add(hover == null ? 'none' : 'hover');
+          return const SizedBox.expand();
+        },
+      ),
+    );
+    const offer = DropOffer(items: [DropOfferItem(name: 'a.png')]);
+    expect(source.answerTo(offer, const Offset(0, 50)), DropAnswer.ignore);
+    expect(source.answerTo(offer, const Offset(0, 150)), DropAnswer.take);
+    log.clear();
+    source.add(const DropEnter(offer, position: Offset(5, 150)));
+    await tester.pump();
+    source.add(const DropRelease(position: Offset(5, 160)));
+    await tester.pump();
+    source.add(DropDone([_file('a.png', 1)], position: const Offset(5, 160)));
+    expect(hovers, const [Offset(5, 150), null]);
+    expect(log, ['hover', 'release 1 Offset(5.0, 160.0)', 'none', 'drop 1']);
+
+    log.clear();
+    source.drop([_file('a.png', 1)], at: const Offset(5, 50));
+    expect(log, isEmpty, reason: 'let go where nothing takes it');
+
+    source.drop([_file('a.png', 1)], at: const Offset(5, 250));
+    expect(log, ['refused notHere'], reason: 'let go where it is refused');
+  });
+
+  testWidgets('files come with the release they belong to, whichever is read '
+      'first', (tester) async {
+    final source = FakeDropSource();
+    final released = <DropHover>[];
+    final drops = <IntakeDrop>[];
+    await tester.pumpWidget(
+      IntakeDropRegion(
+        source: source,
+        onRelease: released.add,
+        onDrop: drops.add,
+        builder: (_, _) => const SizedBox.expand(),
+      ),
+    );
+    const slow = DropRelease(position: Offset(1, 1));
+    const quick = DropRelease(position: Offset(2, 2));
+    for (final release in [slow, quick]) {
+      source
+        ..add(const DropEnter(DropOffer()))
+        ..add(release);
+    }
+    source
+      ..add(DropDone([_file('quick', 1)], release: quick))
+      ..add(DropDone([_file('slow', 1)], release: slow));
+    await tester.pump();
+    expect(drops.first.release, same(released.last));
+    expect(drops.last.release, same(released.first));
+  });
+
+  test('a picture without a file, a promised one and a link', () {
+    const bitmap = DropOfferItem(mimeType: 'image/png', isLocalFile: false);
+    const promised = DropOfferItem(
+      name: 'a.gif',
+      isLocalFile: false,
+      isPromised: true,
+    );
+    const letter = DropOfferItem(
+      name: 'a.pdf',
+      isLocalFile: false,
+      isPromised: true,
+    );
+    const link = DropOfferItem(isLocalFile: false);
+    const file = DropOfferItem(name: 'a.png');
+    expect(
+      [
+        for (final item in [bitmap, promised, letter, link, file])
+          (item.isBitmap, item.isTakeable),
+      ],
+      const [
+        (true, true),
+        (true, true),
+        (false, true),
+        (false, false),
+        (false, true),
+      ],
+    );
+  });
+
+  test('a folder is its files and those one level below, by name', () async {
+    final directory = Directory.systemTemp.createTempSync('mpx_folder');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    for (final name in ['b.txt', 'a.png', '.hidden', 'in/c.pdf', 'in/on/d']) {
+      File('${directory.path}/$name')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('x');
+    }
+    final files = await IntakeFiles.inFolder(directory.path);
+    expect(files.map((f) => f.name), ['a.png', 'b.txt', 'c.pdf']);
+    expect(await IntakeFiles.inFolder('${directory.path}/none'), isEmpty);
   });
 
   test('classification table', () {

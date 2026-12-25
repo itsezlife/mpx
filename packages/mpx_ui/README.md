@@ -1,6 +1,7 @@
 # mpx_ui
 
-Optional media UI for mpx: a fullscreen media viewer and feed list and pager widgets.
+Optional media UI for mpx: a fullscreen media viewer, feed list and pager
+widgets, a media picker with an editor, and a file browser.
 
 > Early: the API may still change before the first release.
 
@@ -137,6 +138,8 @@ where the viewer left it.
   its edge), a dismiss drag and a page drag; per-platform physics, tap
   timings, stacked, strip or instant pages, keep-alive, RTL order and
   semantics actions
+- `PlayerVideoSurface(pool: pool, key: key)`: a video for an editor (play,
+  pause, seek, loop range, sound, single frames) over the pool's player
 - Viewer video on the player pool: seek bar with preview, double-tap seek,
   auto-hide, speed (kept per item, per viewer or per session), quality,
   hold to play faster, the loop rule; GIFs loop muted without controls
@@ -161,7 +164,6 @@ LibraryGrid(
   policy: LibraryGridPolicy.forPlatform(defaultTargetPlatform),
   labels: const LibraryGridLabels(
     photo: 'Photo', video: 'Video', open: 'Open', select: 'Select',
-    gif: 'GIF',
   ),
   onOpen: (asset, index) => openViewer(index),
   onRefused: (key, reason) => showLimit(reason),
@@ -178,6 +180,8 @@ LibraryGrid(
   horizontal (`$IOS`); the first cell's new state goes to every cell
   crossed, and the grid scrolls by itself at its edges.
 - A refused toggle (the cap, the host's gate) goes to `onRefused`.
+- `tapSelects` makes a tap on the picture toggle too, for a grid that only
+  picks; `swipeSelects: false` turns swipe select off.
 - The camera slot, one column by two rows at the leading top of the
   all-media album, is the host's: `mpx_ui` takes no edge to `mpx_capture`.
   `CameraSlotSignals.shouldPause` says when its preview should pause.
@@ -186,14 +190,217 @@ LibraryGrid(
 
 `LibraryPicker` puts it together: the album switcher (a drop-down of
 covers, names and counts on `$Android`, a menu from the title on `$IOS`,
-or the host's own list through `LibraryPicker.albumMenu`),
+or the host's own list through `LibraryPicker.albumMenu`; in a header
+outside the picker through a `LibraryAlbumChoice`),
 the grid in every library access state (a Manage banner for iOS's limited
 access, a banner that asks again for Android 14's partial access, the
-denied and restricted states, an empty album, media not allowed), and the
+denied and restricted states, an empty album, albums that could not be read,
+media not allowed; a host draws the states itself through
+`LibraryPicker.statusBuilder` and the banners through `bannerBuilder`, and
+puts its own press feedback on the controls through `press`; `topInset` leaves
+room over the first row for a header floating over the grid), and the
 picker-mode viewer (`PickerViewer`): the fullscreen viewer over the album
 with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with
 nothing checked its `keys` are the item shown).
+
+### Editing in the picker
+
+With a `PickerEditor` (over `mpx_editor`) the viewer's page has a row of tools
+and, on a video, its timeline, sound, quality and cover. Edited items show edited and marked in the grid, the strip and
+the selected preview:
+
+```dart
+final editor = PickerEditor(
+  sourceOf: (asset, cancellation) =>
+      PickerEditSource.ofLibrary(library, asset, cancellation),
+  // Without it videos go as they are. LibraryPicker.players is the same pool.
+  videoOf: (asset, cancellation, {required effects}) =>
+      PickerEditVideo.ofLibrary(library, asset, cancellation,
+          players: players,
+          probe: transcoder.probe,  // package:mpx_capture
+          effects: effects),
+  files: files,                     // an EditFiles
+  encoder: encoder,                 // a PixelEncoder
+  onChanged: (key, result) => draft.keep(key, result),
+);
+LibraryPicker(editor: editor, /* ... */);
+```
+
+- The app depends on `mpx_editor` itself, which brings its shaders.
+- The asset pipeline serves the edited pictures: send the keys
+  `EditedFetcher.handles` to an `EditedFetcher` over the same files.
+- Before sending, wait for `editor.settled`, then read `editor.results`: an
+  item without an entry goes as it is. `editor.maySend(keys)` is false, and has
+  told the user, when a video would be too large.
+- An edited video is made when it is sent, by a transcoder, from its original
+  and the result's `recipe`, `settings`, `overlay` and `stillFile`, the `still`
+  its thumbnail is made from (`PreparationEdits`). The `stillFile` is its
+  picture until then, too.
+- `excerpts` shows a video in the quality the user chooses, over the video, for
+  a few seconds of it. Give a `CaptureVideoExcerpts` on the transcoder your
+  sends use, and answer the players' `sourcesOf` for the keys
+  `ExcerptPlayerSources.handles` from there. A `PickerEditVideo` of your own
+  names its `path` and `players`. A send never waits for one.
+- `editor.drop(key)` forgets an item's edit and deletes its files.
+- `editor.open(context, asset)` shows the whole editor over a place that has no
+  viewer.
+- `EditPolicyScope`, or `PickerEditor.policy`, chooses the tools.
+
+## File row
+
+One file as a row, for a list of files or a host's own confirmation:
+
+```dart
+const sizes = FileSizeLabels(
+  bytes: 'B', kilobytes: 'KB', megabytes: 'MB', gigabytes: 'GB',
+);
+FileRow(
+  name: file.name,                  // an IntakeFile
+  subtitle: sizes.format(file.size),
+  thumbnail: thumbnailKey,          // a MediaKey, or null for the tile
+  selected: selected,
+  style: FileRowStyle.$Android,
+  onTap: () => toggle(file),
+);
+```
+
+- The badge is the thumbnail, or a tile with the extension in the colour of
+  its family (`FileBadgeFamily`); `FileBadge` stands alone too.
+- The name is cut in the middle (`MiddleElidedText`), so its start and its
+  extension stay; a screen reader hears the whole of it.
+- A disabled row is dimmed and still reports its taps, so its owner can say
+  why the file is refused. `trailing` takes its own taps (a remove button).
+
+## File browser
+
+A screen to pick files in the app: the roots the device and the host offer,
+folders level by level, recent files, search, and the photo library as files.
+`FileBrowser` is the whole of it, for a route or a panel:
+
+```dart
+final browser = FileBrowserController(  // the host disposes it
+  source: files,                        // a FileSource of mpx_library
+  intake: intake,                       // the system file picker
+  selection: selection,                 // OrderedFileSelection(cap: 10)
+  recents: recents,                     // the preferred source first
+  search: hostSearch,                   // a FileSearchSource, optional
+  policy: FileBrowserPolicy.forPlatform(defaultTargetPlatform),
+  onEvent: (event) => switch (event) {
+    FileBrowserEvent$Delivered(:final picks) => finish(picks),
+    FileBrowserEvent$Refused(:final reason) => explain(reason),
+    _ => null,
+  },
+);
+
+AssetCacheProvider(
+  scope: scope,                         // its fetcher a LibraryFetcher
+  child: FileBrowser(
+    controller: browser,
+    skin: FileBrowserSkin(
+      style: FileBrowserStyle.forPlatform(defaultTargetPlatform),
+      labels: labels,
+      tokens: tokens,
+    ),
+    onBack: close,
+    onOfferSelect: (file, row) => showMenuAt(row, file),
+    gallery: FileBrowserGallery(
+      library: library,                 // a MediaLibrary
+      labels: gridLabels,
+      stateLabels: stateLabels,
+    ),
+  ),
+);
+```
+
+- `FileBrowserPolicy.$Android` and `$IOS` say how it behaves: a tap toggles
+  or delivers, the search sits in the header or over the keyboard.
+  `FileBrowserStyle` has the look under the same names: rows, sections, one
+  level sliding or pushed over the other. `copyWith` changes any of it.
+- The system's back closes the search, leaves a level, then leaves the route.
+- The browser needs an `Overlay` and Material's localizations above it for
+  the search field.
+- Nothing is asked of the user before a root that needs access is opened; the
+  photo library is asked for on its own level.
+- Selected files the recent ones do not show (from the system picker, from a
+  folder) are listed above them, where a tap lets each go
+  (`FileBrowserPolicy.listsPickedElsewhere`).
+
+### The controller
+
+`FileBrowserController` is the browser without its widgets.
+
+- `open` a root, `enter` a folder, `back` out: it closes the search, then
+  leaves a level, and answers false when back is the host's.
+- `tap`, `longPress`, `select` and `tapAsset` do what the policy's table says
+  and answer the outcome. On `offerSelect` the host shows a menu.
+- After a deliver the browser ignores taps. A host that could not finish and
+  keeps it open calls `resumePicking`.
+- Each part (`levels`, `recents`, `pickedElsewhere`, `search`, `sort`,
+  `selecting`, ...) is a listenable of its own.
+- `offersRoot` leaves out a root the host has no place for (the gallery
+  without a media library).
+- A host with a selection of its own implements `FileBrowserSelection`; its
+  own reason for a refusal travels as `FileRefusal.host(reason)`.
+
+### The pieces
+
+A host with a header or a back of its own (a sheet) places the pieces itself
+and calls `browser.back()`:
+
+```dart
+final albums = LibraryAlbumChoice(library);  // the host disposes it
+final gallery = FileBrowserGallery(
+  library: library,
+  labels: gridLabels,
+  stateLabels: stateLabels,
+);
+
+Column(children: [
+  FileBrowserHeader(
+    controller: browser,
+    skin: skin,
+    onBack: close,
+    title: (context, level) => FileBrowserTitle(
+      controller: browser,
+      skin: skin,
+      level: level,
+      gallery: gallery,                 // its album switcher
+      albums: albums,
+    ),
+  ),
+  Expanded(
+    child: FileBrowserList(
+      controller: browser,
+      skin: skin,
+      scrollController: sheetScroll,    // and physics, both optional
+      actions: [FileBrowserAction(label: 'Scan', glyph: icon, onTap: scan)],
+      gallery: (context, level) => FileGalleryLevel(
+        controller: browser,
+        library: library,
+        albums: albums,
+        labels: gridLabels,
+        stateLabels: stateLabels,
+      ),
+    ),
+  ),
+]);
+```
+
+- A header that is not `FileBrowserHeader` takes a `FileBrowserTitle` without
+  a `level`: it follows the shown one.
+- Where the policy puts the search at the bottom (`$IOS`), stand a
+  `FileBrowserSearchField` over the keyboard; it shows itself while the search
+  is open. The list then keeps `skin.style.searchField.outerHeight` of its
+  `padding` free.
+- `FileBrowserSkin.press` puts the host's own ink on every row and button,
+  and `noticePicture` its own picture over the stock words of an empty
+  folder, a search without results or one that failed.
+- `FileGalleryLevel` asks for library access when it is built, so build it for
+  the gallery level only, and give it no scroll controller another list holds.
+  Without `albums` its album switcher stands over the grid.
+- A tap on a picture or its check toggles the item in the browser's
+  selection; its number counts the files picked too.
 
 ## Docs
 
@@ -201,3 +408,4 @@ nothing checked its `keys` are the item shown).
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
 - [ADR 0006](../../docs/adr/0006-viewer.md)
 - [Library, intake, preparation and picking (ADR 0011)](../../docs/adr/0011-library-and-picking.md)
+- [File browser (ADR 0014)](../../docs/adr/0014-file-browser.md)

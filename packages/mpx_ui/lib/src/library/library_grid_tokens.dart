@@ -11,6 +11,8 @@ final class LibraryGridTokens {
     this.cellPlaceholder = const Color(0xFF1C1C1C),
     this.checkFill = const Color(0xFF3390EC),
     this.checkRing = const Color(0xFFFFFFFF),
+    this.checkRingShadow = const Color(0x38000000),
+    this.checkOutline = const Color(0xFF1C1C1C),
     this.checkIdleFill = const Color(0x33000000),
     this.checkNumber = const TextStyle(
       color: Color(0xFFFFFFFF),
@@ -19,7 +21,8 @@ final class LibraryGridTokens {
     ),
     this.badgeForeground = const Color(0xFFFFFFFF),
     this.badgeFill = const Color(0x66000000),
-    this.shade = const Color(0x99000000),
+    this.shade = const Color(0x2C000000),
+    this.badgeShadow = const Color(0x66000000),
     this.cameraSlotBackground = const Color(0xFF000000),
     this.text = const TextStyle(color: Color(0xFFFFFFFF), fontSize: 15),
     this.title = const TextStyle(
@@ -34,6 +37,8 @@ final class LibraryGridTokens {
     this.accent = const Color(0xFF3390EC),
     this.bannerFill = const Color(0xFF1F1F1F),
     this.menuFill = const Color(0xFF2A2A2A),
+    this.pressed = const Color(0x1FFFFFFF),
+    this.buttonText,
   });
 
   /// Behind the cells.
@@ -48,10 +53,18 @@ final class LibraryGridTokens {
   /// The check's ring.
   final Color checkRing;
 
+  /// The shadow of the check's ring, where its style has one.
+  final Color checkRingShadow;
+
+  /// The outline round a selected check, where its style has one: what lies
+  /// behind the cells.
+  final Color checkOutline;
+
   /// The inside of an unselected check.
   final Color checkIdleFill;
 
-  /// The order number in a check.
+  /// The order number in a check; on a cell the size and weight are the
+  /// check style's.
   final TextStyle checkNumber;
 
   /// [checkNumber] for [order]: at its size up to two digits, stepped down
@@ -70,8 +83,11 @@ final class LibraryGridTokens {
   /// The pill behind a badge (Android).
   final Color badgeFill;
 
-  /// The shade under a badge (iOS).
+  /// The darkest of the shade in a corner with a bare mark (iOS).
   final Color shade;
+
+  /// The shadow of a bare duration (iOS).
+  final Color badgeShadow;
 
   /// The camera slot behind the host's preview.
   final Color cameraSlotBackground;
@@ -93,6 +109,12 @@ final class LibraryGridTokens {
 
   /// Behind the album menu.
   final Color menuFill;
+
+  /// Over a control while it is pressed.
+  final Color pressed;
+
+  /// The words on a button filled with [accent]; [text] when null.
+  final TextStyle? buttonText;
 }
 
 /// The host's words for the library grid, read by screen readers and shown
@@ -105,11 +127,11 @@ final class LibraryGridLabels {
     required this.video,
     required this.open,
     required this.select,
-    required this.gif,
     this.back,
     this.camera,
     this.dateOf,
     this.highQuality,
+    this.edited,
   });
 
   /// A photo cell's kind.
@@ -127,12 +149,12 @@ final class LibraryGridLabels {
   /// The picker-mode viewer's back button; no label when null.
   final String? back;
 
-  /// The badge of an animated picture.
-  final String gif;
-
   /// The badge of a checked photo sent in high quality ("HD"); no badge
   /// when null.
   final String? highQuality;
+
+  /// What a screen reader adds for an edited item; nothing when null.
+  final String? edited;
 
   /// The camera slot's button, for screen readers.
   final String? camera;
@@ -140,12 +162,13 @@ final class LibraryGridLabels {
   /// The words for an asset's date, or null to leave it out.
   final String Function(DateTime date)? dateOf;
 
-  /// What a screen reader says for [asset].
-  String describe(LibraryAsset asset) {
+  /// What a screen reader says for [asset], [edited] or as it was.
+  String describe(LibraryAsset asset, {bool edited = false}) {
     final parts = <String>[
       if (asset.kind == LibraryAssetKind.video) video else photo,
       if (asset.duration case final duration?) formatDuration(duration),
       if ((asset.created, dateOf) case (final date?, final words?)) words(date),
+      ?(edited ? this.edited : null),
     ];
     return parts.join(', ');
   }
@@ -172,6 +195,8 @@ final class LibraryPickerLabels {
     required this.cameraAlbum,
     required this.favourites,
     required this.empty,
+    required this.failed,
+    required this.retry,
     required this.deniedTitle,
     required this.deniedText,
     required this.allowAccess,
@@ -203,6 +228,12 @@ final class LibraryPickerLabels {
 
   /// An album with nothing in it.
   final String empty;
+
+  /// The state in which the library could not be read.
+  final String failed;
+
+  /// The button that reads it again.
+  final String retry;
 
   /// The denied state's title.
   final String deniedTitle;

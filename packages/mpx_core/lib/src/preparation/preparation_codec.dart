@@ -13,7 +13,8 @@
 ///
 /// | Value | Keys |
 /// |---|---|
-/// | [PreparationInput] | `path`, `mimeType`, `byteSize` |
+/// | [PreparationInput] | `path`, `mimeType`, `byteSize`; `edits` from version 2 on |
+/// | [PreparationEdits] | `recipe` ([EditRecipeCodec]'s map), `settings` ([ExportSettingsCodec]'s map), `overlay` and `still` (file names), `directory`; `motion` ([EditMotionCodec]'s map) in version 3; no `v` of its own |
 /// | [PreparationIntent] | `as` (`photo`, `video`, `file`); `highQuality` for a photo, `preset` for a video |
 /// | [PreparedMedia] | `kind`, `path`, `isOriginal`, `byteSize`, `mimeType`, `width`, `height`, `durationUs`, `thumbnailPath`, `thumbnailWidth`, `thumbnailHeight`, `hasAudio`, `animated` |
 ///
@@ -39,14 +40,23 @@
 /// ## Versioning
 ///
 /// Stable: a key or a name written by one version is read by every later
-/// one. A change an older reader would misread takes a new version, the
-/// same for the three codecs.
+/// one. A change an older reader would misread takes a new version, and a
+/// value is written in the lowest version that holds all of it.
+///
+/// | Version | Brought |
+/// |---|---|
+/// | 1 | the three values |
+/// | 2 | an input's `edits`; a reader of version 1 would miss them and send the original, so it must refuse the input instead |
+/// | 3 | the `motion` of the edits; a reader of version 2 would send the video without what moves |
 library;
 
 import 'dart:convert';
 
+import 'package:mpx_core/src/edit/edit_recipe_codec.dart';
+import 'package:mpx_core/src/edit/recipe_keys.dart';
 import 'package:mpx_core/src/identity/media_descriptor.dart';
 import 'package:mpx_core/src/preparation/compression_preset.dart';
+import 'package:mpx_core/src/preparation/preparation_edits.dart';
 import 'package:mpx_core/src/preparation/preparation_input.dart';
 import 'package:mpx_core/src/preparation/prepared_media.dart';
 
@@ -56,8 +66,14 @@ final class PreparationInputCodec
   /// The codec.
   const PreparationInputCodec();
 
-  /// The version every input map written carries.
+  /// The version of an input without edits.
   static const int version = _version;
+
+  /// The version of an input with edits.
+  static const int editedVersion = 2;
+
+  /// The version of an input with edits that move.
+  static const int movingVersion = 3;
 
   @override
   Converter<PreparationInput, Map<String, Object?>> get encoder =>
@@ -105,7 +121,8 @@ final class PreparedMediaCodec
       const _PreparedDecoder();
 }
 
-/// The version of all three forms: they change together.
+/// The first version, which every form is still written in but an edited
+/// input.
 const int _version = 1;
 
 /// Keys of the stored maps, shared by both directions.
@@ -116,6 +133,15 @@ abstract final class _Key {
   static const String path = 'path';
   static const String mimeType = 'mimeType';
   static const String byteSize = 'byteSize';
+
+  // The edits of an input.
+  static const String edits = 'edits';
+  static const String recipe = 'recipe';
+  static const String settings = 'settings';
+  static const String overlay = 'overlay';
+  static const String still = 'still';
+  static const String directory = 'directory';
+  static const String motion = 'motion';
 
   // An intent.
   static const String as = 'as';
@@ -150,10 +176,24 @@ final class _InputEncoder
 
   @override
   Map<String, Object?> convert(PreparationInput input) => {
-    _Key.version: _version,
+    _Key.version: switch (input.edits) {
+      null => PreparationInputCodec.version,
+      PreparationEdits(motion: null) => PreparationInputCodec.editedVersion,
+      _ => PreparationInputCodec.movingVersion,
+    },
     _Key.path: input.path,
     _Key.mimeType: input.mimeType,
     _Key.byteSize: input.byteSize,
+    if (input.edits case final edits?)
+      _Key.edits: <String, Object?>{
+        _Key.recipe: const EditRecipeCodec().encode(edits.recipe),
+        _Key.settings: const ExportSettingsCodec().encode(edits.settings),
+        _Key.overlay: edits.overlay?.value,
+        _Key.still: edits.still?.value,
+        _Key.directory: edits.directory,
+        if (edits.motion case final motion?)
+          _Key.motion: const EditMotionCodec().encode(motion),
+      },
   };
 }
 
@@ -163,12 +203,58 @@ final class _InputDecoder
 
   @override
   PreparationInput convert(Map<String, Object?> input) {
-    final read = _Read(input);
+    final moving = input[_Key.version] == PreparationInputCodec.movingVersion;
+    final edited =
+        moving || input[_Key.version] == PreparationInputCodec.editedVersion;
+    final read = edited ? _Read.unversioned(input) : _Read(input);
     return PreparationInput(
       read.required<String>(_Key.path),
       mimeType: read.optional<String>(_Key.mimeType),
       byteSize: read.optional<int>(_Key.byteSize),
+      edits: edited ? _edits(read.object(_Key.edits), moving: moving) : null,
     );
+  }
+
+  static PreparationEdits _edits(_Read read, {required bool moving}) {
+    final recipe = const EditRecipeCodec().decode(read.object(_Key.recipe).map);
+    final settings = const ExportSettingsCodec().decode(
+      read.object(_Key.settings).map,
+    );
+    final directory = read.required<String>(_Key.directory);
+    final overlay = _file(read, _Key.overlay);
+    final motion = moving
+        ? const EditMotionCodec().decode(read.object(_Key.motion).map)
+        : null;
+    if (PreparationEdits.missing(recipe, overlay: overlay, motion: motion)
+        case final key?) {
+      throw FormatException(
+        'The recipe needs something under "$key".',
+        read.map,
+      );
+    }
+    if (overlay != null && motion?.picture != null) {
+      throw FormatException(
+        'A picture that has what is under "${_Key.overlay}".',
+        read.map,
+      );
+    }
+    return PreparationEdits(
+      recipe: recipe,
+      settings: settings,
+      overlay: overlay,
+      still: _file(read, _Key.still),
+      motion: motion,
+      directory: directory,
+    );
+  }
+
+  static RecipeAssetId? _file(_Read read, String key) {
+    final name = read.optional<String>(key);
+    if (name == null) return null;
+    if (!RecipeAssetId.isValid(name)) {
+      throw FormatException('Not a file name under "$key".', read.map);
+    }
+    return RecipeAssetId(name);
   }
 }
 
@@ -285,9 +371,10 @@ final class _PreparedDecoder
 
 // --- Read shapes ------------------------------------------------------------
 
-/// Typed reads of one stored map, its version checked on the way in; every
-/// failure is a [FormatException] naming the key, its source the map.
-extension type _Read._(Map<String, Object?> map) {
+/// Typed reads of one stored map, its version checked on the way in (but by
+/// the caller for an unversioned one); every failure is a [FormatException]
+/// naming the key, its source the map.
+extension type _Read.unversioned(Map<String, Object?> map) {
   _Read(this.map) {
     final found = map[_Key.version];
     if (found != _version) {
@@ -315,6 +402,11 @@ extension type _Read._(Map<String, Object?> map) {
       map,
     ),
   };
+
+  /// The map under [key], read the same way; it carries no version that this
+  /// codec knows.
+  _Read object(String key) =>
+      _Read.unversioned(required<Map<Object?, Object?>>(key).cast());
 
   T byName<T extends Enum>(List<T> values, String name, String key) {
     for (final value in values) {

@@ -8,6 +8,9 @@
 /// one surface to another keeps position and buffer. A `PlayerBudget` bounds
 /// how many players hold an engine and how many play.
 ///
+/// `PlayerPool.openFrames` reads single frames of a key beside its player
+/// (`PlayerFrameReader`): a strip, a cover, the picture at a time.
+///
 /// A `FeedPolicy` holds the rules of a scrolling surface (the 25 feed knobs
 /// with defaults); `FeedListPlanner` turns what a list shows into
 /// what plays, what is in view and what preloads. A `FeedController` runs
@@ -28,7 +31,9 @@ export 'src/feed/feed_pager.dart';
 export 'src/feed/feed_policy.dart';
 export 'src/feed/feed_signals.dart';
 export 'src/feed/feed_slot.dart';
+export 'src/frames/player_frame_reader.dart';
 export 'src/player/player_diagnostics.dart';
+export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
 export 'src/pool/player_pool.dart';
 export 'src/source/player_source.dart';

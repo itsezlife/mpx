@@ -59,7 +59,12 @@ abstract final class DropSourceContract {
         expect({
           for (final file in done.files) file.name: file.size,
         }, harness.files);
-        expect(done.refused, 0);
+        expect(done.refusals, isEmpty);
+        expect(
+          events.whereType<DropRelease>(),
+          hasLength(1),
+          reason: 'the release is told before the files are read',
+        );
         final overs = events.whereType<DropOver>();
         expect(overs, isNotEmpty);
         expect(overs.last.position, isNotNull, reason: 'over tells where');
@@ -74,18 +79,13 @@ abstract final class DropSourceContract {
         final events = await record(harness.dropLink);
         final done = events.whereType<DropDone>().single;
         expect(done.files, isEmpty);
-        expect(done.refused, greaterThan(0));
+        expect(done.refusals, [DropRefusal.notAFile]);
       });
 
-      test('wrap keeps the child', () {
+      testWidgets('wrap keeps the child', (tester) async {
         const child = SizedBox(key: ValueKey('child'));
-        final wrapped = harness.source.wrap(child);
-        expect(
-          identical(wrapped, child) ||
-              (wrapped is SingleChildRenderObjectWidget &&
-                  identical(wrapped.child, child)),
-          isTrue,
-        );
+        await tester.pumpWidget(harness.source.wrap(child));
+        expect(find.byWidget(child), findsOneWidget);
       });
     });
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -22,7 +23,8 @@ Future<FileIntake> $createFileIntake() async {
 }
 
 /// The native drop source (`super_drag_and_drop`).
-DropSource? $createDropSource() => NativeDropSource();
+DropSource? $createDropSource({FutureOr<String> Function()? directory}) =>
+    NativeDropSource(directory: directory);
 
 /// The native clipboard reader (`super_clipboard`).
 ClipboardReader? $createClipboardReader() => NativeClipboardReader();

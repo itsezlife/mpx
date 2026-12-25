@@ -5,15 +5,21 @@ PODS:
   - mpx_capture (0.0.1):
     - Flutter
     - FlutterMacOS
+    - mpx_core
   - mpx_core (0.0.1):
     - Flutter
     - FlutterMacOS
+  - mpx_player (0.0.1):
+    - Flutter
+    - FlutterMacOS
+    - mpx_core
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
   - integration_test (from `.symlinks/plugins/integration_test/ios`)
   - mpx_capture (from `.symlinks/plugins/mpx_capture/darwin`)
   - mpx_core (from `.symlinks/plugins/mpx_core/darwin`)
+  - mpx_player (from `.symlinks/plugins/mpx_player/darwin`)
 
 EXTERNAL SOURCES:
   Flutter:
@@ -24,12 +30,15 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/mpx_capture/darwin"
   mpx_core:
     :path: ".symlinks/plugins/mpx_core/darwin"
+  mpx_player:
+    :path: ".symlinks/plugins/mpx_player/darwin"
 
 SPEC CHECKSUMS:
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
-  mpx_capture: 94cc85d1c7410a320e2ade3781a33651e3e15246
-  mpx_core: 9ae8d0a68d78b47367b4bb8dd47d555532abb832
+  mpx_capture: 69eac42b668b78e2df95ac4933c790450bef5c8c
+  mpx_core: 711d889f9451225da18dd9200d806ce331157da6
+  mpx_player: bb392ebd2d528d339531684a4127e27cd87e8975
 
 PODFILE CHECKSUM: 3889b4a9c624308af7c6fa57ab6a977d7ea3a7c7
 

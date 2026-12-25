@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/library/library_check.dart';
 import 'package:mpx_ui/src/library/library_grid_cell.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/library/picker_captures.dart';
+import 'package:mpx_ui/src/library/picker_editor.dart';
 import 'package:mpx_ui/src/library/picker_selection.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
@@ -39,6 +41,7 @@ class PickerSelectionPreview extends StatefulWidget {
     this.controller,
     this.padding,
     this.assetOf,
+    this.editor,
     super.key,
   });
 
@@ -73,6 +76,9 @@ class PickerSelectionPreview extends StatefulWidget {
   /// The library item behind a key, so an item shows the grid's marks (a
   /// video's duration); no marks for a key it does not know.
   final LibraryAsset? Function(MediaKey key)? assetOf;
+
+  /// The picker's editor: edited items show edited, with their mark.
+  final PickerEditor? editor;
 
   @override
   State<PickerSelectionPreview> createState() => PickerSelectionPreviewState();
@@ -118,6 +124,7 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
   void initState() {
     super.initState();
     widget.selection.addListener(_rebuild);
+    widget.editor?.results.addListener(_rebuild);
   }
 
   @override
@@ -127,11 +134,16 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
       oldWidget.selection.removeListener(_rebuild);
       widget.selection.addListener(_rebuild);
     }
+    if (!identical(oldWidget.editor, widget.editor)) {
+      oldWidget.editor?.results.removeListener(_rebuild);
+      widget.editor?.results.addListener(_rebuild);
+    }
   }
 
   @override
   void dispose() {
     widget.selection.removeListener(_rebuild);
+    widget.editor?.results.removeListener(_rebuild);
     for (final timer in _leaveTimers.values) {
       timer.cancel();
     }
@@ -285,6 +297,7 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
         labels: widget.labels,
         hidden: !lifted && key == _lifted,
         asset: widget.assetOf?.call(key),
+        edited: widget.editor?.pictureOf(key),
         onOpen: () => widget.onOpen?.call(key, keys.indexOf(key)),
         onDeselect: () => _deselect(key),
         onLift: (global, inCell) => _lift(key, global, inCell),
@@ -378,6 +391,7 @@ class _PreviewItem extends StatelessWidget {
     required this.labels,
     required this.hidden,
     required this.asset,
+    required this.edited,
     required this.onOpen,
     required this.onDeselect,
     required this.onLift,
@@ -396,6 +410,7 @@ class _PreviewItem extends StatelessWidget {
   final LibraryGridLabels labels;
   final bool hidden;
   final LibraryAsset? asset;
+  final EditedPicture? edited;
   final VoidCallback onOpen;
   final VoidCallback onDeselect;
   final void Function(Offset global, Offset inCell) onLift;
@@ -409,13 +424,18 @@ class _PreviewItem extends StatelessWidget {
       final asset? when PickerCaptureKeys.isCapture(asset) => asset,
       _ => null,
     };
-    final thumbnail = capture != null
+    final edited = this.edited;
+    final thumbnail = edited != null
+        ? edited.key
+        : capture != null
         ? PickerCaptureKeys.thumbnailKeyOf(capture, pixels)
         : switch (LibraryKeys.read(content)) {
             final target? => LibraryKeys.thumbnailKeyFor(target.asset, pixels),
             null => content,
           };
-    if (capture != null && thumbnail != content) {
+    if (edited != null) {
+      AssetCacheProvider.maybeOf(context)?.know(edited.descriptor);
+    } else if (capture != null && thumbnail != content) {
       AssetCacheProvider.maybeOf(
         context,
       )?.know(PickerCaptureKeys.thumbnailDescriptorOf(capture, pixels));
@@ -427,7 +447,6 @@ class _PreviewItem extends StatelessWidget {
         context,
       )?.know(MediaDescriptor(key: thumbnail, kind: MediaKind.still));
     }
-    final check = policy.checkSize;
     final hit = policy.checkHitSize;
     return Semantics(
       button: true,
@@ -471,6 +490,8 @@ class _PreviewItem extends StatelessWidget {
                         policy: policy,
                         tokens: tokens,
                         labels: labels,
+                        edited: edited != null,
+                        duration: edited?.duration,
                       ),
                     PositionedDirectional(
                       top: 0,
@@ -483,24 +504,11 @@ class _PreviewItem extends StatelessWidget {
                         child: Align(
                           alignment: AlignmentDirectional.topEnd,
                           child: Padding(
-                            padding: EdgeInsets.all((hit - check) / 4),
-                            child: Container(
-                              width: check,
-                              height: check,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: tokens.checkFill,
-                                border: Border.all(
-                                  color: tokens.checkRing,
-                                  width: 2,
-                                ),
-                              ),
-                              child: Text(
-                                '${order ?? ''}',
-                                style: tokens.orderNumber(order ?? 0),
-                                maxLines: 1,
-                              ),
+                            padding: EdgeInsets.all(policy.check.inset),
+                            child: LibraryCheck(
+                              style: policy.check,
+                              tokens: tokens,
+                              order: order,
                             ),
                           ),
                         ),

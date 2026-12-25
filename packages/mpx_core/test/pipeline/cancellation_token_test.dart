@@ -29,6 +29,24 @@ void main() {
       expect(calls, 1);
     });
 
+    test('a callback taken back is not run and not held, one of the same '
+        'function twice only once', () {
+      final token = CancellationToken();
+      var calls = 0;
+      void callback() => calls++;
+      final remove = token.onCancel(callback);
+      token.onCancel(callback);
+      remove();
+      remove();
+
+      token.cancel();
+      expect(calls, 1);
+      // Nothing to take back any more.
+      remove();
+      token.onCancel(callback)();
+      expect(calls, 2);
+    });
+
     group('reports a throwing callback to FlutterError', () {
       final reported = <Object>[];
       FlutterExceptionHandler? previous;

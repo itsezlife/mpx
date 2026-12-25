@@ -48,6 +48,7 @@ abstract final class MediaLibraryContract {
         void listener() => seen.add(library().access.value);
         library().access.addListener(listener);
         final before = library().access.value;
+        final prompts = library().canPrompt;
         final after = await library().requestAccess();
         library().access.removeListener(listener);
 
@@ -58,8 +59,15 @@ abstract final class MediaLibraryContract {
         } else {
           expect(seen, isEmpty, reason: 'no transition, no notification');
         }
-        if (before != LibraryAccess.notDetermined) {
-          expect(after, before, reason: 'only notDetermined is asked');
+        if (!prompts) {
+          expect(after, before, reason: 'without a prompt nothing changes');
+        }
+      });
+
+      test('the system does not prompt for an access that can read', () async {
+        await library().requestAccess();
+        if (library().access.value.canRead) {
+          expect(library().canPrompt, isFalse);
         }
       });
 

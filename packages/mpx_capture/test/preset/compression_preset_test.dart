@@ -28,6 +28,10 @@ void main() {
         CompressionPreset.medium: (848, 1600, 64, 2),
         CompressionPreset.high: (1280, 3000, 64, 2),
         CompressionPreset.veryHigh: (1920, 6600, 64, 2),
+        CompressionPreset.side480: (480, 750, 32, 1),
+        CompressionPreset.side854: (854, 1000, 64, 2),
+        CompressionPreset.side1280: (1280, 2600, 64, 2),
+        CompressionPreset.side1920: (1920, 6800, 64, 2),
       });
     });
 

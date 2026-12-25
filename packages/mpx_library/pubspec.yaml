@@ -1,7 +1,7 @@
 name: mpx_library
 description: >
-  Optional device media library, file intake and media saver for mpx:
-  access, albums, paged assets, originals, and saves to the gallery or Downloads.
+  Optional device media library, file intake, file sources and media saver
+  for mpx: albums, paged assets, folders, recent files, and saves.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_library

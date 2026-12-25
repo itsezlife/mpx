@@ -16,6 +16,11 @@
 ///
 /// With none, no asset is emitted, the build warns, and the probe reports
 /// `missingLibrary`.
+///
+/// The animation encoder is a library of its own, bundled only for an app
+/// whose pubspec says `animation_encoder: true` beside `ffmpeg_build`, from the
+/// same three places in the same order. An app that does not say so carries
+/// nothing of it.
 library;
 
 import 'dart:io';
@@ -24,6 +29,7 @@ import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 
 import 'src/android_ndk.dart';
+import 'src/animation_encoder.dart';
 import 'src/ffmpeg_prefix.dart';
 import 'src/video_prebuilts.dart';
 import 'src/video_target.dart';
@@ -32,6 +38,9 @@ import 'src/wrapper_compile.dart';
 /// Names the asset `package:mpx_video_decoder/src/binding/ffi/mpx_video_symbols.dart`,
 /// the library URI of the file whose `@Native` functions resolve against it.
 const _assetName = 'src/binding/ffi/mpx_video_symbols.dart';
+
+/// The same for the animation encoder.
+const _encoderAssetName = 'src/animation/ffi/mpx_animation_symbols.dart';
 
 /// The NDK clang that targets the app's Android architecture at its API
 /// level.
@@ -67,6 +76,9 @@ void main(List<String> args) async {
 
     final native = Directory.fromUri(input.packageRoot.resolve('native/'));
     final userBuild = _directory(input.userDefines.path(ffmpegBuildDefine));
+    if (wantsAnimationEncoder(input.userDefines[animationEncoderDefine])) {
+      await _bundleEncoder(input, output, native, target, userBuild);
+    }
     final userPrefix = userBuild == null
         ? null
         : findFfmpegPrefix(
@@ -144,6 +156,60 @@ void main(List<String> args) async {
   });
 }
 
+/// Bundles the animation encoder for [target], or warns that there is none: the
+/// app then has no encoder and makes still pictures instead.
+Future<void> _bundleEncoder(
+  BuildInput input,
+  BuildOutputBuilder output,
+  Directory native,
+  String target,
+  Uri? userBuild,
+) async {
+  final os = input.config.code.targetOS;
+  final builds = [
+    if (userBuild != null)
+      encoderLibrary(Directory.fromUri(userBuild), target: target, os: os),
+    encoderLibrary(
+      Directory.fromUri(native.uri.resolve('.build')),
+      target: target,
+      os: os,
+    ),
+  ];
+  final manifestFile = File.fromUri(
+    native.uri.resolve('encoder_prebuilts.json'),
+  );
+  output.dependencies.addAll([
+    manifestFile.uri,
+    for (final path in encoderSourceFiles) native.uri.resolve(path),
+    for (final build in builds) build.uri,
+  ]);
+  void add(File library) => output.assets.code.add(
+    CodeAsset(
+      package: input.packageName,
+      name: _encoderAssetName,
+      linkMode: DynamicLoadingBundled(),
+      file: library.uri,
+    ),
+  );
+
+  if (userBuild != null && builds.first.existsSync()) return add(builds.first);
+  final manifest = _readManifest(manifestFile);
+  final published =
+      manifest?.sourceHash == videoSourceHash(native, files: encoderSourceFiles)
+      ? manifest!.filesFor(manifestKeyOf(target))
+      : null;
+  if (published != null) {
+    final files = await _fetch(input, manifest!, published);
+    if (files?[encoderLibraryName(os)] case final library?) return add(library);
+  }
+  if (builds.last.existsSync()) return add(builds.last);
+  stderr.writeln(
+    'warning: mpx_video_decoder has no animation encoder for $target, though '
+    'the app asks for one ($animationEncoderDefine). Build it with '
+    '${encoderCommandFor(target)}. Animations come out as stills.',
+  );
+}
+
 /// The manifest, or null when it is absent or unreadable: a broken
 /// manifest is a warning, never a failed build.
 VideoPrebuiltManifest? _readManifest(File file) {
@@ -151,7 +217,7 @@ VideoPrebuiltManifest? _readManifest(File file) {
   try {
     return VideoPrebuiltManifest.parse(file.readAsStringSync());
   } on FormatException catch (e) {
-    stderr.writeln('warning: mpx_video_decoder ignores prebuilts.json: $e');
+    stderr.writeln('warning: mpx_video_decoder ignores ${file.path}: $e');
     return null;
   }
 }
@@ -161,6 +227,28 @@ VideoPrebuiltManifest? _readManifest(File file) {
 Future<bool> _usePrebuilt(
   BuildInput input,
   BuildOutputBuilder output,
+  VideoPrebuiltManifest manifest,
+  List<VideoPrebuiltFile> files,
+) async {
+  final ready = await _fetch(input, manifest, files);
+  if (ready == null) return false;
+  for (final MapEntry(key: name, value: file) in ready.entries) {
+    output.assets.code.add(
+      CodeAsset(
+        package: input.packageName,
+        name: name.startsWith('libmpx_video.') ? _assetName : 'ffmpeg/$name',
+        linkMode: DynamicLoadingBundled(),
+        file: file.uri,
+      ),
+    );
+  }
+  return true;
+}
+
+/// The published [files] by name, or null, with a line in the log, when they
+/// cannot be had.
+Future<Map<String, File>?> _fetch(
+  BuildInput input,
   VideoPrebuiltManifest manifest,
   List<VideoPrebuiltFile> files,
 ) async {
@@ -176,21 +264,9 @@ Future<bool> _usePrebuilt(
   switch (result) {
     case VideoPrebuiltsUnavailable(:final reason):
       stdout.writeln('mpx_video_decoder: prebuilt not used: $reason');
-      return false;
+      return null;
     case VideoPrebuiltsReady(:final files):
-      for (final MapEntry(key: name, value: file) in files.entries) {
-        output.assets.code.add(
-          CodeAsset(
-            package: input.packageName,
-            name: name.startsWith('libmpx_video.')
-                ? _assetName
-                : 'ffmpeg/$name',
-            linkMode: DynamicLoadingBundled(),
-            file: file.uri,
-          ),
-        );
-      }
-      return true;
+      return files;
   }
 }
 

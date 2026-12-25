@@ -5,6 +5,187 @@
 - A back (the system's, or Escape) closes the viewer's open menu or video
   settings alone, and the next one the viewer; it closed both at once. A menu
   the host presents (`ViewerChrome.presentMenu`) is closed the same way.
+- `LibraryPicker.topInset`: the room over the grid's first row for a host's
+  header floating over it.
+- `LibraryAlbumSwitcher` on `$IOS`: a 14 x 8 chevron 1 after the title, the
+  title dimmed while its list is up.
+- `LibraryCheck`: the check with an order number, by a `LibraryCheckStyle`
+  (`$Android`, `$IOS`) with its metrics and its `LibraryCheckMotion`: `sweep`
+  (outline, disc inward, number) or `pop`. The grid's cells and the
+  selected-items preview draw it. `LibraryGridPolicy.check` takes the place of
+  `checkSize`, `checkFrame` and `checkSpring`; `LibraryGridTokens` gains
+  `checkOutline`, `checkRingShadow` and `badgeShadow`.
+- `LibraryGridPolicy.$IOS` marks an item with one icon at the top left and a
+  bare duration, over corner shades. `cornerMarks` takes the place of
+  `durationShade`, `subtypeIcons`, `liveCornerMark` and `videoPlayMark`. The
+  GIF badge is gone, with `gifBadge` and `LibraryGridLabels.gif`;
+  `highQualityBadge` is off on `$IOS`.
+- `LibraryGridPolicy.$Android`: a denied camera has no slot. A banner in the
+  all-media album asks again (`LibraryPickerBanner$CameraDenied.step` and
+  `ask`, in place of `openSettings`).
+- `LibraryPickerRestricted.ask`: on `$IOS` the restricted state opens the
+  settings. The denied state offers no camera on `$IOS` while the camera is
+  denied too.
+- `LibraryGridPolicy.copyWith`, `tabletColumns`, `selectionCurve` and
+  `viewerOverlayCurve`. No platform plays the error haptic.
+- `LibraryPicker`: every state (waiting, denied, restricted, not allowed, an
+  empty album) scrolls on the grid's controller and stands between
+  `chromeOverGrid` and the bottom padding, so a sheet around it moves with a
+  drag on them and the host's bars cover nothing.
+- `LibraryPickerStatus` has three more cases, which a `switch` over it must
+  take: `LibraryPickerUndetermined`, `LibraryPickerLoading`, and
+  `LibraryPickerFailed` (`error`, `retry`) for albums that could not be read,
+  where the spinner turned for ever (`LibraryAlbumChoice.error`). Each has a
+  factory on the sealed type. `LibraryPickerEmpty.album` is null for a library
+  without albums, and `banners` is what the host places over its empty state.
+- `LibraryPicker.bannerBuilder` (and on `FileGalleryLevel` and
+  `FileBrowserGallery`): a host draws the limited, partial and camera-denied
+  banners, each a `LibraryPickerBanner` with what acting on it takes. The
+  banners scroll with the grid (`LibraryGrid.leading`).
+- `press` on `LibraryPicker`, `LibraryGrid`, `LibraryGridCell`,
+  `LibraryAlbumSwitcher`, `FileGalleryLevel` and `FileGalleryTitle`: the
+  host's press feedback on the switcher, the states' buttons, the banners and,
+  by `LibraryGridPolicy.checkPress`, the checks. Pictures and the camera slot
+  show none. Without it the stock highlight shows.
+- `LibraryAccessSession`: what the picker asks the system for, without
+  widgets, one request at a time. `LibraryGridPolicy.accessStep` and
+  `accessStepAfterPrompt` are its table: on Android a denied access is asked
+  for again, and the settings open only once the system no longer prompts.
+- `LibraryGridPolicy.checkRepeat`: with `$IOS` a second tap on one check
+  within half a second is ignored. A swipe tells each reason it was refused
+  for once, not for every cell.
+- `RequestGuard`: one of a burst of taps runs, none while it is under way. The
+  camera slot, the states' buttons, the banners and their menu are behind one.
+- `LibraryPickerLabels.failed` and `retry` (required);
+  `LibraryGridTokens.pressed` and `buttonText`.
+- `LibraryAlbumSwitcher`: its own album list takes the covers' cache from
+  around the switcher; it broke where the app's navigator had none above it.
+- `FileBrowserList`: an empty, no-results or no-access state stands in the
+  middle of what `padding` leaves free; the host's bars covered its words.
+- `FileRow` and `FileBadge`: a file as a row (its thumbnail or a tile in the
+  colour of its extension's family, the name cut in the middle, a subtitle,
+  a trailing slot, a check, a disabled form), with `FileRowStyle.$Android`
+  and `$IOS` and the host's `FileRowTokens`.
+- `FileRow.press`, a `MpxPressBuilder`: a host puts its own ink on the row in
+  place of the stock highlight.
+- `MiddleElidedText`: a text cut in the middle, by grapheme, at most a given
+  number of lines. `FileSizeLabels`: a file size in the host's units.
+- `FileBrowserPolicy.$Android` and `$IOS`: how a file browser behaves, as
+  values a host changes with `copyWith` (what a tap and a system pick do, the
+  search field and button, debounces, sort, subtitles, how long a level change
+  takes). `outcomeOf` is the tap table: what a
+  `FileBrowserTrigger` does in a `FileBrowserState`.
+- `FileBrowserController`: a file browser without widgets. It walks the roots
+  and folders of a `FileSource` level by level (scroll offsets kept, pages,
+  sort), shows recent files, searches the shown files and the host's
+  `FileSearchSource`, opens the system file picker, and carries out what the
+  policy says about each tap. The host hears `FileBrowserEvent`s: a pick
+  delivered, a refusal with its reason, selecting begun and ended, a level
+  lost. `resumePicking` takes picks again after a deliver the host could not
+  finish. `offersRoot` leaves out a root the host has no place for.
+- `FileBrowserController.pickedElsewhere`: the selected files the recent ones
+  do not show, listed at the root above them, where a tap lets each go. The
+  policy's `listsPickedElsewhere` turns the section off.
+- A host's file search that fails is not "no results": local matches still
+  show, and without one a state of its own does
+  (`FileBrowserNotice.searchFailed`, `FileSearchPhase$Results.isFailed`).
+- `FileBrowser`: the whole file browser as one widget, for a route or a panel:
+  header, list and search field placed by the policy, the photo library behind
+  its gallery root (`FileBrowserGallery`) with the album switcher in the
+  header, the system's back handled, clear of the safe area and the keyboard.
+- `FileBrowserPolicy.grid`: the platform form of the gallery level's grid, so
+  it follows the browser's; `FileGalleryLevel` takes it when given no policy.
+  `FileBrowserTitle` is the title of a level, or of the shown one in a
+  header of the host's, with the album switcher over the gallery.
+- `FileBrowserList`, `FileBrowserHeader` and `FileBrowserSearchField`: the file
+  browser drawn, in an Android and an iOS look. Roots, a host's
+  own rows (`FileBrowserAction`), recent files, folders and search results on
+  cards; placeholders while files load; empty, no-results, failed-search and
+  no-access states a host may replace, or give a picture of its own
+  (`FileBrowserSkin.noticePicture`); both levels drawn while one gives way to the other, and
+  each opened where it was scrolled to. The gallery level is built by the
+  host. `FileBrowserSkin` holds the `FileBrowserStyle` and the
+  host's `FileBrowserLabels`, `FileBrowserTokens`, glyphs and press feedback.
+- `FileBrowserStyle.$Android` and `$IOS` hold the form of a level change and
+  the measures of the rows, the header, the search field, the sections, the
+  folder rows, the placeholders and the notices; the iOS row is
+  59 high, and an iOS level is pushed in half a second.
+- `FileBrowserSelection`, the seam to what is picked (`FilePick`: a file, or
+  a library item taken as a file), with `OrderedFileSelection` as the default
+  and `FileBrowserSelectionContract` in `testing.dart`. `orderOf` is a pick's
+  place among everything selected; a `FileRefusal` is a reason of the
+  browser's or, as `FileRefusal.host`, one of the host's own. `FileFilter`
+  says which files may be picked.
+- `FileGalleryLevel`: the media library as a level of a file browser. Its
+  items join the browser's selection as files, its access states show on the
+  level, and `FileGalleryTitle` is the album switcher for the browser's
+  header. `FileGallerySelection` joins the browser to a host's own grid.
+- `LibraryAlbumChoice` (`LibraryPicker.albumChoice`): the albums of a library
+  and the one shown, for an album switcher outside the picker. The host makes
+  one per library, and the album chosen in it outlives the picker. `LibraryGrid.tapSelects` and `swipeSelects`, also on
+  `LibraryPicker`: whether a tap on a picture toggles it, and whether a swipe
+  selects. `LibraryPages.assetOf`: an item read, by its id.
+- `PickerVideoDesk.still`: the frame a video stands on in the chosen quality,
+  shown over the page's video until the excerpt is there.
+- While a chosen quality is made to be shown, a spinner turns in the play
+  button's place: `ViewerVideoHold.isBusy`, `ViewerBufferingSpinner.isBusy`.
+- **Breaking:** `PickerVideoDesk.editsOf` is given the session, for a video that
+  has no result yet.
+- **Breaking:** `PickerEditor.textLook` may be null, and is by default: a new
+  text has the size of the policy, smaller on desktops, and the colour the last
+  one had.
+- A hand on a video's timeline leaves the play button as it was: there over a
+  paused video, away over one that plays. The button, a click on the picture and
+  the keys for it do nothing until the hand is gone.
+- **Breaking:** `ViewerVideoHost.holdOf` takes the place of `hidesPlay`, and
+  `ViewerVideoControls.hold` that of `hasPlay`: one `ViewerVideoHold`, or null.
+  `PickerVideoDesk.hold` takes the place of `isLooking`.
+- On desktops the picker's tools have the look of the editor's window. A video's
+  quick controls behave there as before; `EditPolicy.video` changes that.
+- **Breaking:** `PickerEditor.skin` is `skinOf(context)`; without a skin it is
+  the platform's.
+- A video this device cannot encode is told of once and offers no tools.
+- `PickerEditor.open` shows a video in the chosen quality, as the page does.
+- A zoomed picture on the picker's viewer asks for no frames while it lies
+  still; `ViewerController.whenPageRests`.
+- `FakePickerEditPage` and `FakeViewerVideoHost` in `testing.dart`.
+- `PickerEditor`: photos are edited on the picker's viewer page. Give one to
+  `LibraryPicker.editor`; the page gets a row of tools, and edited items show
+  edited, with a pencil, in the grid, the strip and `PickerSelectionPreview`.
+  `EditedFetcher` serves their pictures. Without an editor the picker is as it
+  was. The package now depends on `mpx_editor` and needs Flutter 3.41.
+- `PickerEditor.entityPicture` answers with a `HostPicture`, still or animated.
+  The page tells the user when something that moved does not in the result.
+- `EditedMark`: the pencil of an edited item, for a host's own surfaces.
+- Videos are edited there too, with `PickerEditor.videoOf`: a timeline, sound,
+  quality and cover over the video that plays, and the tools over the same
+  player. What was changed is saved as the user goes on, and when the page goes.
+  `PickerEditor.maySend` tells the user of a video that is too large.
+  With `PickerEditor.excerpts` a quality the user chooses is shown in place of
+  the video, for a few seconds from where it stands.
+  A change made in a tool that is still open when the page goes is lost, and
+  told (`EditLeftOpen`). A send that waits for `settled` gets what was changed while it waited.
+- `MediaViewer.videoHost` (`ViewerVideoHost`): a host leads a video's playback,
+  shows its timeline in place of the seek bar, and draws its picture.
+  `GalleryItem.poster` stands for an edited video.
+- An accepted edit is finished also when its page goes at once.
+- `ViewerController.hold` and `release`: a host's layer over the viewer takes
+  the page, with no paging, dismiss or zoom, and hears what would close it.
+  `whenAtRest` waits for the fitted picture; `prepare` decodes the next one.
+- `PlayerVideoSurface`: the core's `VideoSurface` over a `PlayerPool`, which a
+  video editor shows and drives. It takes over the player a viewer already
+  has, loops inside a range, and gives the player's volume and loop setting
+  back on `release`. Made with `effects: true` it draws colour changes into
+  the moving picture and tells the frame it stands on.
+- `LibraryPicker.statusBuilder`: a host draws the states without a grid
+  itself. It is given a sealed `LibraryPickerStatus`:
+  `LibraryPickerDenied` (with `ask`, the platform's way of asking for
+  access, and the host's `onCamera`), `LibraryPickerRestricted`,
+  `LibraryPickerNotAllowed`, or `LibraryPickerEmpty` (the empty album,
+  drawn in the grid's area under the header and banners). A null builder,
+  or a null from it, keeps the picker's own widgets.
+- `FileGalleryLevel.statusBuilder` and `FileBrowserGallery.statusBuilder`:
+  the same for the gallery level of a file browser.
 - `ViewerChrome.barButton`: a host builds each top bar button (back, the
   bar actions, the settings, the overflow) around its icon, so the buttons
   can show its press feedback. The builder gets a `ViewerBarButton` (label,
