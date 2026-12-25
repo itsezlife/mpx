@@ -365,7 +365,11 @@ void main() {
       await look('cropped');
       expect(player.state.value.playing, isTrue, reason: 'handed back');
 
+      // Paused by the user, it plays in a tool, and on after it.
+      player.pause();
+      await until('the pause', () => !player.state.value.playing);
       await goInto('Crop');
+      await until('playback in a tool', () => player.state.value.playing);
       session.crop.turn();
       await wait(600);
       session.crop.setAngle(EditAngle.degrees(5));

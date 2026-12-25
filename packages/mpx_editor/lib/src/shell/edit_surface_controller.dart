@@ -322,6 +322,7 @@ final class EditSurfaceController implements ValueListenable<EditSurfaceState> {
       _panel.value = 1;
       _picture.value = 1;
       _state.value = EditSurfaceState(tool: home, isHome: true);
+      session.video?.happened(VideoPlaybackEvent.opened);
     }
     _syncTool();
     if (session.restored case final restored?

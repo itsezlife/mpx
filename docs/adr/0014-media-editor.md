@@ -276,6 +276,22 @@ asset of an animated entity (held, below).
     with the visit.
   - It is no preparation: it has a seam of its own, and gives way to every
     export (ADR 0007).
+- **When the video plays is one table** (`VideoPlayback`, a value of
+  `VideoEditPolicy`): what happened to what the video does. The controller of
+  the video alone plays and pauses; the session and the surface only tell it
+  what happened, so no tool's widget has a call of its own.
+  - On Android playing wins: a tool starts a video the user had paused, and
+    leaving touches nothing. On iOS a tool plays from the start of what is kept,
+    silently, and the video stands afterwards. In a window there are no such
+    tools: the video plays from the opening on, until the user pauses it.
+  - The crop holds no still frame in any reference; only the choice of a cover
+    does.
+  - Android's own code means to be silent in a tool too, and undoes it at the
+    player's next report. The sound is left as the mute button says.
+  - The reference's window plays no sound at all. Ours has a mute button and
+    plays it.
+  - A tool closes the quality steps first where they are opened and closed, so
+    the excerpt and the loop of its range are gone before the video plays.
 - **A tool that is open when its page goes is a tool left without accepting**:
   its change is not kept, as with leaving it by its own button, and the user is
   told (`EditNotice$NotFinished` with `EditLeftOpen`).

@@ -423,6 +423,9 @@ void main() {
       'the page',
       () => page.editor.state.value is PickerEditState$Idle,
     );
+    // The tool played it, and it plays on.
+    expect(surface.state.value.playing, isTrue);
+    surface.pause();
     await page.wait(700);
     expect(page.video.openQuality(), isTrue);
     await page.wait(500);

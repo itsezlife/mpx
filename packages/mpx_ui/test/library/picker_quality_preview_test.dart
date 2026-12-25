@@ -61,6 +61,9 @@ void main() {
       ..draw()
       ..surface.accept();
     await d.untilIdle(tester);
+    // It plays on after a tool, and the player here has no time of its own.
+    expect(d.tools.isPlaying, isTrue);
+    d.tools.togglePlay();
     expect(d.tools.openQuality(), isTrue);
     final step = d.tools.value.quality.steps.first;
     d.tools.selectStep(step);

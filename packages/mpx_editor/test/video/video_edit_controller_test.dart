@@ -157,7 +157,8 @@ void main() {
     });
 
     test('a held handle takes no tap, and tells what comes after it', () {
-      final driver = VideoDriver()..tools.togglePlay();
+      final driver = VideoDriver(policy: VideoEditPolicy.$Desktop)
+        ..tools.togglePlay();
       driver
         ..hold(60, 30)
         ..tools.togglePlay();
@@ -323,7 +324,7 @@ void main() {
       picker.confirm();
       expect(driver.value.part!.cover, VideoCover.frame(VideoDriver.at(25)));
       expect(driver.steps, 1);
-      expect(driver.surface.state.value.playing, isTrue);
+      expect(driver.surface.state.value.playing, isFalse);
       expect(driver.surface.position, VideoDriver.at(10));
       await pumpEventQueue();
       expect(driver.tools.still.value!.time, VideoDriver.at(25));
@@ -335,13 +336,13 @@ void main() {
       expect(driver.steps, 1);
     });
 
-    test('a history that moves closes it, and the video goes on', () {
+    test('a history that moves closes it, and the video is where it was', () {
       final driver = covered()..surface.play();
       final picker = driver.tools.openCover()!..moveTo(VideoDriver.at(30));
       driver.tools.restore(null);
       picker.confirm();
       expect(driver.value.part, isNull);
-      expect(driver.surface.state.value.playing, isTrue);
+      expect(driver.surface.state.value.playing, isFalse);
       expect(driver.surface.position, VideoDriver.at(10));
     });
 

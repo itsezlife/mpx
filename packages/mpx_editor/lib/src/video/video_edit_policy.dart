@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_editor/src/policy/edit_environment.dart';
 import 'package:mpx_editor/src/video/video_ladder.dart';
+import 'package:mpx_editor/src/video/video_playback.dart';
 
 /// How the video tools answer to the user. Every cell is a host's to change.
 ///
@@ -20,6 +21,7 @@ import 'package:mpx_editor/src/video/video_ladder.dart';
 /// | [keepsQualityOpen] | no | no | yes |
 /// | [previewLength] | 5 s | 15 s | 15 s |
 /// | [frameRest] | 400 ms | 400 ms | 400 ms |
+/// | [playback], [avatarPlayback] | [VideoPlayback]'s own table | | |
 /// | [ladder] | 480 / 854 / 1280 / 1920 | 480 / 640 / 848 / 1280 / 1920 | as iOS |
 ///
 /// macOS has [$Desktop]. Elsewhere a video is not edited.
@@ -45,6 +47,8 @@ final class VideoEditPolicy {
     this.previewLength = const Duration(seconds: 5),
     this.frameRest = const Duration(milliseconds: 400),
     this.ladder = VideoLadder.$Android,
+    this.playback = VideoPlayback.$Android,
+    this.avatarPlayback = VideoPlayback.$Avatar,
   });
 
   /// Android's behaviour.
@@ -58,6 +62,8 @@ final class VideoEditPolicy {
     zoomHold: Duration(milliseconds: 250),
     previewLength: Duration(seconds: 15),
     ladder: VideoLadder.$IOS,
+    playback: VideoPlayback.$IOS,
+    avatarPlayback: VideoPlayback.$AvatarOnIOS,
   );
 
   /// The behaviour in a window, for a pointer: a press anywhere on the
@@ -78,6 +84,8 @@ final class VideoEditPolicy {
     keepsQualityOpen: true,
     previewLength: Duration(seconds: 15),
     ladder: VideoLadder.$IOS,
+    playback: VideoPlayback.$Desktop,
+    avatarPlayback: VideoPlayback.$Desktop,
   );
 
   /// The preset for [environment], or null where a video is not edited: it
@@ -164,6 +172,13 @@ final class VideoEditPolicy {
   /// The quality steps.
   final VideoLadder ladder;
 
+  /// When the video plays and when it stands.
+  final VideoPlayback playback;
+
+  /// The same for a video that becomes an avatar
+  /// ([VideoEditLimits.hasAvatarStart]).
+  final VideoPlayback avatarPlayback;
+
   /// This policy with the given fields replaced; [withoutZoom] drops
   /// [zoomHold], [withoutPreview] drops [previewLength],
   /// [withoutClick] drops [clickSlop].
@@ -189,6 +204,8 @@ final class VideoEditPolicy {
     bool withoutPreview = false,
     Duration? frameRest,
     VideoLadder? ladder,
+    VideoPlayback? playback,
+    VideoPlayback? avatarPlayback,
   }) => VideoEditPolicy(
     minTrim: minTrim ?? this.minTrim,
     trimFrom: trimFrom ?? this.trimFrom,
@@ -208,6 +225,8 @@ final class VideoEditPolicy {
     previewLength: withoutPreview ? null : previewLength ?? this.previewLength,
     frameRest: frameRest ?? this.frameRest,
     ladder: ladder ?? this.ladder,
+    playback: playback ?? this.playback,
+    avatarPlayback: avatarPlayback ?? this.avatarPlayback,
   );
 
   @override
@@ -230,7 +249,9 @@ final class VideoEditPolicy {
       other.keepsQualityOpen == keepsQualityOpen &&
       other.previewLength == previewLength &&
       other.frameRest == frameRest &&
-      other.ladder == ladder;
+      other.ladder == ladder &&
+      other.playback == playback &&
+      other.avatarPlayback == avatarPlayback;
 
   @override
   int get hashCode => Object.hash(
@@ -252,6 +273,8 @@ final class VideoEditPolicy {
     previewLength,
     frameRest,
     ladder,
+    playback,
+    avatarPlayback,
   );
 }
 

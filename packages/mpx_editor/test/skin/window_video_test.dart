@@ -24,7 +24,12 @@ const Set<EditTool> _tools = {
 
 /// A video in the editor's window.
 final class _Window {
-  _Window(this.tester, this.driver, this.player);
+  _Window(
+    this.tester,
+    this.driver,
+    this.player, {
+    required this.playsAsItOpens,
+  });
 
   static Future<_Window> open(
     WidgetTester tester, {
@@ -66,6 +71,9 @@ final class _Window {
         policy: EditPolicy.$Desktop,
       ),
     ))!;
+    // Nothing would ever settle.
+    final wasPlaying = player.state.value.playing;
+    player.pause();
     await tester.showSkin(
       driver,
       width: width,
@@ -76,12 +84,15 @@ final class _Window {
       policy: (_) => EditPolicy.$Desktop,
       quality: quality,
     );
-    return _Window(tester, driver, player);
+    return _Window(tester, driver, player, playsAsItOpens: wasPlaying);
   }
 
   final WidgetTester tester;
   final SurfaceDriver driver;
   final FakeVideoSurface player;
+
+  /// Whether the video played before [open] paused it.
+  final bool playsAsItOpens;
 
   VideoEditController get video => driver.surface.session.video!;
   VideoPart? get part => driver.session.recipe.video;
@@ -169,6 +180,20 @@ void main() {
     });
   }
 
+  testWidgets('it plays as it opens, and a pause outlives a tool', (
+    tester,
+  ) async {
+    final window = await _Window.open(tester);
+    expect(window.playsAsItOpens, isTrue);
+    expect(window.player.muted, isFalse);
+    window.driver.surface.enter(EditTool.brush);
+    await tester.pumpAndSettle();
+    expect(window.player.state.value.playing, isFalse);
+    window.driver.surface.accept();
+    await tester.pumpAndSettle();
+    expect(window.player.state.value.playing, isFalse);
+  });
+
   testWidgets('without a crop it rests in its own tools', (tester) async {
     final window = await _Window.open(
       tester,
@@ -176,6 +201,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(window.driver.surface.home, EditTool.trim);
+    expect(window.playsAsItOpens, isTrue);
     expect(window.driver.surface.value.isHome, isTrue);
     await window.drag(60, 30);
     expect(window.range, (0.0, 30.0));

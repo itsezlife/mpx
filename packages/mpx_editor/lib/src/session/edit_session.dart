@@ -409,8 +409,21 @@ final class EditSession implements ValueListenable<EditSessionState> {
 
   // An engine changed: the recipe follows.
   void _follow() {
-    if (_isEditing && !_isApplying) _publish();
+    if (!_isEditing || _isApplying) return;
+    final isAsking = entities.value.isPicking;
+    if (isAsking != _isAsking) {
+      _isAsking = isAsking;
+      video?.happened(
+        isAsking
+            ? VideoPlaybackEvent.contentOpened
+            : VideoPlaybackEvent.contentClosed,
+      );
+    }
+    _publish();
   }
+
+  // Whether the host was asked for content, as the video was told.
+  bool _isAsking = false;
 
   // An engine finished a gesture or a command.
   void _step(_Engine<Object> engine) {
@@ -478,7 +491,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     if (_isBusy) return false;
     _letGo();
     if (_tool == null || EditMode.of(_tool!) != mode) _history.mark();
-    _tool = tool;
+    _setTool(tool);
     _failure = null;
     _publish();
     return true;
@@ -490,7 +503,7 @@ final class EditSession implements ValueListenable<EditSessionState> {
     if (!_isEditing || _tool == null || _isBusy) return false;
     _letGo();
     _history.unmark();
-    _tool = null;
+    _setTool(null);
     _failure = null;
     _publish();
     return true;
@@ -506,11 +519,25 @@ final class EditSession implements ValueListenable<EditSessionState> {
     _history.returnToMark();
     _apply(isForced: true);
     _letGo();
-    _tool = null;
+    _setTool(null);
     _failure = null;
     _publish();
     return true;
   }
+
+  // The video plays or stands by where the user is.
+  void _setTool(EditTool? tool) {
+    final (was, now) = (_isOverPicture(_tool), _isOverPicture(tool));
+    _tool = tool;
+    if (was == now) return;
+    video?.happened(
+      now ? VideoPlaybackEvent.toolEntered : VideoPlaybackEvent.toolLeft,
+    );
+  }
+
+  // The timeline and what belongs to it lie beside the picture.
+  static bool _isOverPicture(EditTool? tool) =>
+      tool != null && EditMode.of(tool) != EditMode.video;
 
   // Nothing stays selected in a tool that is left; a text being typed is kept.
   void _letGo() {

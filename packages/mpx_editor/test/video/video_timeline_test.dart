@@ -87,7 +87,9 @@ void main() {
 
   group('a drag', () {
     test('holds the video still at the handle, then loops inside the trim', () {
-      final driver = VideoDriver()..surface.play();
+      final driver = VideoDriver(
+        policy: VideoEditPolicy.$Desktop.copyWith(seekInterval: Duration.zero),
+      )..surface.play();
       driver.hold(60, 40);
       expect(driver.surface.state.value.playing, isFalse);
       expect(driver.surface.position, VideoDriver.at(40));

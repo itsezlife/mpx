@@ -126,6 +126,26 @@ void main() {
     }
   });
 
+  for (final accepts in [true, false]) {
+    testWidgets('a video that stands plays in a tool, and on after it, '
+        '${accepts ? 'accepted' : 'cancelled'}', (tester) async {
+      final d = PickerEditorDriver(hasVideos: true);
+      await d.showVideo(tester, _video);
+      expect(d.tools.isPlaying, isFalse);
+      await d.goInto(tester, asset: _video);
+      expect(d.tools.isPlaying, isTrue);
+      accepts ? d.surface.accept() : d.surface.cancel();
+      await d.untilIdle(tester);
+      expect(d.tools.isPlaying, isTrue);
+      expect(d.desk.hold, isNull);
+      d.tools.togglePlay();
+      expect(d.tools.isPlaying, isFalse);
+      await d.desk.save();
+      d.editor.dispose();
+      await tester.pump(_s);
+    });
+  }
+
   testWidgets('changes one after another make files once, after the last', (
     tester,
   ) async {

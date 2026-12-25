@@ -9,6 +9,7 @@ import 'package:mpx_editor/src/video/video_cover_picker.dart';
 import 'package:mpx_editor/src/video/video_edit_policy.dart';
 import 'package:mpx_editor/src/video/video_edit_state.dart';
 import 'package:mpx_editor/src/video/video_ladder.dart';
+import 'package:mpx_editor/src/video/video_playback.dart';
 import 'package:mpx_editor/src/video/video_seeker.dart';
 import 'package:mpx_editor/src/video/video_strip.dart';
 import 'package:mpx_editor/src/video/video_track.dart';
@@ -73,7 +74,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _reported = _part;
     _state = ValueNotifier(_buildState());
     _applyLoop();
-    if (_isMuted) surface.setMuted(muted: true);
+    if (_isMuted) _applySound();
     _readStill();
     unawaited(_recall());
   }
@@ -227,7 +228,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _adopt(part);
     _reported = _part;
     _applyLoop();
-    surface.setMuted(muted: _isMuted);
+    _applySound();
     _readStill();
     _publish();
   }
@@ -245,9 +246,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   void toggleMute() {
     if (!_isIdle || !value.canMute) return;
     _isMuted = !_isMuted;
-    surface.setMuted(muted: _isMuted);
+    _applySound();
     _publish();
     _report();
+    if (_isMuted) _answer(VideoPlaybackEvent.muted);
   }
 
   /// Opens the quality steps, and returns whether it did. Where it did not,
@@ -402,7 +404,10 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
   /// Whether the video plays, or goes on once what holds it lets go: not when
   /// the user paused it.
   bool get isPlaying => switch (_phase) {
-    VideoEditPhase$Dragging() || VideoEditPhase$PickingCover() => _wasPlaying,
+    VideoEditPhase$Dragging(:final handle) => _playsAfter(_endOf(handle)),
+    VideoEditPhase$PickingCover() => _playsAfter(
+      VideoPlaybackEvent.coverClosed,
+    ),
     VideoEditPhase$Idle() ||
     VideoEditPhase$ChoosingQuality() => surface.state.value.playing,
   };
@@ -413,6 +418,59 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     if (!_isIdleOrChoosing) return;
     isPlaying ? surface.pause() : surface.play();
   }
+
+  VideoPlayback get _playback =>
+      limits.hasAvatarStart ? policy.avatarPlayback : policy.playback;
+
+  bool _isInTool = false;
+
+  /// What goes on around the video: it plays or stands as the policy's
+  /// [VideoEditPolicy.playback] says. The session and the surface of an editor
+  /// tell it; a host with tools of its own over the video does.
+  ///
+  /// A tool closes the quality steps, except where they are always at hand.
+  void happened(VideoPlaybackEvent event) {
+    if (_isDisposed) return;
+    switch (event) {
+      case VideoPlaybackEvent.toolEntered:
+        _isInTool = true;
+        if (!policy.keepsQualityOpen) closeQuality();
+        _applySound();
+      case VideoPlaybackEvent.toolLeft:
+        _isInTool = false;
+        _applySound();
+      case _:
+        break;
+    }
+    _answer(event);
+  }
+
+  void _applySound() => surface.setMuted(
+    muted: _isMuted || _isInTool && _playback.isSilentInTools,
+  );
+
+  void _answer(VideoPlaybackEvent event) {
+    final answer = _playback.answerTo(event);
+    if (answer == VideoPlaybackAnswer.restart) surface.seekTo(_start);
+    final plays = _playsAfter(event);
+    if (plays == surface.state.value.playing) return;
+    plays ? surface.play() : surface.pause();
+  }
+
+  bool _playsAfter(VideoPlaybackEvent event) =>
+      switch (_playback.answerTo(event)) {
+        VideoPlaybackAnswer.keep => surface.state.value.playing,
+        VideoPlaybackAnswer.play || VideoPlaybackAnswer.restart => true,
+        VideoPlaybackAnswer.resume => _wasPlaying,
+        VideoPlaybackAnswer.pause => false,
+      };
+
+  static VideoPlaybackEvent _endOf(VideoHandle handle) => switch (handle) {
+    VideoHandle.play => VideoPlaybackEvent.scrubbed,
+    VideoHandle.start ||
+    VideoHandle.end ||
+    VideoHandle.range => VideoPlaybackEvent.trimmed,
+  };
 
   // --- The timeline -----------------------------------------------------------
 
@@ -600,10 +658,11 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _publish();
   }
 
-  // Ends a drag: the last frame shows, the video goes on, and what changed is
-  // a step.
+  // Ends a drag: the last frame shows, the video goes on where it should, and
+  // what changed is a step.
   void _release({bool isSilent = false}) {
-    if (_phase is! VideoEditPhase$Dragging) return;
+    final phase = _phase;
+    if (phase is! VideoEditPhase$Dragging) return;
     _hold?.cancel();
     _pointer = null;
     _seeker.flush();
@@ -614,7 +673,7 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
       _zoomedStrip.clear();
     }
     _applyLoop();
-    if (_wasPlaying) surface.play();
+    _answer(_endOf(phase.handle));
     _publish();
     if (!isSilent) _report();
   }
@@ -672,13 +731,13 @@ final class VideoEditController implements ValueListenable<VideoEditState> {
     _report();
   }
 
-  // Lets the picker go, and the video goes on from where it opened.
+  // Lets the picker go, with the video where it was as it opened.
   void _endPicking() {
     if (_picker == null) return;
     _picker!.close();
     _picker = null;
     surface.seekTo(_returnTo);
-    if (_wasPlaying) surface.play();
+    _answer(VideoPlaybackEvent.coverClosed);
   }
 
   void _keepStillsInside() {

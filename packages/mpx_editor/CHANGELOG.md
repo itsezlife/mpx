@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A tool over the picture plays a video that stands, and it plays on after the
+  tool (Android), or plays what is kept from its start without a sound and
+  stands after it (iOS). In a window it plays as the editor opens.
+- `VideoPlayback`, `VideoEditPolicy.playback` and `avatarPlayback`: what the
+  video does at each `VideoPlaybackEvent`, a table per platform to change. Tell
+  one of your own tools with `VideoEditController.happened`.
+- On phones a video stands after a cut at an end and after the choice of a
+  cover. It played on if it did before.
 - One row of controls is gone before the next comes. The brushes and the look of
   a text lay over each other half way: in a window they now go down out of the
   bar and come up into it, 100 ms each, on phones one fades out before the other
