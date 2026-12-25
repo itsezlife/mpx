@@ -17,7 +17,13 @@ final class _Driver {
     VideoPart? part,
     this.isSlow = false,
     bool isQuiet = true,
-  }) : video = VideoDriver(policy: policy, duration: duration, part: part) {
+    FakeVideoEffectChain? effects,
+  }) : video = VideoDriver(
+         policy: policy,
+         duration: duration,
+         part: part,
+         effects: effects,
+       ) {
     preview = VideoQualityPreview(
       video: video.tools,
       path: '/clip.mp4',
@@ -332,8 +338,8 @@ void main() {
       };
 
       /// A minute that played as the steps were opened.
-      _Driver opened() {
-        final d = _Driver(policy: policy, isQuiet: false);
+      _Driver opened({FakeVideoEffectChain? effects}) {
+        final d = _Driver(policy: policy, isQuiet: false, effects: effects);
         d.video.tools.closeQuality();
         d.original
           ..seekTo(_s * 10)
@@ -404,7 +410,10 @@ void main() {
         final d = opened()..begin();
         expect(d.excerpts.made, hasLength(1));
         expect(d.range.duration, _ms * 160);
+        // Within the frame it stands on, which a player opens on.
+        expect(d.range.start, _s * 10 + _ms * 10);
         await d.makeStill();
+        expect(d.excerpt.position, Duration.zero, reason: 'without a seek');
         expect(d.isStillShown, isTrue);
         expect(waits(d), isFalse);
         expect(plays(d), isFalse);
@@ -419,6 +428,49 @@ void main() {
         expect(d.excerpts.held, hasLength(1));
         expect(d.open, hasLength(1));
         expect(plays(d), playsItself);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: the frame is made once the video that was paused tells '
+          'which it is', () async {
+        final d = opened(effects: FakeVideoEffectChain());
+        d.original
+          ..play()
+          ..advance(_ms * 40)
+          ..land()
+          ..holdsPicture = true
+          ..pause();
+        expect(d.original.standingAt.value, isNull);
+        d
+          ..begin()
+          ..begin()
+          ..pass(_ms * 100);
+        expect(d.excerpts.made, isEmpty);
+        expect(waits(d), isTrue);
+        d.original.land();
+        d.pass(_ms * 25);
+        expect(d.excerpts.made, hasLength(1));
+        final stands = d.original.standingAt.value!;
+        expect(d.range.start, stands + _ms * 10);
+        d.preview.dispose();
+        await d.expectNothingHeld();
+      });
+
+      test('$on: a video that never tells its frame is not waited for '
+          'long', () async {
+        final d = opened(effects: FakeVideoEffectChain());
+        d.original
+          ..play()
+          ..land()
+          ..holdsPicture = true
+          ..pause();
+        d
+          ..begin()
+          ..pass(_ms * 200);
+        expect(d.excerpts.made, isEmpty);
+        d.pass(_ms * 100);
+        expect(d.excerpts.made, hasLength(1));
         d.preview.dispose();
         await d.expectNothingHeld();
       });
@@ -482,6 +534,30 @@ void main() {
         d.preview.dispose();
         await d.expectNothingHeld();
       });
+
+      for (final stage in ['making', 'aiming', 'showing']) {
+        test('$on: moved past the range while $stage, it is seen from '
+            'there', () async {
+          final d = opened()..begin();
+          if (stage != 'making') await d.make();
+          if (stage == 'showing') d.pass(_ms * 200);
+          expect(_nameOf(d.preview.value), stage);
+          if (d.original.state.value.playing) d.video.tools.togglePlay();
+          d.original.seekTo(_s * 40);
+          if (stage == 'making') await d.make();
+          d.pass(_ms * 100);
+          await d.make();
+          d.pass(_ms * 200);
+          expect(d.isShowing, isTrue);
+          expect(d.range.start, lessThanOrEqualTo(_s * 40));
+          expect(d.range.end, greaterThan(_s * 40));
+          // What is given back goes a moment later.
+          await pumpEventQueue();
+          expect(d.excerpts.held, hasLength(1));
+          d.preview.dispose();
+          await d.expectNothingHeld();
+        });
+      }
 
       test('$on: a frame that cannot be made leaves the excerpt', () async {
         final d = opened()..begin();

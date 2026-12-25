@@ -62,7 +62,8 @@ import 'package:mpx_editor/src/video/video_seeker.dart';
 /// and drawn as [QualityPreviewPhase.still] until the excerpt is there. Told to
 /// play meanwhile, it waits for the excerpt and then plays. The excerpts that
 /// were made are kept until the steps are closed, so a step the user comes back
-/// to is not made again ([VideoEditPolicy.previewsStill]).
+/// to is not made again ([VideoEditPolicy.previewsStill]). Moved past the range
+/// as it stands, it begins anew from there.
 ///
 /// [VideoEditPolicy.previewLength] is the length of the range; without one the
 /// preview stays idle.
@@ -92,6 +93,9 @@ final class VideoQualityPreview
 
   /// The same while a video that stands waits for its picture.
   static const Duration _soon = Duration(milliseconds: 25);
+
+  /// The looks an original that was paused is given to come to stand.
+  static const int _settling = 10;
 
   /// How many frames are made for one to be seen.
   static const int _stillFrames = 4;
@@ -188,6 +192,12 @@ final class VideoQualityPreview
         edits.settings.videoStep != _video.value.quality.step) {
       return;
     }
+    if (_isComingToStand && _settled++ < _settling) {
+      _settle?.cancel();
+      _settle = _startTimer(_soon, () => begin(edits));
+      return;
+    }
+    _edits = edits;
     final range = _rangeFor(edits);
     if (_keepsToRange) _video.loopInside(range);
     _setPhase(QualityPreviewPhase$Making(range));
@@ -196,7 +206,9 @@ final class VideoQualityPreview
       unawaited(_watch(kept, range));
     } else if (_hasStill && range.duration > _stillLength * 2) {
       final at = _at;
-      final part = _rangeAt(at, _stillLength);
+      // From within the frame, which is its first then: a player opens on it
+      // and need not seek.
+      final part = _rangeAt(at + _frame * 3 ~/ 4, _stillLength);
       final still = _stillExcerpt = _excerpts.make(
         path,
         edits: edits,
@@ -219,6 +231,39 @@ final class VideoQualityPreview
       _make(edits, range);
     }
   }
+
+  // Whether the original was paused a moment ago, and does not know yet which
+  // frame that left in the picture: a few beside where it was told to.
+  bool get _isComingToStand {
+    final surface = _video.surface;
+    return _hasStill &&
+        surface.effects != null &&
+        surface.state.value is VideoSurfaceState$Ready &&
+        !surface.state.value.playing &&
+        surface.standingAt.value == null;
+  }
+
+  // The original is not where the excerpt is of. One that stands there is seen
+  // from there: the steps are open for that.
+  void _leave() {
+    final VideoTrim(:start, :end) = _video.value.range;
+    final at = _at;
+    if (_edits case final edits?
+        when _hasStill &&
+            !_video.surface.state.value.playing &&
+            at >= start - _frame &&
+            at <= end) {
+      _enter(const QualityPreviewPhase$Chosen());
+      begin(edits);
+    } else {
+      stop();
+    }
+  }
+
+  // What was begun last.
+  PreparationEdits? _edits;
+  Timer? _settle;
+  int _settled = 0;
 
   bool get _hasStill => _keepsToRange && _video.policy.previewsStill;
 
@@ -447,6 +492,8 @@ final class VideoQualityPreview
     _player = null;
     _excerpt = null;
     _making = null;
+    _settle?.cancel();
+    _settled = 0;
     _ticker?.cancel();
     _next?.cancel();
     // The original shows before its stand-in goes.
@@ -481,7 +528,7 @@ final class VideoQualityPreview
     }
     if (!identical(_excerpt, excerpt)) return;
     if (_hasStill && step != null) _kept[step] = excerpt;
-    if (_at < range.start || _at > range.end) return stop();
+    if (_at < range.start || _at > range.end) return _leave();
     final player = _player = _open(file);
     _setPhase(QualityPreviewPhase$Aiming(range, player.surface));
     _startup = Duration.zero;
@@ -618,7 +665,7 @@ final class VideoQualityPreview
     if (++_waited > _looksOf(_patience)) return stop();
     if (_hasFailed(excerpt)) return stop();
     if (_isOutside(range)) {
-      return _comesRound(range) ? _waitForOriginal(excerpt) : stop();
+      return _comesRound(range) ? _waitForOriginal(excerpt) : _leave();
     }
     final (at, seen) = (_at, _lastSeen);
     final playing = _video.surface.state.value.playing;
@@ -786,9 +833,8 @@ final class VideoQualityPreview
   }
 
   void _lookShowing(VideoTrim range, VideoSurface excerpt) {
-    if (_hasFailed(excerpt) || _isOutside(range) && !_comesRound(range)) {
-      return stop();
-    }
+    if (_hasFailed(excerpt)) return stop();
+    if (_isOutside(range) && !_comesRound(range)) return _leave();
     final playing = _video.surface.state.value.playing;
     final at = _at;
     final (last, wasPlaying) = (_last, _isForPlaying);

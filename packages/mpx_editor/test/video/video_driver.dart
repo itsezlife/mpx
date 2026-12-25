@@ -21,7 +21,12 @@ final class VideoDriver {
     ExportSettings settings = const ExportSettings(),
     EditorMemory? memory,
     bool isLaidOut = true,
-  }) : surface = FakeVideoSurface(size: size, duration: duration)..open() {
+    FakeVideoEffectChain? effects,
+  }) : surface = FakeVideoSurface(
+         size: size,
+         duration: duration,
+         effects: effects,
+       )..open() {
     tools = VideoEditController(
       surface: surface,
       source: SourceVideo(
