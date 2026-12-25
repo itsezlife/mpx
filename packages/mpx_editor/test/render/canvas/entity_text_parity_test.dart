@@ -67,6 +67,18 @@ void main() {
           style: style,
           align: EntityTextAlign.values[style.index % 3],
         ),
+      for (final style in EntityTextStyle.values)
+        for (final (index, says) in [
+          'ab\nlonger\nc',
+          'one\n\nthird line',
+          'typed\n',
+        ].indexed)
+          ParityCase(
+            name: 'lines $index',
+            text: says,
+            style: style,
+            align: EntityTextAlign.values[index],
+          ),
       ParityCase(
         name: 'turned',
         text: EntityTextParity.texts['mixed']!,

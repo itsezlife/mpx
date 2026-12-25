@@ -37,6 +37,14 @@ EntityTextPainter _laid(EditEntity$Text text) {
   return painter;
 }
 
+/// Keeps the frame that is drawn.
+final class _FrameCanvas extends Fake implements Canvas {
+  Path? frame;
+
+  @override
+  void drawPath(Path path, Paint paint) => frame = path;
+}
+
 InlinePicture _picture(int start, int end, String key) =>
     InlinePicture(start: start, end: end, content: HostContentKey(key));
 
@@ -136,6 +144,69 @@ void main() {
       expect(path.contains(const Offset(1, 79)), isFalse);
       expect(path.contains(const Offset(99, 39)), isTrue);
     });
+
+    for (final (says, lines) in [
+      ('aa', ['aa']),
+      ('aaaa\nb', ['aaaa', 'b']),
+      ('a\nbbbb\ncc', ['a', 'bbbb', 'cc']),
+      ('aaaa aaaa', ['aaaa', 'aaaa']),
+      ('אב\nגדהו\nז', ['אב', 'גדהו', 'ז']),
+      ('aa\n', ['aa', '']),
+      ('aa\n\nbbb', ['aa', '', 'bbb']),
+    ]) {
+      for (final align in EntityTextAlign.values) {
+        test('covers every line that has letters: $lines, ${align.name}', () {
+          final painter = _laid(_text(says, align: align, maxWidth: 700));
+          final drawn = _FrameCanvas();
+          painter.paintFrame(drawn);
+          final frame = drawn.frame!;
+          final width = painter.format.width;
+          final isLeft = switch (align) {
+            EntityTextAlign.center => null,
+            EntityTextAlign.start => painter.format.direction.index == 1,
+            EntityTextAlign.end => painter.format.direction.index == 0,
+          };
+          for (final (i, line) in lines.indexed) {
+            final wide = line.length * 90.0;
+            final left = switch (isLeft) {
+              null => (width - wide) / 2,
+              true => 0.0,
+              false => width - wide,
+            };
+            final middle = 90.0 * i + 45;
+            if (line.isEmpty) {
+              expect(frame.contains(Offset(width / 2, middle)), isFalse);
+              continue;
+            }
+            // A third of a letter beyond the line, and not more.
+            for (final x in [left - 29, left + wide / 2, left + wide + 29]) {
+              expect(
+                frame.contains(Offset(x, middle)),
+                isTrue,
+                reason: '$i $x',
+              );
+            }
+            for (final x in [left - 31, left + wide + 31]) {
+              expect(frame.contains(Offset(x, middle)), isFalse, reason: '$x');
+            }
+            // Nothing is seen between two lines.
+            if (i > 0 && lines[i - 1].isNotEmpty) {
+              final (from, to) = (lines[i - 1].length * 90.0, wide);
+              final narrow = from < to ? from : to;
+              final at = switch (isLeft) {
+                null => width / 2,
+                true => narrow / 2,
+                false => width - narrow / 2,
+              };
+              expect(frame.contains(Offset(at, 90.0 * i)), isTrue);
+            }
+          }
+          expect(painter.box.height, 90 * lines.length);
+          final bounds = frame.getBounds();
+          expect(painter.box.expandToInclude(bounds), painter.box);
+        });
+      }
+    }
 
     test('draws edges that nearly meet out to one', () {
       final path = EntityTextFrame.around(const [
