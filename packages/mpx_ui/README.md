@@ -194,7 +194,8 @@ access, a banner that asks again for Android 14's partial access, the
 denied and restricted states, an empty album, albums that could not be read,
 media not allowed; a host draws the states itself through
 `LibraryPicker.statusBuilder` and the banners through `bannerBuilder`, and
-puts its own press feedback on the controls through `press`), and the
+puts its own press feedback on the controls through `press`; `topInset` leaves
+room over the first row for a header floating over the grid), and the
 picker-mode viewer (`PickerViewer`): the fullscreen viewer over the album
 with a check through the same selection, a counter that shows the selected
 items, and a bottom slot the host fills (`viewerBottomBuilder`; with
