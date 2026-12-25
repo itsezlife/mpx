@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Breaking:** `PickerEditor.textLook` may be null, and is by default: a new
+  text has the size of the policy, smaller on desktops, and the colour the last
+  one had.
 - A hand on a video's timeline leaves the play button as it was: there over a
   paused video, away over one that plays. The button, a click on the picture and
   the keys for it do nothing until the hand is gone.

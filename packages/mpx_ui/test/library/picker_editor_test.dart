@@ -432,6 +432,23 @@ void main() {
     });
   });
 
+  testWidgets('a new text is as large as the page policy has it', (
+    tester,
+  ) async {
+    final size = photo.dimensions!;
+    for (final (policy, entities) in [
+      (EditPolicy.$Android, EntitiesPolicy.$Android),
+      (EditPolicy.$Desktop, EntitiesPolicy.$Desktop),
+    ]) {
+      final d = PickerEditorDriver();
+      expect(d.enter(policy: policy), isTrue);
+      await d.untilInTool(tester);
+      d.surface.session.entities.addText();
+      final text = d.surface.session.entities.selected! as EditEntity$Text;
+      expect(text.size, closeTo(entities.textSizesOn(size).first, 1e-5));
+    }
+  });
+
   group('the edited picture', () {
     test('has a key of its own, which reads back', () {
       final file = RecipeAssetId('edit-1.jpg');

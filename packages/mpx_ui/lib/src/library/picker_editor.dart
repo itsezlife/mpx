@@ -179,7 +179,7 @@ final class PickerEditor {
     this.slots = const EditSlots(),
     this.entityPicture,
     this.memory,
-    this.textLook = const EntityTextLook(),
+    this.textLook,
     this.onChanged,
     Map<MediaKey, EditResult> results = const {},
   }) : assert(
@@ -248,8 +248,9 @@ final class PickerEditor {
   /// Where the tools keep their last choices.
   final EditorMemory? memory;
 
-  /// How the next text looks.
-  final EntityTextLook textLook;
+  /// How the next text looks; when null, as the policy of the entities has it,
+  /// in the colour the last text had ([memory]).
+  final EntityTextLook? textLook;
 
   /// Told what came of an item; null when it is as it was again.
   final void Function(MediaKey key, EditResult? result)? onChanged;
