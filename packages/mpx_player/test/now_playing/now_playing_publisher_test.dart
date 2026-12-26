@@ -238,6 +238,34 @@ void main() {
     expect(shown().controls, {NowPlayingControl.playPause});
   });
 
+  for (final (name, length) in [
+    ('not known', null),
+    ('nothing', Duration.zero),
+  ]) {
+    test('a seek is not offered while the length is $name', () async {
+      publish(policy: NowPlayingPolicy.$Windows);
+      final item = PlaybackItem(
+        key: const PlaybackItemKey('here', 'stream'),
+        kind: SoundKind.music,
+        media: const MediaKey.remote('stream'),
+        mimeType: 'audio/mpeg',
+        duration: length,
+      );
+      player.play(item, startAt: seconds * 3);
+      await pumpEventQueue();
+      expect(shown().controls, contains(NowPlayingControl.playPause));
+      expect(shown().controls, isNot(contains(NowPlayingControl.seek)));
+      expect(surface.send(NowPlayingCommand.seekTo(seconds * 20)), isFalse);
+      expect(player.music.position, seconds * 3);
+
+      player.music.show(
+        PlaybackSlotState$Playing(item, duration: const Duration(minutes: 2)),
+      );
+      await pumpEventQueue();
+      expect(shown().controls, contains(NowPlayingControl.seek));
+    });
+  }
+
   test('opening is offered when the host has an answer', () async {
     publish(opens: false);
     player.play(song);

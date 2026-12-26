@@ -63,8 +63,8 @@ void main() {
       ),
       (
         NowPlayingControl.seek,
-        [true, true, true, false, true, true],
-        [true, false, true, false, true, true],
+        [true, true, true, true, true, true],
+        [true, false, true, true, true, true],
       ),
       (
         NowPlayingControl.skip,
@@ -139,6 +139,21 @@ void main() {
   test('V-34 a skip goes 15 s on macOS and 10 s in a browser', () {
     expect(NowPlayingPolicy.$MacOS.skipBy, const Duration(seconds: 15));
     expect(NowPlayingPolicy.$Web.skipBy, const Duration(seconds: 10));
+  });
+
+  test('a host takes the seek of Windows away', () {
+    const preset = NowPlayingPolicy.$Windows;
+    final own = preset.copyWith(
+      controls: preset.controls.map(
+        (kind, controls) =>
+            MapEntry(kind, controls.difference({NowPlayingControl.seek})),
+      ),
+    );
+    for (final kind in all) {
+      expect(preset.controls[kind], contains(NowPlayingControl.seek));
+      expect(own.controls[kind], isNot(contains(NowPlayingControl.seek)));
+      expect(own.controls[kind], contains(NowPlayingControl.playPause));
+    }
   });
 
   test('a preset with one part replaced is the preset otherwise', () {

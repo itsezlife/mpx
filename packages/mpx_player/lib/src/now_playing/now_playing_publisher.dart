@@ -217,6 +217,9 @@ final class NowPlayingPublisher {
           state.duration,
         ),
         NowPlayingControl.open => _onOpen != null,
+        // Without a length there is no place to ask for.
+        NowPlayingControl.seek =>
+          (state.duration ?? Duration.zero) > Duration.zero,
         _ => true,
       };
 

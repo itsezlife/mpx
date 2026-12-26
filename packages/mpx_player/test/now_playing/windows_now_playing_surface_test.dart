@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/mpx_player.dart';
@@ -113,6 +114,36 @@ void main() {
     expect((await panel.read())!.controls, {NowPlayingControl.playPause});
     surface.show(state());
     expect((await panel.read())!.controls, contains(NowPlayingControl.seek));
+  });
+
+  test('a position asked for moves the player and is read back', () async {
+    final player = FakeSharedPlayer();
+    final details = ValueNotifier(const NowPlayingDetails(title: 'A song'));
+    addTearDown(details.dispose);
+    final publisher = NowPlayingPublisher(
+      player: player,
+      surface: create(),
+      detailsOf: (_) => details,
+      policy: NowPlayingPolicy.$Windows,
+    );
+    addTearDown(publisher.dispose);
+    player
+      ..play(
+        const PlaybackItem(
+          key: PlaybackItemKey('here', 'song'),
+          kind: SoundKind.music,
+          media: MediaKey.remote('song'),
+          mimeType: 'audio/mpeg',
+          duration: Duration(minutes: 3),
+        ),
+      )
+      ..music.pause();
+    expect((await panel.read())!.controls, contains(NowPlayingControl.seek));
+
+    const asked = Duration(seconds: 100);
+    expect(await panel.press(const NowPlayingCommand.seekTo(asked)), isTrue);
+    expect((await panel.read())!.position, asked);
+    expect(player.music.position, asked);
   });
 
   group('a picture', () {

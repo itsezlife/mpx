@@ -119,6 +119,11 @@ LinuxNowPlayingSurface.open(
 );
 ```
 
+The position in the panel of Windows can be dragged, as on the other systems; a
+host that does not want it takes `NowPlayingControl.seek` out of
+`NowPlayingPolicy.$Windows`. On every system a seek is offered only while the
+item's length is known.
+
 Windows names the app by its executable. A click on the entry asks the host to
 open the item (`onOpen`), which brings its own window to the front.
 

@@ -263,7 +263,7 @@ the platform's surface: the Media3 session, Now Playing, SMTC, MPRIS, the
 Media Session API. Commands come back as the same commands a view sends.
 Which kinds publish, which commands exist and what keeps playing in the
 background are policy values per platform with capability flags (V-34,
-V-35; the preset of Windows has no seek). A pause from outside is mirrored into the
+V-35; the preset of Windows offers a seek, a deliberate deviation, below). A pause from outside is mirrored into the
 slot's wish.
 
 #### Built as
@@ -383,7 +383,7 @@ media key, Safari and Firefox.
 | Its thread | An entry has a thread of its own with a message loop and a window nobody sees, to which the system ties the controls. The app's threads never wait for the system, and it needs no window of the app's |
 | The entry | Title, performer, album, picture, playing or paused, length, position, speed, repeat, shuffle. Loading is told as paused; hidden is closed, cleared and disabled |
 | Commands | Play, pause, stop, previous, next are buttons with a flag. Position, repeat, shuffle and speed have none: the system offers each while somebody listens for it, so the listener comes and goes with the control. They are posted to a Dart port, so a press after a hot restart reaches nobody and breaks nothing |
-| Seek | The system has it (below). The preset leaves it off, a policy that lists it turns it on |
+| Seek | The system has it (below). The preset offers it, by the maintainer's decision of 2026-12-26; a host turns it off with `copyWith` |
 | Open | A click on the entry activates the hidden window; that is told as `open`. The host brings its own window to the front |
 | The picture | Bytes and files as a stream, an address by the system itself |
 | Awake | A power request for the app (execution) and one for the screen (display) |
@@ -395,6 +395,13 @@ desktop reference leaves its setters for position and rate empty. In CI another
 process reads our length, position and speed back from the system, sees a seek
 offered exactly while a state offers it, and a position it asks for arrives. What
 the panel of a Windows desktop draws of it is not seen.
+
+**The preset offers it: a deliberate deviation from the reference (the maintainer,
+2026-12-26).** The reference has no seek there because it left the setters empty,
+not because the system refuses one, and every other desktop preset has it. On every
+platform the publisher offers a seek only while the item's length is known. What is
+played once never comes this far: it plays on a player of its own, which no
+publisher shows.
 
 #### On Linux
 

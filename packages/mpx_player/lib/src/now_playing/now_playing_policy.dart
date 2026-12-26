@@ -101,10 +101,11 @@ final class NowPlayingPolicy {
 
   static const Set<NowPlayingControl> _windows = {
     ..._steps,
+    NowPlayingControl.seek,
     NowPlayingControl.open,
   };
 
-  /// The one of Windows: no seek, which the system does have.
+  /// The one of Windows. It has no command to skip by an amount.
   static const NowPlayingPolicy $Windows = NowPlayingPolicy(
     controls: {
       SoundKind.voiceMessage: _windows,
