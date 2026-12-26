@@ -14,6 +14,10 @@ environment:
   flutter: '>=3.38.0'
 
 dependencies:
+  # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
+  # dependencies go under dependencies.
+  code_assets: ^1.2.1
+  ffi: ^2.1.0
   # Edges fixed by ADR 0001; nothing else in the workspace.
   flutter:
     sdk: flutter
@@ -22,8 +26,11 @@ dependencies:
   # entry points never import it.
   flutter_test:
     sdk: flutter
+  hooks: ^2.0.2
+  meta: ^1.17.0
   mpx_core:
     path: ../mpx_core
+  native_toolchain_c: ^0.19.2
   http_bytes_cache:
     path: ../http_bytes_cache
 

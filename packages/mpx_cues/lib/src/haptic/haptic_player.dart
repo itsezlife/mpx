@@ -7,7 +7,7 @@ import 'package:mpx_cues/src/haptic/haptic_kind.dart';
 /// - Both calls return at once and never throw. Where a device has no
 ///   haptics, or its user turned them off, nothing happens.
 /// - A haptic files no claim with the `SoundArbiter`: it plays whatever the
-///   arbiter says to the sound beside it.
+///   arbiter says to the sound beside it. Only a `HapticPolicy` keeps it still.
 ///
 /// `HapticPlayerContract` (in `testing.dart`) holds every implementation to
 /// this.

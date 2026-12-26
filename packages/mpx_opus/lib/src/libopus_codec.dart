@@ -19,7 +19,7 @@ import 'package:mpx_opus/src/libopus_web_files.dart';
 /// stays with the page; when the browser cannot load it, a call fails with
 /// [OggOpusFailed.codec] and the next one tries again. [isAvailable] is false
 /// where the library was not built and in a browser without WASM.
-final class LibopusCodec implements OggOpusCodec {
+final class LibopusCodec implements OggOpusCodec, NativeSoundFiles {
   /// Creates the codec. [web] says where a web page gets it from.
   LibopusCodec({LibopusWebFiles web = const LibopusWebFiles()})
     : _files = $opusFiles(web);
@@ -44,6 +44,9 @@ final class LibopusCodec implements OggOpusCodec {
   @override
   Future<OggOpusDecoder> openDecoder(Uint8List file) async =>
       _library.openDecoder(file);
+
+  @override
+  NativeSoundFile openNative(Uint8List file) => _library.openNative(file);
 
   @override
   Future<AudioWaveform> waveformOf(

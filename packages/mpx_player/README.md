@@ -125,6 +125,12 @@ warm neighbours (`state.lease`).
   grids, slivers, pagers, nested lists); each item's decision is a
   `ValueListenable<FeedItemState>`
 
+## Licensing
+
+On iOS and macOS the package builds Sonic, a speech stretch under the Apache
+2.0 licence, unchanged. Its text is in this package's `LICENSE`, so Flutter's
+licence page shows it. `native/pcm/tool/vendor.sh` fetches the sources again.
+
 ## Docs
 
 - [Spec](../../docs/spec.md)

@@ -1,0 +1,27 @@
+name: mpx_cues_example
+description: Plays a sample and every haptic of mpx_cues, to hear and to feel them on a device.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  mpx_core:
+    path: ../../mpx_core
+  mpx_cues:
+    path: ..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/tick.wav

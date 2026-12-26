@@ -41,6 +41,16 @@ abstract interface class TakeSource {
   /// The camera, once it gives frames; null without one.
   RecordPicture? get picture;
 
+  /// What the camera can do and does; null without one.
+  RecordCamera? get camera;
+
+  /// Changes to the other camera while it records. Its [camera] tells how it
+  /// goes; nothing is thrown.
+  void switchCamera();
+
+  /// Turns the light on or off while it records.
+  void setFlash({required bool on});
+
   /// Stands still until [resume].
   Future<void> pause();
 

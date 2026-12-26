@@ -130,6 +130,9 @@ final class WebSampleOutput$JS implements SampleOutput<JSObject> {
   }
 
   @override
+  void release(JSObject sample) {}
+
+  @override
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;

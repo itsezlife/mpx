@@ -154,10 +154,31 @@ void main() {
             },
         ],
         unorderedEquals([
-          (SoundPlatform.android, 800, 59500, RecordAtLongest.send),
+          (SoundPlatform.android, 800, 59500, RecordAtLongest.preview),
           (SoundPlatform.ios, 1000, 59500, RecordAtLongest.preview),
           (SoundPlatform.desktop, 200, 60000, RecordAtLongest.preview),
           (SoundPlatform.web, 500, 60000, RecordAtLongest.preview),
+        ]),
+      );
+    });
+
+    test('the camera', () {
+      expect(
+        [
+          for (final platform in SoundPlatform.values)
+            switch (RoundRecordPolicy.of(platform)) {
+              RoundRecordPolicy(:final switchesCamera, :final lightsScreen) => (
+                platform,
+                switchesCamera,
+                lightsScreen,
+              ),
+            },
+        ],
+        unorderedEquals([
+          (SoundPlatform.android, true, true),
+          (SoundPlatform.ios, true, true),
+          (SoundPlatform.desktop, false, false),
+          (SoundPlatform.web, false, false),
         ]),
       );
     });
@@ -354,16 +375,183 @@ void main() {
           await rig.reach(state);
           rig.record(rig.limits.longest);
           await _Rig.settle();
-          final isSent = platform == SoundPlatform.android;
-          expect(rig.host.sender.sent, hasLength(isSent ? 1 : 0));
+          expect(rig.host.sender.sent, isEmpty);
+          expect(rig.phase, isA<RecordPhase$Preview>());
+        });
+
+        test(
+          'S-77 ${platform.name}: a host sends the longest, $state',
+          () async {
+            final policy = RecordSessionPolicy.of(platform);
+            rig = _Rig(
+              platform,
+              policy: policy.copyWith(
+                round: policy.round.copyWith(atLongest: RecordAtLongest.send),
+              ),
+            );
+            addTearDown(rig.dispose);
+            await rig.begin();
+            await rig.reach(state);
+            rig.record(rig.limits.longest);
+            await _Rig.settle();
+            expect(rig.host.sender.sent, hasLength(1));
+            expect(rig.phase, isA<RecordPhase$Idle>());
+          },
+        );
+      }
+
+      row('S-90d (V-12, R-45)', 'the longest is read in idle', () async {
+        expect(
+          rig.session.longestOf(RecordKind.round),
+          RoundRecordPolicy.of(platform).longest,
+        );
+        expect(
+          rig.session.longestOf(RecordKind.voice),
+          RecordSessionPolicy.of(platform).longest,
+        );
+      });
+
+      row('S-86 to S-89', 'what the camera can do, and does', () async {
+        await rig.reach('held');
+        RecordCamera camera() => rig.recording!.camera!;
+        if (!rig.isPhone) {
+          expect(camera(), const RecordCamera());
+          rig.session
+            ..switchCamera()
+            ..setFlash(on: true);
+          await _Rig.settle();
+          expect(camera(), const RecordCamera());
+          expect(rig.recorder.recordings.single.switches, 0);
+          return;
+        }
+        const front = RecordCamera(
+          canSwitch: true,
+          hasFlash: true,
+          lightsScreen: true,
+        );
+        expect(camera(), front);
+        rig.session.setFlash(on: true);
+        expect(camera(), front.copyWith(isFlashOn: true));
+
+        final moves = Completer<void>();
+        rig.recorder.switching = moves.future;
+        rig.session
+          ..switchCamera()
+          ..switchCamera();
+        await _Rig.settle();
+        expect(camera(), front.copyWith(isSwitching: true));
+        expect(rig.recording!.picture!.isStill, isTrue);
+        moves.complete();
+        await _Rig.settle();
+        // The recorder has no light for it.
+        expect(camera(), const RecordCamera(canSwitch: true));
+        expect(rig.recording!.picture!.isStill, isFalse);
+        expect(rig.recorder.recordings.single.switches, 1);
+        rig.session.setFlash(on: true);
+        expect(camera().isFlashOn, isFalse);
+      });
+
+      if (platform == SoundPlatform.android) {
+        row('S-86, S-89', 'a pause while the camera changes', () async {
+          await rig.reach('locked');
+          final moves = Completer<void>();
+          rig.recorder.switching = moves.future;
+          rig.session
+            ..switchCamera()
+            ..pause();
+          await _Rig.settle();
+          expect(rig.phase, isA<RecordPhase$Paused>());
+          moves.complete();
+          await _Rig.settle();
+          expect(rig.phase, isA<RecordPhase$Paused>());
+          expect(rig.recording!.camera, const RecordCamera(canSwitch: true));
+        });
+
+        row('S-86', 'a stop while the camera changes', () async {
+          await rig.reach('locked');
+          final moves = Completer<void>();
+          rig.recorder.switching = moves.future;
+          rig.session
+            ..switchCamera()
+            ..stopToPreview();
+          await _Rig.settle();
+          final before = rig.phase;
+          expect(before, isA<RecordPhase$Preview>());
+          moves.complete();
+          await _Rig.settle();
+          expect(rig.phase, before);
+        });
+
+        for (final state in ['paused', 'stopped']) {
+          row('S-89', 'the light is out when $state', () async {
+            await rig.reach('held');
+            rig.session.setFlash(on: true);
+            rig.phases.clear();
+            state == 'paused'
+                ? rig.session.pause()
+                : rig.session.stopToPreview();
+            await _Rig.settle();
+            final still = rig.phases.whereType<RecordPhase$Paused>();
+            expect(still, isNotEmpty);
+            for (final phase in still) {
+              expect(phase.recording.camera!.isFlashOn, isFalse);
+            }
+          });
+        }
+
+        row('S-90a', 'a device with one camera', () async {
+          rig.recorder.cameras = const {CameraFacing.front};
+          await rig.reach('held');
+          rig.session.switchCamera();
+          await _Rig.settle();
           expect(
-            rig.phase,
-            isSent ? isA<RecordPhase$Idle>() : isA<RecordPhase$Preview>(),
+            rig.recording!.camera,
+            const RecordCamera(hasFlash: true, lightsScreen: true),
           );
+        });
+
+        row('S-90b', 'a change that fails', () async {
+          await rig.reach('held');
+          final before = rig.recording!.camera;
+          rig.recorder.switching = Future<void>.delayed(
+            Duration.zero,
+            () => throw const CaptureFailed('camera'),
+          );
+          rig.session.switchCamera();
+          await _Rig.settle();
+          expect(rig.phase, isA<RecordPhase$RecordingHeld>());
+          expect(rig.recording!.camera, before);
+        });
+
+        test('a host turns the buttons of the camera off', () async {
+          const policy = RecordSessionPolicy.android;
+          rig = _Rig(
+            platform,
+            policy: policy.copyWith(
+              round: policy.round.copyWith(
+                switchesCamera: false,
+                lightsScreen: false,
+              ),
+            ),
+          );
+          addTearDown(rig.dispose);
+          await rig.begin();
+          await rig.reach('held');
+          expect(rig.recording!.camera, const RecordCamera());
         });
       }
 
-      row('S-77 (V-12, V-54)', 'the longest, and the host says no', () async {
+      test('S-77 ${platform.name}: the longest is to be sent, and the host '
+          'says no', () async {
+        final policy = RecordSessionPolicy.of(platform);
+        rig = _Rig(
+          platform,
+          policy: policy.copyWith(
+            round: policy.round.copyWith(atLongest: RecordAtLongest.send),
+          ),
+        );
+        addTearDown(rig.dispose);
+        await rig.begin();
         rig.host.sendAnswer = const RecordSendAnswer.no();
         await rig.reach('locked');
         rig.record(rig.limits.longest);

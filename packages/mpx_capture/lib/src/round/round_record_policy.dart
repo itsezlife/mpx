@@ -14,6 +14,8 @@ final class RoundRecordPolicy {
     this.atLongest = RecordAtLongest.preview,
     this.config = const RoundVideoConfig(),
     this.trim,
+    this.switchesCamera = true,
+    this.lightsScreen = true,
     this.offersGrowingOutput = false,
   });
 
@@ -25,11 +27,10 @@ final class RoundRecordPolicy {
     SoundPlatform.web => web,
   };
 
-  /// Android: one that is as long as it may be is sent.
+  /// Android.
   static const RoundRecordPolicy android = RoundRecordPolicy(
     shortest: Duration(milliseconds: 800),
     longest: Duration(milliseconds: 59500),
-    atLongest: RecordAtLongest.send,
     config: RoundVideoConfig(side: 480, videoBitrate: 1200000),
     trim: RecordTrimRules.android,
   );
@@ -47,6 +48,8 @@ final class RoundRecordPolicy {
     shortest: Duration(milliseconds: 200),
     longest: Duration(minutes: 1),
     config: RoundVideoConfig(side: 400, videoBitrate: 2000000),
+    switchesCamera: false,
+    lightsScreen: false,
   );
 
   /// The web.
@@ -54,6 +57,8 @@ final class RoundRecordPolicy {
     shortest: Duration(milliseconds: 500),
     longest: Duration(minutes: 1),
     config: RoundVideoConfig(side: 400, videoBitrate: 1200000),
+    switchesCamera: false,
+    lightsScreen: false,
   );
 
   /// A round shorter than this is dropped where it ends.
@@ -73,6 +78,13 @@ final class RoundRecordPolicy {
   /// `Transcoder` none is.
   final RecordTrimRules? trim;
 
+  /// Whether the camera can be changed while a round records.
+  final bool switchesCamera;
+
+  /// Whether the screen is the light of the front camera. The back one has none:
+  /// the recorder turns no torch on.
+  final bool lightsScreen;
+
   /// Whether the file is to be offered to the sender while it grows. Off in
   /// every preset, and without effect: no recorder writes a round that can be
   /// read before it is whole.
@@ -86,6 +98,8 @@ final class RoundRecordPolicy {
     RecordAtLongest? atLongest,
     RoundVideoConfig? config,
     ValueGetter<RecordTrimRules?>? trim,
+    bool? switchesCamera,
+    bool? lightsScreen,
     bool? offersGrowingOutput,
   }) => RoundRecordPolicy(
     shortest: shortest ?? this.shortest,
@@ -93,6 +107,8 @@ final class RoundRecordPolicy {
     atLongest: atLongest ?? this.atLongest,
     config: config ?? this.config,
     trim: trim == null ? this.trim : trim(),
+    switchesCamera: switchesCamera ?? this.switchesCamera,
+    lightsScreen: lightsScreen ?? this.lightsScreen,
     offersGrowingOutput: offersGrowingOutput ?? this.offersGrowingOutput,
   );
 }

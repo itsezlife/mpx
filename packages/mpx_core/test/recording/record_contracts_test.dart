@@ -61,6 +61,43 @@ void main() {
     });
   });
 
+  group('FakeRecordSession, a round', () {
+    RecordSessionContract.run((host) async {
+      final session = FakeRecordSession(
+        store: host.store,
+        sender: host.sender,
+        rules: host.rules,
+        plays: false,
+      )..switchKind('somebody', RecordKind.round);
+      await pumpEventQueue();
+      return RecordSessionHarness(
+        session: session,
+        record: session.record,
+        refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+      );
+    });
+
+    test('a test holds the change of the camera and says what comes', () async {
+      final session = FakeRecordSession(
+        holdsSwitch: true,
+        longest: const {RecordKind.round: Duration(minutes: 1)},
+      )..switchKind('owner', RecordKind.round);
+      addTearDown(session.dispose);
+      RecordCamera camera() =>
+          (session.phase.value as RecordPhase$RecordingHeld).recording.camera!;
+      expect(session.longestOf(RecordKind.round), const Duration(minutes: 1));
+      expect(session.longestOf(RecordKind.voice), isNull);
+      session.start('owner');
+      await pumpEventQueue();
+      session.switchCamera();
+      await pumpEventQueue();
+      expect(camera().isSwitching, isTrue);
+      const back = RecordCamera(canSwitch: true);
+      session.endSwitch(back);
+      expect(camera(), back);
+    });
+  });
+
   group('FakeRecordSession, dictation', () {
     RecordDictationContract.run((host) {
       final session = FakeRecordSession(

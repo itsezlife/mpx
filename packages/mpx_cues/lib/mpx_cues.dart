@@ -5,16 +5,20 @@
 /// goes on as the arbiter's table says. `PolicySamplePlayer` follows a
 /// `SamplePolicy` and works through `SampleHands`, the platform side;
 /// `PlatformSampleHands` gives this platform's. A
-/// `HapticPlayer` plays the closed set of `HapticKind`s and files no claim.
+/// `HapticPlayer` plays the closed set of `HapticKind`s and files no claim; a
+/// `HapticPolicy` says when it is still.
 ///
 /// Neither takes a switch: a host that has "Sounds" or "Haptics" in its
 /// settings gates its own calls.
 library;
 
+export 'src/apple/apple_haptic_player.dart';
 export 'src/diagnostics/cue_op.dart';
 export 'src/haptic/haptic_kind.dart';
 export 'src/haptic/haptic_player.dart';
+export 'src/haptic/haptic_policy.dart';
 export 'src/haptic/platform_haptic_player.dart';
+export 'src/haptic/policy_haptic_player.dart';
 export 'src/sample/decoded/decoded_sample_hands.dart';
 export 'src/sample/decoded/sample_output.dart';
 export 'src/sample/platform_sample_hands.dart';

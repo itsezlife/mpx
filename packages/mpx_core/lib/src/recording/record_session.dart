@@ -74,6 +74,9 @@ enum RecordLeave {
 ///   finishing every intent is, so a take is handed over once.
 /// - A refusal is the phase refused, then idle in the same turn. When going on
 ///   is refused nothing is lost: refused is followed by what it was before.
+/// - The camera of a round is changed and lit while it records, one change at a
+///   time. Its light is out after a change, a pause and the end. A change that
+///   fails leaves the camera and the recording as they were.
 /// - Pausing and going on append to one take; going on is always locked, and
 ///   at once. A pause or a stop while the microphone is still opening takes it
 ///   back.
@@ -114,6 +117,10 @@ abstract interface class RecordSession {
 
   /// The platform's answers for a skin.
   RecordSkinPolicy get skin;
+
+  /// How long a recording of [kind] may be, the same in every phase; null for
+  /// any length.
+  Duration? longestOf(RecordKind kind);
 
   /// Starts recording what idle's kind says, for [ownerKey]. [raised] when
   /// the phone at the ear started it. False when the session is not idle.
@@ -159,6 +166,14 @@ abstract interface class RecordSession {
   /// Makes [kind] the next recording's, in idle only, and remembers it for
   /// [ownerKey].
   void switchKind(Object ownerKey, RecordKind kind);
+
+  /// Changes a round that records to the other camera, where its `camera` says
+  /// that it can.
+  void switchCamera();
+
+  /// Turns the light of a round that records on or off, where its `camera` has
+  /// one.
+  void setFlash({required bool on});
 
   /// Keeps only [range] of the take in the preview; null keeps all of it.
   ///

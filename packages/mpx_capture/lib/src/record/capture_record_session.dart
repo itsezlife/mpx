@@ -125,6 +125,9 @@ final class CaptureRecordSession implements RecordSession {
   @override
   RecordSkinPolicy get skin => _policy.skin;
 
+  @override
+  Duration? longestOf(RecordKind kind) => _limits(kind).longest;
+
   void _go(RecordPhase phase, [RecordCue? cue]) {
     if (_disposed) return;
     final before = _heard;
@@ -299,6 +302,7 @@ final class CaptureRecordSession implements RecordSession {
           kind: kind,
           offersViewOnce: _rules.offersViewOnce(ownerKey, kind),
           picture: live.source.picture,
+          camera: live.source.camera,
         );
         if (_locks) live.transcript?.goLive();
         _go(
@@ -385,7 +389,7 @@ final class CaptureRecordSession implements RecordSession {
         ),
         RecordKind.round => _round!.start(
           outputPath: outputPath,
-          config: _policy.round.config,
+          policy: _policy.round,
           opensAfter: opensAfter,
         ),
       },
@@ -422,9 +426,20 @@ final class CaptureRecordSession implements RecordSession {
       case TakeStand.lost:
         _loseLive(live, _phase.value.ownerKey!);
       case TakeStand.still:
-        break;
+        // The camera may still have been changing.
+        if (_phase.value case RecordPhase$Paused(:final recording)) {
+          _go(RecordPhase.paused(_still(recording, live)));
+        }
     }
   }
+
+  /// [recording] as it stands still in [live].
+  static LiveRecording _still(LiveRecording recording, _Live live) =>
+      recording.copyWith(
+        level: 0,
+        picture: live.source.picture,
+        camera: live.source.camera,
+      );
 
   ({Duration shortest, Duration? longest, RecordAtLongest atLongest}) _limits(
     RecordKind kind,
@@ -436,7 +451,10 @@ final class CaptureRecordSession implements RecordSession {
     ),
     RecordKind.round => (
       shortest: _policy.round.shortest,
-      longest: _policy.round.longest,
+      // The recorder ends it there whatever the policy says.
+      longest: _policy.round.longest < _policy.round.config.maxDuration
+          ? _policy.round.longest
+          : _policy.round.config.maxDuration,
       atLongest: _policy.round.atLongest,
     ),
   };
@@ -449,6 +467,7 @@ final class CaptureRecordSession implements RecordSession {
       level: source.level,
       waveform: source.waveform,
       picture: source.picture,
+      camera: source.camera,
     );
     final isHeld = _phase.value is RecordPhase$RecordingHeld;
     switch (_phase.value) {
@@ -493,6 +512,19 @@ final class CaptureRecordSession implements RecordSession {
     }
   }
 
+  /// What records now; null while it stands still or is still starting.
+  TakeSource? get _recordingSource => switch (_phase.value) {
+    RecordPhase$RecordingHeld() ||
+    RecordPhase$RecordingLocked() when _live?.ending == null => _live?.source,
+    RecordPhase() => null,
+  };
+
+  @override
+  void switchCamera() => _recordingSource?.switchCamera();
+
+  @override
+  void setFlash({required bool on}) => _recordingSource?.setFlash(on: on);
+
   @override
   void lock() {
     switch (_phase.value) {
@@ -525,7 +557,7 @@ final class CaptureRecordSession implements RecordSession {
       if (live.ending != null || !live.hasStarted) return _end();
       _turn++;
       unawaited(live.source.pause());
-      _go(RecordPhase.paused(recording.copyWith(level: 0)), RecordCue.paused);
+      _go(RecordPhase.paused(_still(recording, live)), RecordCue.paused);
     }
   }
 
@@ -644,7 +676,7 @@ final class CaptureRecordSession implements RecordSession {
     if (live == null || recording == null || _dropsShort(recording)) return;
     final turn = ++_turn;
     final taking = _takeOf(turn, live, recording.ownerKey);
-    _go(RecordPhase.paused(recording.copyWith(level: 0)));
+    _go(RecordPhase.paused(_still(recording, live)));
     unawaited(() async {
       final take = await taking;
       if (take == null) return;

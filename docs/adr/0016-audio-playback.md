@@ -13,10 +13,9 @@ feeds the platform's system controls from the audible slot. None of it says
 "message".
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25). Provisional: nothing is built or measured, and it is final
-only after the playback milestone's first issue reports the PCM path heard
-(chat_scroll_view `.scratch/audio/issues/26`; see
-[Exit condition and fallback](#exit-condition-and-fallback-for-the-pcm-path))
+map, 2026-12-25). The PCM path is built and measured on macOS and on the iOS
+simulator and stays ([Measured](#measured)); the maintainer's verdict by ear at
+each speed is open
 **Relates to**: 0001 (amended), 0002 (ranged reads), 0004 (amended: seam
 changes, the pool as a client), 0012 (transfers), 0015 (the arbiter), 0017
 (the codec seam)
@@ -48,9 +47,30 @@ know which one plays.
 | Web | one long-lived `<audio>` element; the codec's WASM build where the browser cannot play Ogg/Opus | the same element | one `<video>` element |
 
 The PCM path decodes through the codec seam (ADR 0017), stretches speech
-with pitch kept and writes to one small output layer; on the desktop that
-layer is the arbiter's device layer (ADR 0015). It asks for no focus and no
-session.
+with pitch kept and writes to one small output layer. It asks for no focus and
+no session. By name:
+
+| Part | iOS, macOS | Windows, Linux |
+| --- | --- | --- |
+| Stretch | Sonic (Apache 2.0), vendored in `mpx_player` | the same |
+| Output | an audio unit of `mpx_player`'s own: RemoteIO on iOS, the default or a chosen device's output unit on macOS | the arbiter's device layer (miniaudio, ADR 0015), which pulls the same native player |
+| Home | `mpx_player/native/pcm`, compiled by its build hook for iOS and macOS alone | `mpx_core/native/device`, as built; `native/pcm` still needs its thread and queue calls there |
+
+The device layer's library is not used on iOS. Each time it opens a device it
+sets the audio session's preferred sample rate and buffer duration, with every
+session option turned off too, and on an interruption it stops the device and
+waits on the main thread. The session is the arbiter's (ADR 0015). It is also
+some 335 KB against 71 KB for the whole path here. macOS shares iOS's code,
+so the two are one engine, and the player knows when a sample leaves the
+device, which the layer does not tell.
+
+The native player reads through the functions of a codec (`NativeSoundFiles` in
+`mpx_core`), so neither Dart nor a busy interface is in the way of the sound.
+One thread reads and stretches up to 200 ms ahead; the device's thread takes
+without waiting. The output opens and stops on a queue of its own. One that
+does not run within three seconds is given up, told as a typed event, and does
+not sound later. A device that goes away is told, and the sound goes on in the
+default one; whether to pause there is the arbiter's decision.
 
 ### Seam changes
 
@@ -138,6 +158,55 @@ layer; binary size per platform.
 
 The measuring code stays as the milestone's first tests.
 
+#### Measured
+
+2026-12-26, a debug build with the native code optimised, output muted, while
+other work ran on the machine: an M-series Mac with macOS 26.6 and its iOS 26.4
+simulator. The input is the codec's own golden file, repeated. "First sound" and
+"last sound" are when the sample leaves the device by the system's own times.
+
+| Median (p95, worst), ms | macOS | iOS simulator |
+| --- | --- | --- |
+| Open and play: first sound | 46 (48, 384) | 34 (37, 192) |
+| Play with the output at rest: first sound | 43 (46, 65) | 32 (33, 34) |
+| Play with the output running: first sound | 32 (39, 39) | 18 (22, 23) |
+| Pause: last sound | 38 (43, 43) | 21 (27, 27) |
+| Seek while playing: first sound from there | 37 (39, 39) | 20 (23, 23) |
+| Of that, reading and stretching | 0.3 (0.4, 2.4) | 0.6 (1.5, 1.6) |
+| Change of speed: sound ready | 0.4 (0.5, 0.6) | 0.8 (1.9, 2.3) |
+| A lost device: silence | 97 (104, 104) | 21 (32, 32) |
+
+The worst first sound is the first of the process, when the system's sound
+service is reached.
+
+| A minute at each speed | macOS | iOS simulator |
+| --- | --- | --- |
+| Underruns at 1, 1.2, 1.5, 2 and 2.5 | 0 | 0 |
+| Position against the output's clock, at most | 0.04 ms | 0.01 ms |
+| Output's clock against the device's, at most | 1 ppm | 2 ppm |
+| Reading and stretching, of a core, 1 to 2.5 | 0.3 to 1.0 % | 0.7 to 1.6 % |
+| In the device's thread | 0.05 % | 0.06 % |
+| Underruns in 20 s at 2.5 with every core and the interface busy | 0 | 0 |
+
+- **Speed.** Lengths are right within one block and pitch within 1.5 Hz of 150
+  from 1.2 to 2.5; no jump between samples is larger than in the source. Levels
+  of a synthetic speech file are within 0.3 dB of a second stretch (FFmpeg's
+  `atempo`) at each speed. There is no reference recording to set it beside.
+- **Session.** On iOS the category, mode and mixing are the same before,
+  during and after a play; the arbiter turns the session off afterwards.
+- **Size**, one arm64 library, stripped: 71 KB for an iPhone, 55 KB for a Mac
+  (15 to 16 KB compressed); the stretch is 12 KB of it.
+- **The device layer** plays the same player on macOS with no underrun.
+
+| Exit condition | Verdict |
+| --- | --- |
+| No underruns | Held on both |
+| Device loss handled | Held: a real device taken away on macOS, a made-up loss on the simulator |
+| As clean as the reference at 1.2× to 2.5× | Held by measure; by ear open, the maintainer's |
+
+The fallback is not taken. The commands for the pass by ear are in
+`mpx_player/example/README.md`.
+
 ## Why
 
 - A PCM path over one codec gives the same voice at every speed on the four
@@ -174,25 +243,24 @@ The measuring code stays as the milestone's first tests.
 
 ## Unverified
 
-Nothing was built. Sizes and line counts in the research are estimates. The
-stretch's sound at 1.2× to 2.5× on Opus voice is unheard. The output
-layer's behaviour on device removal, a default-device change and Bluetooth
-is unverified on all three desktops, as is PipeWire through the PulseAudio
-client. Safari's autoplay rule is read from old posts; playback of an
+Not checked on a real iPhone: latency, the processor's load, Bluetooth, the
+receiver, a call's interruption, the silent switch, the background and a reset
+of the system's sound service. On a Mac a change of the default device and
+Bluetooth are not checked: that would have changed the maintainer's own
+settings. Capture through the device layer is not checked on a Mac, which would
+ask for the microphone. The stretch's sound is unheard. On Windows and Linux
+the PCM path is neither built nor measured, and PipeWire through the PulseAudio
+client is unverified. Safari's autoplay rule is read from old posts; playback of an
 element never attached to the document is unverified. The bytes cache's
 native reader is not built for Windows (voice is read whole there), and the
 web has no ranged resources.
 
 ## Open in implementation
 
-- The stretch and the output layer by name. The research's candidates are
-  Sonic (Apache 2.0) and miniaudio (public domain / MIT-0); the exit
-  condition above decides.
-- Where the PCM path's output layer lives on iOS and macOS (the tickets
-  place the device layer in `mpx_core` for the desktop only).
 - A decoder for AAC and the other formats on Windows and Linux; it may come
   with the video backend there.
-- Whether Android's speed path changes (the exit condition's hearing).
+- Whether Android's speed path changes. It stays on Media3 unless the pass by
+  ear shows a difference; nothing was measured on Android.
 - `PlayerPool.onSoundOwnerLeftScreen`'s fate once leaving the screen is a
   slot policy.
 

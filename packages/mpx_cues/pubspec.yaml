@@ -25,3 +25,13 @@ dependencies:
   # Edges fixed by ADR 0001: the core only.
   mpx_core:
     path: ../mpx_core
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: MpxCuesPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: MpxCuesPlugin
+        sharedDarwinSource: true

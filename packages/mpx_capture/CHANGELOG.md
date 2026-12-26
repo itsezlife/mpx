@@ -20,7 +20,8 @@
 - The session records round videos where it is given a `RoundTakeRecorder`: the
   round recorder under a claim of the sound arbiter. `RoundRecordPolicy` has the
   limits and the encoding of each platform. The phase carries the camera's
-  picture; a trimmed round is cut by the host's `Transcoder`. A finished round
+  picture and what its buttons may do (`switchesCamera`, `lightsScreen`; a back
+  camera has no light); a trimmed round is cut by the host's `Transcoder`. A finished round
   cannot be recorded on.
 - A take is heard in its preview, and a round seen, where the session is given a
   `RecordPreviewPlayer` over a `RecordPreviewEngine`. `RecordPreviewPolicy` says

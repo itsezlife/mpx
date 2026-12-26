@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/src/recording/record_camera.dart';
 import 'package:mpx_core/src/recording/record_picture.dart';
 import 'package:mpx_core/src/recording/record_playback.dart';
 import 'package:mpx_core/src/recording/record_trim_rules.dart';
@@ -102,6 +103,7 @@ final class LiveRecording {
     this.offersViewOnce = false,
     this.viewOnce = false,
     this.picture,
+    this.camera,
     this.transcript,
   });
 
@@ -129,6 +131,9 @@ final class LiveRecording {
   /// The camera of a round video, once it gives frames.
   final RecordPicture? picture;
 
+  /// What the camera of a round video can do and does; null for a voice.
+  final RecordCamera? camera;
+
   /// What was said so far, from the lock on; null when it is not written down.
   final SpokenText? transcript;
 
@@ -139,6 +144,7 @@ final class LiveRecording {
     List<int>? waveform,
     bool? viewOnce,
     RecordPicture? picture,
+    RecordCamera? camera,
     SpokenText? transcript,
   }) => LiveRecording(
     ownerKey: ownerKey,
@@ -149,6 +155,7 @@ final class LiveRecording {
     offersViewOnce: offersViewOnce,
     viewOnce: viewOnce ?? this.viewOnce,
     picture: picture ?? this.picture,
+    camera: camera ?? this.camera,
     transcript: transcript ?? this.transcript,
   );
 
@@ -163,6 +170,7 @@ final class LiveRecording {
       other.offersViewOnce == offersViewOnce &&
       other.viewOnce == viewOnce &&
       other.picture == picture &&
+      other.camera == camera &&
       other.transcript == transcript;
 
   @override
@@ -175,6 +183,7 @@ final class LiveRecording {
     offersViewOnce,
     viewOnce,
     picture,
+    camera,
     transcript,
   );
 

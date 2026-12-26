@@ -33,6 +33,30 @@ example app and its data from the phone when it is done.
 flutter test integration_test/sound_hands_test.dart -d <phone>
 ```
 
+## The PCM path
+
+`integration_test/pcm_path_test.dart` plays a voice file through the codec, the
+stretch and the system's output on iOS and macOS, and measures it: the time to
+the first and the last sound, seeks, a minute at each speed against the
+output's clock, underruns under load, a lost device. The output runs muted. The
+numbers are printed after `PCM`. A Mac needs no build of the app.
+
+```shell
+# Muted, on this Mac and on a simulator:
+flutter test test/pcm_path_test.dart
+flutter test integration_test/pcm_path_test.dart -d <simulator>
+# Heard: the file at 1, 1.2, 1.5, 2 and 2.5. Without PCM_VOICE, a drawn sound.
+flutter test --dart-define=PCM_BY_EAR=true \
+  --dart-define=PCM_VOICE=<path of an .ogg> test/pcm_path_test.dart
+flutter test --dart-define=PCM_BY_EAR=true \
+  --dart-define=PCM_VOICE=<path of an .ogg> \
+  integration_test/pcm_path_test.dart -d <simulator>
+# Written as WAV files into a folder that is there:
+flutter test --plain-name "written to files" \
+  --dart-define=PCM_RENDER=<folder> --dart-define=PCM_VOICE=<path of an .ogg> \
+  test/pcm_path_test.dart
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

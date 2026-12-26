@@ -13,6 +13,9 @@ abstract interface class OpusFiles {
   /// Opens a file.
   Future<OggOpusDecoder> openDecoder(Uint8List file);
 
+  /// Opens a file for native code to read.
+  NativeSoundFile openNative(Uint8List file);
+
   /// The waveform of [file], with [length] peaks.
   Future<AudioWaveform> waveformOf(Uint8List file, {required int length});
 

@@ -68,6 +68,9 @@ final class MixedSampleOutput implements SampleOutput<SoundSamples> {
   }
 
   @override
+  void release(SoundSamples sample) {}
+
+  @override
   Future<void> dispose() async {
     _isDisposed = true;
     for (final voice in [..._voices]) {

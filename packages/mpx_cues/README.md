@@ -4,9 +4,9 @@ Short interface sounds and haptics for Flutter apps. A sound is played under
 the sound arbiter of `mpx_core`, so a tick never stops the music or takes the
 session from a recording.
 
-> Early: samples play on Windows, Linux and the web (nobody has heard Windows
-> or Linux yet); Android, iOS and macOS have no platform side. The API may still
-> change before the first release.
+> Early: Android has no platform side yet, and nobody has heard Windows or
+> Linux or felt the haptics of an iPhone. The API may still change before the
+> first release.
 
 ## Install
 
@@ -30,10 +30,11 @@ import 'package:mpx_cues/mpx_cues.dart';
 
 const sent = SampleSource.asset('assets/sent.wav');
 
-// The platform side. Windows and Linux play into the output of the arbiter's
-// hands: `final desktopHands = DesktopSoundHands.open();`.
+// The platform side. iOS, macOS and the web need nothing; Windows and Linux
+// play into the output of the arbiter's hands:
+// `final desktopHands = DesktopSoundHands.open();`.
 final hands = PlatformSampleHands.forPlatform(layer: desktopHands?.layer)!;
-final haptics = PlatformHapticPlayer.forPlatform()!;
+final haptics = PlatformHapticPlayer.forPlatform(arbiter: arbiter)!;
 
 final samples = PolicySamplePlayer(
   arbiter: arbiter, // the app's one SoundArbiter
@@ -61,13 +62,21 @@ preview.stop(); // another row was tapped
   and what the ringer silences is the `SamplePolicy`. Both are plain values
   with a preset per platform.
 - Samples are opened again after the platform's sound service was lost.
+- iOS and macOS: what the system reads, on players made ready ahead. The app's
+  audio session is never touched: at rest the arbiter's resting state lets a
+  sample sound, beside other apps.
 - Windows and Linux: WAV, MP3 and FLAC, and Ogg/Opus where a codec is given,
   mixed into the one output everything else of the app plays through.
 - Web: what the browser reads, on one `AudioContext` that wakes with the first
   touch of the page. Before it a sample is silent. A file is a `blob:` URL there.
 - Another output takes one class: `DecodedSampleHands` reads the files and works
   through a `SampleOutput`.
-- Eleven haptic kinds, which play whatever the arbiter says to the sound.
+- Eleven haptic kinds, which play whatever the arbiter says to the sound. On iOS
+  they are the system's own; `AppleHapticPlayer(figureOf:)` gives a kind another
+  figure.
+- On iOS no haptic plays while the microphone records, a value of `HapticPolicy`.
+  The system says the same of the session of a recording, so a host that turns
+  the value off needs a session that allows them as well.
 - No on and off switch: an app gates its own calls.
 - `testing.dart` has a fake and a contract suite for each seam.
 
