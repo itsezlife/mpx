@@ -35,6 +35,10 @@ import 'pool/player_pool_test.dart' as player_pool_test;
 import 'pool/pool_sound_test.dart' as pool_sound_test;
 import 'record/player_record_preview_engine_test.dart'
     as player_record_preview_engine_test;
+import 'shared/playback_queue_policy_test.dart' as playback_queue_policy_test;
+import 'shared/playback_queue_source_contract_test.dart'
+    as playback_queue_source_contract_test;
+import 'shared/playback_source_queue_test.dart' as playback_source_queue_test;
 import 'shared/shared_player_arbiter_test.dart' as shared_player_arbiter_test;
 import 'shared/shared_player_contract_test.dart' as shared_player_contract_test;
 import 'shared/shared_player_policy_test.dart' as shared_player_policy_test;
@@ -75,6 +79,12 @@ void main() {
     'player_record_preview_engine_test',
     player_record_preview_engine_test.main,
   );
+  group('playback_queue_policy_test', playback_queue_policy_test.main);
+  group(
+    'playback_queue_source_contract_test',
+    playback_queue_source_contract_test.main,
+  );
+  group('playback_source_queue_test', playback_source_queue_test.main);
   group('shared_player_arbiter_test', shared_player_arbiter_test.main);
   group('shared_player_contract_test', shared_player_contract_test.main);
   group('shared_player_policy_test', shared_player_policy_test.main);

@@ -9,7 +9,7 @@ import 'package:mpx_player/src/shared/shared_player_policy.dart';
 /// The one player of an app's voices, round videos and music.
 ///
 /// It has two slots on every platform, [voice] and [music], each with an item,
-/// a queue, a speed and what it repeats. What one does to the other is the
+/// a queue, a speed, an order and what it repeats. What one does to the other is the
 /// sound arbiter's to say; where platforms differ in the rest is a value of
 /// [policy].
 ///
@@ -85,6 +85,10 @@ abstract interface class PlaybackSlot {
   /// none.
   ValueListenable<PlayerState?> get picture;
 
+  /// The queue its item plays from, for a list of what is next; null while it
+  /// has none.
+  ValueListenable<PlaybackQueue?> get queue;
+
   /// Plays its item on, or tries a failed one again.
   void play();
 
@@ -112,7 +116,10 @@ abstract interface class PlaybackSlot {
   /// Sets what it repeats.
   void setRepeat(PlaybackRepeat repeat);
 
-  /// Goes on to the next item of its queue.
+  /// Goes through this queue and the coming ones in [order].
+  void setOrder(PlaybackOrder order);
+
+  /// Goes on to the next item of its queue, or as soon as the queue has it.
   void next();
 
   /// Goes back to the one before.

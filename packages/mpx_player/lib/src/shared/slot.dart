@@ -13,10 +13,15 @@ final class _Slot implements PlaybackSlot {
   );
   final ValueNotifier<PlayerState?> _picture = ValueNotifier(null);
   _Playback? _now;
-  PlaybackQueue? _queue;
+  final ValueNotifier<PlaybackQueue?> _shownQueue = ValueNotifier(null);
+
+  /// Why the queue was asked for an item it is still fetching; null while
+  /// nothing is waited for.
+  PlaybackStep? _awaited;
   double _speed = 1;
   double? _scan;
   PlaybackRepeat _repeat = PlaybackRepeat.off;
+  PlaybackOrder _order = PlaybackOrder.normal;
 
   @override
   ValueListenable<PlaybackSlotState> get state => _state;
@@ -34,7 +39,10 @@ final class _Slot implements PlaybackSlot {
   void _play(PlaybackItem item, {PlaybackQueue? queue, Duration? startAt}) {
     final now = _now;
     if (now != null && now.item.key == item.key) {
-      if (queue != null) _setQueue(queue);
+      if (queue != null) {
+        _setQueue(queue);
+        _tellQueue();
+      }
       if (startAt != null) seekTo(startAt);
       return play();
     }
@@ -60,13 +68,21 @@ final class _Slot implements PlaybackSlot {
 
   @override
   void pause() {
+    _awaited = null;
     _now?.pause();
     _show();
   }
 
   @override
   void seekTo(Duration position) {
-    _now?.seekTo(position.isNegative ? Duration.zero : position);
+    final now = _now;
+    now?.seekTo(position.isNegative ? Duration.zero : position);
+    final wasEnded = _awaited == PlaybackStep.ended;
+    _awaited = null;
+    if (wasEnded) {
+      now?.claim?.sound();
+      now?._sound();
+    }
     _show();
   }
 
@@ -94,8 +110,21 @@ final class _Slot implements PlaybackSlot {
   }
 
   @override
+  ValueListenable<PlaybackQueue?> get queue => _shownQueue;
+
+  PlaybackQueue? get _queue => _shownQueue.value;
+
+  @override
   void setRepeat(PlaybackRepeat repeat) {
     _repeat = repeat;
+    _tellQueue();
+    _show();
+  }
+
+  @override
+  void setOrder(PlaybackOrder order) {
+    _order = order;
+    _tellQueue();
     _show();
   }
 
@@ -137,8 +166,10 @@ final class _Slot implements PlaybackSlot {
     }
     next.claim?.owner = next;
     _scan = null;
+    _awaited = null;
     _now = next;
     if (queue != null) _setQueue(queue);
+    _tellQueue();
     before?.end(_policy.fades.of(before.item.kind).stop);
     next.open();
     return true;
@@ -147,7 +178,8 @@ final class _Slot implements PlaybackSlot {
   void _step(PlaybackStep step) {
     final now = _now;
     if (now == null) return;
-    final next = _neighbour(step);
+    final (next, isAwaited) = _lookFor(step);
+    _awaited = isAwaited ? step : null;
     if (next == null) return;
     if (next.key != now.item.key) {
       _start(next);
@@ -161,8 +193,11 @@ final class _Slot implements PlaybackSlot {
 
   /// The item of [now] reached its end.
   void _ended(_Playback now) {
-    final next = _neighbour(PlaybackStep.ended);
-    if (next == null) {
+    final (next, isAwaited) = _lookFor(PlaybackStep.ended);
+    if (isAwaited) {
+      _awaited = PlaybackStep.ended;
+      now.claim?.fallSilent();
+    } else if (next == null) {
       switch (_policy.atQueueEndOf(kind)) {
         case PlaybackQueueEnd.leaves:
           return _leave();
@@ -177,34 +212,56 @@ final class _Slot implements PlaybackSlot {
     _show();
   }
 
-  // The nearest item in the direction of [step] that something here plays.
-  PlaybackItem? _neighbour(PlaybackStep step) {
+  /// The nearest item in the direction of [step] that something here plays,
+  /// and whether the queue is still fetching what may be one.
+  (PlaybackItem?, bool isAwaited) _lookFor(PlaybackStep step) {
     final now = _now;
     final queue = _queue;
-    if (now == null || queue == null) return null;
-    final move = PlaybackMove(step, repeat: _repeat, position: now.position);
+    if (now == null || queue == null) return (null, false);
+    final move = PlaybackMove(
+      step,
+      order: _order,
+      repeat: _repeat,
+      position: now.position,
+    );
     final passed = <PlaybackItemKey>{};
-    var item = queue.neighbour(now.item.key, move);
-    while (item != null && !_player.canPlay(item)) {
-      if (!passed.add(item.key)) return null;
-      item = queue.neighbour(item.key, move);
+    var from = now.item.key;
+    while (true) {
+      final item = queue.neighbour(from, move);
+      if (item == null) return (null, queue.awaits(from, move));
+      if (_player.canPlay(item)) return (item, false);
+      if (!passed.add(item.key)) return (null, false);
+      from = item.key;
     }
-    return item;
+  }
+
+  bool _leads(PlaybackStep step) {
+    final (item, isAwaited) = _lookFor(step);
+    return item != null || isAwaited;
   }
 
   void _setQueue(PlaybackQueue? queue) {
     if (identical(queue, _queue)) return;
     _queue?.removeListener(_queueChanged);
-    _queue = queue?..addListener(_queueChanged);
+    _shownQueue.value = queue?..addListener(_queueChanged);
+  }
+
+  void _tellQueue() {
+    final now = _now;
+    if (now != null) _queue?.follow(now.item, order: _order, repeat: _repeat);
   }
 
   void _queueChanged() {
     final now = _now;
     if (now == null) return;
-    if (_queue!.contains(now.item.key)) {
-      _show();
-    } else {
-      _leave();
+    if (!_queue!.contains(now.item.key)) return _leave();
+    switch (_awaited) {
+      case null:
+        _show();
+      case PlaybackStep.ended:
+        _ended(now);
+      case final step:
+        _step(step);
     }
   }
 
@@ -214,6 +271,7 @@ final class _Slot implements PlaybackSlot {
     if (now == null) return;
     _now = null;
     _scan = null;
+    _awaited = null;
     _setQueue(null);
     now.end(fade ?? _policy.fades.of(now.item.kind).stop);
     _show();
@@ -226,7 +284,8 @@ final class _Slot implements PlaybackSlot {
     final before = _state.value;
     final now = _now;
     final next =
-        now?.state ?? PlaybackSlotState$Empty(speed: _speed, repeat: _repeat);
+        now?.state ??
+        PlaybackSlotState$Empty(speed: _speed, repeat: _repeat, order: _order);
     _picture.value = now?.picture;
     if (next == before) return;
     if (next is PlaybackSlotState$Playing) _player._refusal.value = null;
@@ -346,11 +405,12 @@ final class _Playback {
   PlaybackSlotState get state {
     final speed = slot._speed;
     final repeat = slot._repeat;
+    final order = slot._order;
     final position = this.position;
     final duration = _engineState?.duration ?? item.duration;
     final buffered = _engineState?.buffered ?? const <PlayerTimeRange>[];
-    final hasNext = slot._neighbour(PlaybackStep.next) != null;
-    final hasPrevious = slot._neighbour(PlaybackStep.previous) != null;
+    final hasNext = slot._leads(PlaybackStep.next);
+    final hasPrevious = slot._leads(PlaybackStep.previous);
     if (failure case (final problem, final error)) {
       return PlaybackSlotState$Failed(
         item,
@@ -358,6 +418,7 @@ final class _Playback {
         error: error,
         speed: speed,
         repeat: repeat,
+        order: order,
         position: position,
         duration: duration,
         hasNext: hasNext,
@@ -370,6 +431,7 @@ final class _Playback {
         comesBack: _comesBack,
         speed: speed,
         repeat: repeat,
+        order: order,
         position: position,
         duration: duration,
         buffered: buffered,
@@ -384,6 +446,7 @@ final class _Playback {
             item,
             speed: speed,
             repeat: repeat,
+            order: order,
             position: position,
             duration: duration,
             buffered: buffered,
@@ -394,6 +457,7 @@ final class _Playback {
             item,
             speed: speed,
             repeat: repeat,
+            order: order,
             position: position,
             duration: duration,
             buffered: buffered,
@@ -731,6 +795,8 @@ final class _Playback {
     final engine = _engine ?? _makeEngine();
     claim.handle.outputId = engine.soundOutput;
     if (_isHeld || !claim.maySound) return;
+    // Playing one that ended would start it over.
+    if (slot._awaited == PlaybackStep.ended) return;
     final fadesOut = _pausing != null;
     _pausing?.cancel();
     _pausing = null;

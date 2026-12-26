@@ -69,7 +69,15 @@ final class SharedPlayerBench {
     String id, {
     String owner = 'chat',
     bool needsWhole = false,
-  }) => _item(id, SoundKind.voiceMessage, 'audio/ogg', owner, needsWhole);
+    bool isListened = false,
+  }) => _item(
+    id,
+    SoundKind.voiceMessage,
+    'audio/ogg',
+    owner,
+    needsWhole,
+    isListened: isListened,
+  );
 
   static PlaybackItem roundItem(String id, {String owner = 'chat'}) =>
       _item(id, SoundKind.roundMessage, 'video/mp4', owner, false);
@@ -82,13 +90,15 @@ final class SharedPlayerBench {
     SoundKind kind,
     String mimeType,
     String owner,
-    bool needsWhole,
-  ) => PlaybackItem(
+    bool needsWhole, {
+    bool isListened = false,
+  }) => PlaybackItem(
     key: PlaybackItemKey(owner, id),
     kind: kind,
     media: MediaKey.remote(id),
     mimeType: mimeType,
     needsWhole: needsWhole,
+    isListened: isListened,
   );
 
   PlaybackSlotState get voice => player.voice.state.value;

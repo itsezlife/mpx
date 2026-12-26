@@ -161,11 +161,17 @@ final class FakePlaybackSlot implements PlaybackSlot {
   @override
   final ValueNotifier<PlayerState?> picture = ValueNotifier(null);
 
-  PlaybackQueue? _queue;
+  /// The queue shown; a test may set it.
+  @override
+  final ValueNotifier<PlaybackQueue?> queue = ValueNotifier(null);
+
+  PlaybackQueue? get _queue => queue.value;
   Duration _position = Duration.zero;
   double? _rate;
   double _speed = 1;
   PlaybackRepeat _repeat = PlaybackRepeat.off;
+  PlaybackOrder _order = PlaybackOrder.normal;
+  PlaybackStep? _awaited;
 
   @override
   ValueListenable<PlaybackSlotState> get state => _state;
@@ -184,6 +190,7 @@ final class FakePlaybackSlot implements PlaybackSlot {
     if (state is PlaybackSlotState$Holding) _position = state.position;
     _speed = state.speed;
     _repeat = state.repeat;
+    _order = state.order;
     _state.value = state;
     _player._changed();
   }
@@ -195,21 +202,40 @@ final class FakePlaybackSlot implements PlaybackSlot {
     final isSame = _state.value.item == item;
     if (queue != null || !isSame) _setQueue(queue ?? PlaybackList([item]));
     if (startAt != null || !isSame) _position = startAt ?? Duration.zero;
+    _awaited = null;
     _hold(item, isOn: true);
+    if (queue != null || !isSame) _tellQueue();
+  }
+
+  PlaybackMove _move(PlaybackStep step) =>
+      PlaybackMove(step, order: _order, repeat: _repeat, position: _position);
+
+  void _tellQueue() {
+    if (_state.value.item case final item?) {
+      _queue?.follow(item, order: _order, repeat: _repeat);
+    }
   }
 
   void _hold(PlaybackItem item, {required bool isOn}) {
-    bool leads(PlaybackStep step) =>
-        _queue?.neighbour(item.key, PlaybackMove(step, repeat: _repeat)) !=
-        null;
-    final create = isOn
-        ? PlaybackSlotState$Playing.new
-        : PlaybackSlotState$Paused.new;
+    bool leads(PlaybackStep step) {
+      final queue = _queue;
+      if (queue == null) return false;
+      final move = _move(step);
+      return queue.neighbour(item.key, move) != null ||
+          queue.awaits(item.key, move);
+    }
+
+    final create = switch (isOn) {
+      true when _awaited == PlaybackStep.ended => PlaybackSlotState$Loading.new,
+      true => PlaybackSlotState$Playing.new,
+      false => PlaybackSlotState$Paused.new,
+    };
     show(
       create(
         item,
         speed: _speed,
         repeat: _repeat,
+        order: _order,
         position: _position,
         duration: item.duration,
         hasNext: leads(PlaybackStep.next),
@@ -225,26 +251,28 @@ final class FakePlaybackSlot implements PlaybackSlot {
 
   void _setQueue(PlaybackQueue? queue) {
     _queue?.removeListener(_queueChanged);
-    _queue = queue?..addListener(_queueChanged);
+    this.queue.value = queue?..addListener(_queueChanged);
   }
 
   void _queueChanged() {
     final item = _state.value.item;
     if (item == null) return;
-    _queue!.contains(item.key) ? _again() : close();
+    if (!_queue!.contains(item.key)) return close();
+    _awaited == null ? _again() : _step(_awaited!);
   }
 
   void _step(PlaybackStep step) {
-    final state = _state.value;
-    final item = state.item;
+    final item = _state.value.item;
     if (item == null) return;
-    final next = _queue?.neighbour(
-      item.key,
-      PlaybackMove(step, repeat: _repeat, position: _position),
-    );
+    final next = _queue?.neighbour(item.key, _move(step));
+    _awaited = null;
     if (next != null) {
       _position = Duration.zero;
       _hold(next, isOn: true);
+      _tellQueue();
+    } else if (_queue?.awaits(item.key, _move(step)) ?? false) {
+      _awaited = step;
+      _again();
     } else if (step == PlaybackStep.ended) {
       switch (_player.policy.atQueueEndOf(kind)) {
         case PlaybackQueueEnd.leaves:
@@ -260,12 +288,16 @@ final class FakePlaybackSlot implements PlaybackSlot {
   void play() => _again(isOn: true);
 
   @override
-  void pause() => _again(isOn: false);
+  void pause() {
+    _awaited = null;
+    _again(isOn: false);
+  }
 
   @override
   void seekTo(Duration position) {
     if (_state.value.item == null) return;
     _position = position.isNegative ? Duration.zero : position;
+    _awaited = null;
     _again();
   }
 
@@ -289,12 +321,26 @@ final class FakePlaybackSlot implements PlaybackSlot {
   @override
   void setRepeat(PlaybackRepeat repeat) {
     _repeat = repeat;
+    _tellQueue();
     _settingChanged();
   }
 
   void _settingChanged() => _state.value.item == null
-      ? show(PlaybackSlotState$Empty(speed: _speed, repeat: _repeat))
+      ? show(
+          PlaybackSlotState$Empty(
+            speed: _speed,
+            repeat: _repeat,
+            order: _order,
+          ),
+        )
       : _again();
+
+  @override
+  void setOrder(PlaybackOrder order) {
+    _order = order;
+    _tellQueue();
+    _settingChanged();
+  }
 
   @override
   void next() => _step(PlaybackStep.next);
@@ -304,9 +350,12 @@ final class FakePlaybackSlot implements PlaybackSlot {
 
   @override
   void close() {
+    _awaited = null;
     _setQueue(null);
     _position = Duration.zero;
     _rate = null;
-    show(PlaybackSlotState$Empty(speed: _speed, repeat: _repeat));
+    show(
+      PlaybackSlotState$Empty(speed: _speed, repeat: _repeat, order: _order),
+    );
   }
 }

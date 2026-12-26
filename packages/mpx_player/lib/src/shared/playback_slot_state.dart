@@ -49,13 +49,20 @@ final class PlaybackRefusal {
 /// All but the first are a [PlaybackSlotState$Holding].
 @immutable
 sealed class PlaybackSlotState {
-  const PlaybackSlotState({this.speed = 1, this.repeat = PlaybackRepeat.off});
+  const PlaybackSlotState({
+    this.speed = 1,
+    this.repeat = PlaybackRepeat.off,
+    this.order = PlaybackOrder.normal,
+  });
 
   /// How fast the slot plays, 1 being as recorded; a scan does not show.
   final double speed;
 
   /// What the slot repeats.
   final PlaybackRepeat repeat;
+
+  /// The order the slot goes through its queue in.
+  final PlaybackOrder order;
 
   /// The slot's item, or null.
   PlaybackItem? get item => null;
@@ -67,7 +74,7 @@ sealed class PlaybackSlotState {
     _ => false,
   };
 
-  List<Object?> get _parts => [speed, repeat];
+  List<Object?> get _parts => [speed, repeat, order];
 
   @override
   bool operator ==(Object other) =>
@@ -93,7 +100,7 @@ sealed class PlaybackSlotState {
 /// The slot has no item.
 final class PlaybackSlotState$Empty extends PlaybackSlotState {
   /// Creates the state.
-  const PlaybackSlotState$Empty({super.speed, super.repeat});
+  const PlaybackSlotState$Empty({super.speed, super.repeat, super.order});
 }
 
 /// The slot has an [item].
@@ -102,6 +109,7 @@ sealed class PlaybackSlotState$Holding extends PlaybackSlotState {
     this.item, {
     super.speed,
     super.repeat,
+    super.order,
     this.position = Duration.zero,
     this.duration,
     this.buffered = const [],
@@ -148,6 +156,7 @@ final class PlaybackSlotState$Loading extends PlaybackSlotState$Holding {
     super.item, {
     super.speed,
     super.repeat,
+    super.order,
     super.position,
     super.duration,
     super.buffered,
@@ -163,6 +172,7 @@ final class PlaybackSlotState$Playing extends PlaybackSlotState$Holding {
     super.item, {
     super.speed,
     super.repeat,
+    super.order,
     super.position,
     super.duration,
     super.buffered,
@@ -178,6 +188,7 @@ final class PlaybackSlotState$Paused extends PlaybackSlotState$Holding {
     super.item, {
     super.speed,
     super.repeat,
+    super.order,
     super.position,
     super.duration,
     super.buffered,
@@ -202,6 +213,7 @@ final class PlaybackSlotState$Failed extends PlaybackSlotState$Holding {
     this.error,
     super.speed,
     super.repeat,
+    super.order,
     super.position,
     super.duration,
     super.hasNext,
