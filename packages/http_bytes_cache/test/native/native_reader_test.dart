@@ -194,6 +194,25 @@ void main() {
       expect(await readElsewhere(0, 10), -2);
     });
 
+    test('a failed fetch nothing waits for is told to every publication of '
+        'its key', () async {
+      final missing = Uri.parse('http://127.0.0.1:1/unreachable');
+      final publications = [await publish(missing), await publish(missing)];
+      final told = [
+        for (final publication in publications) publication.failures.first,
+      ];
+      final reader = NativeRangedReader.open(key)!;
+      addTearDown(reader.close);
+      expect(reader.available(300, 50), 300);
+
+      for (final failure in told) {
+        expect(
+          await failure.timeout(const Duration(seconds: 5)),
+          const ByteRange(300, 1300),
+        );
+      }
+    });
+
     test('unpublishing wakes blocked reads as closed', () async {
       server.stallAt = 3000;
       final publication = await publish();

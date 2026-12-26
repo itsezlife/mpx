@@ -170,6 +170,9 @@ final class NativeRangedReaders implements Finalizable {
             // A hint its readers stopped is not a failed fetch.
             if (error is HttpBytesException$Cancelled && hint) return;
             hbcFetchFailed(id, offset, end - offset);
+            for (final each in publications ?? const <NativePublication>{}) {
+              if (!each._closed) each._failures.add(ByteRange(offset, end));
+            }
             BytesDiagnostics.current.report(
               BytesLogEvent(
                 level: BytesLogLevel.warning,
@@ -217,6 +220,12 @@ final class NativePublication {
   int? _length;
   var _closed = false;
   final Set<CancelToken> _hints = {};
+
+  /// The bytes asked for ([NativeRangedReader.available] among it) that could
+  /// not be fetched, for a reader that does not wait and so is not told: they do
+  /// not come unless they are asked for again. A broadcast stream.
+  Stream<ByteRange> get failures => _failures.stream;
+  final StreamController<ByteRange> _failures = StreamController.broadcast();
 
   /// Its readers stopped reading for now: the fetches asked only as hints
   /// (bytes ahead, `hbc_reader_available`) stop, and a GET nobody else
@@ -270,6 +279,7 @@ final class NativePublication {
       _owner._byId.remove(id);
     }
     hbcUnpublish(id);
+    await _failures.close();
     await _events?.cancel();
     await resource.close();
   }

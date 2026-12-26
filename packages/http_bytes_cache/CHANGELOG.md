@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `NativePublication.failures`: what a native reader asked for and could not be
+  fetched, for a reader that does not wait for its bytes.
 - `HttpBytesClient.upload`: a `POST`, `PUT` or `PATCH` whose body streams
   from a byte range of a file (`HttpBytesUploadBody.file`), or on the web of
   a `Blob` (`HttpBytesUploadBody.blob`). On the VM the transfer worker reads
