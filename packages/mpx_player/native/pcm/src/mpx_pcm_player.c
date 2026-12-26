@@ -1,14 +1,21 @@
-#include <dispatch/dispatch.h>
-#include <pthread.h>
-#include <sched.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "mpx_pcm.h"
-#include "mpx_pcm_output.h"
+#include "mpx_pcm_threads.h"
 #include "sonic.h"
+
+// Only Apple's players have an output of their own; elsewhere all sound goes
+// through one device layer that pulls it.
+#if defined(__APPLE__)
+#define HAS_OUTPUT 1
+#include <dispatch/dispatch.h>
+
+#include "mpx_pcm_output.h"
+#else
+#define HAS_OUTPUT 0
+#endif
 
 #define CHANNELS 2
 
@@ -80,15 +87,16 @@ struct mpx_pcm_player {
   mpx_pcm_post_fn post;
   int64_t port;
 
-  pthread_t thread;
-  pthread_mutex_t mutex;
-  pthread_cond_t wake;
+  pcm_mutex mutex;
+  pcm_wake wake;
   mpx_pcm_setup setup;
+#if HAS_OUTPUT
   // Every call of the output is made here: one may hang.
   dispatch_queue_t outputs;
   // On that queue alone.
   mpx_pcm_output* output;
   char* device;
+#endif
 
   // Under the mutex.
   int32_t quits;
@@ -165,9 +173,7 @@ struct mpx_pcm_player {
 
 int32_t mpx_pcm_abi_version(void) { return MPX_PCM_ABI_VERSION; }
 
-int64_t mpx_pcm_now(void) {
-  return (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
-}
+int64_t mpx_pcm_now(void) { return pcm_now(); }
 
 static void report(mpx_pcm_player* player, int64_t event) {
   dart_message message;
@@ -192,7 +198,7 @@ static double next_sample(mpx_pcm_player* player, uint64_t taken) {
 static void hold(mpx_pcm_player* player) {
   while (atomic_flag_test_and_set_explicit(&player->busy,
                                            memory_order_acquire)) {
-    sched_yield();
+    pcm_yield();
   }
 }
 
@@ -519,6 +525,8 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
 
 // --- The output ---
 
+#if HAS_OUTPUT
+
 static void on_take(void* user, float* out, int32_t frames, int64_t leaves) {
   mpx_pcm_player* player = (mpx_pcm_player*)user;
   const int64_t began = mpx_pcm_now();
@@ -557,10 +565,10 @@ static void on_lost(void* user, int64_t output) {
 
 // Stands for want of an output.
 static void give_up(mpx_pcm_player* player) {
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   atomic_store(&player->plays, 0);
   atomic_store(&player->wants_output, 0);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_mutex_unlock(&player->mutex);
   report(player, MPX_PCM_EVENT_NO_OUTPUT);
 }
 
@@ -635,39 +643,53 @@ static int64_t watch_output(mpx_pcm_player* player, int64_t* idle_since) {
 // Returns once a player that was paused has fallen silent and that has left the
 // device: what stops the output then cuts nothing.
 static void wait_for_fall(mpx_pcm_player* player) {
-  const struct timespec look = {0, MS_NS};
   const int64_t until = mpx_pcm_now() + MOST_FALL_NS;
   while (atomic_load(&player->is_output_running) && mpx_pcm_now() < until) {
     hold(player);
     const int32_t is_silent = player->rise == 0;
     let_go(player);
     if (is_silent && mpx_pcm_now() >= atomic_load(&player->silent_at)) return;
-    nanosleep(&look, NULL);
+    pcm_sleep(MS_NS);
   }
 }
+
+#else
+
+static void want_output(mpx_pcm_player* player, int32_t wants) {
+  (void)player;
+  (void)wants;
+}
+
+static int64_t watch_output(mpx_pcm_player* player, int64_t* idle_since) {
+  (void)player;
+  (void)idle_since;
+  return 0;
+}
+
+#endif
 
 // --- The player's thread ---
 
 static void finish(mpx_pcm_player* player) {
   if (player->stretch != NULL) sonicDestroyStream(player->stretch);
   player->file.close(player->file.user);
-  pthread_cond_destroy(&player->wake);
-  pthread_mutex_destroy(&player->mutex);
+  pcm_wake_destroy(&player->wake);
+  pcm_mutex_destroy(&player->mutex);
+#if HAS_OUTPUT
   dispatch_release(player->outputs);
   free(player->device);
+#endif
   free(player);
 }
 
-static void* run(void* data) {
+static PCM_THREAD_RESULT run(void* data) {
   mpx_pcm_player* player = (mpx_pcm_player*)data;
-  pthread_setname_np("dev.mpx.pcm");
-  // As the sound it makes: before whatever draws.
-  pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+  pcm_thread_hurry();
   int64_t idle_since = 0;
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   while (!player->quits) {
     const int64_t event = watch_output(player, &idle_since);
-    pthread_mutex_unlock(&player->mutex);
+    pcm_mutex_unlock(&player->mutex);
     if (is_asked(player)) start_anew(player, atomic_load(&player->asked));
     fill(player);
     tell_wait(player);
@@ -675,22 +697,21 @@ static void* run(void* data) {
       report(player, MPX_PCM_EVENT_ENDED);
     }
     if (event != 0) report(player, event);
-    atomic_store(&player->making,
-                 (int64_t)clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID));
-    pthread_mutex_lock(&player->mutex);
+    atomic_store(&player->making, pcm_thread_time());
+    pcm_mutex_lock(&player->mutex);
     if (player->quits) break;
     if (is_asked(player)) continue;
     if (atomic_load(&player->waits) && !is_waiting(player)) continue;
     // Whoever takes the sound may not wake a thread, so it looks by itself.
     if (atomic_load(&player->plays) || atomic_load(&player->has_ended) ||
         atomic_load(&player->wants_output)) {
-      const struct timespec look = {0, LOOK_NS};
-      pthread_cond_timedwait_relative_np(&player->wake, &player->mutex, &look);
+      pcm_wake_wait_for(&player->wake, &player->mutex, LOOK_NS);
     } else {
-      pthread_cond_wait(&player->wake, &player->mutex);
+      pcm_wake_wait(&player->wake, &player->mutex);
     }
   }
-  pthread_mutex_unlock(&player->mutex);
+  pcm_mutex_unlock(&player->mutex);
+#if HAS_OUTPUT
   wait_for_fall(player);
   dispatch_async(player->outputs, ^{
     close_output(player);
@@ -699,7 +720,10 @@ static void* run(void* data) {
       finish(player);
     });
   });
-  return NULL;
+#else
+  finish(player);
+#endif
+  return PCM_THREAD_DONE;
 }
 
 // --- Commands ---
@@ -707,7 +731,9 @@ static void* run(void* data) {
 mpx_pcm_player* mpx_pcm_player_create(const mpx_pcm_file* file,
                                       const mpx_pcm_setup* setup,
                                       mpx_pcm_post_fn post, int64_t port) {
-  mpx_pcm_player* player = (mpx_pcm_player*)calloc(1, sizeof(mpx_pcm_player));
+  const int is_possible = HAS_OUTPUT || setup->kind == MPX_PCM_OUTPUT_NONE;
+  mpx_pcm_player* player =
+      is_possible ? (mpx_pcm_player*)calloc(1, sizeof(mpx_pcm_player)) : NULL;
   if (player == NULL) {
     file->close(file->user);
     return NULL;
@@ -717,11 +743,13 @@ mpx_pcm_player* mpx_pcm_player_create(const mpx_pcm_file* file,
   player->port = port;
   player->setup = *setup;
   player->setup.device = NULL;
+#if HAS_OUTPUT
   player->device = setup->device != NULL ? strdup(setup->device) : NULL;
   player->outputs = dispatch_queue_create(
       "dev.mpx.pcm.output",
       dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,
                                               QOS_CLASS_USER_INITIATED, 0));
+#endif
   atomic_flag_clear(&player->busy);
   atomic_store(&player->asked, -1);
   player->seeks_to = -1;
@@ -729,35 +757,39 @@ mpx_pcm_player* mpx_pcm_player_create(const mpx_pcm_file* file,
   atomic_store(&player->asked_volume, NO_VOLUME);
   player->volume = 1;
   atomic_store(&player->speed, 1);
-  pthread_mutex_init(&player->mutex, NULL);
-  pthread_cond_init(&player->wake, NULL);
-  if (pthread_create(&player->thread, NULL, run, player) != 0) {
+  pcm_mutex_init(&player->mutex);
+  pcm_wake_init(&player->wake);
+  if (!pcm_thread_start(run, player)) {
     finish(player);
     return NULL;
   }
-  pthread_detach(player->thread);
   return player;
 }
 
+static void close_taps(const mpx_pcm_player* player);
+
 void mpx_pcm_player_destroy(mpx_pcm_player* player) {
+  close_taps(player);
   atomic_store(&player->plays, 0);
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   player->quits = 1;
-  pthread_cond_signal(&player->wake);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_wake_signal(&player->wake);
+  pcm_mutex_unlock(&player->mutex);
 }
 
 void mpx_pcm_player_play(mpx_pcm_player* player) {
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   if (!atomic_exchange(&player->plays, 1)) atomic_store(&player->sound_at, 0);
   want_output(player, 1);
-  pthread_cond_signal(&player->wake);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_wake_signal(&player->wake);
+  pcm_mutex_unlock(&player->mutex);
 }
 
 void mpx_pcm_player_pause(mpx_pcm_player* player) {
   atomic_store(&player->plays, 0);
 }
+
+#if HAS_OUTPUT
 
 void mpx_pcm_player_release(mpx_pcm_player* player) {
   if (player->setup.kind == MPX_PCM_OUTPUT_NONE) {
@@ -769,10 +801,10 @@ void mpx_pcm_player_release(mpx_pcm_player* player) {
   dispatch_retain(stands);
   atomic_store(&player->plays, 0);
   wait_for_fall(player);
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   atomic_store(&player->plays, 0);
   want_output(player, 0);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_mutex_unlock(&player->mutex);
   dispatch_async(player->outputs, ^{
     dispatch_semaphore_signal(stands);
     dispatch_release(stands);
@@ -800,9 +832,9 @@ void mpx_pcm_player_device(mpx_pcm_player* player, const char* device) {
 
 void mpx_pcm_player_reopen(mpx_pcm_player* player) {
   if (player->setup.kind == MPX_PCM_OUTPUT_NONE) return;
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   player->output_asked_at = mpx_pcm_now();
-  pthread_mutex_unlock(&player->mutex);
+  pcm_mutex_unlock(&player->mutex);
   dispatch_async(player->outputs, ^{
     close_output(player);
     settle_output(player);
@@ -811,9 +843,7 @@ void mpx_pcm_player_reopen(mpx_pcm_player* player) {
 
 void mpx_pcm_player_stall(mpx_pcm_player* player, int32_t milliseconds) {
   dispatch_async(player->outputs, ^{
-    const struct timespec pause = {milliseconds / 1000,
-                                   milliseconds % 1000 * MS_NS};
-    nanosleep(&pause, NULL);
+    pcm_sleep((int64_t)milliseconds * MS_NS);
   });
 }
 
@@ -831,11 +861,35 @@ void mpx_pcm_player_break(mpx_pcm_player* player) {
   });
 }
 
+#else
+
+void mpx_pcm_player_release(mpx_pcm_player* player) {
+  mpx_pcm_player_pause(player);
+}
+
+void mpx_pcm_player_device(mpx_pcm_player* player, const char* device) {
+  (void)player;
+  (void)device;
+}
+
+void mpx_pcm_player_reopen(mpx_pcm_player* player) { (void)player; }
+
+void mpx_pcm_player_stall(mpx_pcm_player* player, int32_t milliseconds) {
+  (void)player;
+  (void)milliseconds;
+}
+
+void mpx_pcm_player_lose(mpx_pcm_player* player) { (void)player; }
+
+void mpx_pcm_player_break(mpx_pcm_player* player) { (void)player; }
+
+#endif
+
 void mpx_pcm_player_landed(mpx_pcm_player* player) {
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   atomic_fetch_add(&player->landings, 1);
-  pthread_cond_signal(&player->wake);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_wake_signal(&player->wake);
+  pcm_mutex_unlock(&player->mutex);
 }
 
 int32_t mpx_pcm_player_plays(const mpx_pcm_player* player) {
@@ -854,20 +908,20 @@ int32_t mpx_pcm_player_is_at_end(mpx_pcm_player* player) {
 void mpx_pcm_player_seek(mpx_pcm_player* player, int64_t position) {
   if (position > player->file.length) position = player->file.length;
   if (position < 0) position = 0;
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   atomic_store(&player->asked, position);
-  pthread_cond_signal(&player->wake);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_wake_signal(&player->wake);
+  pcm_mutex_unlock(&player->mutex);
 }
 
 void mpx_pcm_player_speed(mpx_pcm_player* player, float speed) {
   if (speed > 4) speed = 4;
   // Also what is no number.
   if (!(speed >= 0.25f)) speed = 0.25f;
-  pthread_mutex_lock(&player->mutex);
+  pcm_mutex_lock(&player->mutex);
   atomic_store(&player->asked_speed, speed);
-  pthread_cond_signal(&player->wake);
-  pthread_mutex_unlock(&player->mutex);
+  pcm_wake_signal(&player->wake);
+  pcm_mutex_unlock(&player->mutex);
 }
 
 void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
@@ -878,6 +932,72 @@ void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
   uint32_t bits;
   memcpy(&bits, &volume, sizeof(bits));
   atomic_store(&player->asked_volume, ((uint64_t)bits << 32) | (uint32_t)frames);
+}
+
+// --- Taps ---
+
+// As many as the device layer has sources.
+#define TAPS 64
+
+// Held by whoever looks at the rest: a device's thread only tries.
+typedef struct {
+  atomic_flag busy;
+  int64_t id;
+  mpx_pcm_player* player;
+} tap_slot;
+
+// They outlive every player. A tap's number is that of its slot, and more with
+// each time one is opened, so that an old one finds nobody.
+static tap_slot taps[TAPS];
+static _Atomic int64_t taps_opened;
+
+static int try_tap(tap_slot* slot) {
+  return !atomic_flag_test_and_set_explicit(&slot->busy, memory_order_acquire);
+}
+
+static void leave_tap(tap_slot* slot) {
+  atomic_flag_clear_explicit(&slot->busy, memory_order_release);
+}
+
+int64_t mpx_pcm_tap_open(mpx_pcm_player* player) {
+  for (int i = 0; i < TAPS; i++) {
+    tap_slot* slot = &taps[i];
+    while (!try_tap(slot)) pcm_yield();
+    const int is_free = slot->player == NULL;
+    if (is_free) {
+      slot->player = player;
+      slot->id = (atomic_fetch_add(&taps_opened, 1) + 1) * TAPS + i;
+    }
+    const int64_t id = slot->id;
+    leave_tap(slot);
+    if (is_free) return id;
+  }
+  return 0;
+}
+
+int32_t mpx_pcm_tap_read(void* tap, float* out, int32_t frames) {
+  const int64_t id = (int64_t)(intptr_t)tap;
+  if (id < TAPS) return -1;
+  tap_slot* slot = &taps[id % TAPS];
+  // It is being opened or closed: silence for a moment.
+  if (!try_tap(slot)) return 0;
+  int32_t count = -1;
+  if (slot->id == id && slot->player != NULL) {
+    take(slot->player, out, frames, 0);
+    count = frames;
+  }
+  leave_tap(slot);
+  return count;
+}
+
+// Returns once nobody takes from `player` through a tap any more.
+static void close_taps(const mpx_pcm_player* player) {
+  for (int i = 0; i < TAPS; i++) {
+    tap_slot* slot = &taps[i];
+    while (!try_tap(slot)) pcm_yield();
+    if (slot->player == player) slot->player = NULL;
+    leave_tap(slot);
+  }
 }
 
 // --- Drawn files, for tests ---
@@ -895,11 +1015,7 @@ typedef struct {
 
 static int64_t drawn_read(void* user, float* samples, int64_t count) {
   drawn_file* file = (drawn_file*)user;
-  if (file->reads_in > 0) {
-    const struct timespec pause = {file->reads_in / 1000000,
-                                   file->reads_in % 1000000 * 1000};
-    nanosleep(&pause, NULL);
-  }
+  if (file->reads_in > 0) pcm_sleep((int64_t)file->reads_in * 1000);
   if (file->position >= file->breaks_at) return -1;
   const int64_t left = file->length - file->position;
   if (count > left) count = left;

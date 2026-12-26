@@ -1,9 +1,10 @@
-import 'dart:io' show Platform, sleep;
+import 'dart:io' show sleep;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
+import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
@@ -21,8 +22,8 @@ const int _second = OggOpusCodec.sampleRate;
 /// The PCM path's engine over a file that is still on its way through the bytes
 /// cache.
 void main() {
-  if (!Platform.isMacOS) {
-    test('a streamed engine', () {}, skip: 'built for iOS and macOS');
+  if (!NativeRangedReaders.isAvailable) {
+    test('a streamed engine', () {}, skip: 'no native reader here');
     return;
   }
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,9 +36,13 @@ void main() {
 
   late ArrivingServer server;
   late PcmPlayerBackend backend;
+  late SoundDeviceLayer? layer;
 
   setUp(() async {
     server = await ArrivingServer.start(file);
+    // Where a player has no output of its own.
+    layer = PcmPlayer.hasOutput ? null : SoundDeviceLayer.open(isSilent: true);
+    if (layer case final layer?) addTearDown(layer.dispose);
     backend = PcmPlayerBackend.over(
       files: const BareFiles(),
       read: (_, _) => throw StateError('read whole'),
@@ -55,6 +60,7 @@ void main() {
         ),
       ],
       arbiter: FakeSoundArbiter(),
+      layer: layer,
       host: SimulatedHost(),
       output: const PcmOutput.silent(),
     );
@@ -225,6 +231,7 @@ void main() {
         PlayerSource.local(Uri.file('/song.ogg'), mimeType: 'audio/ogg'),
       ],
       arbiter: FakeSoundArbiter(),
+      layer: layer,
       host: SimulatedHost(),
       output: const PcmOutput.silent(),
     );
@@ -264,5 +271,5 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(engine.state.value.phase, PlayerPhase.ready);
     expect(engine.state.value.playing, isTrue);
-  });
+  }, skip: !PcmPlayer.hasOutput);
 }

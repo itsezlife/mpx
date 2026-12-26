@@ -10,7 +10,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/pcm/pcm_symbols.dart';
 
 /// Plays one sound file whose samples native code reads, where the system's
-/// player cannot open it: an Ogg/Opus voice on iOS and macOS.
+/// player cannot open it, or there is none.
 ///
 /// Reading, stretching and the output are native and go on while Dart is
 /// busy. A position counts samples of one channel at
@@ -22,16 +22,14 @@ final class PcmPlayer implements Finalizable {
   }
 
   /// Opens a player at the start of [file], which is its own from now on, over
-  /// an [output] of its own.
+  /// an [output] of its own, on iOS and macOS ([hasOutput]).
   factory PcmPlayer.open(
     NativeSoundFile file, {
     PcmOutput output = const PcmOutput(),
   }) => PcmPlayer._open(file, output, output._kind);
 
-  /// Opens a player that has no output: whoever is handed [address] and
+  /// Opens a player that has no output: whoever is handed [openTap] and
   /// [reader] takes its sound, as `mpx_core`'s sound device layer does.
-  ///
-  /// It has stopped taking it before [dispose].
   factory PcmPlayer.pulled(NativeSoundFile file) =>
       PcmPlayer._open(file, const PcmOutput(), PcmOutputNumber.none);
 
@@ -129,9 +127,13 @@ final class PcmPlayer implements Finalizable {
   static void land(NativeSoundFile file, int start, [int? end]) =>
       pcmFileLand(Pointer.fromAddress(file.user), start, end ?? file.length);
 
-  /// Whether the app has the native side: on iOS and macOS alone.
+  /// Whether a player can have an output of its own ([PcmPlayer.open]).
+  static final bool hasOutput = Platform.isIOS || Platform.isMacOS;
+
+  /// Whether the app has the native side: not on Android, whose own player
+  /// opens everything.
   static bool get isAvailable {
-    if (!Platform.isIOS && !Platform.isMacOS) return false;
+    if (Platform.isAndroid) return false;
     try {
       return pcmLibraryAbiVersion() == pcmAbiVersion;
       // The one sign of a target no library was bundled for.
@@ -167,12 +169,16 @@ final class PcmPlayer implements Finalizable {
       ).address;
 
   /// The address of the `mpx_sound_read_fn` that takes the sound of a
-  /// [PcmPlayer.pulled].
+  /// [PcmPlayer.pulled], by the number [openTap] gave.
   static final int reader =
       Native.addressOf<
             NativeFunction<Int32 Function(Pointer<Void>, Pointer<Float>, Int32)>
-          >(pcmPlayerRead)
+          >(pcmTapRead)
           .address;
+
+  /// The number to call [reader] with; 0 when too many are open. It may be
+  /// called for longer than this lives: it says then that there is no more.
+  int openTap() => _isDisposed ? 0 : pcmTapOpen(_handle);
 
   /// What happens to it by itself. A broadcast stream.
   Stream<PcmPlayerEvent> get events => _events.stream;
@@ -185,7 +191,7 @@ final class PcmPlayer implements Finalizable {
   /// [PcmPlayerEvent.ended] may come after that.
   bool get isAtEnd => !_isDisposed && pcmPlayerIsAtEnd(_handle) != 0;
 
-  /// The player for native code: what [pauser] and [reader] are called with.
+  /// The player for native code: what [pauser] and [releaser] are called with.
   int get address => _handle.address;
 
   /// The address of a `void pause(void* player)` for any thread, which does

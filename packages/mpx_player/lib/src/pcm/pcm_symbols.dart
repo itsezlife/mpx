@@ -33,6 +33,14 @@ final class PcmBytesStruct extends Struct {
   external int length;
 }
 
+@Native<Int64 Function(Pointer<PcmPlayerHandle>)>(symbol: 'mpx_pcm_tap_open')
+external int pcmTapOpen(Pointer<PcmPlayerHandle> player);
+
+@Native<Int32 Function(Pointer<Void>, Pointer<Float>, Int32)>(
+  symbol: 'mpx_pcm_tap_read',
+)
+external int pcmTapRead(Pointer<Void> tap, Pointer<Float> out, int frames);
+
 /// `mpx_pcm_stats`.
 final class PcmStatsStruct extends Struct {
   @Int64()

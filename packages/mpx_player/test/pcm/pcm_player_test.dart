@@ -1,9 +1,9 @@
 import 'dart:ffi';
-import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/pcm/pcm_player.dart';
@@ -56,10 +56,6 @@ Future<void> _callApart(int function, int user) => Isolate.run(
 );
 
 void main() {
-  if (!Platform.isMacOS) {
-    test('the PCM path', () {}, skip: 'built for iOS and macOS');
-    return;
-  }
   final players = <PcmPlayer>[];
 
   PcmPlayer open(
@@ -596,5 +592,46 @@ void main() {
     expect(player.stats.underruns, greaterThan(2));
     expect(player.position, inInclusiveRange(4800, 60 * _block - 4800));
     expect(player.isPlaying, isTrue);
+  });
+
+  group('a tap', () {
+    final read =
+        Pointer<
+              NativeFunction<
+                Int32 Function(Pointer<Void>, Pointer<Float>, Int32)
+              >
+            >.fromAddress(PcmPlayer.reader)
+            .asFunction<int Function(Pointer<Void>, Pointer<Float>, int)>();
+
+    /// What a device gets of [tap]; null once that is over.
+    Float32List? taken(int tap) => using((arena) {
+      final out = arena<Float>(_block * 2);
+      final frames = read(Pointer.fromAddress(tap), out, _block);
+      return frames < 0
+          ? null
+          : Float32List.fromList(out.asTypedList(frames * 2));
+    });
+
+    test('gives the sound of its player', () async {
+      final sound = _voice(_second);
+      final player = open(sound);
+      final tap = player.openTap();
+      player.play();
+      await _settle();
+      taken(tap);
+      expect(taken(tap)![200], sound[_block + 100]);
+    });
+
+    test('is over once its player is gone, also when another came', () async {
+      final player = open(_voice(_second))..play();
+      final tap = player.openTap();
+      await _settle();
+      expect(taken(tap), isNotNull);
+      await player.dispose();
+      expect(taken(tap), isNull);
+      final next = open(_voice(_second));
+      expect(taken(next.openTap()), isNotNull);
+      expect(taken(tap), isNull);
+    });
   });
 }

@@ -1,9 +1,9 @@
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
+import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/src/pcm/pcm_player.dart';
@@ -15,8 +15,8 @@ import 'bare_files.dart';
 const int _second = OggOpusCodec.sampleRate;
 
 void main() {
-  if (!Platform.isMacOS) {
-    test('a stream of the PCM path', () {}, skip: 'built for iOS and macOS');
+  if (!NativeRangedReaders.isAvailable) {
+    test('a stream of the PCM path', () {}, skip: 'no native reader here');
     return;
   }
   TestWidgetsFlutterBinding.ensureInitialized();

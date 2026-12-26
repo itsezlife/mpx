@@ -1,4 +1,3 @@
-import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +12,8 @@ Future<void> _wait(int milliseconds) =>
 /// The player over an output that takes the time of a real one and is heard by
 /// nobody: when the output runs, and what happens when it does not.
 void main() {
-  if (!Platform.isMacOS) {
-    test('the PCM path', () {}, skip: 'built for iOS and macOS');
+  if (!PcmPlayer.hasOutput) {
+    test('the PCM path', () {}, skip: 'no output of its own here');
     return;
   }
   final players = <PcmPlayer>[];

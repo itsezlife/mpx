@@ -217,6 +217,24 @@ jobs:
         working-directory: packages/mpx_cues
         run: flutter test test/unit_test.dart
 
+  # The PCM path and its engine through the desktop's device layer, compiled by
+  # the package's build hook: Linux above, Windows here. The devices are silent.
+  player-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_player
+        run: flutter test test/pcm
+
   # The microphone of a page. The script gives the browser a made-up one. The
   # example has the recorder over the real codec in its worker.
   capture-web:

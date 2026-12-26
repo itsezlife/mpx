@@ -12,7 +12,11 @@
 
 #include <stdint.h>
 
+#if defined(_WIN32)
+#define MPX_PCM_EXPORT __declspec(dllexport)
+#else
 #define MPX_PCM_EXPORT __attribute__((visibility("default")))
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,7 +73,8 @@ enum {
 enum {
   // Whoever calls mpx_pcm_player_read.
   MPX_PCM_OUTPUT_NONE = 0,
-  // The player's own output: the audio unit of the system.
+  // The player's own output: the audio unit of the system. Apple's alone, as
+  // the silent one: a player that wants one elsewhere is not created.
   MPX_PCM_OUTPUT_SYSTEM = 1,
   // One that takes the time of a real one and is heard by nobody; for tests.
   MPX_PCM_OUTPUT_SILENT = 2,
@@ -183,6 +188,15 @@ MPX_PCM_EXPORT void mpx_pcm_player_stats(mpx_pcm_player* player,
 // layer. For one thread at a time; it does not wait or allocate.
 MPX_PCM_EXPORT int32_t mpx_pcm_player_read(void* player, float* out,
                                            int32_t frames);
+
+// Opens a tap of `player`: a number whoever pulls the sound is handed in place
+// of the player, so that nothing hangs on who ends first. 0 when too many are
+// open. It closes with the player.
+MPX_PCM_EXPORT int64_t mpx_pcm_tap_open(mpx_pcm_player* player);
+
+// mpx_pcm_player_read of the player whose tap the number `tap` is; negative,
+// which ends a source of the device layer, once that player is gone.
+MPX_PCM_EXPORT int32_t mpx_pcm_tap_read(void* tap, float* out, int32_t frames);
 
 // Reads the resource `key`, `length` bytes long, of the bytes cache's native
 // reader, whose function table is at `reader_api`. It never waits: what is read

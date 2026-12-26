@@ -272,7 +272,7 @@ final class PcmPathMeasurement {
       player.play();
       final source = layer.attach(
         read: PcmPlayer.reader,
-        user: player.address,
+        user: player.openTap(),
         gain: 0,
       );
       while (player.position == 0) {

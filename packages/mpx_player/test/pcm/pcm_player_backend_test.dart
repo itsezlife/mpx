@@ -31,8 +31,8 @@ final class _Files implements NativeSoundFiles {
 /// The engine of the PCM path, over the real native player and an output that
 /// takes the time of a real one and is heard by nobody.
 void main() {
-  if (!PcmPlayer.isAvailable) {
-    test('the PCM engine', () {}, skip: 'built for iOS and macOS');
+  if (!PcmPlayer.hasOutput) {
+    test('the PCM engine', () {}, skip: 'no output of its own here');
     return;
   }
   TestWidgetsFlutterBinding.ensureInitialized();
