@@ -18,6 +18,18 @@ sealed class RecordIntent {
   /// [RecordSession.resume].
   const factory RecordIntent.resume() = RecordIntent$Resume;
 
+  /// [RecordSession.pause].
+  const factory RecordIntent.pause() = RecordIntent$Pause;
+
+  /// [RecordSession.dictate].
+  const factory RecordIntent.dictate() = RecordIntent$Dictate;
+
+  /// [RecordSession.keepText].
+  const factory RecordIntent.keepText() = RecordIntent$KeepText;
+
+  /// [RecordSession.sendText].
+  const factory RecordIntent.sendText() = RecordIntent$SendText;
+
   /// [RecordSession.stopToPreview].
   const factory RecordIntent.stopToPreview() = RecordIntent$StopToPreview;
 
@@ -55,7 +67,11 @@ sealed class RecordIntent {
     RecordIntent$StopToPreview() ||
     RecordIntent$Send() ||
     RecordIntent$Cancel() ||
-    RecordIntent$SwitchKind() => false,
+    RecordIntent$SwitchKind() ||
+    RecordIntent$Pause() ||
+    RecordIntent$Dictate() ||
+    RecordIntent$KeepText() ||
+    RecordIntent$SendText() => false,
   };
 
   /// Calls the intent on [session] for [ownerKey]. False, and nothing done,
@@ -76,6 +92,14 @@ sealed class RecordIntent {
         session.cancel();
       case RecordIntent$SwitchKind(:final kind):
         session.switchKind(ownerKey, kind);
+      case RecordIntent$Pause():
+        session.pause();
+      case RecordIntent$Dictate():
+        session.dictate(ownerKey);
+      case RecordIntent$KeepText():
+        session.keepText();
+      case RecordIntent$SendText():
+        session.sendText();
       case RecordIntent$ShowHint() ||
           RecordIntent$OfferKinds() ||
           RecordIntent$AskToDiscard() ||
@@ -193,6 +217,66 @@ final class RecordIntent$SwitchKind extends RecordIntent {
 
   @override
   String toString() => 'RecordIntent.switchKind(${kind.name})';
+}
+
+/// See [RecordIntent.pause].
+final class RecordIntent$Pause extends RecordIntent {
+  /// Creates the intent.
+  const RecordIntent$Pause();
+
+  @override
+  bool operator ==(Object other) => other is RecordIntent$Pause;
+
+  @override
+  int get hashCode => (RecordIntent$Pause).hashCode;
+
+  @override
+  String toString() => 'RecordIntent.pause()';
+}
+
+/// See [RecordIntent.dictate].
+final class RecordIntent$Dictate extends RecordIntent {
+  /// Creates the intent.
+  const RecordIntent$Dictate();
+
+  @override
+  bool operator ==(Object other) => other is RecordIntent$Dictate;
+
+  @override
+  int get hashCode => (RecordIntent$Dictate).hashCode;
+
+  @override
+  String toString() => 'RecordIntent.dictate()';
+}
+
+/// See [RecordIntent.keepText].
+final class RecordIntent$KeepText extends RecordIntent {
+  /// Creates the intent.
+  const RecordIntent$KeepText();
+
+  @override
+  bool operator ==(Object other) => other is RecordIntent$KeepText;
+
+  @override
+  int get hashCode => (RecordIntent$KeepText).hashCode;
+
+  @override
+  String toString() => 'RecordIntent.keepText()';
+}
+
+/// See [RecordIntent.sendText].
+final class RecordIntent$SendText extends RecordIntent {
+  /// Creates the intent.
+  const RecordIntent$SendText();
+
+  @override
+  bool operator ==(Object other) => other is RecordIntent$SendText;
+
+  @override
+  int get hashCode => (RecordIntent$SendText).hashCode;
+
+  @override
+  String toString() => 'RecordIntent.sendText()';
 }
 
 /// See [RecordIntent.showHint].

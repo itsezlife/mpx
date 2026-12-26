@@ -10,7 +10,7 @@ import 'package:mpx_core/src/recording/testing/fake_record_take_store.dart';
 
 /// The host's side of a [RecordSession] contract run: hand it to the session
 /// under test.
-final class RecordSessionHost {
+base class RecordSessionHost {
   /// The store the session must use.
   final FakeRecordTakeStore store = FakeRecordTakeStore();
 

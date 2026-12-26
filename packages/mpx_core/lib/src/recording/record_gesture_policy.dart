@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/recording/record_gesture_event.dart';
 import 'package:mpx_core/src/recording/record_gesture_rules.dart';
 import 'package:mpx_core/src/recording/record_intent.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_skin_policy.dart';
+import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 
 /// What a gesture policy knows besides the events.
@@ -13,6 +16,7 @@ final class RecordGestureContext {
   const RecordGestureContext({
     required this.phase,
     this.canSwitchKind = true,
+    this.dictation = RecordDictationOffer.none,
     this.rowWidth = double.infinity,
     this.lockHeight = 0,
     this.width = RecordWidthClass.narrow,
@@ -23,6 +27,9 @@ final class RecordGestureContext {
 
   /// Whether the host offers both kinds here.
   final bool canSwitchKind;
+
+  /// What the session offers of dictation here.
+  final RecordDictationOffer dictation;
 
   /// How wide the row is that a recording slides over, in logical pixels.
   final double rowWidth;
@@ -39,7 +46,11 @@ final class RecordGestureContext {
 @immutable
 final class RecordGestureProgress {
   /// Creates a progress.
-  const RecordGestureProgress({this.cancel = 0, this.lock = 0});
+  const RecordGestureProgress({
+    this.cancel = 0,
+    this.lock = 0,
+    this.dictate = 0,
+  });
 
   /// Toward cancel, 0 to 1.
   final double cancel;
@@ -47,17 +58,23 @@ final class RecordGestureProgress {
   /// Toward the lock, 0 to 1.
   final double lock;
 
+  /// Toward dictation, 0 to 1; more than 0 only while it is aimed at.
+  final double dictate;
+
   @override
   bool operator ==(Object other) =>
       other is RecordGestureProgress &&
       other.cancel == cancel &&
-      other.lock == lock;
+      other.lock == lock &&
+      other.dictate == dictate;
 
   @override
-  int get hashCode => Object.hash(cancel, lock);
+  int get hashCode => Object.hash(cancel, lock, dictate);
 
   @override
-  String toString() => 'RecordGestureProgress(cancel: $cancel, lock: $lock)';
+  String toString() =>
+      'RecordGestureProgress(cancel: $cancel, lock: $lock, '
+      'dictate: $dictate)';
 }
 
 /// What a gesture policy gives for one event.
@@ -91,6 +108,9 @@ enum _Stand {
   locked,
   paused,
   preview,
+  dictatingHeld,
+  dictatingLocked,
+  dictationPaused,
   busy;
 
   static _Stand of(RecordPhase phase) => switch (phase) {
@@ -100,6 +120,9 @@ enum _Stand {
     RecordPhase$RecordingLocked() => locked,
     RecordPhase$Paused() => paused,
     RecordPhase$Preview() => preview,
+    RecordPhase$DictatingHeld() => dictatingHeld,
+    RecordPhase$DictatingLocked() => dictatingLocked,
+    RecordPhase$DictationPaused() => dictationPaused,
     RecordPhase$Finishing() || RecordPhase$Refused() => busy,
   };
 }
@@ -385,15 +408,18 @@ final class _Press {
           case RecordPressRules$Click():
             stage = _Stage.clicking;
         }
-      case _Stand.locked:
+      case _Stand.locked || _Stand.dictatingLocked:
         if (rules case RecordPressRules$Hold(sendsOnPress: true)) {
-          intents.add(const RecordIntent.send());
+          intents.add(_sends);
         } else {
           stage = _Stage.clicking;
         }
-      case _Stand.paused || _Stand.preview:
+      case _Stand.paused || _Stand.preview || _Stand.dictationPaused:
         stage = _Stage.clicking;
-      case _Stand.starting || _Stand.held || _Stand.busy:
+      case _Stand.starting ||
+          _Stand.held ||
+          _Stand.dictatingHeld ||
+          _Stand.busy:
         break;
     }
   }
@@ -408,7 +434,7 @@ final class _Press {
       stage = locks ? _Stage.none : _Stage.spent;
       return;
     }
-    intents.add(const RecordIntent.start());
+    intents.add(_starts);
     stand = _Stand.starting;
     if (locks) return _lock(_Stage.none);
     stage = _Stage.recording;
@@ -443,7 +469,8 @@ final class _Press {
         return;
     }
     switch (slide) {
-      case RecordSlideRules$ByDistance():
+      case RecordSlideRules$ByDistance(:final dictates):
+        if (_aim(dictates, event)) return;
         final (left, up) = _way(slide, event.dx, event.dy, begins: true);
         progress = RecordGestureProgress(
           cancel: _share(left, slide.cancelWay(context.rowWidth)),
@@ -459,6 +486,35 @@ final class _Press {
         );
         if (progress.lock >= 1) _slideUp();
     }
+  }
+
+  /// Follows a slide toward dictation; false when it is not one.
+  bool _aim(RecordDictationAim? aim, RecordGestureEvent$Moved event) {
+    if (aim == null ||
+        context.dictation != RecordDictationOffer.slide ||
+        context.phase.kind != RecordKind.voice ||
+        stage != _Stage.recording ||
+        stand == _Stand.dictatingHeld) {
+      return false;
+    }
+    final (left, up) = (-event.dx, -event.dy);
+    final off = (math.atan2(up, left) * 180 / math.pi - 45).abs();
+    final aims = progress.dictate > 0;
+    if (off > (aims ? aim.keepsWithin : aim.within) ||
+        math.sqrt(left * left + up * up) < (aims ? aim.keepsFrom : aim.from)) {
+      return false;
+    }
+    // The slide goes on from where it stands, should it stop aiming.
+    progress = RecordGestureProgress(
+      cancel: progress.cancel,
+      lock: progress.lock,
+      dictate: _share((left + up) / math.sqrt2, aim.commitsAt),
+    );
+    if (progress.dictate >= 1) {
+      intents.add(const RecordIntent.dictate());
+      stage = _Stage.spent;
+    }
+    return true;
   }
 
   /// Slid as far as a slide goes, still pressed.
@@ -492,9 +548,17 @@ final class _Press {
             stage = _Stage.waiting;
         }
       case (_Stage.recording, final RecordPressRules$Hold rules) when _holds:
-        switch (_release(rules.slide, event)) {
+        // Aimed at dictation and not there yet: nothing else was meant.
+        final release = progress.dictate > 0
+            ? _Release.plain
+            : _release(rules.slide, event);
+        switch (release) {
           case _Release.plain:
-            intents.add(const RecordIntent.send());
+            intents.add(
+              stand == _Stand.dictatingHeld
+                  ? const RecordIntent.keepText()
+                  : const RecordIntent.send(),
+            );
             if (event.at - pressedAt < rules.tapWithin) _tap(rules);
           case _Release.cancels || _Release.outside:
             intents.add(const RecordIntent.cancel());
@@ -505,9 +569,9 @@ final class _Press {
       case (_Stage.clicking, _) when event.isInside && stand == pressedOn:
         stage = _Stage.none;
         if (stand != _Stand.idle) {
-          intents.add(const RecordIntent.send());
+          intents.add(_sends);
         } else {
-          intents.addAll(const [RecordIntent.start(), RecordIntent.lock()]);
+          intents.addAll([_starts, const RecordIntent.lock()]);
         }
       case _:
         stage = _Stage.none;
@@ -544,7 +608,24 @@ final class _Press {
   }
 
   /// Whether the recording this press began still hangs on it.
-  bool get _holds => stand == _Stand.starting || stand == _Stand.held;
+  bool get _holds => switch (stand) {
+    _Stand.starting || _Stand.held || _Stand.dictatingHeld => true,
+    _ => false,
+  };
+
+  /// What pressing the idle button begins.
+  RecordIntent get _starts =>
+      context.dictation == RecordDictationOffer.hold &&
+          context.phase.kind == RecordKind.voice
+      ? const RecordIntent.dictate()
+      : const RecordIntent.start();
+
+  /// What the button of something that stands by itself sends.
+  RecordIntent get _sends => switch (stand) {
+    _Stand.dictatingLocked ||
+    _Stand.dictationPaused => const RecordIntent.sendText(),
+    _ => const RecordIntent.send(),
+  };
 
   void _cancel() {
     if (stage == _Stage.recording) intents.add(const RecordIntent.cancel());
@@ -617,11 +698,19 @@ final class _Press {
             _Stand.held ||
             _Stand.locked ||
             _Stand.paused ||
-            _Stand.preview,
+            _Stand.preview ||
+            _Stand.dictatingHeld ||
+            _Stand.dictatingLocked ||
+            _Stand.dictationPaused,
       ) =>
         const RecordIntent.cancel(),
       (RecordButton.pause, _Stand.locked) => const RecordIntent.stopToPreview(),
-      (RecordButton.pause, _Stand.paused || _Stand.preview) =>
+      (RecordButton.pause, _Stand.dictatingLocked) =>
+        const RecordIntent.pause(),
+      (
+        RecordButton.pause,
+        _Stand.paused || _Stand.preview || _Stand.dictationPaused,
+      ) =>
         const RecordIntent.resume(),
       _ => null,
     };
@@ -636,13 +725,26 @@ final class _Press {
         _recordByKey(RecordKind.voice);
       case (RecordKey.recordRound, _Stand.idle):
         _recordByKey(RecordKind.round);
-      case (RecordKey.submit, _Stand.locked || _Stand.paused || _Stand.preview):
-        intents.add(const RecordIntent.send());
+      case (
+        RecordKey.submit,
+        _Stand.locked ||
+            _Stand.paused ||
+            _Stand.preview ||
+            _Stand.dictatingLocked ||
+            _Stand.dictationPaused,
+      ):
+        intents.add(_sends);
       case (RecordKey.togglePreview, _Stand.preview):
         intents.add(const RecordIntent.togglePreview());
       case (
         RecordKey.dismiss,
-        _Stand.held || _Stand.locked || _Stand.paused || _Stand.preview,
+        _Stand.held ||
+            _Stand.locked ||
+            _Stand.paused ||
+            _Stand.preview ||
+            _Stand.dictatingHeld ||
+            _Stand.dictatingLocked ||
+            _Stand.dictationPaused,
       ):
         intents.add(const RecordIntent.askToDiscard());
       case _:
@@ -655,7 +757,16 @@ final class _Press {
       if (!context.canSwitchKind) return;
       intents.add(RecordIntent.switchKind(kind));
     }
-    intents.addAll(const [RecordIntent.start(), RecordIntent.lock()]);
+    final dictates =
+        kind == RecordKind.voice &&
+        context.dictation == RecordDictationOffer.hold;
+    intents.addAll([
+      if (dictates)
+        const RecordIntent.dictate()
+      else
+        const RecordIntent.start(),
+      const RecordIntent.lock(),
+    ]);
     _giveUpPress();
   }
 

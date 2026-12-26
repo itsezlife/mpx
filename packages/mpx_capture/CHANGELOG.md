@@ -17,6 +17,12 @@
   picture, and the recorded one through the host's `RoundPreviewPictures`; a
   trimmed round is cut by the host's `Transcoder`. A finished round cannot be
   recorded on.
+- The session dictates and writes voices down where the host gives it a
+  `RecordSpeech` and a `DictationRecorder`. On by `RecordSessionPolicy.speech`,
+  for Android only.
+- `VoiceRecorder.start` has `onSound`: the recorded sound as it goes into the
+  file.
+- A cancelled recording is no longer told as refused first.
 - Testing: `FakeRoundVideoRecorder` can be driven by hand (a null `tick`,
   `record`, `opens`, `failNext`) and has a `textureId`.
 - `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive

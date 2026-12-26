@@ -307,6 +307,15 @@ void main() {
         expect(ask.isForControl, isTrue);
         expect(ask.applyTo(session, ownerKey: 'owner'), isFalse);
       }
+      for (final intent in const [
+        RecordIntent.pause(),
+        RecordIntent.dictate(),
+        RecordIntent.keepText(),
+        RecordIntent.sendText(),
+      ]) {
+        expect(intent.isForControl, isFalse);
+        expect(intent.applyTo(session, ownerKey: 'owner'), isTrue);
+      }
       expect(const RecordIntent.send().isForControl, isFalse);
     });
   });

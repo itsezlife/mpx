@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/recording/record_picture.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
+import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/sound/sound_verdict.dart';
 
 /// Why a recording did not start, or could not go on.
@@ -99,6 +100,7 @@ final class LiveRecording {
     this.offersViewOnce = false,
     this.viewOnce = false,
     this.picture,
+    this.transcript,
   });
 
   /// Whose recording it is.
@@ -125,6 +127,9 @@ final class LiveRecording {
   /// The camera of a round video, once it gives frames.
   final RecordPicture? picture;
 
+  /// What was said so far, from the lock on; null when it is not written down.
+  final SpokenText? transcript;
+
   /// A copy with the given values replaced.
   LiveRecording copyWith({
     Duration? elapsed,
@@ -132,6 +137,7 @@ final class LiveRecording {
     List<int>? waveform,
     bool? viewOnce,
     RecordPicture? picture,
+    SpokenText? transcript,
   }) => LiveRecording(
     ownerKey: ownerKey,
     kind: kind,
@@ -141,6 +147,7 @@ final class LiveRecording {
     offersViewOnce: offersViewOnce,
     viewOnce: viewOnce ?? this.viewOnce,
     picture: picture ?? this.picture,
+    transcript: transcript ?? this.transcript,
   );
 
   @override
@@ -153,7 +160,8 @@ final class LiveRecording {
       listEquals(other.waveform, waveform) &&
       other.offersViewOnce == offersViewOnce &&
       other.viewOnce == viewOnce &&
-      other.picture == picture;
+      other.picture == picture &&
+      other.transcript == transcript;
 
   @override
   int get hashCode => Object.hash(
@@ -165,12 +173,64 @@ final class LiveRecording {
     offersViewOnce,
     viewOnce,
     picture,
+    transcript,
   );
 
   @override
   String toString() =>
       'LiveRecording($ownerKey, ${kind.name}, $elapsed, level: $level, '
       'viewOnce: $viewOnce)';
+}
+
+/// A dictation under way, as a skin shows it.
+@immutable
+final class LiveDictation {
+  /// Creates a dictation.
+  const LiveDictation({
+    required this.ownerKey,
+    this.text = const SpokenText(),
+    this.elapsed = Duration.zero,
+    this.level = 0,
+  });
+
+  /// Whose dictation it is.
+  final Object ownerKey;
+
+  /// What was said so far.
+  final SpokenText text;
+
+  /// How long was listened; pauses do not count.
+  final Duration elapsed;
+
+  /// How loud it is now, 0 to 1.
+  final double level;
+
+  /// A copy with the given values replaced.
+  LiveDictation copyWith({
+    SpokenText? text,
+    Duration? elapsed,
+    double? level,
+  }) => LiveDictation(
+    ownerKey: ownerKey,
+    text: text ?? this.text,
+    elapsed: elapsed ?? this.elapsed,
+    level: level ?? this.level,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveDictation &&
+      other.ownerKey == ownerKey &&
+      other.text == text &&
+      other.elapsed == elapsed &&
+      other.level == level;
+
+  @override
+  int get hashCode => Object.hash(ownerKey, text, elapsed, level);
+
+  @override
+  String toString() =>
+      'LiveDictation($ownerKey, $text, $elapsed, level: $level)';
 }
 
 /// Where the one record session of an app is.
@@ -209,7 +269,20 @@ sealed class RecordPhase {
     RecordPicture? picture,
   }) = RecordPhase$Preview;
 
-  /// The recording ends and is handed over.
+  /// Writing down what is said for as long as it is held. No voice is
+  /// recorded.
+  const factory RecordPhase.dictatingHeld(LiveDictation dictation) =
+      RecordPhase$DictatingHeld;
+
+  /// Writing down what is said by itself.
+  const factory RecordPhase.dictatingLocked(LiveDictation dictation) =
+      RecordPhase$DictatingLocked;
+
+  /// The dictation stands still and may go on.
+  const factory RecordPhase.dictationPaused(LiveDictation dictation) =
+      RecordPhase$DictationPaused;
+
+  /// The recording or the dictation ends and is handed over.
   const factory RecordPhase.finishing({
     required Object ownerKey,
     required RecordKind kind,
@@ -402,6 +475,84 @@ final class RecordPhase$Preview extends RecordPhase {
 
   @override
   String toString() => 'RecordPhase.preview($ownerKey, $take)';
+}
+
+/// See [RecordPhase.dictatingHeld].
+final class RecordPhase$DictatingHeld extends RecordPhase {
+  /// Creates the phase.
+  const RecordPhase$DictatingHeld(this.dictation);
+
+  /// The dictation.
+  final LiveDictation dictation;
+
+  @override
+  Object get ownerKey => dictation.ownerKey;
+
+  /// A dictation stands in a voice's place.
+  @override
+  RecordKind get kind => RecordKind.voice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RecordPhase$DictatingHeld && other.dictation == dictation;
+
+  @override
+  int get hashCode => Object.hash(RecordPhase$DictatingHeld, dictation);
+
+  @override
+  String toString() => 'RecordPhase.dictatingHeld($dictation)';
+}
+
+/// See [RecordPhase.dictatingLocked].
+final class RecordPhase$DictatingLocked extends RecordPhase {
+  /// Creates the phase.
+  const RecordPhase$DictatingLocked(this.dictation);
+
+  /// The dictation.
+  final LiveDictation dictation;
+
+  @override
+  Object get ownerKey => dictation.ownerKey;
+
+  /// A dictation stands in a voice's place.
+  @override
+  RecordKind get kind => RecordKind.voice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RecordPhase$DictatingLocked && other.dictation == dictation;
+
+  @override
+  int get hashCode => Object.hash(RecordPhase$DictatingLocked, dictation);
+
+  @override
+  String toString() => 'RecordPhase.dictatingLocked($dictation)';
+}
+
+/// See [RecordPhase.dictationPaused].
+final class RecordPhase$DictationPaused extends RecordPhase {
+  /// Creates the phase.
+  const RecordPhase$DictationPaused(this.dictation);
+
+  /// The dictation.
+  final LiveDictation dictation;
+
+  @override
+  Object get ownerKey => dictation.ownerKey;
+
+  /// A dictation stands in a voice's place.
+  @override
+  RecordKind get kind => RecordKind.voice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RecordPhase$DictationPaused && other.dictation == dictation;
+
+  @override
+  int get hashCode => Object.hash(RecordPhase$DictationPaused, dictation);
+
+  @override
+  String toString() => 'RecordPhase.dictationPaused($dictation)';
 }
 
 /// See [RecordPhase.finishing].

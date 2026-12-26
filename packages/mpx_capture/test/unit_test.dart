@@ -32,6 +32,8 @@ import 'prepare/preparation_policy_test.dart' as preparation_policy_test;
 import 'preset/compression_preset_test.dart' as compression_preset_test;
 import 'record/capture_record_session_round_test.dart'
     as capture_record_session_round_test;
+import 'record/capture_record_session_speech_test.dart'
+    as capture_record_session_speech_test;
 import 'record/capture_record_session_test.dart' as capture_record_session_test;
 import 'record/capture_record_session_voice_test.dart'
     as capture_record_session_voice_test;
@@ -93,6 +95,10 @@ void main() {
   group(
     'capture_record_session_round_test',
     capture_record_session_round_test.main,
+  );
+  group(
+    'capture_record_session_speech_test',
+    capture_record_session_speech_test.main,
   );
   group('capture_record_session_test', capture_record_session_test.main);
   group(

@@ -273,6 +273,26 @@ policy elsewhere. Without the seam the gesture and its buttons are not
 shown.
 On-device recognition is not built here.
 
+Built as follows; the table with every state is chat_scroll_view
+`.scratch/audio/record-gesture-table.md`, S-90 to S-133 and G-90 to G-114.
+
+| Area | Decision |
+| --- | --- |
+| Phases | `dictatingHeld`, `dictatingLocked`, `dictationPaused`, each with a `LiveDictation` (text, time, level). Starting and finishing are the session's own |
+| Intents | `dictate`, `keepText`, `sendText`. Lock, pause, resume and cancel serve both. `RecordIntent.pause` is new for the gesture's pause button |
+| The entry | `RecordSpeech`, a value the host gives the session: `RecordRecogniser` (a stream of sound in, a stream of `SpokenText` out, each text the whole so far), `RecordTextSink` (into the field, or sent), `accessFor` (not at all, beside a voice, instead of a voice) and the user's setting for the live transcript |
+| `SpokenText` | Words with their times, so that a trim drops those outside it. A recogniser without word times gives one piece |
+| What is offered | `RecordSession.dictationFor`: none, slide or hold. A control hands it to the gesture policy (`RecordGestureContext.dictation`). Without the entry it is none and `dictate` is false |
+| Switches | `RecordSpeechPolicy` in `RecordSessionPolicy.speech`: all on for Android, all off elsewhere. The slide is off while voices are written down |
+| The slide | `RecordDictationAim`, a value of the slide rules, in Android's preset only |
+| The sound of a dictation | `DictationRecorder` in `mpx_capture`: the PCM hand, 48 kHz, no file. A host's recogniser resamples. The claim is `SoundArbitrationPolicy.dictation`, read at each opening; null files none |
+| The sound of a transcript | A tap of the voice recorder (`onSound`): the samples as they go into the file. No second microphone or claim. Sound before the lock is held until the lock asks the recogniser, 192 kB a second |
+| The end | Finishing until the recogniser's last words, at most `lastWordsWithin` (3 s), then the text goes to the sink. What was said is lost by a cancel only |
+| A take | `RecordedTake.transcript`, which the host's store keeps with a draft. A sent take has none: no message carries one |
+
+The transcription seam of the chat's content model takes a finished item. It
+is not this one: a host bridges both to one recogniser.
+
 ### The codec
 
 | Area | Decision |
@@ -367,14 +387,9 @@ there, on an Android phone or on an iPhone.
 - Where the recorded preview's small player lives: `mpx_capture` has no
   edge to `mpx_player` (ADR 0001) and no ticket names its engine. Settled
   by the preview issue, with how the phase carries its play state.
-- The names of the three dictation phases and intents, and the session's
-  own stream entry to a recogniser (mpx imports no host package). Settled
-  by the dictation issue.
 - Whether Android keeps its system encoder.
 - The look and motion of a control: ported from the reference's draw code
   with a device loop, no prototype.
-- The live transcript of a recording reuses the host's transcription seam
-  later.
 
 ## Provenance
 

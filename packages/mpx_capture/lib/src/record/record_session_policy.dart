@@ -23,6 +23,7 @@ final class RecordSessionPolicy {
     this.startsAfterPrompt = true,
     this.startSoundWhenRaised = false,
     this.skin = const RecordSkinPolicy(),
+    this.speech = RecordSpeechPolicy.off,
   });
 
   /// The preset of [platform].
@@ -43,6 +44,7 @@ final class RecordSessionPolicy {
     endsInBackground: true,
     startsAfterPrompt: false,
     skin: RecordSkinPolicies.android,
+    speech: RecordSpeechPolicy.android,
   );
 
   /// iOS: a recording is never lost, and leaving one that runs asks to pause.
@@ -113,6 +115,9 @@ final class RecordSessionPolicy {
   /// The answers for a skin.
   final RecordSkinPolicy skin;
 
+  /// Which uses of speech recognition there are, where the host has any.
+  final RecordSpeechPolicy speech;
+
   /// A copy with the given values replaced.
   RecordSessionPolicy copyWith({
     Duration? shortest,
@@ -127,6 +132,7 @@ final class RecordSessionPolicy {
     bool? startsAfterPrompt,
     bool? startSoundWhenRaised,
     RecordSkinPolicy? skin,
+    RecordSpeechPolicy? speech,
   }) => RecordSessionPolicy(
     shortest: shortest ?? this.shortest,
     round: round ?? this.round,
@@ -140,5 +146,6 @@ final class RecordSessionPolicy {
     startsAfterPrompt: startsAfterPrompt ?? this.startsAfterPrompt,
     startSoundWhenRaised: startSoundWhenRaised ?? this.startSoundWhenRaised,
     skin: skin ?? this.skin,
+    speech: speech ?? this.speech,
   );
 }

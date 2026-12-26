@@ -77,6 +77,9 @@ final class _Rig {
     RecordPhase$RecordingLocked() => 'locked',
     RecordPhase$Paused() => 'paused',
     RecordPhase$Preview() => 'preview',
+    RecordPhase$DictatingHeld() => 'dictating',
+    RecordPhase$DictatingLocked() => 'dictating locked',
+    RecordPhase$DictationPaused() => 'dictation paused',
     RecordPhase$Finishing() => 'finishing',
     RecordPhase$Refused() => 'refused',
   };
@@ -668,6 +671,17 @@ void main() {
 
     setUp(() => rig = _Rig(SoundPlatform.android));
     tearDown(() => rig.dispose());
+
+    test('a cancelled recording is not told as refused', () async {
+      final rig = _Rig(SoundPlatform.android);
+      addTearDown(rig.dispose);
+      await rig.reach('locked');
+      rig.session.cancel();
+      await pumpEventQueue();
+      expect(rig.refusal, isNull);
+      expect(rig.cues.last, RecordCue.cancelled);
+      expect(rig.cues, isNot(contains(RecordCue.refused)));
+    });
 
     test('a round video is refused, not recorded as a voice', () async {
       rig.session.switchKind(_Rig.owner, RecordKind.round);

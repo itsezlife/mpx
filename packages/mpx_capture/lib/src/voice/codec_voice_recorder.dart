@@ -73,10 +73,11 @@ final class CodecVoiceRecorder implements VoiceRecorder {
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
     RecordedTake? onto,
     Future<void> Function()? opensAfter,
+    void Function(Float32List samples)? onSound,
   }) {
     assert(onto?.path != outputPath, 'A take is not recorded into itself.');
     final before = _last?._released;
-    return _last = _Recording(this, claim, onto)
+    return _last = _Recording(this, claim, onto, onSound)
       .._start(outputPath, before: before, opensAfter: opensAfter);
   }
 
@@ -144,7 +145,7 @@ final class CodecVoiceRecorder implements VoiceRecorder {
 }
 
 final class _Recording implements VoiceRecording {
-  _Recording(this._owner, this._claim, this._onto)
+  _Recording(this._owner, this._claim, this._onto, this._onSound)
     : _shaping = VoiceShaping(_owner._policy, hasBeginning: _onto == null),
       _meter = VoiceLevelMeter(_owner._policy),
       _processor = _owner._createProcessor?.call(),
@@ -157,6 +158,7 @@ final class _Recording implements VoiceRecording {
   final CodecVoiceRecorder _owner;
   final SoundClaim _claim;
   final RecordedTake? _onto;
+  final void Function(Float32List samples)? _onSound;
   final VoiceShaping _shaping;
   final VoiceLevelMeter _meter;
   PcmProcessor? _processor;
@@ -306,6 +308,7 @@ final class _Recording implements VoiceRecording {
 
   void _encode(Float32List samples) {
     if (samples.isEmpty) return;
+    _onSound?.call(samples);
     if (_unread case final unread?) {
       unread.add(samples);
     } else {

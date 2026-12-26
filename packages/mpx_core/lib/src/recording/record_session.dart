@@ -2,12 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_seams.dart';
 import 'package:mpx_core/src/recording/record_skin_policy.dart';
+import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 
 /// Something a recording did that may be heard or felt. It names no sound:
 /// whoever listens decides.
 enum RecordCue {
-  /// Recording began.
+  /// Recording or dictation began.
   started,
 
   /// Recording began with the phone raised to the ear.
@@ -16,25 +17,25 @@ enum RecordCue {
   /// The recording goes on by itself now.
   locked,
 
-  /// The recording was paused.
+  /// The recording or the dictation was paused.
   paused,
 
-  /// The recording goes on after a pause or from its preview.
+  /// It goes on after a pause or from its preview.
   resumed,
 
-  /// The recording ended into its preview.
+  /// The recording ended into its preview, or the dictation into its text.
   stopped,
 
-  /// The take was handed over.
+  /// The take or the text was handed over.
   sent,
 
-  /// The recording was thrown away.
+  /// The recording or the dictation was thrown away.
   cancelled,
 
   /// The take in the preview was thrown away.
   previewDeleted,
 
-  /// The recording was too short to keep.
+  /// The recording was too short to keep, or nothing was said.
   tooShort,
 
   /// The recording was refused.
@@ -85,6 +86,13 @@ enum RecordLeave {
 ///   taken only where the phase offers it.
 /// - The take a sender or a store gets has the session's trim and view once.
 ///   One the sender did not take is in its preview again.
+/// - A dictation records no voice and writes no file. Its text is in the phase,
+///   and goes to the host's [RecordTextSink] when it ends. The end is
+///   finishing until the last words are there. What was said is lost by
+///   [cancel] only: a dictation whose microphone is taken is paused, and one
+///   that fails or whose owner leaves keeps its text.
+/// - A session without the host's [RecordSpeech] offers no dictation, writes
+///   no voice down, and ignores the intents for them.
 /// - A cue is told with the phase it belongs to already in place.
 /// - After [dispose] nothing changes and nothing is told.
 ///
@@ -104,11 +112,28 @@ abstract interface class RecordSession {
   /// the phone at the ear started it. False when the session is not idle.
   bool start(Object ownerKey, {bool raised = false});
 
-  /// Lets a held recording go on by itself. While starting it is locked once
-  /// it records.
+  /// What a control offers of dictation for [ownerKey] now.
+  RecordDictationOffer dictationFor(Object ownerKey);
+
+  /// Starts to write down what is said, for [ownerKey]. In idle it is held, as
+  /// after [start]; a held or starting voice of the same owner is thrown away
+  /// for it, and it is locked at once. False, and nothing done, in every other
+  /// phase and while [dictationFor] offers nothing.
+  bool dictate(Object ownerKey);
+
+  /// Ends a dictation: its text goes to the owner's field.
+  void keepText();
+
+  /// Ends a dictation and sends its text; or sends what was written down of
+  /// the take in the preview, and throws the take away. Ignored in a preview
+  /// without a text.
+  void sendText();
+
+  /// Lets a held recording or dictation go on by itself. While starting it is
+  /// locked once it runs.
   void lock();
 
-  /// Pauses a recording.
+  /// Pauses a recording or a dictation.
   void pause();
 
   /// Goes on from a pause or from a preview that can be recorded on, locked.
@@ -121,7 +146,7 @@ abstract interface class RecordSession {
   /// [RecordRules.maySend] lets it.
   void send();
 
-  /// Throws the recording or the take away.
+  /// Throws the recording, the take or the dictation away.
   void cancel();
 
   /// Makes [kind] the next recording's, in idle only, and remembers it for

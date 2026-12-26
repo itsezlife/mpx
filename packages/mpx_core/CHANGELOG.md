@@ -22,6 +22,11 @@
   it starts is too short. `RecordSkinPolicies` has the hints of each platform.
 - `RecordPhase.preview` has `canRecordOn`: false where the recorder cannot go on
   after a finished take, as for a round video. A resume is ignored there.
+- Dictation and the live transcript of a voice, behind the host's recogniser:
+  `RecordSpeech` with `RecordRecogniser` and `RecordTextSink`, `SpokenText`,
+  three phases (`dictatingHeld`, `dictatingLocked`, `dictationPaused`) and the
+  intents `dictate`, `keepText` and `sendText`. `RecordSpeechPolicy` has them on
+  for Android and off elsewhere. Without a `RecordSpeech` none is reachable.
 - `RecordGesturePolicy`: how pointers and keys become the intents of a
   recording, as a pure function a control steps with raw events. It also gives
   the progress toward cancel and toward the lock. `RecordGesturePolicies` has a

@@ -277,6 +277,29 @@ paints it without this package. A finished round cannot be recorded on
 (`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
 video is refused: offer voices only.
 
+It dictates, and writes a voice down as it is recorded, where the host has a
+recogniser. Both are on for Android only (`RecordSessionPolicy.speech`):
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  speech: RecordSpeech(
+    recogniser: recogniser, // a stream of sound in, a stream of text out
+    sink: sink,             // the text into the field, or sent
+    accessFor: accessFor,   // not at all, beside a voice, instead of one
+  ),
+  dictation: DictationRecorder(
+    hand: hand,
+    arbiter: arbiter,
+    readClaim: () => soundPolicy.arbitration.dictation,
+    policy: VoiceRecordPolicy.android,
+  ),
+);
+```
+
+A control asks `session.dictationFor(owner)` and hands the answer to the
+gesture policy; `none` means there is nothing to show.
+
 ### Into the cache
 
 The sender's own item plays at once from the store, before any upload:

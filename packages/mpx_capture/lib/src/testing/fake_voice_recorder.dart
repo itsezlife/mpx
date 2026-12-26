@@ -77,8 +77,15 @@ final class FakeVoiceRecorder implements VoiceRecorder {
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
     RecordedTake? onto,
     Future<void> Function()? opensAfter,
+    void Function(Float32List samples)? onSound,
   }) {
-    final recording = FakeVoiceRecording._(this, outputPath, claim, onto);
+    final recording = FakeVoiceRecording._(
+      this,
+      outputPath,
+      claim,
+      onto,
+      onSound,
+    );
     recordings.add(recording);
     unawaited(recording._begin(opensAfter));
     return recording;
@@ -108,7 +115,13 @@ final class FakeVoiceRecorder implements VoiceRecorder {
 
 /// A recording of a [FakeVoiceRecorder], driven by the test.
 final class FakeVoiceRecording implements VoiceRecording {
-  FakeVoiceRecording._(this._owner, this.outputPath, this.claim, this.onto) {
+  FakeVoiceRecording._(
+    this._owner,
+    this.outputPath,
+    this.claim,
+    this.onto,
+    this._onSound,
+  ) {
     _started.future.ignore();
     _output.future.ignore();
     _recorded = onto?.keptDuration ?? Duration.zero;
@@ -116,6 +129,7 @@ final class FakeVoiceRecording implements VoiceRecording {
   }
 
   final FakeVoiceRecorder _owner;
+  final void Function(Float32List samples)? _onSound;
 
   /// The path it was started with.
   final String outputPath;
@@ -188,6 +202,14 @@ final class FakeVoiceRecording implements VoiceRecording {
   void record(Duration time, {double level = 0.5}) {
     if (_phase != VoiceRecordingPhase.recording) return;
     _recorded += time;
+    _onSound?.call(
+      Float32List.fromList(
+        List.filled(
+          time.inMicroseconds * OggOpusCodec.sampleRate ~/ 1000000,
+          level,
+        ),
+      ),
+    );
     _emit(VoiceRecordingPhase.recording, level: level);
   }
 

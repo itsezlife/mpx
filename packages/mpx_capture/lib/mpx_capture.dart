@@ -32,6 +32,7 @@ export 'src/round/round_record_policy.dart';
 export 'src/round/round_take_recorder.dart';
 export 'src/round/round_video_preview.dart';
 export 'src/round/round_video_recorder.dart';
+export 'src/speech/dictation_recorder.dart' hide DictationSource;
 export 'src/transcode/capture_video_excerpts.dart';
 export 'src/transcode/platform_transcoder.dart';
 export 'src/transcode/transcode_plan.dart';

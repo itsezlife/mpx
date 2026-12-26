@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
@@ -79,11 +80,13 @@ abstract final class VoiceRecorderContract {
         String? path,
         RecordedTake? onto,
         Future<void> Function()? opensAfter,
+        void Function(Float32List samples)? onSound,
       }) {
         final recording = harness.recorder.start(
           outputPath: path ?? nextPath(),
           onto: onto,
           opensAfter: opensAfter,
+          onSound: onSound,
         );
         recordings.add(recording);
         return recording;
@@ -252,6 +255,33 @@ abstract final class VoiceRecorderContract {
         expect(output.path, isNot(take.path));
         expect(harness.exists(take.path), isTrue);
       });
+
+      test(
+        'its sound is given as it is recorded, without the take before',
+        () async {
+          final first = await start();
+          await harness.record(_part);
+          final take = takeOf(await first.stop());
+          var samples = 0;
+          final second = begin(
+            onto: take,
+            onSound: (block) => samples += block.length,
+          );
+          await second.started;
+          await harness.record(_part);
+          final output = await second.stop();
+          final heard = Duration(
+            microseconds: samples * 1000000 ~/ OggOpusCodec.sampleRate,
+          );
+          expect(
+            (take.duration + heard).inMilliseconds,
+            closeTo(
+              output.duration.inMilliseconds,
+              harness.tolerance.inMilliseconds + 20,
+            ),
+          );
+        },
+      );
 
       test('it goes on after the kept part of a take', () async {
         final first = await start();
