@@ -15,6 +15,7 @@ Pod::Spec.new do |s|
   s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '12.0'
   s.frameworks = 'AVFoundation', 'CoreVideo', 'ImageIO', 'Metal', 'VideoToolbox'
+  s.ios.frameworks = 'CoreMotion', 'UIKit'
   s.requires_arc = true
   s.swift_version = '5.0'
   s.pod_target_xcconfig = {

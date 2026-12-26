@@ -327,6 +327,11 @@ int32_t mpx_frame_texture_count(void) {
   /* The arbiter's hand on the app's sound; its channel is `dev.mpx.sound`. */
   MpxSoundChannel* _sound;
   FlutterMethodChannel* _soundChannel;
+#if TARGET_OS_IOS
+  /* The sensors at the ear; their channel is `dev.mpx.ear`. */
+  MpxEarChannel* _ear;
+  FlutterMethodChannel* _earChannel;
+#endif
 }
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
@@ -336,7 +341,40 @@ int32_t mpx_frame_texture_count(void) {
                                   binaryMessenger:[registrar messenger]];
   [registrar addMethodCallDelegate:plugin channel:channel];
   [plugin openSoundChannel:[registrar messenger]];
+#if TARGET_OS_IOS
+  [plugin openEarChannel:[registrar messenger]];
+#endif
 }
+
+#if TARGET_OS_IOS
+- (void)openEarChannel:(NSObject<FlutterBinaryMessenger>*)messenger {
+  FlutterMethodChannel* channel = [FlutterMethodChannel methodChannelWithName:@"dev.mpx.ear"
+                                                              binaryMessenger:messenger];
+  MpxEarChannel* ear = [[MpxEarChannel alloc]
+      initWithTell:^(NSInteger caller, NSString* kind, int64_t at, NSArray<NSNumber*>* values) {
+        double numbers[3] = {0, 0, 0};
+        const NSUInteger count = MIN(values.count, (NSUInteger)3);
+        for (NSUInteger i = 0; i < count; i++) numbers[i] = values[i].doubleValue;
+        NSData* data = [NSData dataWithBytes:numbers length:count * sizeof(double)];
+        [channel invokeMethod:@"read"
+                    arguments:@{
+                      @"ear" : @(caller),
+                      @"kind" : kind,
+                      @"at" : @(at),
+                      @"values" : [FlutterStandardTypedData typedDataWithFloat64:data],
+                    }];
+      }];
+  [channel setMethodCallHandler:^(FlutterMethodCall* call, FlutterResult result) {
+    NSDictionary* arguments =
+        [call.arguments isKindOfClass:[NSDictionary class]] ? call.arguments : @{};
+    if (![ear handle:call.method arguments:arguments answer:result]) {
+      result(FlutterMethodNotImplemented);
+    }
+  }];
+  _ear = ear;
+  _earChannel = channel;
+}
+#endif
 
 - (void)openSoundChannel:(NSObject<FlutterBinaryMessenger>*)messenger {
   FlutterMethodChannel* channel = [FlutterMethodChannel methodChannelWithName:@"dev.mpx.sound"
@@ -424,6 +462,10 @@ int32_t mpx_frame_texture_count(void) {
   dispatch_source_cancel(_memoryPressure);
   [_soundChannel setMethodCallHandler:nil];
   [_sound detach];
+#if TARGET_OS_IOS
+  [_earChannel setMethodCallHandler:nil];
+  [_ear detach];
+#endif
 }
 
 @end

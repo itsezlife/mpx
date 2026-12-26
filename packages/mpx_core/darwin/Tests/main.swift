@@ -581,6 +581,83 @@ func sound(_ name: String) throws {
   }
 }
 
+// MARK: The sensors at the ear
+
+final class TestEar: MpxEarSystem {
+  var hasDistance = true
+  var hasMotion = true
+  var isNear = false
+  private var log: [String] = []
+
+  func readDistance(_ reads: Bool) { log.append("distance \(reads)") }
+  func readMotion(every: TimeInterval?) {
+    log.append("motion \(every.map { "\($0)" } ?? "off")")
+  }
+
+  func taken() -> [String] {
+    defer { log = [] }
+    return log
+  }
+}
+
+func ear(_ name: String) throws {
+  let system = TestEar()
+  var read: [String] = []
+  let ear = MpxEar(system: system) { kind, at, values in read.append("\(kind) \(at) \(values)") }
+  func taken() -> [String] {
+    defer { read = [] }
+    return read
+  }
+  switch name {
+  case "changes":
+    ear.sense(MpxEarSense())
+    try same(system.taken(), [])
+    ear.sense(MpxEarSense(near: true, motionEvery: 0.03))
+    ear.sense(MpxEarSense(near: true, motionEvery: 0.03))
+    try same(system.taken(), ["distance true", "motion 0.03"])
+    ear.sense(MpxEarSense(near: true))
+    try same(system.taken(), ["motion off"])
+
+  case "near":
+    ear.nearChanged(at: 1)
+    try same(taken(), [])
+    ear.sense(MpxEarSense(near: true))
+    // The distance of now, without a change of it.
+    try same(taken().map { String($0.suffix(10)) }, ["[1.0, 1.0]"])
+    system.isNear = true
+    ear.nearChanged(at: 2)
+    try same(taken(), ["distance 2000000 [0.0, 1.0]"])
+    system.isNear = false
+    ear.nearChanged(at: 2.5)
+    try same(taken(), ["distance 2500000 [1.0, 1.0]"])
+
+  case "motion":
+    ear.moved(at: 1, gravity: (0, 0, -1), movement: (0, 0, 0))
+    try same(taken(), [])
+    ear.sense(MpxEarSense(motionEvery: 0.03))
+    // Lying on its back it reads gravity upwards, out of the screen. Pushed
+    // down, which the system tells as less than nothing, it reads so too.
+    ear.moved(at: 3, gravity: (0, 0, -1), movement: (0, 0, -2))
+    try same(taken(), [
+      "gravity 3000000 [-0.0, -0.0, 9.80665]", "movement 3000000 [-0.0, -0.0, 19.6133]",
+    ])
+
+  case "closed":
+    ear.sense(MpxEarSense(near: true, motionEvery: 0.03))
+    _ = system.taken()
+    _ = taken()
+    ear.close()
+    ear.close()
+    try same(system.taken(), ["distance false", "motion off"])
+    ear.sense(MpxEarSense(near: true))
+    ear.nearChanged(at: 4)
+    try same(system.taken(), [])
+    try same(taken(), [])
+
+  default: throw Failed(message: "unknown: \(name)")
+  }
+}
+
 do {
   let arguments = Array(CommandLine.arguments.dropFirst())
   switch arguments.first {
@@ -597,6 +674,7 @@ do {
       in: arguments[3])
   case "play": try play(first: Int64(try number(arguments[1])), in: arguments[2])
   case "sound": try sound(arguments[1])
+  case "ear": try ear(arguments[1])
   default: throw Failed(message: "unknown: \(arguments)")
   }
 } catch {
