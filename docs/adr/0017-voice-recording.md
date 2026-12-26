@@ -259,6 +259,17 @@ On-device recognition is not built here.
 | Files | A file we write is clean. A file another client wrote badly (a waveform with planted zeros) is read and drawn as it came |
 | Conformance | Golden files both ways: files the four reference clients wrote decode with the expected duration and waveform; files we write are checked for page layout, granule positions and tags, and are played once in each reference client on the device checklist |
 
+### The web's build
+
+| | Choice | Why |
+| --- | --- | --- |
+| Compiler | The WASI SDK, one version pinned by hash (`native/tool/build_web.sh`) | It makes a bare module with no script of its own; its output is the same on every host, so a check can compare bytes |
+| Where the file is | In the package, as an asset for the web alone | A Flutter web build runs no build hook |
+| Who builds it | The workflow *Opus for the web*. It fails when the committed file is not what the sources give, and its artifact is the file to commit | Nobody has to trust a binary somebody made |
+| Off the page's thread | One worker for the page, started at the first call and kept. Calls are served in order, bytes and sound are transferred | Several files are open at once in one library; a second recording does not load it again |
+| When it fails | The worker is ended, what was open fails with `OggOpusFailed.codec`, the next call starts another | A page that was offline can record later |
+| A host's own place for the files | `LibopusWebFiles` | A content security policy or a CDN is the host's |
+
 ### Crop and join
 
 The editor in `mpx_opus` takes packets through opusfile, the reader the decoder
@@ -354,8 +365,9 @@ were reversed:
 ## Unverified
 
 Capture through the shared device layer, the level and
-"device lost" on each desktop, the WASM build's toolchain job (CI has none
-today) and the worklet path on every browser are unverified. The codec's
+"device lost" on each desktop and the worklet path on every browser are
+unverified. The codec's WASM build has run in Chrome and in a WebKit build, not
+in Safari itself or in Firefox. The codec's
 binary size on Windows and Linux is unmeasured, and the library has not run
 there, on an Android phone or on an iPhone.
 

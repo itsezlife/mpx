@@ -33,7 +33,7 @@ A new test file is added there; a test restores any global state it changes.
 | `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_lottie` | Vector animation decoder + native library (build hook) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_video_decoder` | Software video decoder for silent loops + native library | [0003](docs/adr/0003-media-core-and-decoders.md) |
-| `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook | [0017](docs/adr/0017-voice-recording.md) |
+| `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook; the web's `lib/assets/mpx_opus.wasm` is the artifact of the *Opus for the web* workflow, never a local build | [0017](docs/adr/0017-voice-recording.md) |
 | `packages/mpx_svg` | SVG decoder: sanitizer and limits for untrusted SVG, compile off the UI isolate, raster at the spec | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md) |
 | `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets, library grid, the picker with its editor, file browser | [0006](docs/adr/0006-viewer.md), [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |

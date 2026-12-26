@@ -33,3 +33,12 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+flutter:
+  assets:
+    # Under lib/assets. The .wasm is built by .github/workflows/opus_web.yml,
+    # from native/, and committed from its artifact.
+    - path: packages/mpx_opus/assets/mpx_opus_worker.js
+      platforms: [web]
+    - path: packages/mpx_opus/assets/mpx_opus.wasm
+      platforms: [web]

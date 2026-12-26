@@ -1,8 +1,8 @@
 # mpx_opus
 
 An Ogg/Opus codec for `mpx_core` over libopus: it writes voice recordings and
-reads them back, the same on every platform, through a library a build hook
-makes.
+reads them back, the same on every platform: a library a build hook makes, and
+on the web the same library as WASM.
 
 > Early: the API may still change before the first release.
 
@@ -22,6 +22,9 @@ The hook compiles C sources that come with the package, so the app's own build
 tools are all it needs: Xcode for iOS and macOS, the NDK for Android, the
 Visual Studio C++ tools on Windows, clang or gcc on Linux. The first build of a
 target takes about ten seconds.
+
+On the web there is nothing to build: the library and its worker come as assets,
+in web builds only.
 
 ## Usage
 
@@ -54,6 +57,21 @@ final whole = await codec.join([part, other]);
 final waveform = await codec.waveformOf(whole);
 ```
 
+On the web a worker loads the library at the first call. A host that serves the
+two files from a place of its own says where; the worker must be on the page's
+own origin:
+
+```dart
+final codec = LibopusCodec(
+  web: LibopusWebFiles(
+    worker: Uri.parse('/static/mpx_opus_worker.js'),
+    module: Uri.parse('https://cdn.example.com/mpx_opus.wasm'),
+  ),
+);
+```
+
+A page with a content security policy has to allow `'wasm-unsafe-eval'`.
+
 ## Features
 
 - Files as long as what was recorded, to the sample, with no gap at a pause.
@@ -65,8 +83,8 @@ final waveform = await codec.waveformOf(whole);
   sample; a join falls between packets. Files other applications wrote are read
   and cut too, damaged ones among them.
 - The waveform of a file, as the recorder makes it from the microphone.
-- Long stretches, crops, joins and waveforms are done on another isolate.
-- Not yet: the web (`isAvailable` is false).
+- Long stretches, crops, joins and waveforms are done on another isolate; on
+  the web a worker encodes and decodes everything.
 
 ## Size
 
@@ -79,6 +97,7 @@ What the library adds to an app, for each architecture:
 | Android x86_64 | 476 KB | 274 KB |
 | iOS arm64 | 500 KB | 252 KB |
 | macOS arm64 | 530 KB | 281 KB |
+| Web | 445 KB | 207 KB (179 KB with Brotli) |
 
 Windows and Linux are not measured yet.
 
@@ -88,7 +107,7 @@ The library holds libopus 1.6.1, libogg 1.3.6 and opusfile 0.12, unchanged, all
 under three-clause BSD licences; Opus has royalty-free patent grants. An app
 that ships it must carry their notices: they are in this package's `LICENSE`, so
 Flutter's licence page shows them. `native/tool/vendor.sh` fetches the sources
-again.
+again, `native/tool/build_web.sh` builds the web's file from them.
 
 ## Docs
 
