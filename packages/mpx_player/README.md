@@ -221,7 +221,8 @@ warm neighbours (`state.lease`).
   (`LibopusCodec` of `mpx_opus`), its `RangedBytes` and its arbiter; register it
   as `PlayerEngineKind.pcm` in `PlayerBackends`. Given
   `NativeRangedReaders` too, a file plays while it arrives; without them it is
-  read whole first
+  read whole first. On Windows and Linux it plays WAV, MP3 and FLAC too, through
+  the app's one device layer (`layer:`, `plainFiles:`); not heard there yet
 - `WebPlayerBackend`: the page's own media elements, with the video's frames
   drawn by Flutter
 - `PlayerDevice`: the hardware probe and the prepared-player gate

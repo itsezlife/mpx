@@ -54,7 +54,7 @@ no session. By name:
 | --- | --- | --- |
 | Stretch | Sonic (Apache 2.0), vendored in `mpx_player` | the same |
 | Output | an audio unit of `mpx_player`'s own: RemoteIO on iOS, the default or a chosen device's output unit on macOS | the arbiter's device layer (miniaudio, ADR 0015), which pulls the same native player |
-| Home | `mpx_player/native/pcm`, compiled by its build hook for iOS and macOS alone | `mpx_core/native/device`, as built; `native/pcm` still needs its thread and queue calls there |
+| Home | `mpx_player/native/pcm`, compiled by its build hook | `mpx_core/native/device`; the player is the same `native/pcm` without an output, over the system's own threads |
 
 The device layer's library is not used on iOS. Each time it opens a device it
 sets the audio session's preferred sample rate and buffer duration, with every
@@ -71,6 +71,24 @@ without waiting. The output opens and stops on a queue of its own. One that
 does not run within three seconds is given up, told as a typed event, and does
 not sound later. A device that goes away is told, and the sound goes on in the
 default one; whether to pause there is the arbiter's decision.
+
+#### Windows and Linux, as built
+
+Built 2026-12-26. Tests are green in CI over silent devices; it was never heard,
+and no app was built there. The same runs on a Mac whose build asks for the
+device layer.
+
+| Point | Built |
+| --- | --- |
+| Engine | `PcmPlayerBackend(layer:, plainFiles:)`, the same engine: only where a player is heard differs (`PcmOutlet`). `layer` is the one the arbiter's hands hold |
+| In the layer | A player is a source only while it plays, so the output of a silent app closes. The layer is handed a number, not the player: whichever ends first, also at a hot restart, the other finds nobody |
+| Output device | The arbiter's, for the whole mix; an engine's `setOutput` does nothing |
+| WAV, MP3, FLAC | `PlainSoundFiles` of `mpx_core`, from the layer's own library; read whole, music too, against V-40 |
+| Other types | `PlayerBackends.backendFor` gives none, `SharedPlayer.canPlay` is false, and a play is refused as `PlaybackProblem.unplayable` |
+| Ogg/Opus | Streams on Linux; read whole on Windows, where the bytes cache's native reader is not built |
+| Position | Steps by the block the device takes, some 10 ms, and is ahead by what the device holds: the layer does not say when a sample leaves |
+| No output | Refused, as a play the system does not allow; also when the device hangs for three seconds (ADR 0015) |
+| Compiler | Visual Studio 2022 17.5 or later: the path uses the atomics of C11 |
 
 ### Seam changes
 
@@ -423,7 +441,7 @@ Bluetooth are not checked: that would have changed the maintainer's own
 settings. Capture through the device layer is not checked on a Mac, which would
 ask for the microphone. The stretch's sound is unheard, and so is a song on
 AVPlayer. On Windows and Linux
-the PCM path is neither built nor measured, and PipeWire through the PulseAudio
+the PCM path is not measured and not heard, and PipeWire through the PulseAudio
 client is unverified. Safari's autoplay rule is read from old posts; playback of an
 element never attached to the document is unverified. Streaming on the PCM path
 ran on macOS and the iOS simulator against a local server that holds bytes back,
