@@ -7,7 +7,7 @@ import mpx_core
   import FlutterMacOS
 #endif
 
-/// Native side of mpx_cues: one method channel, which `AppleCueChannel` in
+/// Native side of mpx_cues: one method channel, which `CueChannel` in
 /// Dart describes.
 public final class MpxCuesPlugin: NSObject, FlutterPlugin {
   private let samples = MpxSamples(

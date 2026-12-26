@@ -17,6 +17,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var recorders: [Int: RoundVideoRecorder] = [:]
   // One camera session per process (ADR 0011); a new open takes it over.
   private var camera: CameraSession?
+  // The voice recorder's own, apart from the camera's. One is open at a time.
+  private var microphones: [Int: Microphone] = [:]
 
   init(textures: FlutterTextureRegistry) {
     self.textures = textures
@@ -40,6 +42,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       name: "dev.mpx.capture/events", binaryMessenger: messenger)
     events.setStreamHandler(instance)
   }
+
+  deinit { closeMicrophones() }
 
   // MARK: - Events
 
@@ -120,6 +124,19 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       RoundVideoRecorder.requestPermissions { granted in
         DispatchQueue.main.async { result(granted) }
       }
+    case "voiceAccess":
+      voiceAccess(request: args["request"] as? Bool ?? false, result: result)
+    case "voiceDevices":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let devices = MicrophoneDevices.all()
+        DispatchQueue.main.async { result(devices) }
+      }
+    case "voiceOpen":
+      openMicrophone(args, result: result)
+    case "voiceClose":
+      guard let id = args["id"] as? Int, let microphone = microphones.removeValue(forKey: id)
+      else { return result(nil) }
+      microphone.close { DispatchQueue.main.async { result(nil) } }
     case "roundStart":
       startRound(args, result: result)
     case "roundPause":
@@ -137,6 +154,53 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: - Voice
+
+  private func voiceAccess(request: Bool, result: @escaping FlutterResult) {
+    guard request, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined else {
+      return result(CameraSession.microphoneAccess())
+    }
+    AVCaptureDevice.requestAccess(for: .audio) { _ in
+      DispatchQueue.main.async { result(CameraSession.microphoneAccess()) }
+    }
+  }
+
+  private func openMicrophone(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let id = args["id"] as? Int else {
+      return result(CaptureError.failed("voiceOpen: missing id").flutter)
+    }
+    let isSilent = args["silent"] as? Bool ?? false
+    // The system would ask, or give silence.
+    guard isSilent || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+      return result(CaptureError.permission("no access to the microphone").flutter)
+    }
+    // Of an app that was restarted under us, too.
+    closeMicrophones()
+    let device = args["device"] as? String
+    let source: () -> MicrophoneSource = {
+      if isSilent { return SilentMicrophone(device: device) }
+      return MicrophoneUnit(device: device)
+    }
+    let microphone = Microphone(
+      source: source,
+      tell: { [weak self] event in
+        switch event {
+        case .sound(let samples):
+          let bytes = samples.withUnsafeBytes { Data($0) }
+          self?.emit(
+            ["job": id, "type": "sound", "samples": FlutterStandardTypedData(float32: bytes)])
+        case .lost: self?.emit(["job": id, "type": "lost"])
+        }
+      })
+    microphones[id] = microphone
+    microphone.open { error in DispatchQueue.main.async { result(error?.flutter) } }
+  }
+
+  private func closeMicrophones() {
+    microphones.values.forEach { $0.close {} }
+    microphones.removeAll()
   }
 
   // MARK: - Camera session

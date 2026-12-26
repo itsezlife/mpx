@@ -29,6 +29,9 @@ dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: dev.mpx.cues
+        pluginClass: MpxCuesPlugin
       ios:
         pluginClass: MpxCuesPlugin
         sharedDarwinSource: true

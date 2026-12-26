@@ -7,11 +7,12 @@ import 'package:mpx_cues/testing.dart';
 const _tick = SampleSource.asset('tick.wav');
 
 /// How a sample is played, per platform (V-46, rows S-10): how many sound at
-/// once, and what silences one nobody asked to hear.
+/// once, and what silences one nobody asked to hear. Android has one more than
+/// the row says: a tone that still rings beside three ticks.
 const _table =
     <SoundPlatform, ({int? voices, Set<RingerMode> silent, bool quiet})>{
       SoundPlatform.android: (
-        voices: 3,
+        voices: 4,
         silent: {RingerMode.vibrate, RingerMode.silent},
         quiet: true,
       ),

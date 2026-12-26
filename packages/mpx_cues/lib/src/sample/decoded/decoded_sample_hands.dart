@@ -5,18 +5,19 @@ import 'package:mpx_cues/src/sample/decoded/read_file_vm.dart'
     if (dart.library.js_interop) 'package:mpx_cues/src/sample/decoded/read_file_js.dart'
     as environment_specific;
 import 'package:mpx_cues/src/sample/decoded/sample_output.dart';
+import 'package:mpx_cues/src/sample/device_ringer.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 import 'package:mpx_cues/src/sample/sample_policy.dart';
 import 'package:mpx_cues/src/sample/sample_source.dart';
 
 /// The [SampleHands] over a [SampleOutput]: it reads the files, one after
-/// another, and keeps what the output made of them. There is no ringer and no
-/// quiet mode.
+/// another, and keeps what the output made of them.
 ///
 /// In a browser a [SampleSource.file] is a URL the page may read, as the
 /// `blob:` one of a file its user chose.
 final class DecodedSampleHands<S extends Object> implements SampleHands {
-  /// Creates hands over [output], which they own.
+  /// Creates hands over [output] and [ringer], which they own.
   ///
   /// Assets come from [assets], the app's own when not given. A file of more
   /// than [largest] bytes is not opened.
@@ -24,9 +25,11 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
     SampleOutput<S> output, {
     AssetBundle? assets,
     int largest = defaultLargest,
+    DeviceRinger ringer = const DeviceRinger.none(),
   }) : _output = output,
        _assets = assets,
-       _largest = largest;
+       _largest = largest,
+       _ringer = ringer;
 
   /// The largest file unless told otherwise, 10 MB.
   static const int defaultLargest = 10 * 1024 * 1024;
@@ -34,6 +37,7 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   final SampleOutput<S> _output;
   final AssetBundle? _assets;
   final int _largest;
+  final DeviceRinger _ringer;
   final Map<SampleSource, S> _samples = {};
 
   /// What was played and may still sound.
@@ -42,10 +46,10 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   bool _isDisposed = false;
 
   @override
-  RingerMode get ringer => RingerMode.normal;
+  RingerMode get ringer => _ringer.mode;
 
   @override
-  bool get isQuiet => false;
+  bool get isQuiet => _ringer.isQuiet;
 
   @override
   Future<bool> load(SampleSource source) => _enqueue(() async {
@@ -97,10 +101,14 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   }
 
   @override
-  SampleVoice play(SampleSource source, {required double volume}) {
+  SampleVoice play(
+    SampleSource source, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  }) {
     final sample = _samples[source];
     if (sample == null) return const SampleVoice.silent();
-    final voice = _output.play(sample, volume: volume);
+    final voice = _output.play(sample, volume: volume, use: use);
     _voices[voice] = source;
     unawaited(voice.ended.whenComplete(() => _voices.remove(voice)));
     return voice;
@@ -116,6 +124,7 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    _ringer.dispose();
     [..._samples.keys].forEach(_release);
     await _output.dispose();
   }

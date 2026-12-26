@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/src/sample/decoded/sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 
 /// See [SampleOutput.mixed].
 final class MixedSampleOutput implements SampleOutput<SoundSamples> {
@@ -57,7 +58,11 @@ final class MixedSampleOutput implements SampleOutput<SoundSamples> {
   }
 
   @override
-  SampleVoice play(SoundSamples sample, {required double volume}) {
+  SampleVoice play(
+    SoundSamples sample, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  }) {
     if (_isDisposed) return const SampleVoice.silent();
     final voice = _MixedVoice(
       _layer.play(sample.values, channels: sample.channels, gain: volume),

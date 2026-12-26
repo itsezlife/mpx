@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_cues/src/apple/prepared_sample_output.dart';
+import 'package:mpx_cues/src/android/android_sample_setup.dart';
+import 'package:mpx_cues/src/channel/channel_sample_output.dart';
 import 'package:mpx_cues/src/sample/desktop/mixed_sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 import 'package:mpx_cues/src/sample/web/web_sample_output_vm.dart'
     if (dart.library.js_interop) 'package:mpx_cues/src/sample/web/web_sample_output_js.dart'
     as environment_specific;
@@ -44,13 +46,38 @@ abstract interface class SampleOutput<S extends Object> {
   /// It never sets the app's audio session. At rest the arbiter's resting
   /// state is what lets a sample sound; under a holder it sounds in the
   /// holder's session. Reads what the system reads.
-  static SampleOutput<int> prepared() => PreparedSampleOutput();
+  static SampleOutput<int> prepared() => ChannelSampleOutput();
+
+  /// The output of Android: the system's pool for short samples, which holds
+  /// them decoded, and a player of its own for each voice of a longer one. A
+  /// sample is the number its file is open by there. Reads what the system
+  /// reads.
+  ///
+  /// It asks for no audio focus. [setup] says which volume each use follows and
+  /// what the pool takes.
+  static SampleOutput<int> pooled({
+    AndroidSampleSetup setup = const AndroidSampleSetup(),
+  }) => ChannelSampleOutput(
+    open: (file) => {
+      'file': file,
+      'pooledAs': setup.feedback.value,
+      'preparedAs': setup.notification.value,
+      'streams': setup.streams,
+      'largestPooled': setup.largestPooled,
+    },
+    play: (use) => {'usage': setup.usageOf(use).value},
+  );
 
   /// Decodes a whole sound [file], or answers null when it cannot be read.
   Future<S?> decode(Uint8List file);
 
-  /// Plays [sample] at [volume], from 0 to 1, beside what else sounds.
-  SampleVoice play(S sample, {required double volume});
+  /// Plays [sample] at [volume], from 0 to 1, beside what else sounds. [use]
+  /// matters where the platform has a volume for each.
+  SampleVoice play(
+    S sample, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  });
 
   /// Gives back what [sample] holds outside of Dart, if anything. It is not
   /// played again; a voice that sounds goes on.

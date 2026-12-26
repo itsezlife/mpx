@@ -41,6 +41,14 @@ void main() {
     expect(arbiter.last.claim.kind, SoundKind.shortSound);
   });
 
+  test('the platform is told what a play is for', () async {
+    await player.load(_tick);
+    for (final use in SampleUse.values) {
+      player.play(_tick, use: use);
+    }
+    expect([for (final voice in hands.voices) voice.use], SampleUse.values);
+  });
+
   test('a dropped claim plays no sound, and the haptic still plays', () async {
     final haptics = FakeHapticPlayer();
     await player.load(_tick);

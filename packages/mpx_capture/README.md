@@ -230,7 +230,21 @@ microphone and the encoder; none is built in.
 | --- | --- | --- |
 | Windows, Linux | `SoundDeviceCaptureHand(desktopSoundHands.layer)` | not heard: run on silent devices only |
 | Web | `WebCaptureHand.create()`, null elsewhere | run in Chrome with a made-up device; Safari and Firefox not tried |
-| Android, iOS, macOS | none in the package yet | |
+| Android, iOS, macOS | `PlatformCaptureHand.create()`, null elsewhere | not heard: run over silence on macOS and an iOS simulator, not run on a phone |
+
+A host takes the first there is:
+
+```dart
+final hand = WebCaptureHand.create() ??
+    PlatformCaptureHand.create() ??
+    SoundDeviceCaptureHand(desktopSoundHands.layer);
+```
+
+`PlatformCaptureHand` sets nothing of the app's sound. On iOS a microphone opens
+only under a claim of the sound arbiter, and is the one the arbiter chose. On
+Android `source:` picks what the microphone is tuned for. A microphone that is
+unplugged as it records is a lost one, also where the system would go on with
+another. With `isSilent: true` it opens none and gives silence, for tests.
 
 On the web a voice is read by an audio worklet and encoded in the codec's
 worker, neither on the page's thread. The package brings the worklet as an asset;
@@ -420,12 +434,30 @@ Compression and preparation need none. The camera session needs the
 camera, and the microphone to record sound; `open` asks for both and opens
 `denied` without the camera. Round video needs the camera and the microphone;
 `requestPermission()` asks for both, and `start` fails with
-`CapturePermissionDenied` without them. The host declares them:
+`CapturePermissionDenied` without them. A voice needs the microphone alone, and
+only `requestPermission()` asks for it. The host declares them:
 
 **Android**: the package's manifest declares `CAMERA` and `RECORD_AUDIO`
 (and the camera as an optional feature); they merge into the app's
 manifest, nothing to add. `requestPermission()` asks through the plugin's
 activity.
+
+A recording that goes on out of sight needs a foreground service of the
+microphone type, started while the app is in sight. The package has none; a host
+that wants it declares its own:
+
+```xml
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+<!-- In <application>: -->
+<service
+    android:name=".RecordingService"
+    android:exported="false"
+    android:foregroundServiceType="microphone" />
+```
+
+The presets of the phones end a recording into its preview when the app goes out
+of sight, which needs no service.
 
 **iOS and macOS** (`Info.plist`):
 
@@ -433,7 +465,7 @@ activity.
 <key>NSCameraUsageDescription</key>
 <string>Records round video messages.</string>
 <key>NSMicrophoneUsageDescription</key>
-<string>Records the sound of round video messages.</string>
+<string>Records voice messages and the sound of round video messages.</string>
 ```
 
 **macOS** sandbox entitlements (`DebugProfile.entitlements`,
@@ -462,6 +494,18 @@ flutter test integration_test/video_edit_test.dart -d macos
 flutter test integration_test/moving_overlay_test.dart -d macos
 flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
+flutter test integration_test/voice_capture_test.dart -d macos # over silence without access
+flutter test integration_test/voice_after_sample_test.dart -d <iPhone> # with mpx_cues
+```
+
+`voice_capture_test.dart` takes `--dart-define=MICROPHONE=` with `ask`, `real` or
+`silent`. On an iOS simulator, grant access first, and let the Mac's own question
+about the simulator be answered: until then no microphone opens there and the
+system ends the app.
+
+```shell
+xcrun simctl privacy booted grant microphone dev.mpx.capture.mpxCaptureExample
+flutter test integration_test/voice_capture_test.dart -d <simulator> --dart-define=MICROPHONE=real
 ```
 
 ## Docs

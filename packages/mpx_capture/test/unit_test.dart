@@ -18,6 +18,7 @@ import 'camera/fake_camera_session_contract_test.dart'
     as fake_camera_session_contract_test;
 import 'camera/platform_camera_session_test.dart'
     as platform_camera_session_test;
+import 'package_test.dart' as package_test;
 import 'pixels/dart_pixel_encoder_contract_test.dart'
     as dart_pixel_encoder_contract_test;
 import 'pixels/platform_pixel_encoder_test.dart' as platform_pixel_encoder_test;
@@ -53,11 +54,13 @@ import 'transcode/transcode_plan_encoder_test.dart'
     as transcode_plan_encoder_test;
 import 'transcode/transcode_plan_test.dart' as transcode_plan_test;
 import 'transcode/transcoder_release_test.dart' as transcoder_release_test;
+import 'voice/apple_microphone_test.dart' as apple_microphone_test;
 import 'voice/codec_voice_recorder_test.dart' as codec_voice_recorder_test;
 import 'voice/fake_pcm_capture_hand_contract_test.dart'
     as fake_pcm_capture_hand_contract_test;
 import 'voice/fake_voice_recorder_contract_test.dart'
     as fake_voice_recorder_contract_test;
+import 'voice/platform_capture_hand_test.dart' as platform_capture_hand_test;
 import 'voice/sound_device_capture_hand_test.dart'
     as sound_device_capture_hand_test;
 
@@ -77,6 +80,7 @@ void main() {
     fake_camera_session_contract_test.main,
   );
   group('platform_camera_session_test', platform_camera_session_test.main);
+  group('package_test', package_test.main);
   group(
     'dart_pixel_encoder_contract_test',
     dart_pixel_encoder_contract_test.main,
@@ -124,6 +128,7 @@ void main() {
   group('transcode_plan_encoder_test', transcode_plan_encoder_test.main);
   group('transcode_plan_test', transcode_plan_test.main);
   group('transcoder_release_test', transcoder_release_test.main);
+  group('apple_microphone_test', apple_microphone_test.main);
   group('codec_voice_recorder_test', codec_voice_recorder_test.main);
   group(
     'fake_pcm_capture_hand_contract_test',
@@ -133,5 +138,6 @@ void main() {
     'fake_voice_recorder_contract_test',
     fake_voice_recorder_contract_test.main,
   );
+  group('platform_capture_hand_test', platform_capture_hand_test.main);
   group('sound_device_capture_hand_test', sound_device_capture_hand_test.main);
 }

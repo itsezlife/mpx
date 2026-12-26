@@ -2,8 +2,8 @@
 library;
 
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -257,7 +257,9 @@ void main() {
     });
   });
 
-  test('the platform answers with hands where it has a layer', () async {
+  test('Windows and Linux have hands where they have a layer', () async {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
     final layer = FakeSoundDeviceLayer();
     final hands = PlatformSampleHands.forPlatform(layer: layer);
     expect(hands, isA<DecodedSampleHands<SoundSamples>>());

@@ -49,7 +49,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_video_decoder` | Flutter + build hook | Software video `Decoder` for silent loops, FFmpeg + libvpx library, decode-only |
 | `mpx_svg` | Flutter | SVG `Decoder` for `MediaKind.vectorImage`: a sanitizer and limits for untrusted SVG, a compile on a worker isolate, a raster at the spec |
 | `mpx_opus` | Flutter + build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: the core's `OggOpusCodec` seam (ADR 0017) |
-| `mpx_cues` | Flutter, optional; a plugin with its first platform side | The sample player and the haptic player: short samples from an asset or a file, each a passing claim with the core's arbiter, and eleven haptic kinds (ADR 0018) |
+| `mpx_cues` | Flutter, optional; a plugin | The sample player and the haptic player: short samples from an asset or a file, each a passing claim with the core's arbiter, and eleven haptic kinds (ADR 0018) |
 | `mpx_player` | Plugin | Player pool, leases, audio owner (ADR 0004); Media3 ExoPlayer and AVPlayer backends reading through the bytes cache's native reader; feed modes, knobs and preload staging (ADR 0005) |
 | `mpx_ui` | Flutter, optional | Fullscreen viewer with its own tokens (ADR 0006); feed list and pager widgets (ADR 0005) |
 | `mpx_library` | Plugin, optional | The device media library (access, albums, paged assets, changes, originals) and the file intake (system file dialog, system camera, drop, paste); library keys and their fetcher (ADR 0011) |
@@ -273,7 +273,7 @@ packages. The tables above change as each part is created: `mpx_opus` and
 
 | Package | Kind | Owns |
 | --- | --- | --- |
-| `mpx_cues` (the seams, the desktop and the web built; no phone or macOS side yet) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
+| `mpx_cues` (built on every platform; Android not run on a phone) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
 | `mpx_opus` (built) | Build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
 
 ```

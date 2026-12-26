@@ -12,6 +12,9 @@
   `VoiceRecordPolicy` has a preset per platform.
 - `SoundDeviceCaptureHand`: the microphone on Windows and Linux, through the
   sound arbiter's device layer. Not heard yet: it ran on silent devices only.
+- `PlatformCaptureHand`: the microphone on Android, iOS and macOS. It leaves the
+  app's audio session, focus and routes to the sound arbiter. Not heard yet: it
+  ran over silence on macOS and an iOS simulator, and not on a phone.
 - `WebCaptureHand`: the microphone of a page, read by an audio worklet the
   package brings as an asset.
 - `CaptureRecordSession`: `mpx_core`'s `RecordSession` over the voice recorder,
@@ -33,6 +36,7 @@
 - `VoiceRecorder.start` has `onSound`: the recorded sound as it goes into the
   file.
 - A cancelled recording is no longer told as refused first.
+- Testing: `VoiceRecorderHarness.loseDevice` may take its time.
 - Testing: `FakeRoundVideoRecorder` can be driven by hand (a null `tick`,
   `record`, `opens`, `failNext`) and has a `textureId`.
 - `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive

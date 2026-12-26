@@ -1,3 +1,4 @@
+import 'package:mpx_cues/src/sample/sample_player.dart';
 import 'package:mpx_cues/src/sample/sample_policy.dart';
 import 'package:mpx_cues/src/sample/sample_source.dart';
 
@@ -22,8 +23,13 @@ abstract interface class SampleHands {
   /// Closes [source] and ends its voices.
   void unload(SampleSource source);
 
-  /// Plays the open [source] at [volume], from 0 to 1.
-  SampleVoice play(SampleSource source, {required double volume});
+  /// Plays the open [source] at [volume], from 0 to 1. Where the platform has
+  /// a volume and a rule of its own for each, [use] says which.
+  SampleVoice play(
+    SampleSource source, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  });
 
   /// What the ringer is set to. Kept up to date by the platform side, so that
   /// a play does not wait for the answer.
