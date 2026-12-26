@@ -5,7 +5,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Records round video messages.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Records the sound of round video messages.</string>
+	<string>Records voices and the sound of round video messages.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleExecutable</key>

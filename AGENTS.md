@@ -45,7 +45,7 @@ and `mpx_cues`, whose Chrome has to let a page sound untouched: run it with
 | `packages/mpx_editor` | Optional: photo and video editor: headless tools over the core's edit recipe, render, session, the edit surface with scenarios and tool policy, the preset look | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_segmentation` | Optional plugin: the subjects of a still over the system's models (the core's `SubjectSegmenter`) | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_library` | Optional plugin: device media library, file intake, file sources, recent files, library keys and fetcher | [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
-| `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md) |
+| `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video, voice; a capture hand per platform that sets nothing of the app's sound | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md), [0017](docs/adr/0017-voice-recording.md) |
 | `packages/mpx_transfer` | Optional plugin: transfer jobs (uploads, tracked downloads), their state and query on the `Transfers` facade, the OS envelope seam | [0012](docs/adr/0012-transfers-and-publish-jobs.md) |
 | `packages/mpx` | Plugin: composition root, fetch adapter, device signals | [0001](docs/adr/0001-package-topology.md) |
 

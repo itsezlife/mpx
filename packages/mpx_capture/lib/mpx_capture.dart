@@ -41,6 +41,7 @@ export 'src/transcode/transcoder.dart';
 export 'src/voice/codec_voice_recorder.dart';
 export 'src/voice/pcm_capture_hand.dart';
 export 'src/voice/pcm_processor.dart';
+export 'src/voice/platform_capture_hand.dart';
 export 'src/voice/sound_device_capture_hand.dart';
 export 'src/voice/voice_record_policy.dart';
 export 'src/voice/voice_recorder.dart';
