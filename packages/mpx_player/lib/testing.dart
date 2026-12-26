@@ -4,9 +4,11 @@
 /// never imports them.
 library;
 
+export 'src/testing/fake_now_playing_surface.dart';
 export 'src/testing/fake_platform_still_backend.dart';
 export 'src/testing/fake_player_backend.dart';
 export 'src/testing/fake_shared_player.dart';
+export 'src/testing/now_playing_surface_contract.dart';
 export 'src/testing/picture_in_picture_contract.dart';
 export 'src/testing/player_engine_contract.dart';
 export 'src/testing/shared_player_contract.dart';

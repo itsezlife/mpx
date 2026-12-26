@@ -17,7 +17,8 @@
 /// it inside any host scrollable whose cells are `FeedSlot`s.
 ///
 /// A `SharedPlayer` plays an app's voices, round videos and music, in two slots
-/// that no view owns, under the app's sound arbiter.
+/// that no view owns, under the app's sound arbiter. A `NowPlayingPublisher`
+/// shows what it plays in the system's media controls.
 ///
 /// Single-threaded on the UI isolate; no static state.
 library;
@@ -36,6 +37,12 @@ export 'src/feed/feed_policy.dart';
 export 'src/feed/feed_signals.dart';
 export 'src/feed/feed_slot.dart';
 export 'src/frames/player_frame_reader.dart';
+export 'src/now_playing/now_playing_command.dart';
+export 'src/now_playing/now_playing_details.dart';
+export 'src/now_playing/now_playing_policy.dart';
+export 'src/now_playing/now_playing_publisher.dart';
+export 'src/now_playing/now_playing_state.dart';
+export 'src/now_playing/now_playing_surface.dart';
 export 'src/player/player_diagnostics.dart';
 export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
