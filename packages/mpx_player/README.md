@@ -75,12 +75,14 @@ Tests of views use `FakeSharedPlayer`.
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a
 `NowPlayingSurface`, the system's controls of one platform. The package has
-`AppleNowPlayingSurface` for iOS and macOS.
+`AppleNowPlayingSurface` for iOS and macOS, `AndroidNowPlayingSurface` and
+`WebNowPlayingSurface` for a browser (`WebNowPlayingSurface.inBrowser()`).
 
 ```dart
 final publisher = NowPlayingPublisher(
   player: player,
-  surface: AppleNowPlayingSurface.open()!, // null on other platforms
+  // Each is null on the platforms of others.
+  surface: AndroidNowPlayingSurface.open() ?? AppleNowPlayingSurface.open()!,
   // Title, performer and cover; it notifies when the cover comes later.
   detailsOf: (item) => library.detailsOf(item.key),
   onOpen: (item) => router.show(item.key),
@@ -105,6 +107,20 @@ final policy = NowPlayingPolicy.$IOS.copyWith(
 );
 ```
  A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+
+On Android the entry is a notification, and an `AndroidNowPlayingLook` has its
+icon, buttons, words and channel, and how long the app is kept awake after a
+pause:
+
+```dart
+AndroidNowPlayingSurface.open(
+  look: const AndroidNowPlayingLook(
+    icon: 'ic_note', // a drawable of the app
+    staysFor: Duration(minutes: 5),
+  ),
+);
+```
+
 
 A `PlaybackList` plays the items it is given. A longer list comes from a
 `PlaybackQueueSource` the app implements over its data:
@@ -146,6 +162,25 @@ Its engines share one element of a sort, so of two only one plays. A video of
 another server, and a voice louder than its file, need that server's CORS
 headers.
 
+#### A library for a car
+
+A `PlaybackLibrary` has what the app plays found and started on a car's screen:
+the host's folders, each over a `PlaybackQueueSource`. It shares the entry's
+session. Android only, and while the app's Flutter engine runs.
+
+```dart
+final library = PlaybackLibrary(
+  source: folders, // a PlaybackLibrarySource of the host
+  detailsOf: (item) => songs.detailsOf(item.key),
+  onPlay: (item, from) => player.play(item, queue: PlaybackSourceQueue(from)),
+);
+AndroidNowPlayingSurface.open(library: library);
+```
+
+A source that notifies and answers with no folders closes it, as for a locked
+app. Only the apps of `AndroidNowPlayingSurface.browsers` see it, a car's by
+default. A new source runs `PlaybackLibrarySourceContract`.
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet), and MP3, M4A
@@ -164,8 +199,13 @@ headers.
 ```
 
 - Android picture in picture needs
-  `android:supportsPictureInPicture="true"` on the activity. Background
-  audio needs the service declared in the app's manifest:
+  `android:supportsPictureInPicture="true"` on the activity.
+- Android keeps an app playing out of sight only with the service of
+  `AndroidNowPlayingSurface`, declared in the app's manifest. Its entry needs no
+  notification permission. What a tap on the entry opens reaches the app where its
+  activity is `singleTop`, as Flutter's template has it. The player lives in the
+  Flutter engine: an app that is to play on after it was swiped away keeps its
+  engine itself.
 
 ```xml
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -178,6 +218,25 @@ headers.
     <action android:name="androidx.media3.session.MediaSessionService" />
   </intent-filter>
 </service>
+```
+
+  An app with a `PlaybackLibrary` adds two actions to that filter, and a car's
+  mark to its `<application>`:
+
+```xml
+<action android:name="androidx.media3.session.MediaLibraryService" />
+<action android:name="android.media.browse.MediaBrowserService" />
+
+<meta-data
+    android:name="com.google.android.gms.car.application"
+    android:resource="@xml/automotive_app_desc" />
+```
+
+```xml
+<!-- res/xml/automotive_app_desc.xml -->
+<automotiveApp>
+  <uses name="media" />
+</automotiveApp>
 ```
 
 ### A feed in your own list

@@ -21,9 +21,14 @@ import 'feed/feed_pager_test.dart' as feed_pager_test;
 import 'feed/feed_signals_test.dart' as feed_signals_test;
 import 'feed/feed_slot_test.dart' as feed_slot_test;
 import 'frames/player_frame_reader_test.dart' as player_frame_reader_test;
+import 'library/playback_library_source_contract_test.dart'
+    as playback_library_source_contract_test;
+import 'library/playback_library_test.dart' as playback_library_test;
 import 'native/native_frame_reader_test.dart' as native_frame_reader_test;
 import 'native/native_player_backend_test.dart' as native_player_backend_test;
 import 'native/platform_still_decoder_test.dart' as platform_still_decoder_test;
+import 'now_playing/android_now_playing_surface_test.dart'
+    as android_now_playing_surface_test;
 import 'now_playing/apple_now_playing_surface_test.dart'
     as apple_now_playing_surface_test;
 import 'now_playing/now_playing_player_test.dart' as now_playing_player_test;
@@ -32,6 +37,8 @@ import 'now_playing/now_playing_publisher_test.dart'
     as now_playing_publisher_test;
 import 'now_playing/now_playing_surface_contract_test.dart'
     as now_playing_surface_contract_test;
+import 'now_playing/web_now_playing_surface_test.dart'
+    as web_now_playing_surface_test;
 import 'pcm/pcm_hook_test.dart' as pcm_hook_test;
 import 'pcm/pcm_layer_engine_test.dart' as pcm_layer_engine_test;
 import 'pcm/pcm_output_test.dart' as pcm_output_test;
@@ -87,9 +94,18 @@ void main() {
   group('feed_signals_test', feed_signals_test.main);
   group('feed_slot_test', feed_slot_test.main);
   group('player_frame_reader_test', player_frame_reader_test.main);
+  group(
+    'playback_library_source_contract_test',
+    playback_library_source_contract_test.main,
+  );
+  group('playback_library_test', playback_library_test.main);
   group('native_frame_reader_test', native_frame_reader_test.main);
   group('native_player_backend_test', native_player_backend_test.main);
   group('platform_still_decoder_test', platform_still_decoder_test.main);
+  group(
+    'android_now_playing_surface_test',
+    android_now_playing_surface_test.main,
+  );
   group('apple_now_playing_surface_test', apple_now_playing_surface_test.main);
   group('now_playing_player_test', now_playing_player_test.main);
   group('now_playing_policy_test', now_playing_policy_test.main);
@@ -98,6 +114,7 @@ void main() {
     'now_playing_surface_contract_test',
     now_playing_surface_contract_test.main,
   );
+  group('web_now_playing_surface_test', web_now_playing_surface_test.main);
   group('pcm_hook_test', pcm_hook_test.main);
   group('pcm_layer_engine_test', pcm_layer_engine_test.main);
   group('pcm_output_test', pcm_output_test.main);

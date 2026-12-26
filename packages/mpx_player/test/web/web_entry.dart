@@ -5,4 +5,6 @@ import 'package:mpx_player/mpx_player.dart';
 void main() {
   // ignore: avoid_print
   print(WebPlayerBackend.inBrowser(sourcesOf: (_) => const [])?.effects);
+  // ignore: avoid_print
+  print(WebNowPlayingSurface.inBrowser()?.controls);
 }

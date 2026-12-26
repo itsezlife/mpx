@@ -42,3 +42,9 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // The entry in the system's controls, looked at from outside
+    // (NowPlayingProbe).
+    implementation("androidx.media3:media3-session:1.11.1")
+}

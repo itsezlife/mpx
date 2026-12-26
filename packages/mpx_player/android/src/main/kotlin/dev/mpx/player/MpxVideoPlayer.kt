@@ -70,8 +70,6 @@ internal class MpxVideoPlayer(
     private var looping = settings.looping
     private var volume = settings.volume
 
-    /** Whether it keeps playing while the app is in the background. */
-    val playsInBackground = settings.playsInBackground
     private val fastPitch = settings.pitchWhenFaster?.toFloat() ?: FAST_PITCH
     private var error: String? = null
     private var failedCodec: String? = null
@@ -496,14 +494,6 @@ internal class MpxVideoPlayer(
         // be of the older tone.
         if (moves && standing.atUs != null) dropFramesAhead()
     }
-
-    /** Whether it plays with sound now. */
-    val isAudible: Boolean
-        get() = !disposed && exo.isPlaying && volume > 0
-
-    /** The ExoPlayer, for a media session. */
-    val player: Player
-        get() = exo
 
     /** The picture's shown aspect ratio, or null before the first format. */
     val aspectRatio: Pair<Int, Int>?

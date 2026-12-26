@@ -274,9 +274,10 @@ Tickets 23-26, 28, 29 (2026-11-13).
   the same player in the key window. Android: activity picture in picture
   (`stopPictureInPicture` cannot close the system window there).
 - **Background**: without `backgroundAudio` players pause when the app is
-  hidden (not while in picture in picture). With it: Android's
-  `MpxPlaybackService` (a `MediaSessionService` the host declares); Apple
-  needs nothing native since frames go to a video output, not a layer.
+  hidden (not while in picture in picture). With it they play on; what keeps the
+  app awake and shows it in the system's controls is the now-playing publisher's
+  surface (ADR 0016), on Android with `MpxPlaybackService`. Apple needs nothing
+  native since frames go to a video output, not a layer.
 - A lease may be a companion's (`PlayerPool.lease(isCompanion: true)`): a second
   picture of the video that plays, always silent, which plays without counting
   as one of the active players. It takes a place of the capacity, and is

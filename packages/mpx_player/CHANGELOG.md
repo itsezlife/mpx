@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- `AndroidNowPlayingSurface`: the media notification, the lock screen and the
+  system's media controls of Android, for a `NowPlayingPublisher`, and the service
+  that keeps the app playing out of sight. How it looks is an
+  `AndroidNowPlayingLook`.
+- `PlaybackLibrary`: what the app plays, in folders of the host's
+  `PlaybackLibrarySource`, found and played on a car's screen through
+  `AndroidNowPlayingSurface(library:)`. Tried with a media browser on a phone, not
+  with a car. `FakePlaybackLibrarySource` and `PlaybackLibrarySourceContract` are
+  for tests.
+- **Breaking** on Android: `MpxPlaybackService` runs only for an
+  `AndroidNowPlayingSurface`. A pool's players with `backgroundAudio` still play on
+  when the app is hidden, but no longer bring a notification and the service.
+- A pause that ends by itself, as after a call, keeps the app awake.
+- `WebNowPlayingSurface`: the browser's media controls and the media keys, for a
+  `NowPlayingPublisher`. Tried in Chrome only.
+- A pause or a play the system makes by itself (a media key in a browser, a
+  player that stops with the app in the background) is now the shared player's
+  too: its slot showed the state before.
 - `AppleNowPlayingSurface`: the system's media controls of iOS and macOS, for a
   `NowPlayingPublisher`.
 - `NativePlayerBackend(arbiter:)`: the arbiter of the app. After iOS lost its sound

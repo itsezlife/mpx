@@ -121,6 +121,20 @@ flutter test --dart-define=BACKGROUND=true --plain-name "out of sight" \
   integration_test/now_playing_test.dart -d <iOS device>
 ```
 
+On an Android phone `integration_test/now_playing_android_test.dart` does the same
+for `AndroidNowPlayingSurface`: a probe reads the app's own notification, session
+and service and presses the entry's buttons.
+
+```shell
+# Installs the example and removes it, with its data, when it is done.
+flutter test integration_test/now_playing_android_test.dart -d <phone>
+# A song that may not play out of sight.
+flutter test integration_test/background_android_test.dart -d <phone>
+# The library, through the browser a car's screen uses.
+flutter test integration_test/library_android_test.dart -d <phone>
+(cd android && ./gradlew :mpx_player:testDebugUnitTest) # when the service goes
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe
