@@ -84,21 +84,6 @@ final class AppleSoundSetup {
     this.input = const SoundInput.system(),
   });
 
-  /// The setup [decision] asks for, or null when what is set stays: only
-  /// [SoundResting.unchanged] says so.
-  ///
-  /// The earpiece is reached by a category that records, not by an override
-  /// of the output; the loudspeaker of a recording is an override.
-  static AppleSoundSetup? of(SoundDecision decision) => switch (decision) {
-    SoundDecision$Rest(resting: SoundResting.ambient) => const AppleSoundSetup(
-      AppleSoundCategory.ambient,
-    ),
-    SoundDecision$Rest(resting: SoundResting.soloAmbient) =>
-      const AppleSoundSetup(AppleSoundCategory.soloAmbient),
-    SoundDecision$Rest(resting: SoundResting.unchanged) => null,
-    final SoundDecision$Hold hold => AppleSoundSetup._hold(hold),
-  };
-
   factory AppleSoundSetup._hold(SoundDecision$Hold hold) {
     final isCall = hold.kinds.contains(SoundKind.call);
     final records = hold.input != null;
@@ -127,6 +112,21 @@ final class AppleSoundSetup {
       },
     );
   }
+
+  /// The setup [decision] asks for, or null when what is set stays: only
+  /// [SoundResting.unchanged] says so.
+  ///
+  /// The earpiece is reached by a category that records, not by an override
+  /// of the output; the loudspeaker of a recording is an override.
+  static AppleSoundSetup? of(SoundDecision decision) => switch (decision) {
+    SoundDecision$Rest(resting: SoundResting.ambient) => const AppleSoundSetup(
+      AppleSoundCategory.ambient,
+    ),
+    SoundDecision$Rest(resting: SoundResting.soloAmbient) =>
+      const AppleSoundSetup(AppleSoundCategory.soloAmbient),
+    SoundDecision$Rest(resting: SoundResting.unchanged) => null,
+    final SoundDecision$Hold hold => AppleSoundSetup._hold(hold),
+  };
 
   /// The category.
   final AppleSoundCategory category;

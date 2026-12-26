@@ -11,14 +11,22 @@ void main() {
     tearDownAll(() => swift.close());
 
     for (final (name, check) in [
-      ('sets everything off the main thread and never turns it off to change '
-          'an option', 'hold'),
-      ('V-06: stops the outputs, turns the sound off and rests where it is '
-          'told', 'rest'),
+      (
+        'sets everything off the main thread and never turns it off to change '
+            'an option',
+        'hold',
+      ),
+      (
+        'V-06: stops the outputs, turns the sound off and rests where it is '
+            'told',
+        'rest',
+      ),
       ('a refusal is an answer', 'refused'),
       ('tells of each interruption once, and of its end', 'interruption'),
-      ('an interruption while the sound is being given stands', //
-          'interrupted while asked'),
+      (
+        'an interruption while the sound is being given stands',
+        'interrupted while asked',
+      ),
       ('B-52: sets everything again after the sound service was lost', 'reset'),
       ('follows a headset that comes and goes', 'headset'),
       ('tells of another app that plays', 'another app'),
