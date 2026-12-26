@@ -13,7 +13,8 @@ final class PlayerEngineUse {
     this.hasPicture = true,
     this.playsInBackground,
     this.pitchWhenFaster,
-  });
+    this.loudest = 1,
+  }) : assert(loudest >= 1, 'An engine can always play a file as it is.');
 
   /// Sound alone, which goes on while the app is in the background.
   static const PlayerEngineUse sound = PlayerEngineUse(
@@ -33,22 +34,27 @@ final class PlayerEngineUse {
   /// platform whose player can; null for what its backend does.
   final double? pitchWhenFaster;
 
+  /// The highest volume it is asked for, 1 or more. An engine that cannot go
+  /// over 1 plays at 1.
+  final double loudest;
+
   @override
   bool operator ==(Object other) =>
       other is PlayerEngineUse &&
       other.hasPicture == hasPicture &&
       other.playsInBackground == playsInBackground &&
-      other.pitchWhenFaster == pitchWhenFaster;
+      other.pitchWhenFaster == pitchWhenFaster &&
+      other.loudest == loudest;
 
   @override
   int get hashCode =>
-      Object.hash(hasPicture, playsInBackground, pitchWhenFaster);
+      Object.hash(hasPicture, playsInBackground, pitchWhenFaster, loudest);
 
   @override
   String toString() =>
       'PlayerEngineUse(hasPicture: $hasPicture, '
       'playsInBackground: $playsInBackground, '
-      'pitchWhenFaster: $pitchWhenFaster)';
+      'pitchWhenFaster: $pitchWhenFaster, loudest: $loudest)';
 }
 
 /// Makes the engines of one platform: Media3 on Android, AVPlayer on Apple, a
@@ -164,7 +170,8 @@ abstract interface class PlayerEngine {
   /// Sets whether a pass that ends starts again.
   void setLooping({required bool looping});
 
-  /// Sets the audio volume, 0 to 1, reached evenly over [over] of time.
+  /// Sets the audio volume, 0 to 1 and up to [PlayerEngineUse.loudest] where
+  /// the engine can, reached evenly over [over] of time.
   ///
   /// The platform makes the way by itself: it goes on while this isolate is
   /// busy. [PlayerState.volume] is the aim from the start. A later call takes

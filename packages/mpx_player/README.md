@@ -70,6 +70,26 @@ player.play(voice, queue: PlaybackList(voices));
 
 Tests of views use `FakeSharedPlayer`.
 
+In a browser the backend is `WebPlayerBackend`, one for the page:
+
+```dart
+final page = WebPlayerBackend.inBrowser(sourcesOf: sourcesOf, codec: codec)!;
+final backends = PlayerBackends(
+  table: PlayerEngineTable.of(
+    defaultTargetPlatform,
+    hasOpus: WebPlayerBackend.hasOpus,
+  ),
+  backends: {
+    PlayerEngineKind.element: page,
+    PlayerEngineKind.decodedElement: page.decoded,
+  },
+);
+```
+
+Its engines share one element of a sort, so of two only one plays. A video of
+another server, and a voice louder than its file, need that server's CORS
+headers.
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).
@@ -128,6 +148,8 @@ warm neighbours (`state.lease`).
   AVPlayer on iOS and macOS, each into its own texture, reading bytes
   through `http_bytes_cache`'s native reader; HDR tone-mapped to SDR. Its
   sources (`PlayerSource`) are in `mpx_player.dart`, which web code may import
+- `WebPlayerBackend`: the page's own media elements, with the video's frames
+  drawn by Flutter
 - `PlayerDevice`: the hardware probe and the prepared-player gate
   (`PlayerDevice.budget`); a codec whose decoder failed is skipped next time
 - `PlayerPool.openFrames`: single frames of a key at any time and size, for a

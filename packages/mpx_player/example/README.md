@@ -28,6 +28,16 @@ flutter test --dart-define=BY_EAR=true --name "by ear" \
   integration_test/sound_alone_test.dart -d <device>
 ```
 
+## In a browser
+
+```shell
+# Ogg/Opus through the browser and through the codec, in headless Chrome:
+CHROME_EXECUTABLE=$PWD/../tool/chrome.sh \
+  flutter test --platform chrome test/web_test.dart
+# Heard, with a button per file; open the printed address in any browser:
+flutter run -d web-server -t integration_test/web_by_ear.dart
+```
+
 ## The sound arbiter's hands
 
 `integration_test/sound_hands_test.dart` holds `AppleSoundHands` to its

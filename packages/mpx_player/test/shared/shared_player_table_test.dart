@@ -944,6 +944,7 @@ void main() {
       bench.player.setVolume(3);
       expect(bench.player.volume.value, const PlaybackVolume(2));
       expect(bench.start(song).state.value.volume, 1);
+      expect(bench.start(a).state.value.volume, 2);
     }, policy: SharedPlayerPolicy.$Web);
   });
 

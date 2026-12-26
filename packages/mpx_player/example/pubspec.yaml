@@ -41,6 +41,8 @@ dev_dependencies:
   # (integration_test/video_surface_test.dart).
   mpx_ui:
     path: ../../mpx_ui
+  # The page of test/web_test.dart.
+  web: ^1.1.1
 
 flutter:
   uses-material-design: true

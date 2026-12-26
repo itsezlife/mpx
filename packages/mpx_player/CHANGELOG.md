@@ -6,6 +6,12 @@
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
   runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
   `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- The web plays: `WebPlayerBackend.inBrowser` has one `<audio>` element for voices
+  and music and one `<video>` element for what has a picture. A file that needs
+  request headers is fetched whole first; `WebPlayerBackend.decoded` plays
+  Ogg/Opus where the browser cannot, with an `OggOpusCodec`. Tried in Chrome only.
+- `PlayerEngineUse.loudest`: a volume above 1, up to which a voice on the web can be
+  turned. `PlayerState.volume` may be above 1 then.
 - Android plays Ogg/Opus voices, MP3 and M4A without a picture. Tried on a phone.
 - `PlayerPicture` shows the picture of a player state without a lease.
 - `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.

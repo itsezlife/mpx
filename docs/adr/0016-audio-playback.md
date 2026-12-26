@@ -98,6 +98,23 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
 | Resolver | `PlayerEngineTable`, an ordered list of rules with a preset per platform; the first rule about an item counts, and one without an engine says "no backend". `PlayerBackends` finds the backend by it |
 | The PCM path's output | `PcmSoundOutput` makes a player known to the arbiter's native side on iOS and macOS, so it is paused by an armed event and released before the session is turned off |
 
+#### The web, as built
+
+Built 2026-12-26: `WebPlayerBackend.inBrowser`, a backend like any other.
+
+| Point | Built |
+| --- | --- |
+| Elements | One `<audio>` for everything without a picture and one `<video>` for the rest, made at the first need and kept. They sit in the page unseen, since some browsers decode nothing outside it |
+| Several engines | The element goes to the engine told to play. The one that had it stands where it was, with its position, and takes the element back at its next play. One that only prepares waits while another plays. Two sounds at once are not possible; the web's arbitration never asks for them |
+| A touch | The element is loaded inside the call that plays, also while the source is still being looked up, which is what a browser that unlocks elements one by one goes by. Read, not tried: Safari was not run |
+| Source | A URL without headers goes to the element; one with headers is fetched whole through the bytes cache and played from a blob |
+| No Ogg/Opus | `WebPlayerBackend.decoded` has the codec decode the file, whole, to a WAV blob for the same element: about 5.5 MB a minute of one channel, kept by the browser in parts of ten seconds |
+| Refused play | `NotAllowedError` is `PlayerState.isRefused`; every other rejection is no failure or comes as the element's error |
+| Picture | Flutter has no textures on the web, so the frames of the `<video>` are taken as images while a view shows them, and `PlayerPicture` draws those. The page must be allowed to read the file: another server without CORS fails the engine |
+| Louder than the file (V-33) | `PlayerEngineUse.loudest`. The element's sound is led through a gain of the page at the first volume above 1, once the audio context runs. That is for the element's life, and a file the page may not read is silent there: such a file is asked for with CORS, and when that is refused it plays at 1 on a new element |
+| Ramp | Steps of 10 ms on the page's one thread: a busy page holds them up |
+| Pitch, output | The browser's: pitch kept, no device chosen |
+
 ### The shared player
 
 | Area | Decision |
@@ -133,7 +150,7 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 | Queue | `PlaybackQueue` answers one question, the neighbour for a step. `PlaybackList` is the simple one |
 | Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
 | Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
-| Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
+| Voice boost (V-33) | The policy lets a voice on the web go to 2, told to the engine as `PlayerEngineUse.loudest`; only the web's can |
 | Zero volume (V-33) | A value of the policy. Nothing here reads the system's volume |
 
 ### The queue
