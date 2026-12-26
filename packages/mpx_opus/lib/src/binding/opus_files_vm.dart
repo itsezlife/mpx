@@ -50,6 +50,37 @@ final class OpusFiles$VM implements OpusFiles {
   Future<OggOpusDecoder> openDecoder(Uint8List file) async =>
       _Decoder(_open(file));
 
+  @override
+  NativeSoundFile openNative(Uint8List file) {
+    final decoder = _open(file);
+    return NativeSoundFile(
+      user: decoder.address,
+      read:
+          Native.addressOf<
+                NativeFunction<
+                  Int64 Function(
+                    Pointer<OpusDecoderHandle>,
+                    Pointer<Float>,
+                    Int64,
+                  )
+                >
+              >(opusDecoderRead)
+              .address,
+      seek:
+          Native.addressOf<
+                NativeFunction<
+                  Int32 Function(Pointer<OpusDecoderHandle>, Int64)
+                >
+              >(opusDecoderSeek)
+              .address,
+      close: Native.addressOf<NativeFunction<Void Function(Pointer<Void>)>>(
+        opusDecoderDestroy,
+      ).address,
+      channels: opusDecoderChannels(decoder),
+      length: opusDecoderLength(decoder),
+    );
+  }
+
   // The three below go through a whole file, so they do it on an isolate of
   // their own.
 

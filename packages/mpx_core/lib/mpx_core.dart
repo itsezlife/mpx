@@ -76,6 +76,7 @@ export 'src/asset/rect_placeholder.dart';
 export 'src/asset/soft_placeholder.dart';
 export 'src/asset/svg_path_data.dart';
 export 'src/audio/audio_waveform.dart';
+export 'src/audio/native_sound_file.dart';
 export 'src/audio/ogg_opus_codec.dart';
 export 'src/diagnostics/asset_cache_op.dart';
 export 'src/diagnostics/binding_op.dart';

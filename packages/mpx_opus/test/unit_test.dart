@@ -12,6 +12,7 @@ import 'editing_layout_test.dart' as editing_layout_test;
 import 'file_layout_test.dart' as file_layout_test;
 import 'libopus_codec_contract_test.dart' as libopus_codec_contract_test;
 import 'libopus_codec_test.dart' as libopus_codec_test;
+import 'native_sound_file_test.dart' as native_sound_file_test;
 import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
@@ -21,5 +22,6 @@ void main() {
   group('file_layout_test', file_layout_test.main);
   group('libopus_codec_contract_test', libopus_codec_contract_test.main);
   group('libopus_codec_test', libopus_codec_test.main);
+  group('native_sound_file_test', native_sound_file_test.main);
   group('web_compile_test', web_compile_test.main);
 }

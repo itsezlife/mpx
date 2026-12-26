@@ -41,6 +41,10 @@ final class OpusFiles$JS implements OpusFiles {
   @override
   Future<OggOpusDecoder> openDecoder(Uint8List file) => _open(file);
 
+  @override
+  NativeSoundFile openNative(Uint8List file) =>
+      throw const OggOpusFailed(OggOpusFailed.unsupported);
+
   Future<_Decoder> _open(Uint8List file) async {
     final worker = _worker;
     final answer = await worker.ask('openDecoder', {'file': file});
