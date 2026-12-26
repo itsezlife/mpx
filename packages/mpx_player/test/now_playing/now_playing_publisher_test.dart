@@ -296,6 +296,197 @@ void main() {
     await pumpEventQueue();
     expect(details[voice.key]!.isWatched, isFalse);
   });
+
+  test('N-21 play and pause are the slot’s', () async {
+    publish();
+    player.play(song);
+    await pumpEventQueue();
+    expect(surface.press(const NowPlayingCommand.pause()), isTrue);
+    expect(player.music.state.value.isOn, isFalse);
+    expect(surface.press(const NowPlayingCommand.play()), isTrue);
+    expect(player.music.state.value.isOn, isTrue);
+  });
+
+  test('N-20 a command that is not offered does nothing', () async {
+    publish(policy: NowPlayingPolicy.$IOS);
+    player.play(voice);
+    await pumpEventQueue();
+    expect(surface.send(const NowPlayingCommand.pause()), isFalse);
+    expect(player.voice.state.value.isOn, isTrue);
+  });
+
+  test('N-20 a command that comes as the entry changes hands acts on what is '
+      'there now', () async {
+    publish(policy: NowPlayingPolicy.$IOS);
+    player.play(song);
+    await pumpEventQueue();
+    player.play(voice);
+    expect(surface.send(const NowPlayingCommand.pause()), isFalse);
+    expect(player.voice.state.value.isOn, isTrue);
+    expect(player.music.state.value.isOn, isTrue);
+  });
+
+  test('N-23 a toggle pauses what is on and plays the rest', () async {
+    publish();
+    player.music.show(PlaybackSlotState$Loading(song));
+    await pumpEventQueue();
+    expect(surface.press(const NowPlayingCommand.toggle()), isTrue);
+    expect(player.music.state.value, isA<PlaybackSlotState$Paused>());
+    surface.press(const NowPlayingCommand.toggle());
+    expect(player.music.state.value, isA<PlaybackSlotState$Playing>());
+  });
+
+  test('N-24 stop closes the slot', () async {
+    publish();
+    player.play(voice);
+    await pumpEventQueue();
+    expect(surface.press(const NowPlayingCommand.stop()), isTrue);
+    expect(player.voice.state.value.item, isNull);
+    await pumpEventQueue();
+    expect(surface.state, const NowPlayingState.hidden());
+  });
+
+  test('N-25 next and previous are the slot’s', () async {
+    publish();
+    player.play(song, queue: PlaybackList(songs));
+    await pumpEventQueue();
+    expect(surface.press(const NowPlayingCommand.next()), isTrue);
+    expect(player.music.state.value.item, songs[1]);
+    surface.press(const NowPlayingCommand.next());
+    expect(player.music.state.value.item, songs[1]);
+    surface.press(const NowPlayingCommand.previous());
+    expect(player.music.state.value.item, song);
+  });
+
+  test('N-26 a seek stays inside the item', () async {
+    publish();
+    player.play(song);
+    await pumpEventQueue();
+    expect(surface.press(NowPlayingCommand.seekTo(seconds * 20)), isTrue);
+    expect(player.music.position, seconds * 20);
+    surface.press(NowPlayingCommand.seekTo(seconds * 90));
+    expect(player.music.position, seconds * 60);
+    surface.press(NowPlayingCommand.seekTo(seconds * -5));
+    expect(player.music.position, Duration.zero);
+  });
+
+  test('N-26 a short seek from outside is answered with the position', () async {
+    publish();
+    player.play(song);
+    await pumpEventQueue();
+    surface.press(const NowPlayingCommand.seekTo(Duration(milliseconds: 400)));
+    await pumpEventQueue();
+    expect(shown().position, const Duration(milliseconds: 400));
+  });
+
+  test('N-27 a skip goes from where the item is now', () async {
+    publish(policy: NowPlayingPolicy.$MacOS);
+    player.play(song);
+    await pumpEventQueue();
+    expect(shown().skipBy, seconds * 15);
+    player.music.position = seconds * 20;
+    expect(surface.press(NowPlayingCommand.skip(seconds * 15)), isTrue);
+    expect(player.music.position, seconds * 35);
+    surface.press(NowPlayingCommand.skip(seconds * -50));
+    expect(player.music.position, Duration.zero);
+  });
+
+  test('N-28 repeat, speed and volume are the slot’s and the player’s', () async {
+    publish(
+      policy: NowPlayingPolicy(
+        controls: {SoundKind.music: NowPlayingControl.values.toSet()},
+        speeds: const [1, 3],
+      ),
+    );
+    player.play(song);
+    await pumpEventQueue();
+    expect(shown().speeds, [1, 3]);
+    expect(
+      surface.press(const NowPlayingCommand.setRepeat(PlaybackRepeat.all)),
+      isTrue,
+    );
+    expect(player.music.state.value.repeat, PlaybackRepeat.all);
+    expect(surface.press(const NowPlayingCommand.setSpeed(3)), isTrue);
+    expect(player.music.state.value.speed, 3);
+    player.setMuted(muted: true);
+    expect(surface.press(const NowPlayingCommand.setVolume(0.4)), isTrue);
+    expect(player.volume.value.level, 0.4);
+    expect(player.volume.value.isMuted, isFalse);
+  });
+
+  test('N-29 the host is asked to open the item', () async {
+    publish();
+    player.play(voice);
+    await pumpEventQueue();
+    expect(surface.press(const NowPlayingCommand.open()), isTrue);
+    expect(opened, [voice]);
+  });
+
+  test('N-15, N-16 a locked app hides the entry until it is unlocked', () async {
+    final publisher = publish(policy: NowPlayingPolicy.$Linux);
+    player.play(song);
+    await pumpEventQueue();
+    publisher.setLocked(locked: true);
+    await pumpEventQueue();
+    expect(surface.state, isA<NowPlayingState$Hidden>());
+    expect(surface.send(const NowPlayingCommand.pause()), isFalse);
+    publisher.setLocked(locked: false);
+    await pumpEventQueue();
+    expect(shown().item, song);
+  });
+
+  test('N-15 the entry stays over the lock where the policy says so', () async {
+    final publisher = publish();
+    player.play(song);
+    await pumpEventQueue();
+    publisher.setLocked(locked: true);
+    await pumpEventQueue();
+    expect(surface.shown, hasLength(1));
+  });
+
+  test('V-35 what is on keeps the app awake, a round the screen too', () async {
+    final publisher = publish(policy: NowPlayingPolicy.$MacOS);
+    const app = {NowPlayingWake.app};
+    player.play(song);
+    await pumpEventQueue();
+    expect(surface.state.wakes, app);
+    player.play(item('round', SoundKind.roundMessage));
+    await pumpEventQueue();
+    expect(surface.state.wakes, {NowPlayingWake.app, NowPlayingWake.screen});
+    player.voice.pause();
+    await pumpEventQueue();
+    expect(surface.state.wakes, app, reason: 'the music plays on under it');
+    publisher.setLocked(locked: true);
+    await pumpEventQueue();
+    expect(surface.state, const NowPlayingState.hidden(wakes: app));
+    player.music.pause();
+    await pumpEventQueue();
+    expect(surface.state, const NowPlayingState.hidden());
+  });
+
+  test('what plays already is shown by a new publisher', () async {
+    player.play(song);
+    publish();
+    await pumpEventQueue();
+    expect(shown().item, song);
+  });
+
+  test('N-17 nothing is told or taken once disposed', () async {
+    final publisher = publish();
+    player.play(song);
+    await pumpEventQueue();
+    player.music.pause();
+    publisher.dispose();
+    await pumpEventQueue();
+    expect(surface.isDisposed, isTrue);
+    expect(surface.shown, hasLength(1));
+    expect(details[song.key]!.isWatched, isFalse);
+    player.play(voice);
+    publisher.setLocked(locked: true);
+    await pumpEventQueue();
+    expect(details, isNot(contains(voice.key)));
+    publisher.dispose();
+  });
 }
 
 final class _Details extends ValueNotifier<NowPlayingDetails> {
