@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
 import 'package:mpx_player/src/shared/shared_player.dart';
+import 'package:mpx_player/src/testing/fake_playback_queue.dart';
 
 /// What [SharedPlayerContract] tests: a new player, items it can play, and one
 /// it cannot.
@@ -189,13 +189,13 @@ abstract final class SharedPlayerContract {
 
     test('shows the queue it plays from, and tells it where it is', () async {
       expect(player.voice.queue.value, isNull);
-      final queue = _FollowedQueue([a, b, c]);
+      final queue = FakePlaybackQueue([a, b, c]);
       player.voice.setOrder(PlaybackOrder.reversed);
       await start(a, queue: queue);
       expect(player.voice.queue.value, queue);
       player.voice.next();
       await pumpEventQueue();
-      expect(queue.followed, [
+      expect(queue.followed.map((it) => (it.item, it.order)), [
         (a, PlaybackOrder.reversed),
         (b, PlaybackOrder.reversed),
       ]);
@@ -204,7 +204,7 @@ abstract final class SharedPlayerContract {
     });
 
     test('waits at the end for what its queue still fetches', () async {
-      final queue = _FollowedQueue([a])..isAwaited = true;
+      final queue = FakePlaybackQueue([a])..isAwaited = true;
       await start(a, queue: queue);
       subject.end(player.voice);
       await pumpEventQueue();
@@ -326,35 +326,4 @@ abstract final class SharedPlayerContract {
       expect(voice(), isA<PlaybackSlotState$Empty>());
     });
   }
-}
-
-final class _FollowedQueue extends ChangeNotifier implements PlaybackQueue {
-  _FollowedQueue(List<PlaybackItem> items) : _list = PlaybackList(items);
-
-  final PlaybackList _list;
-  final List<(PlaybackItem, PlaybackOrder)> followed = [];
-  bool isAwaited = false;
-
-  set items(List<PlaybackItem> items) {
-    _list.items = items;
-    notifyListeners();
-  }
-
-  @override
-  bool contains(PlaybackItemKey key) => _list.contains(key);
-
-  @override
-  PlaybackItem? neighbour(PlaybackItemKey from, PlaybackMove move) =>
-      _list.neighbour(from, move);
-
-  @override
-  bool awaits(PlaybackItemKey from, PlaybackMove move) =>
-      isAwaited && move.step != PlaybackStep.previous;
-
-  @override
-  void follow(
-    PlaybackItem item, {
-    PlaybackOrder order = PlaybackOrder.normal,
-    PlaybackRepeat repeat = PlaybackRepeat.off,
-  }) => followed.add((item, order));
 }

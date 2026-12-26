@@ -13,36 +13,6 @@ typedef _Playing = PlaybackSlotState$Playing;
 typedef _Paused = PlaybackSlotState$Paused;
 typedef _Failed = PlaybackSlotState$Failed;
 
-/// A queue a test answers for.
-final class _HandQueue extends ChangeNotifier implements PlaybackQueue {
-  PlaybackItem? next;
-  bool isAwaited = false;
-  final List<(String, PlaybackOrder, PlaybackRepeat)> followed = [];
-
-  void come(PlaybackItem? item) {
-    next = item;
-    isAwaited = false;
-    notifyListeners();
-  }
-
-  @override
-  bool contains(PlaybackItemKey key) => true;
-
-  @override
-  PlaybackItem? neighbour(PlaybackItemKey from, PlaybackMove move) =>
-      from == next?.key ? null : next;
-
-  @override
-  bool awaits(PlaybackItemKey from, PlaybackMove move) => isAwaited;
-
-  @override
-  void follow(
-    PlaybackItem item, {
-    PlaybackOrder order = PlaybackOrder.normal,
-    PlaybackRepeat repeat = PlaybackRepeat.off,
-  }) => followed.add((item.key.id, order, repeat));
-}
-
 /// One case per row of the shared player's table, named by it.
 void main() {
   final a = SharedPlayerBench.voiceItem('a');
@@ -1077,7 +1047,7 @@ void main() {
 
   group('S-36 the next item is still to come', () {
     row('at the end: loading, silent, on the claim it has; then it', (bench) {
-      final queue = _HandQueue()..isAwaited = true;
+      final queue = FakePlaybackQueue()..isAwaited = true;
       bench.start(a, queue: queue).advance(SharedPlayerBench.length);
       bench.settle();
       expect(bench.voice, holds<_Loading>(a));
@@ -1091,14 +1061,14 @@ void main() {
     });
 
     row('at the end, and none comes: as S-16', (bench) {
-      final queue = _HandQueue()..isAwaited = true;
+      final queue = FakePlaybackQueue()..isAwaited = true;
       bench.start(a, queue: queue).advance(SharedPlayerBench.length);
       queue.come(null);
       expect(bench.voice, isA<_Empty>());
     });
 
     row('asked for: plays on until it is here', (bench) {
-      final queue = _HandQueue()..isAwaited = true;
+      final queue = FakePlaybackQueue()..isAwaited = true;
       bench.start(a, queue: queue);
       bench.player.voice.next();
       expect(bench.voice, holds<_Playing>(a));
@@ -1108,7 +1078,7 @@ void main() {
     });
 
     row('a pause, a seek, another item: no longer waited for', (bench) {
-      final queue = _HandQueue()..isAwaited = true;
+      final queue = FakePlaybackQueue()..isAwaited = true;
       bench.start(a, queue: queue);
       final slot = bench.player.voice;
       for (final command in [
@@ -1128,7 +1098,7 @@ void main() {
     });
 
     row('a seek back from the end sounds again', (bench) {
-      final queue = _HandQueue()..isAwaited = true;
+      final queue = FakePlaybackQueue()..isAwaited = true;
       bench.start(a, queue: queue).advance(SharedPlayerBench.length);
       bench.player.voice.seekTo(const Duration(seconds: 1));
       bench.settle();
@@ -1138,7 +1108,7 @@ void main() {
   });
 
   row('S-36 a verdict to go on does not start the ended item over', (bench) {
-    final queue = _HandQueue()..isAwaited = true;
+    final queue = FakePlaybackQueue()..isAwaited = true;
     bench.start(a, queue: queue).advance(SharedPlayerBench.length);
     bench.sound.last.give(const SoundVerdict.goOnAtLevel(0.5));
     bench.settle();
@@ -1147,8 +1117,8 @@ void main() {
 
   group('S-37 the order', () {
     row('is the slot\'s, for this queue and the next', (bench) {
-      final first = _HandQueue();
-      final second = _HandQueue();
+      final first = FakePlaybackQueue();
+      final second = FakePlaybackQueue();
       bench.player.voice.setOrder(PlaybackOrder.reversed);
       expect(bench.voice.order, PlaybackOrder.reversed);
       bench.start(a, queue: first);
@@ -1156,13 +1126,16 @@ void main() {
       bench.player.voice
         ..setOrder(PlaybackOrder.shuffled)
         ..setRepeat(PlaybackRepeat.all);
-      expect(first.followed, [
-        ('a', PlaybackOrder.reversed, PlaybackRepeat.off),
-        ('a', PlaybackOrder.shuffled, PlaybackRepeat.off),
-        ('a', PlaybackOrder.shuffled, PlaybackRepeat.all),
-      ]);
+      expect(
+        first.followed.map((it) => (it.item.key.id, it.order, it.repeat)),
+        [
+          ('a', PlaybackOrder.reversed, PlaybackRepeat.off),
+          ('a', PlaybackOrder.shuffled, PlaybackRepeat.off),
+          ('a', PlaybackOrder.shuffled, PlaybackRepeat.all),
+        ],
+      );
       bench.start(b, queue: second);
-      expect(second.followed.single.$2, PlaybackOrder.shuffled);
+      expect(second.followed.single.order, PlaybackOrder.shuffled);
       expect(bench.music.order, PlaybackOrder.normal);
     });
 
@@ -1274,7 +1247,7 @@ void main() {
     ];
 
     row('the queue changed meanwhile: the new next one', (bench) {
-      final queue = _HandQueue()..next = b;
+      final queue = FakePlaybackQueue()..next = b;
       bench.transfers
         ..setFile(a.media, '/a')
         ..hold();
