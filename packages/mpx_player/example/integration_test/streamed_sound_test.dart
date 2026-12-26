@@ -14,9 +14,13 @@ import 'package:mpx_player/native.dart';
 
 /// An Ogg/Opus file that is still on its way, on this device's real output:
 /// played from what is there, waiting at a hole, sought into what is not there.
-/// It is muted.
+/// It is muted. Android has no PCM path, so there it runs nothing.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    test('a file on its way', () {}, skip: 'no PCM path on Android');
+    return;
+  }
 
   const song = MediaKey.remote('song');
 

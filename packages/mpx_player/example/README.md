@@ -91,8 +91,8 @@ plays, seeks, loops and changes the speed on the real output;
 them. The bundled songs are 56 dB below full: nothing is heard.
 
 ```shell
-flutter test integration_test/sound_engines_test.dart -d <simulator or macos>
-flutter test integration_test/shared_player_test.dart -d <simulator or macos>
+flutter test integration_test/sound_engines_test.dart -d <device>
+flutter test integration_test/shared_player_test.dart -d <device>
 # Heard: an MP3, M4A or FLAC of over 40 s on the platform's own player. Not on
 # macOS, where the app may not read the file.
 flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
@@ -101,7 +101,8 @@ flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
 
 `integration_test/streamed_sound_test.dart` plays an Ogg/Opus file that a local
 server holds back in parts, muted: it waits at a hole, goes on, and is sought
-into what is not there.
+into what is not there. Android has no PCM path: there this test runs nothing,
+and `sound_engines_test.dart` the MP3, M4A and FLAC files alone.
 
 ## The system's media controls
 

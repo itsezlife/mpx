@@ -188,7 +188,8 @@ void main() {
     skip: heard.isEmpty,
   );
 
-  group('the PCM path', () {
+  // Android has none: its own player reads Ogg, see sound_alone_test.dart.
+  group('the PCM path', skip: Platform.isAndroid, () {
     late PolicySoundArbiter arbiter;
     late PcmPlayerBackend backend;
 
