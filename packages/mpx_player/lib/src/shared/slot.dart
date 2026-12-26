@@ -849,6 +849,9 @@ final class _Playback {
       _waitsForDownload = true;
       transfers.download(item.media);
       _watchDownload(watches: true);
+      // Transfers that start nothing tell of nothing: without this look it
+      // would load for ever.
+      _downloadChanged();
     }
   }
 

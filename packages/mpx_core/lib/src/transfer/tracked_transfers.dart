@@ -52,6 +52,10 @@ abstract interface class TrackedTransfers {
   /// call for a download the user paused resumes it. [origin] sets whether
   /// the job resumes by itself after a restart; a [TransferOrigin.user] call
   /// for a job an auto origin started makes it the user's.
+  ///
+  /// What [watch] reads right after the call says whether bytes will come:
+  /// [AssetTransfer.none] says that nothing was started, as by transfers that
+  /// only upload, and nobody is told of it later.
   void download(MediaKey key, {TransferOrigin origin = TransferOrigin.user});
 
   /// The transfer of [key]'s content, in either direction, as a surface shows

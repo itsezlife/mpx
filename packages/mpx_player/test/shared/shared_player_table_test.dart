@@ -425,6 +425,17 @@ void main() {
       expect(bench.voice, holds<_Loading>(whole));
       expect(bench.transfers.downloads, hasLength(2));
     });
+
+    row('nothing here downloads: failed, missing, at once', (bench) {
+      bench.transfers.canDownload = false;
+      bench.player.play(whole);
+      bench.settle();
+      expect((bench.voice as _Failed).problem, PlaybackProblem.missing);
+      bench.player.voice.play();
+      bench.settle();
+      expect((bench.voice as _Failed).problem, PlaybackProblem.missing);
+      expect(bench.transfers.downloads, hasLength(2));
+    });
   });
 
   group('S-09 the download is cancelled', () {

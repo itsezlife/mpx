@@ -55,6 +55,14 @@ void main() {
 
     setUp(() => fake = FakeTrackedTransfers());
 
+    test('starts nothing while it cannot download', () {
+      fake
+        ..canDownload = false
+        ..download(_content);
+      expect(fake.downloads, hasLength(1));
+      expect(fake.watch(_content).value, AssetTransfer.none);
+    });
+
     test('records download, cancel and lease calls', () async {
       fake
         ..download(_content, origin: TransferOrigin.auto)
