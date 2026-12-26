@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'android/android_samples_test.dart' as android_samples_test;
 import 'apple/apple_haptic_player_test.dart' as apple_haptic_player_test;
 import 'apple/apple_sample_output_test.dart' as apple_sample_output_test;
 import 'apple/apple_swift_checks_test.dart' as apple_swift_checks_test;
@@ -20,6 +21,7 @@ import 'sample/sample_policies_test.dart' as sample_policies_test;
 import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
+  group('android_samples_test', android_samples_test.main);
   group('apple_haptic_player_test', apple_haptic_player_test.main);
   group('apple_sample_output_test', apple_sample_output_test.main);
   group('apple_swift_checks_test', apple_swift_checks_test.main);

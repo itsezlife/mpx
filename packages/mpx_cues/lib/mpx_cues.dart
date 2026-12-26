@@ -12,6 +12,8 @@
 /// settings gates its own calls.
 library;
 
+export 'src/android/android_device_ringer.dart';
+export 'src/android/android_sample_setup.dart';
 export 'src/apple/apple_haptic_player.dart';
 export 'src/diagnostics/cue_op.dart';
 export 'src/haptic/haptic_kind.dart';

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:meta/meta.dart';
-import 'package:mpx_cues/src/apple/apple_cue_channel.dart';
+import 'package:mpx_cues/src/channel/cue_channel.dart';
 import 'package:mpx_cues/src/haptic/haptic_kind.dart';
 import 'package:mpx_cues/src/haptic/haptic_player.dart';
 
@@ -104,14 +104,14 @@ final class AppleHapticPlayer implements HapticPlayer {
 
   @override
   void prepare(HapticKind kind) => unawaited(
-    AppleCueChannel.call<void>('prepareHaptic', [
+    CueChannel.call<void>('prepareHaptic', [
       ...{for (final touch in _figureOf(kind)) touch.haptic.name},
     ]),
   );
 
   @override
   void play(HapticKind kind) => unawaited(
-    AppleCueChannel.call<void>('haptic', [
+    CueChannel.call<void>('haptic', [
       for (final touch in _figureOf(kind)) touch._toArguments(),
     ]),
   );

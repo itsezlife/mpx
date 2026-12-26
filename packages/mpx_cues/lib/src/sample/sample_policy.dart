@@ -52,10 +52,10 @@ abstract final class SamplePolicies {
     SoundPlatform.web => web,
   };
 
-  /// Android's: a small pool, silent unless the ringer is on and nothing asks
-  /// for quiet.
+  /// Android's: a few voices, so that a tone goes on beside three quick ticks;
+  /// silent unless the ringer is on and nothing asks for quiet.
   static const SamplePolicy android = SamplePolicy(
-    voices: 3,
+    voices: 4,
     silentRingers: {RingerMode.vibrate, RingerMode.silent},
     isSilentInQuietMode: true,
   );
