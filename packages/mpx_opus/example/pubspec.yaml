@@ -1,0 +1,25 @@
+name: mpx_opus_example
+description: Writes a drawn sound with mpx_opus, reads it back and says what it took.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  mpx_core:
+    path: ../../mpx_core
+  mpx_opus:
+    path: ..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,32 @@
+name: mpx_opus
+description: >
+  An Ogg/Opus codec for mpx_core over libopus, for writing voice recordings and
+  reading them back, built by a build hook.
+version: 0.0.1
+homepage: https://github.com/itsezlife/mpx
+repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_opus
+issue_tracker: https://github.com/itsezlife/mpx/issues
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
+  # dependencies go under dependencies.
+  code_assets: ^1.2.1
+  ffi: ^2.1.0
+  flutter:
+    sdk: flutter
+  hooks: ^2.0.2
+  meta: ^1.17.0
+  # Edges fixed by ADR 0001: the core only.
+  mpx_core:
+    path: ../mpx_core
+  native_toolchain_c: ^0.19.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
