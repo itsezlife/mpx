@@ -352,7 +352,6 @@ FFI, with no plugin class.
 
 ### Open
 
-- Where the PCM path's output layer lives on iOS and macOS (ADR 0016).
 - Whether a desktop app that plays no sound should be able to leave the device
   layer out: it is about 200 KB.
 

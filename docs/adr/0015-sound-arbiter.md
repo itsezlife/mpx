@@ -253,14 +253,13 @@ console stayed empty. Safari and Firefox were not run.
 ### Built as: the desktop's hand and its device layer
 
 Provisional: no sound of it was heard on any system. `DesktopSoundHands` sits
-over a seam, `SoundDeviceLayer`; the listening issue may put another library,
-or none, behind the same seam.
+over a seam, `SoundDeviceLayer`. Its library stays (ADR 0016).
 
 - **Home.** `mpx_core`, in `native/device`, compiled by the core's build hook
   for Windows and Linux only. A phone's build gets no asset. macOS gets it only
   under a user define (`mpx_core: sound_device_layer: true`), which this repo
-  sets so that a Mac runs its tests; what macOS and iOS use for the PCM path
-  stays with the listening issue.
+  sets so that a Mac runs its tests; on macOS and iOS the PCM path has an
+  output of its own in `mpx_player` (ADR 0016).
 - **Library.** miniaudio 0.11.26 (public domain or MIT-0), the candidate of the
   backends research, vendored unchanged by `native/device/tool/vendor.sh` and
   compiled without its encoders, graph and engine: WASAPI,
@@ -306,8 +305,8 @@ Dart code. On Linux that code is about 50 KB.
 
 Opening a conferencing app's virtual device on the Mac blocked inside the
 system's own call and never came back. The app stays responsive, but the layer
-answers nothing more: the listening issue decides whether an open needs a time
-limit.
+answers nothing more. An open needs a time limit, as the output of the PCM path
+has on the Mac (three seconds, ADR 0016); the layer has none yet.
 
 ### Built as: the hand on iOS and macOS
 

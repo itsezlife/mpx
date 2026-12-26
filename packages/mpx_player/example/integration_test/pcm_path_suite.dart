@@ -15,6 +15,7 @@ import 'pcm_path.dart';
 /// keeps to the output's clock, starts and pauses nobody waits for.
 abstract final class PcmPathSuite {
   static const bool _isByEar = bool.fromEnvironment('PCM_BY_EAR');
+  static const bool _isMuted = bool.fromEnvironment('PCM_MUTED');
   static const String _folder = String.fromEnvironment('PCM_RENDER');
   static const String _voice = String.fromEnvironment('PCM_VOICE');
   static const int _seconds = int.fromEnvironment(
@@ -112,7 +113,7 @@ abstract final class PcmPathSuite {
 
       test(
         'the device layer plays it too',
-        skip: !Platform.isMacOS,
+        skip: _isByEar || !Platform.isMacOS,
         timeout: const Timeout(Duration(minutes: 2)),
         () async {
           final layer = SoundDeviceLayer.open();
@@ -133,6 +134,7 @@ abstract final class PcmPathSuite {
           debugPrint('PCM now at $speed');
           final player = PcmPlayer.open(
             PcmPathMeasurement.codec.openNative(await _file()),
+            output: const PcmOutput(isMuted: _isMuted),
           )..setSpeed(speed);
           final over = player.events.firstWhere(
             (event) => event != PcmPlayerEvent.outputLost,

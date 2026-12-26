@@ -156,4 +156,15 @@ void main() {
     expect(watch.elapsedMilliseconds, lessThan(100));
     await _wait(500);
   });
+
+  test('a release lets the sound fall before the output stops', () async {
+    for (var i = 0; i < 5; i++) {
+      final player = open()..play();
+      await _wait(100);
+      player.release();
+      final PcmPlayerStats(:silentAt, :outputAt) = player.stats;
+      // Silence went out behind the last sound.
+      expect(outputAt! - silentAt!, greaterThan(Duration.zero));
+    }
+  });
 }

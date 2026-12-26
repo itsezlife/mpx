@@ -135,7 +135,7 @@ recorded picture of a round's preview has the same type.
 | --- | --- |
 | Recorder seam | The voice recorder sits beside the round recorder and follows its shape: permission, start with a config, a recording with pause, resume and stop, a job |
 | Platform part | A PCM capture hand only: 48 kHz mono blocks, the device list and choice, device lost |
-| Encoder | The codec package's, on every platform. Android may keep its system encoder if the playback milestone's first issue shows no gain |
+| Encoder | The codec package's, on every platform, Android too: one encoder makes one kind of file, and the system's is missing on older Androids. Not measured against the system's |
 | Output | Ogg/Opus, 20 ms frames, bitrate from policy (V-13) |
 | Level | One scale, 0 to 1, computed in Dart from the blocks |
 | Waveform | Computed live: a running peak per bucket, folded to 100, written as clean 5-bit peaks in the wire form the clients share |
@@ -484,7 +484,6 @@ there, on an Android phone or on an iPhone.
 
 - A round writer whose file can be read while it grows, and its layout:
   later work, not this ADR's.
-- Whether Android keeps its system encoder.
 - The look and motion of a control: ported from the reference's draw code
   with a device loop, no prototype.
 

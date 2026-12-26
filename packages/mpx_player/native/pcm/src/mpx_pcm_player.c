@@ -31,7 +31,8 @@
 #define MS_NS (1000 * 1000)
 #define FRAME_NS (1e9 / MPX_PCM_RATE)
 // A fall that is out before the output closes.
-#define FALL_NS (20 * MS_NS)
+// A device takes up to 85 ms at once.
+#define MOST_FALL_NS (100 * MS_NS)
 
 // --- Messages ---
 
@@ -555,6 +556,20 @@ static int64_t watch_output(mpx_pcm_player* player, int64_t* idle_since) {
   return 0;
 }
 
+// Returns once a player that was paused has fallen silent and that has left the
+// device: what stops the output then cuts nothing.
+static void wait_for_fall(mpx_pcm_player* player) {
+  const struct timespec look = {0, MS_NS};
+  const int64_t until = mpx_pcm_now() + MOST_FALL_NS;
+  while (atomic_load(&player->is_output_running) && mpx_pcm_now() < until) {
+    hold(player);
+    const int32_t is_silent = player->rise == 0;
+    let_go(player);
+    if (is_silent && mpx_pcm_now() >= atomic_load(&player->silent_at)) return;
+    nanosleep(&look, NULL);
+  }
+}
+
 // --- The player's thread ---
 
 static void finish(mpx_pcm_player* player) {
@@ -598,10 +613,7 @@ static void* run(void* data) {
     }
   }
   pthread_mutex_unlock(&player->mutex);
-  if (atomic_load(&player->is_output_running)) {
-    const struct timespec fall = {0, FALL_NS};
-    nanosleep(&fall, NULL);
-  }
+  wait_for_fall(player);
   dispatch_async(player->outputs, ^{
     close_output(player);
     // Behind what the output has told until it closed.
@@ -676,6 +688,8 @@ void mpx_pcm_player_release(mpx_pcm_player* player) {
   const dispatch_semaphore_t stands = dispatch_semaphore_create(0);
   // The queue may come to it after this has given up.
   dispatch_retain(stands);
+  atomic_store(&player->plays, 0);
+  wait_for_fall(player);
   pthread_mutex_lock(&player->mutex);
   atomic_store(&player->plays, 0);
   want_output(player, 0);
