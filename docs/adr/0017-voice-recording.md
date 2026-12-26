@@ -473,8 +473,8 @@ were reversed:
 
 Capture through the shared device layer ran on silent devices only: nobody has
 heard Windows or Linux, and the level and "device lost" are unverified there. The
-worklet path ran in Chrome, on a Mac with a stream made in the page; the
-browser's own device is for the Linux runner. Safari, Firefox and a real
+worklet path ran in Chrome: on a Linux runner with the browser's made-up device,
+on a Mac with a stream made in the page. Safari, Firefox and a real
 microphone in a page are unverified. The codec's WASM build has run in Chrome and in a WebKit build, not
 in Safari itself or in Firefox. The codec's
 binary size on Windows and Linux is unmeasured, and the library has not run
