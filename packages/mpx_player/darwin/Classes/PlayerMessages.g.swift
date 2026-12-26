@@ -392,6 +392,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
   var hasPicture: Bool
   /// Whether it keeps playing while the app is in the background.
   var playsInBackground: Bool
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  var pitchWhenFaster: Double? = nil
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].
   var tone: NativeTone? = nil
@@ -410,7 +413,8 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     let effects = pigeonVar_list[8] as! Bool
     let hasPicture = pigeonVar_list[9] as! Bool
     let playsInBackground = pigeonVar_list[10] as! Bool
-    let tone: NativeTone? = nilOrValue(pigeonVar_list[11])
+    let pitchWhenFaster: Double? = nilOrValue(pigeonVar_list[11])
+    let tone: NativeTone? = nilOrValue(pigeonVar_list[12])
 
     return NativePlayerSettings(
       startAtUs: startAtUs,
@@ -424,6 +428,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       effects: effects,
       hasPicture: hasPicture,
       playsInBackground: playsInBackground,
+      pitchWhenFaster: pitchWhenFaster,
       tone: tone
     )
   }
@@ -440,6 +445,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       effects,
       hasPicture,
       playsInBackground,
+      pitchWhenFaster,
       tone,
     ]
   }
@@ -447,7 +453,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.hasPicture, rhs.hasPicture) && PlayerMessagesPigeonInternal.deepEquals(lhs.playsInBackground, rhs.playsInBackground) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.hasPicture, rhs.hasPicture) && PlayerMessagesPigeonInternal.deepEquals(lhs.playsInBackground, rhs.playsInBackground) && PlayerMessagesPigeonInternal.deepEquals(lhs.pitchWhenFaster, rhs.pitchWhenFaster) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -463,11 +469,12 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: effects, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: hasPicture, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: playsInBackground, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: pitchWhenFaster, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: tone, hasher: &hasher)
   }
 
   public var description: String {
-    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), hasPicture: \(String(describing: hasPicture)), playsInBackground: \(String(describing: playsInBackground)), tone: \(String(describing: tone)))"
+    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), hasPicture: \(String(describing: hasPicture)), playsInBackground: \(String(describing: playsInBackground)), pitchWhenFaster: \(String(describing: pitchWhenFaster)), tone: \(String(describing: tone)))"
   }
 }
 

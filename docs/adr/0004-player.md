@@ -370,13 +370,15 @@ ADR 0016, "Built as", has the seam's changes for engines without a picture. For
 the pool only one is new: a play the platform refuses is told to
 `PlayerPool.onSoundRefused` as `activationFailed`.
 
+`PlayerPool.onSoundOwnerLeftScreen` stays, for the pool's videos alone. The
+shared player's slots have no view that could leave; what they do as their owner
+is left is their own policy (ADR 0016).
+
 The pool's sound tests from before run unchanged in what they expect, over the
 real arbiter with the video-only preset of Android and of iOS.
 
 ### Open
 
-- `PlayerPool.onSoundOwnerLeftScreen` once leaving the screen is a slot
-  policy.
 - This ADR's open item on a Linux backend names "FFmpeg with hardware
   decode, or libmpv" for video. The audio decision rejects libmpv
   for audio on the desktop and leaves the video backend to its own effort;

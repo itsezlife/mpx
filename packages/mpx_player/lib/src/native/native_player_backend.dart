@@ -791,6 +791,7 @@ final class _NativePlayerEngine implements PlayerEngine {
         effects: hasEffects,
         hasPicture: use.hasPicture,
         playsInBackground: _playsInBackground,
+        pitchWhenFaster: use.pitchWhenFaster,
         tone: _sentTone,
       );
       PlayerTrace.mark('create-sent', _trace);

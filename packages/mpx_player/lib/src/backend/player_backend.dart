@@ -9,7 +9,11 @@ import 'package:mpx_player/src/player/player_state.dart';
 final class PlayerEngineUse {
   /// Creates a use; the default is a video, with the background rule of its
   /// backend.
-  const PlayerEngineUse({this.hasPicture = true, this.playsInBackground});
+  const PlayerEngineUse({
+    this.hasPicture = true,
+    this.playsInBackground,
+    this.pitchWhenFaster,
+  });
 
   /// Sound alone, which goes on while the app is in the background.
   static const PlayerEngineUse sound = PlayerEngineUse(
@@ -25,19 +29,26 @@ final class PlayerEngineUse {
   /// backend does.
   final bool? playsInBackground;
 
+  /// What the pitch is multiplied by above normal speed, 1 or less, on a
+  /// platform whose player can; null for what its backend does.
+  final double? pitchWhenFaster;
+
   @override
   bool operator ==(Object other) =>
       other is PlayerEngineUse &&
       other.hasPicture == hasPicture &&
-      other.playsInBackground == playsInBackground;
+      other.playsInBackground == playsInBackground &&
+      other.pitchWhenFaster == pitchWhenFaster;
 
   @override
-  int get hashCode => Object.hash(hasPicture, playsInBackground);
+  int get hashCode =>
+      Object.hash(hasPicture, playsInBackground, pitchWhenFaster);
 
   @override
   String toString() =>
       'PlayerEngineUse(hasPicture: $hasPicture, '
-      'playsInBackground: $playsInBackground)';
+      'playsInBackground: $playsInBackground, '
+      'pitchWhenFaster: $pitchWhenFaster)';
 }
 
 /// Makes the engines of one platform: Media3 on Android, AVPlayer on Apple, a

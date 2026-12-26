@@ -321,6 +321,7 @@ class NativePlayerSettings {
     required this.effects,
     required this.hasPicture,
     required this.playsInBackground,
+    this.pitchWhenFaster,
     this.tone,
   });
 
@@ -357,6 +358,10 @@ class NativePlayerSettings {
   /// Whether it keeps playing while the app is in the background.
   bool playsInBackground;
 
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  double? pitchWhenFaster;
+
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].
   NativeTone? tone;
@@ -374,6 +379,7 @@ class NativePlayerSettings {
       effects,
       hasPicture,
       playsInBackground,
+      pitchWhenFaster,
       tone,
     ];
   }
@@ -396,7 +402,8 @@ class NativePlayerSettings {
       effects: result[8]! as bool,
       hasPicture: result[9]! as bool,
       playsInBackground: result[10]! as bool,
-      tone: result[11] as NativeTone?,
+      pitchWhenFaster: result[11] as double?,
+      tone: result[12] as NativeTone?,
     );
   }
 
@@ -420,6 +427,7 @@ class NativePlayerSettings {
         _deepEquals(effects, other.effects) &&
         _deepEquals(hasPicture, other.hasPicture) &&
         _deepEquals(playsInBackground, other.playsInBackground) &&
+        _deepEquals(pitchWhenFaster, other.pitchWhenFaster) &&
         _deepEquals(tone, other.tone);
   }
 
@@ -429,7 +437,7 @@ class NativePlayerSettings {
 
   @override
   String toString() {
-    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, hasPicture: $hasPicture, playsInBackground: $playsInBackground, tone: $tone)';
+    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, hasPicture: $hasPicture, playsInBackground: $playsInBackground, pitchWhenFaster: $pitchWhenFaster, tone: $tone)';
   }
 }
 

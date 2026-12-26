@@ -1,0 +1,312 @@
+import 'package:flutter/foundation.dart';
+import 'package:mpx_player/src/player/player_state.dart';
+import 'package:mpx_player/src/shared/playback_item.dart';
+import 'package:mpx_player/src/shared/playback_queue.dart';
+import 'package:mpx_player/src/shared/playback_slot_state.dart';
+import 'package:mpx_player/src/shared/playback_volume.dart';
+import 'package:mpx_player/src/shared/shared_player.dart';
+import 'package:mpx_player/src/shared/shared_player_policy.dart';
+
+/// A [SharedPlayer] without engines and without an arbiter, for tests of what
+/// shows one: an item plays as soon as it is asked to and stands at one place
+/// until the test moves it. The slots do not mind each other.
+///
+/// [FakePlaybackSlot.show] puts a slot into any state.
+final class FakeSharedPlayer implements SharedPlayer {
+  /// Creates a player that refuses the items named in [unplayable].
+  FakeSharedPlayer({
+    this.policy = const SharedPlayerPolicy(),
+    this.unplayable = const {},
+  });
+
+  @override
+  final SharedPlayerPolicy policy;
+
+  /// The items nothing plays.
+  final Set<PlaybackItemKey> unplayable;
+
+  /// Why the next start is refused; used up by it.
+  PlaybackProblem? refuseNext;
+
+  /// Every item asked for, oldest first.
+  final List<PlaybackItem> played = [];
+
+  @override
+  late final FakePlaybackSlot voice = FakePlaybackSlot._(
+    this,
+    PlaybackSlotKind.voice,
+  );
+
+  @override
+  late final FakePlaybackSlot music = FakePlaybackSlot._(
+    this,
+    PlaybackSlotKind.music,
+  );
+
+  final ValueNotifier<PlaybackSlot?> _foremost = ValueNotifier(null);
+  final ValueNotifier<PlaybackRefusal?> _refusal = ValueNotifier(null);
+  late final ValueNotifier<PlaybackVolume> _volume = ValueNotifier(
+    PlaybackVolume(policy.volume.initial),
+  );
+  final Map<PlaybackItemKey, ValueNotifier<PlaybackSlotState>> _watched = {};
+  bool _isDisposed = false;
+
+  /// Whether [dispose] ran.
+  bool get isDisposed => _isDisposed;
+
+  @override
+  ValueListenable<PlaybackSlot?> get foremost => _foremost;
+
+  @override
+  ValueListenable<PlaybackRefusal?> get refusal => _refusal;
+
+  @override
+  ValueListenable<PlaybackVolume> get volume => _volume;
+
+  @override
+  void setVolume(double level) =>
+      _volume.value = PlaybackVolume(level.clamp(0, 1).toDouble());
+
+  @override
+  void setMuted({required bool muted}) =>
+      _volume.value = PlaybackVolume(_volume.value.level, isMuted: muted);
+
+  FakePlaybackSlot _slotOf(PlaybackItem item) =>
+      PlaybackSlotKind.of(item.kind) == PlaybackSlotKind.voice ? voice : music;
+
+  PlaybackSlotState _of(PlaybackItemKey key) => [voice, music]
+      .map((slot) => slot.state.value)
+      .firstWhere(
+        (state) => state.item?.key == key,
+        orElse: () => const PlaybackSlotState$Empty(),
+      );
+
+  @override
+  ValueListenable<PlaybackSlotState> watch(PlaybackItemKey key) =>
+      _watched.putIfAbsent(key, () => ValueNotifier(_of(key)));
+
+  @override
+  bool canPlay(PlaybackItem item) => !unplayable.contains(item.key);
+
+  @override
+  void play(PlaybackItem item, {PlaybackQueue? queue, Duration? startAt}) {
+    if (_isDisposed) return;
+    played.add(item);
+    final problem =
+        refuseNext ?? (canPlay(item) ? null : PlaybackProblem.unplayable);
+    refuseNext = null;
+    if (problem != null) {
+      _refusal.value = PlaybackRefusal(item, problem);
+      return;
+    }
+    _refusal.value = null;
+    _slotOf(item)._play(item, queue, startAt);
+  }
+
+  @override
+  void leaveOwner(String owner) {
+    for (final slot in [voice, music]) {
+      final item = slot.state.value.item;
+      if (item == null || item.key.owner != owner) continue;
+      switch (policy.whenOwnerLeavesOf(item.kind)) {
+        case PlaybackLeaving.goesOn:
+          break;
+        case PlaybackLeaving.pauses:
+          slot.pause();
+        case PlaybackLeaving.stops:
+          slot.close();
+      }
+    }
+  }
+
+  @override
+  void lock() {
+    for (final slot in [voice, music]) {
+      final kind = slot.state.value.item?.kind;
+      if (policy.stopsWhenLocked.contains(kind)) slot.close();
+    }
+  }
+
+  @override
+  void dispose() {
+    voice.close();
+    music.close();
+    _isDisposed = true;
+  }
+
+  void _changed() {
+    _foremost.value = voice.state.value.item != null
+        ? voice
+        : music.state.value.item != null
+        ? music
+        : null;
+    _watched.forEach((key, watched) => watched.value = _of(key));
+  }
+}
+
+/// A slot of a [FakeSharedPlayer].
+final class FakePlaybackSlot implements PlaybackSlot {
+  FakePlaybackSlot._(this._player, this.kind);
+
+  final FakeSharedPlayer _player;
+
+  @override
+  final PlaybackSlotKind kind;
+
+  final ValueNotifier<PlaybackSlotState> _state = ValueNotifier(
+    const PlaybackSlotState$Empty(),
+  );
+
+  /// The picture shown; a test sets it.
+  @override
+  final ValueNotifier<PlayerState?> picture = ValueNotifier(null);
+
+  PlaybackQueue? _queue;
+  Duration _position = Duration.zero;
+  double? _rate;
+  double _speed = 1;
+  PlaybackRepeat _repeat = PlaybackRepeat.off;
+
+  @override
+  ValueListenable<PlaybackSlotState> get state => _state;
+
+  @override
+  Duration get position => _position;
+
+  /// Moves the playhead as time does, which tells nobody.
+  set position(Duration value) => _position = value;
+
+  /// The rate of the scan under way, or null.
+  double? get scanRate => _rate;
+
+  /// Puts the slot into [state], whatever it was.
+  void show(PlaybackSlotState state) {
+    if (state is PlaybackSlotState$Holding) _position = state.position;
+    _speed = state.speed;
+    _repeat = state.repeat;
+    _state.value = state;
+    _player._changed();
+  }
+
+  /// Ends the item as its last sample does.
+  void end() => _step(PlaybackStep.ended);
+
+  void _play(PlaybackItem item, PlaybackQueue? queue, Duration? startAt) {
+    final isSame = _state.value.item == item;
+    if (queue != null || !isSame) _setQueue(queue ?? PlaybackList([item]));
+    if (startAt != null || !isSame) _position = startAt ?? Duration.zero;
+    _hold(item, isOn: true);
+  }
+
+  void _hold(PlaybackItem item, {required bool isOn}) {
+    bool leads(PlaybackStep step) =>
+        _queue?.neighbour(item.key, PlaybackMove(step, repeat: _repeat)) !=
+        null;
+    final create = isOn
+        ? PlaybackSlotState$Playing.new
+        : PlaybackSlotState$Paused.new;
+    show(
+      create(
+        item,
+        speed: _speed,
+        repeat: _repeat,
+        position: _position,
+        duration: item.duration,
+        hasNext: leads(PlaybackStep.next),
+        hasPrevious: leads(PlaybackStep.previous),
+      ),
+    );
+  }
+
+  void _again({bool? isOn}) {
+    final state = _state.value;
+    if (state.item case final item?) _hold(item, isOn: isOn ?? state.isOn);
+  }
+
+  void _setQueue(PlaybackQueue? queue) {
+    _queue?.removeListener(_queueChanged);
+    _queue = queue?..addListener(_queueChanged);
+  }
+
+  void _queueChanged() {
+    final item = _state.value.item;
+    if (item == null) return;
+    _queue!.contains(item.key) ? _again() : close();
+  }
+
+  void _step(PlaybackStep step) {
+    final state = _state.value;
+    final item = state.item;
+    if (item == null) return;
+    final next = _queue?.neighbour(
+      item.key,
+      PlaybackMove(step, repeat: _repeat, position: _position),
+    );
+    if (next != null) {
+      _position = Duration.zero;
+      _hold(next, isOn: true);
+    } else if (step == PlaybackStep.ended) {
+      switch (_player.policy.atQueueEndOf(kind)) {
+        case PlaybackQueueEnd.leaves:
+          close();
+        case PlaybackQueueEnd.staysAtStart:
+          _position = Duration.zero;
+          _hold(item, isOn: false);
+      }
+    }
+  }
+
+  @override
+  void play() => _again(isOn: true);
+
+  @override
+  void pause() => _again(isOn: false);
+
+  @override
+  void seekTo(Duration position) {
+    if (_state.value.item == null) return;
+    _position = position.isNegative ? Duration.zero : position;
+    _again();
+  }
+
+  @override
+  void holdPosition({bool pauses = false}) {}
+
+  @override
+  void releasePosition({bool plays = false}) {
+    if (plays) play();
+  }
+
+  @override
+  void setSpeed(double speed) {
+    _speed = speed;
+    _settingChanged();
+  }
+
+  @override
+  void scan(double? rate) => _rate = _state.value.isOn ? rate : null;
+
+  @override
+  void setRepeat(PlaybackRepeat repeat) {
+    _repeat = repeat;
+    _settingChanged();
+  }
+
+  void _settingChanged() => _state.value.item == null
+      ? show(PlaybackSlotState$Empty(speed: _speed, repeat: _repeat))
+      : _again();
+
+  @override
+  void next() => _step(PlaybackStep.next);
+
+  @override
+  void previous() => _step(PlaybackStep.previous);
+
+  @override
+  void close() {
+    _setQueue(null);
+    _position = Duration.zero;
+    _rate = null;
+    show(PlaybackSlotState$Empty(speed: _speed, repeat: _repeat));
+  }
+}

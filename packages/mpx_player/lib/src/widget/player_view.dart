@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -62,24 +63,68 @@ class _PlayerViewState extends State<PlayerView> {
     super.dispose();
   }
 
+  void _markTexture(int textureId) {
+    if (_textureMarked) return;
+    _textureMarked = true;
+    PlayerTrace.mark(
+      'texture',
+      PlayerTrace.keyId(widget.lease.key),
+      'id=$textureId',
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<PlayerState>(
-    valueListenable: widget.lease.state,
+  Widget build(BuildContext context) => PlayerPicture._(
+    state: widget.lease.state,
+    fit: widget.fit,
+    standIn: widget.standIn,
+    onTexture: _markTexture,
+  );
+}
+
+/// The picture a [state] tells of: its texture, turned upright and fitted into
+/// the space it is given. It holds no player; a slot of a `SharedPlayer` gives
+/// the state of its round video (`PlaybackSlot.picture`).
+class PlayerPicture extends StatelessWidget {
+  /// Creates the picture of [state].
+  const PlayerPicture({
+    required this.state,
+    super.key,
+    this.fit = BoxFit.contain,
+    this.standIn,
+  }) : _onTexture = null;
+
+  const PlayerPicture._({
+    required this.state,
+    required this.fit,
+    required this.standIn,
+    required void Function(int textureId) onTexture,
+  }) : _onTexture = onTexture;
+
+  /// What the player shows; null while there is nothing.
+  final ValueListenable<PlayerState?> state;
+
+  /// How the picture fills the space.
+  final BoxFit fit;
+
+  /// What shows until the first frame; nothing when null.
+  final Widget? standIn;
+
+  final void Function(int textureId)? _onTexture;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<PlayerState?>(
+    valueListenable: state,
     builder: (context, state, _) {
-      final textureId = state.textureId;
-      final size = state.videoSize;
-      final standIn = widget.standIn ?? const SizedBox.shrink();
-      if (textureId == null || size == null || !state.firstFrameRendered) {
-        return standIn;
+      final textureId = state?.textureId;
+      final size = state?.videoSize;
+      if (state == null ||
+          textureId == null ||
+          size == null ||
+          !state.firstFrameRendered) {
+        return standIn ?? const SizedBox.shrink();
       }
-      if (!_textureMarked) {
-        _textureMarked = true;
-        PlayerTrace.mark(
-          'texture',
-          PlayerTrace.keyId(widget.lease.key),
-          'id=$textureId',
-        );
-      }
+      _onTexture?.call(textureId);
       Widget picture = SizedBox.fromSize(
         size: size,
         child: Texture(textureId: textureId),
@@ -88,7 +133,7 @@ class _PlayerViewState extends State<PlayerView> {
         picture = RotatedBox(quarterTurns: state.quarterTurns, child: picture);
       }
       return ClipRect(
-        child: FittedBox(fit: widget.fit, child: picture),
+        child: FittedBox(fit: fit, child: picture),
       );
     },
   );

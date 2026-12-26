@@ -109,6 +109,33 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
 | Lifetime | Playback outlives the view, the screen and, by policy, the foreground. What leaving the owning screen does is a policy value per platform |
 | Test | One state machine; one state × trigger × platform table (play, pause, seek, next, focus lost, route gone, owner closed, item deleted, download failed, an item the platform cannot play) |
 
+#### Built as
+
+Built 2026-12-26: `SharedPlayer` and `PlaybackSlot` (the contract),
+`PolicySharedPlayer` (the one machine), `SharedPlayerPolicy` (a preset per
+platform). `FakeSharedPlayer` and `SharedPlayerContract` are in `testing.dart`;
+the contract runs over the fake and over the machine under all four presets. The
+state × trigger × platform table has a case per row in
+`test/shared/shared_player_table_test.dart`, and what the slots do to each other
+one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
+
+| Point | Built |
+| --- | --- |
+| No platform in the machine | A difference is a value of the policy or a verdict of the arbiter. Closing a voice so ends only the voice, and the arbiter says whether the music plays, stands or is gone |
+| Item | `PlaybackItem`: a key (owner and id), the kind, the media key, the MIME type. No title and no cover: the publisher takes those from the host by the key |
+| Claim | Handed from an item to the next of its kind, so nothing sounds between two voices of a queue. Another kind files its own before the old one is given up |
+| An item that must be whole | Files its claim once it is, so music plays on through a download |
+| A start refused | Told by `SharedPlayer.refusal`, each time anew. The item leaves the slot, or never entered it; one that was heard before stays, paused |
+| A failure | A state of the slot, with a problem; the claim is given up, and playing it is a new try |
+| Position | Read while painting (`PlaybackSlot.position`). A state carries where it was as the state came, so a publisher needs no ticks |
+| Engines | The slots make their own through `PlayerBackends`; they are not the pool's and do not count in its budget |
+| Picture | `PlaybackSlot.picture`, shown by `PlayerPicture`, which `PlayerView` is built of |
+| Queue | `PlaybackQueue` answers one question, the neighbour for a step. `PlaybackList` is the simple one |
+| Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
+| Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
+| Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
+| Zero volume (V-33) | A value of the policy. Nothing here reads the system's volume |
+
 ### The queue
 
 - Starting an item hands the slot a **queue source**: a window around the
@@ -275,8 +302,7 @@ web has no ranged resources.
   with the video backend there.
 - Whether Android's speed path changes. It stays on Media3 unless the pass by
   ear shows a difference; nothing was measured on Android.
-- `PlayerPool.onSoundOwnerLeftScreen`'s fate once leaving the screen is a
-  slot policy.
+- Who reads the system's volume for the notice at zero volume.
 
 ## Provenance
 

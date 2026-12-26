@@ -72,6 +72,7 @@ internal class MpxVideoPlayer(
 
     /** Whether it keeps playing while the app is in the background. */
     val playsInBackground = settings.playsInBackground
+    private val fastPitch = settings.pitchWhenFaster?.toFloat() ?: FAST_PITCH
     private var error: String? = null
     private var failedCodec: String? = null
     private var disposed = false
@@ -450,7 +451,7 @@ internal class MpxVideoPlayer(
     // A faster pass lowers the pitch a little, so speech sped up does not
     // sound thin.
     private fun playbackParameters(speed: Double) =
-        PlaybackParameters(speed.toFloat(), if (speed > 1.0) FAST_PITCH else 1f)
+        PlaybackParameters(speed.toFloat(), if (speed > 1.0) fastPitch else 1f)
 
     fun setLooping(looping: Boolean) {
         if (disposed) return

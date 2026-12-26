@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `SharedPlayer`: the one player of an app's voices, round videos and music, with a
+  voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
+  runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
+  `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- `PlayerPicture` shows the picture of a player state without a lease.
+- `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.
 - An engine can be made for sound alone: `PlayerBackend.create(use:
   PlayerEngineUse.sound)`. It has no texture and no size, and goes on in the
   background; any engine can be told whether it does.

@@ -426,6 +426,11 @@ data class NativePlayerSettings (
   /** Whether it keeps playing while the app is in the background. */
   val playsInBackground: Boolean,
   /**
+   * What the pitch is multiplied by above normal speed, where the platform's
+   * player can; null for what the platform does.
+   */
+  val pitchWhenFaster: Double? = null,
+  /**
    * What the chain draws from the first frame on; null for untouched frames,
    * and always null without [effects].
    */
@@ -445,8 +450,9 @@ data class NativePlayerSettings (
       val effects = pigeonVar_list[8] as Boolean
       val hasPicture = pigeonVar_list[9] as Boolean
       val playsInBackground = pigeonVar_list[10] as Boolean
-      val tone = pigeonVar_list[11] as NativeTone?
-      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, hasPicture, playsInBackground, tone)
+      val pitchWhenFaster = pigeonVar_list[11] as Double?
+      val tone = pigeonVar_list[12] as NativeTone?
+      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, hasPicture, playsInBackground, pitchWhenFaster, tone)
     }
   }
   fun toList(): List<Any?> {
@@ -462,6 +468,7 @@ data class NativePlayerSettings (
       effects,
       hasPicture,
       playsInBackground,
+      pitchWhenFaster,
       tone,
     )
   }
@@ -473,7 +480,7 @@ data class NativePlayerSettings (
       return true
     }
     val other = other as NativePlayerSettings
-    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.hasPicture, other.hasPicture) && PlayerMessagesPigeonUtils.deepEquals(this.playsInBackground, other.playsInBackground) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
+    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.hasPicture, other.hasPicture) && PlayerMessagesPigeonUtils.deepEquals(this.playsInBackground, other.playsInBackground) && PlayerMessagesPigeonUtils.deepEquals(this.pitchWhenFaster, other.pitchWhenFaster) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
   }
 
   override fun hashCode(): Int {
@@ -489,11 +496,12 @@ data class NativePlayerSettings (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.effects)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.hasPicture)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.playsInBackground)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.pitchWhenFaster)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.tone)
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, hasPicture=$hasPicture, playsInBackground=$playsInBackground, tone=$tone)"
+    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, hasPicture=$hasPicture, playsInBackground=$playsInBackground, pitchWhenFaster=$pitchWhenFaster, tone=$tone)"
   }
 }
 

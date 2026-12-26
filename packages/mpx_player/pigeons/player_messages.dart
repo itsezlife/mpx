@@ -100,6 +100,7 @@ class NativePlayerSettings {
     required this.effects,
     required this.hasPicture,
     required this.playsInBackground,
+    this.pitchWhenFaster,
     this.tone,
   });
 
@@ -130,6 +131,10 @@ class NativePlayerSettings {
 
   /// Whether it keeps playing while the app is in the background.
   bool playsInBackground;
+
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  double? pitchWhenFaster;
 
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].

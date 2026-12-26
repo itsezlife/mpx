@@ -1304,6 +1304,22 @@ void main() {
       expect(song.state.value.playing, isTrue);
     });
 
+    test('a pitch of its own above normal speed crosses with it', () async {
+      for (final use in const [
+        PlayerEngineUse(pitchWhenFaster: 0.95),
+        PlayerEngineUse(),
+      ]) {
+        backend.create(clip, use: use).prepare();
+        for (var i = 0; i < 10; i++) {
+          await settle();
+        }
+      }
+      expect(
+        [for (final player in host.live) player.settings.pitchWhenFaster],
+        [0.95, null],
+      );
+    });
+
     test('with background audio, players keep playing', () async {
       backend.dispose();
       backend = backendOver(SimulatedHost(), backgroundAudio: true);
