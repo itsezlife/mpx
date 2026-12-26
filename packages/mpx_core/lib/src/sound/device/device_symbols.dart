@@ -22,7 +22,7 @@ typedef SoundReadNative =
     Int32 Function(Pointer<Void> user, Pointer<Float> out, Int32 frames);
 
 /// `MPX_SOUND_ABI_VERSION`: what these bindings are written for.
-const int soundAbiVersion = 1;
+const int soundAbiVersion = 2;
 
 /// `MPX_SOUND_ID_SIZE`.
 const int soundIdSize = 520;
@@ -159,3 +159,23 @@ external void soundLayerMix(
   Pointer<Float> out,
   int frames,
 );
+
+@Native<
+  Int64 Function(
+    Pointer<Uint8>,
+    Int64,
+    Int64,
+    Pointer<Pointer<Float>>,
+    Pointer<Int32>,
+  )
+>(symbol: 'mpx_sound_file_read')
+external int soundFileRead(
+  Pointer<Uint8> file,
+  int size,
+  int longest,
+  Pointer<Pointer<Float>> samples,
+  Pointer<Int32> channels,
+);
+
+@Native<Void Function(Pointer<Float>)>(symbol: 'mpx_sound_samples_free')
+external void soundSamplesFree(Pointer<Float> samples);

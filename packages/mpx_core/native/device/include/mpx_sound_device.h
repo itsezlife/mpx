@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define MPX_SOUND_ABI_VERSION 1
+#define MPX_SOUND_ABI_VERSION 2
 #define MPX_SOUND_RATE 48000
 
 // The most sources that sound at once.
@@ -133,6 +133,17 @@ MPX_SOUND_EXPORT int32_t mpx_sound_input_read(mpx_sound_layer* layer,
 // does. Only while no output is open; for tests.
 MPX_SOUND_EXPORT void mpx_sound_layer_mix(mpx_sound_layer* layer, float* out,
                                           int32_t frames);
+
+// Reads a whole WAV, MP3 or FLAC file, `size` bytes at `file`, into samples at
+// MPX_SOUND_RATE with one channel, or two where it has more. Returns the
+// frames, points `samples` at them, to be given to mpx_sound_samples_free, and
+// sets `channels`. Negative, with nothing to free, when the file cannot be
+// read, is longer than `longest` frames or when there is no memory. Needs no
+// layer; called on any thread, which it keeps busy.
+MPX_SOUND_EXPORT int64_t mpx_sound_file_read(const uint8_t* file, int64_t size,
+                                             int64_t longest, float** samples,
+                                             int32_t* channels);
+MPX_SOUND_EXPORT void mpx_sound_samples_free(float* samples);
 
 #ifdef __cplusplus
 }

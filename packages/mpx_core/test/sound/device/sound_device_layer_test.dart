@@ -103,6 +103,44 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 200));
   });
 
+  group('a file is read', () {
+    late SoundDeviceLayer$VM layer;
+    setUp(() => layer = _silent());
+    tearDown(() => layer.dispose());
+
+    Uint8List file(String name) =>
+        File('test/sound/device/files/$name').readAsBytesSync();
+
+    double loudest(SoundSamples samples) =>
+        samples.values.fold(0, (a, b) => b.abs() > a ? b.abs() : a);
+
+    // Each file is a tone a tenth of a second long. It peaks at 1/8 in one
+    // channel, and 3 dB below that in each of two.
+    test('from MP3, at another rate and with two channels', () async {
+      final samples = (await layer.decode(file('tone.mp3')))!;
+      expect(samples.channels, 2);
+      // The encoder pads the ends.
+      expect(samples.frames, inInclusiveRange(4700, 7500));
+      expect(loudest(samples), closeTo(0.088, 0.02));
+    });
+
+    test('from FLAC, at half the rate', () async {
+      final samples = (await layer.decode(file('tone.flac')))!;
+      expect(samples.channels, 1);
+      expect(samples.frames, closeTo(4800, 50));
+      expect(loudest(samples), closeTo(0.125, 0.01));
+    });
+
+    test('and one cut short is read or refused, not more', () async {
+      for (final name in ['tone.mp3', 'tone.flac']) {
+        final whole = file(name);
+        for (var end = 0; end < whole.length; end += 97) {
+          await layer.decode(Uint8List.sublistView(whole, 0, end));
+        }
+      }
+    });
+  });
+
   // Mixed by hand, with no device open.
   group('mix', () {
     late SoundDeviceLayer$VM layer;

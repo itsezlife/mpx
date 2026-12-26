@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'package:mpx_core/src/sound/device/sound_device_layer.dart';
 
 /// A [SoundDeviceLayer] of devices a test plugs in and out. What is played
-/// takes its own time; what is attached sounds until it is stopped.
+/// takes its own time; what is attached sounds until it is stopped. It reads
+/// WAV files of 16-bit samples at the layer's rate with a plain head.
 final class FakeSoundDeviceLayer implements SoundDeviceLayer {
   /// Creates a layer with one output and one input.
   FakeSoundDeviceLayer({
@@ -26,6 +27,9 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
 
   /// How many of the next opens fail.
   int refusals = 0;
+
+  /// The gain of every source added with [play], in order.
+  final List<double> played = [];
 
   /// The device of every output opened, in order.
   final List<String> openedOutputs = [];
@@ -133,7 +137,36 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
   void chooseInput(String? id) => _inputId = id;
 
   @override
+  Future<SoundSamples?> decode(
+    Uint8List file, {
+    Duration longest = const Duration(minutes: 10),
+  }) async {
+    if (_isDisposed || file.length <= _headSize || file.first != 0x52) {
+      return null;
+    }
+    final data = ByteData.sublistView(file);
+    final values = Float32List.fromList([
+      for (var at = _headSize; at + 1 < file.length; at += 2)
+        data.getInt16(at, Endian.little) / 32768,
+    ]);
+    final samples = SoundSamples(
+      values,
+      channels: data.getUint16(22, Endian.little),
+    );
+    final length = Duration(
+      microseconds:
+          samples.frames *
+          Duration.microsecondsPerSecond ~/
+          SoundDeviceLayer.sampleRate,
+    );
+    return length > longest ? null : samples;
+  }
+
+  static const int _headSize = 44;
+
+  @override
   SoundSource play(Float32List samples, {int channels = 1, double gain = 1}) {
+    played.add(gain);
     final source = _add(gain);
     source._timer = Timer(
       Duration(

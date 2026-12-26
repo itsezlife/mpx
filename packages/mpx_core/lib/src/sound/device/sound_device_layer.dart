@@ -69,6 +69,16 @@ abstract interface class SoundDeviceLayer {
   // ignore: use_setters_to_change_properties
   void chooseInput(String? id);
 
+  /// Reads a whole sound [file] (WAV, MP3 or FLAC) into samples for [play], of
+  /// one channel or two, off the calling isolate. No device is opened.
+  ///
+  /// Null for a file that cannot be read, and for one [longest] does not hold:
+  /// a small file may be a very long silence.
+  Future<SoundSamples?> decode(
+    Uint8List file, {
+    Duration longest = const Duration(minutes: 10),
+  });
+
   /// Plays [samples] once, [channels] (1 or 2) values a frame at
   /// [sampleRate], beside everything else that sounds.
   SoundSource play(Float32List samples, {int channels = 1, double gain = 1});
@@ -84,6 +94,22 @@ abstract interface class SoundDeviceLayer {
 
   /// Ends every source and recording and closes the devices. Idempotent.
   Future<void> dispose();
+}
+
+/// What [SoundDeviceLayer.decode] read.
+@immutable
+final class SoundSamples {
+  /// Creates the samples.
+  const SoundSamples(this.values, {this.channels = 1});
+
+  /// The values, [channels] of them a frame, at [SoundDeviceLayer.sampleRate].
+  final Float32List values;
+
+  /// 1 or 2.
+  final int channels;
+
+  /// How many samples of one channel it is long.
+  int get frames => values.length ~/ channels;
 }
 
 /// Something that sounds through a [SoundDeviceLayer].

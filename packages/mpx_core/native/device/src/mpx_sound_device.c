@@ -3,9 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Only devices: no decoder, encoder, graph or engine of the library.
+// Only devices and decoders: no encoder, graph or engine of the library.
 #define MA_API static
-#define MA_NO_DECODING
 #define MA_NO_ENCODING
 #define MA_NO_GENERATION
 #define MA_NO_RESOURCE_MANAGER
@@ -685,6 +684,61 @@ int32_t mpx_sound_input_read(mpx_sound_layer* layer, float* out,
   }
   return got;
 }
+
+// --- Files ---
+
+#define READ_FRAMES 4800
+
+int64_t mpx_sound_file_read(const uint8_t* file, int64_t size, int64_t longest,
+                            float** samples, int32_t* channels) {
+  if (file == NULL || size <= 0 || longest <= 0) return -1;
+  ma_decoder decoder;
+  ma_decoder_config config =
+      ma_decoder_config_init(ma_format_f32, 0, MPX_SOUND_RATE);
+  if (ma_decoder_init_memory(file, (size_t)size, &config, &decoder) !=
+      MA_SUCCESS) {
+    return -1;
+  }
+  if (decoder.outputChannels > CHANNELS) {
+    ma_decoder_uninit(&decoder);
+    config.channels = CHANNELS;
+    if (ma_decoder_init_memory(file, (size_t)size, &config, &decoder) !=
+        MA_SUCCESS) {
+      return -1;
+    }
+  }
+  const size_t frame = decoder.outputChannels * sizeof(float);
+  float* data = NULL;
+  int64_t room = 0;
+  int64_t length = 0;
+  // Read until it ends: the length a file states may be wrong.
+  for (;;) {
+    if (room - length < READ_FRAMES) {
+      room = room * 2 + READ_FRAMES;
+      if ((uint64_t)room > SIZE_MAX / frame) break;
+      float* more = (float*)realloc(data, (size_t)room * frame);
+      if (more == NULL) break;
+      data = more;
+    }
+    ma_uint64 got = 0;
+    ma_decoder_read_pcm_frames(&decoder,
+                               data + length * decoder.outputChannels,
+                               READ_FRAMES, &got);
+    length += (int64_t)got;
+    if (length > longest) break;
+    if (got > 0) continue;
+    if (length == 0) break;
+    *channels = (int32_t)decoder.outputChannels;
+    *samples = data;
+    ma_decoder_uninit(&decoder);
+    return length;
+  }
+  free(data);
+  ma_decoder_uninit(&decoder);
+  return -1;
+}
+
+void mpx_sound_samples_free(float* samples) { free(samples); }
 
 void mpx_sound_layer_mix(mpx_sound_layer* layer, float* out, int32_t frames) {
   memset(out, 0, (size_t)frames * CHANNELS * sizeof(float));

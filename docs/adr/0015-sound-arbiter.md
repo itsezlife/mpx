@@ -264,7 +264,7 @@ or none, behind the same seam.
   stays with the listening issue.
 - **Library.** miniaudio 0.11.26 (public domain or MIT-0), the candidate of the
   backends research, vendored unchanged by `native/device/tool/vendor.sh` and
-  compiled without its decoders, encoders, graph and engine: WASAPI,
+  compiled without its encoders, graph and engine: WASAPI,
   DirectSound and WinMM; PulseAudio and ALSA; CoreAudio; and its silent
   devices for the tests. The system's libraries are opened at run time, so a
   Linux build needs no sound headers.
@@ -284,6 +284,11 @@ or none, behind the same seam.
   output moved (the system's default changed and the output followed), input
   lost (the recording ends; its recorder decides). A device id that is not there
   opens the default one.
+- **Files.** `decode` reads a whole WAV, MP3 or FLAC file with the library's
+  decoders, resampled to 48 kHz, on an isolate of its own; more than two
+  channels are mixed down. It opens no device. It came with the samples of
+  ADR 0018 and added 174 KB on macOS arm64 (169 to 343 KB); the sizes below are
+  from before it, and Linux and Windows were not measured again.
 - **The capture entry**: 48 kHz mono floats, one recording at a time, blocks as
   the device gives them.
 

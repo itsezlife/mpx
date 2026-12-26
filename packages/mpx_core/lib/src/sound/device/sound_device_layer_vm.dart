@@ -228,6 +228,39 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
   }
 
   @override
+  Future<SoundSamples?> decode(
+    Uint8List file, {
+    Duration longest = const Duration(minutes: 10),
+  }) async {
+    if (_isDisposed) return null;
+    return _readApart(file, _Source._framesOf(longest));
+  }
+
+  // Static, so that what goes to the isolate holds no layer.
+  static Future<SoundSamples?> _readApart(Uint8List file, int longest) =>
+      Isolate.run(() => _read(file, longest));
+
+  static SoundSamples? _read(Uint8List file, int longest) => using((arena) {
+    final bytes = arena<Uint8>(file.isEmpty ? 1 : file.length);
+    bytes.asTypedList(file.length).setAll(0, file);
+    final samples = arena<Pointer<Float>>();
+    final channels = arena<Int32>();
+    final frames = soundFileRead(
+      bytes,
+      file.length,
+      longest,
+      samples,
+      channels,
+    );
+    if (frames < 0) return null;
+    final values = Float32List.fromList(
+      samples.value.asTypedList(frames * channels.value),
+    );
+    soundSamplesFree(samples.value);
+    return SoundSamples(values, channels: channels.value);
+  });
+
+  @override
   SoundSource play(Float32List samples, {int channels = 1, double gain = 1}) {
     assert(channels == 1 || channels == 2, 'one or two channels');
     if (_isDisposed) return const _Unheard();
