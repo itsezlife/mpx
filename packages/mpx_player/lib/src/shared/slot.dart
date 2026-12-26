@@ -117,7 +117,9 @@ final class _Slot implements PlaybackSlot {
   void scan(double? rate) {
     if (rate != null && _state.value is! PlaybackSlotState$Playing) return;
     _scan = rate;
-    _now?.setSpeed();
+    _now
+      ?..setSpeed()
+      ..listen();
   }
 
   @override
@@ -217,6 +219,7 @@ final class _Slot implements PlaybackSlot {
   /// The item of [now] reached its end.
   void _ended(_Playback now) {
     _player._store?.forgetPosition(now.item.key);
+    now.reportHeard();
     final (next, isAwaited) = _lookFor(PlaybackStep.ended);
     if (isAwaited) {
       _awaited = PlaybackStep.ended;
@@ -346,7 +349,7 @@ final class _Slot implements PlaybackSlot {
   void _show() {
     if (_player._isDisposed) return;
     final before = _state.value;
-    final now = _now;
+    final now = _now?..listen();
     final next =
         now?.state ??
         PlaybackSlotState$Empty(
@@ -464,6 +467,11 @@ final class _Playback {
   final Set<PlaybackMoment> _told = {};
   Timer? _progress;
   Timer? _keeping;
+
+  /// The stretches heard and not reported, and where the one of now began.
+  final List<PlayerTimeRange> _heard = [];
+  Duration? _heardFrom;
+  Timer? _silence;
 
   // Where it sounds from, until it moved on.
   Duration _soundsFrom = Duration.zero;
@@ -610,8 +618,10 @@ final class _Playback {
   void seekTo(Duration position) {
     if (_engine case final engine?) {
       _wasHeard = _hasSounded;
+      _endStretch();
       engine.seekTo(position);
       _soundsFrom = position;
+      listen();
     } else {
       _startAt = position;
     }
@@ -699,6 +709,47 @@ final class _Playback {
     }
   }
 
+  // --- What was heard of it ---
+
+  /// Ends the stretch being heard, where it is now.
+  void _endStretch() {
+    final from = _heardFrom;
+    final to = position;
+    _heardFrom = null;
+    if (from != null && to > from) _heard.add(PlayerTimeRange(from, to));
+  }
+
+  /// Starts or ends a stretch, by whether it is heard now.
+  void listen() {
+    if (_player._heard == null) return;
+    final isHeard =
+        !_isOver &&
+        _wantsPlay &&
+        _isMoving &&
+        slot._scan == null &&
+        (claim?.maySound ?? false);
+    if (isHeard) {
+      _silence?.cancel();
+      _silence = null;
+      _heardFrom ??= position;
+    } else {
+      _endStretch();
+      if (_heard.isEmpty) return;
+      _silence ??= Timer(_player.policy.reports.afterSilence, reportHeard);
+    }
+  }
+
+  /// Reports what was heard since the last report, if it is enough.
+  void reportHeard() {
+    _silence?.cancel();
+    _silence = null;
+    _endStretch();
+    final heard = PlaybackHeard(item, _heard);
+    if (_heard.isEmpty || heard.total < _player.policy.reports.atLeast) return;
+    _heard.clear();
+    _player._heard?.heard(heard);
+  }
+
   // --- Its end ---
 
   /// From the beginning on the same engine.
@@ -722,6 +773,7 @@ final class _Playback {
     if (_isOver) return;
     stopWatching();
     keepPlace(isReplaced: isReplaced);
+    reportHeard();
     final fades = _isMoving && _pausing == null && fade > Duration.zero;
     _isOver = true;
     _watchDownload(watches: false);

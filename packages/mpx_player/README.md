@@ -83,6 +83,11 @@ player.play(
 `slot.setOrder` and `slot.setRepeat` hold for the queues to come; the app sets
 them again at its next start.
 
+What the player remembers and reports goes through seams of the app, each
+optional: a `PlaybackStore` (speeds, and where long items were left), a
+`PlaybackListenedSink` (an item was played) and a `PlaybackHeardSink` (which
+parts of it were heard).
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).

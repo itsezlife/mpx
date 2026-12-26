@@ -32,6 +32,7 @@ final class SharedPlayerBench {
       routes: routes,
       transfers: transfers,
       listened: listened,
+      heard: heard,
       store: store,
       mayFetchAhead: (_) => mayFetchAhead,
       isInForeground: () => isInForeground,
@@ -71,6 +72,7 @@ final class SharedPlayerBench {
   final FakeSoundArbiter sound = FakeSoundArbiter(pausesOthers: false);
   final FakeTrackedTransfers transfers = FakeTrackedTransfers();
   final FakePlaybackListenedSink listened = FakePlaybackListenedSink();
+  final FakePlaybackHeardSink heard = FakePlaybackHeardSink();
   bool isInForeground = true;
   bool mayFetchAhead = true;
 

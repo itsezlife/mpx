@@ -178,6 +178,23 @@ queue), `PlaybackQueuePolicy` (rules per slot, a preset per platform),
   the desktop; music streamed), read by the slot and served by the
   transfers seam and the ranged bytes cache.
 
+#### Built as
+
+Built 2026-12-26: `PlaybackSpeeds`, `PlaybackPositionRule` and
+`PlaybackReportRule` in `SharedPlayerPolicy`; the seams `PlaybackStore`,
+`PlaybackHeardSink` and `PlaybackCoverResolver`. The tables are
+`test/shared/shared_player_memory_test.dart` and `shared_player_heard_test.dart`.
+
+| Point | Built |
+| --- | --- |
+| The store | Answers at once, as it is asked in the call that plays an item: the host reads before it makes the player, and writes behind |
+| A speed | Of a slot, rounded to the step before it is played, so what is shown, played and kept are one number |
+| The length gate | The chosen speed stays the slot's; an item under the gate, or of a length nobody knows yet, plays at 1 and its state says 1. It takes the speed as the length comes |
+| The other speed | The last that is not 1, kept beside the speed, for a control that only turns "faster" on and off |
+| A place | Kept while the item plays, or only as another takes its slot, by the rule. Forgotten at the end, on deletion and outside the rule's band. A place asked for goes before it |
+| Heard ranges | In the item's own time, in the order heard; a seek, a pause, a stall or a verdict ends one, and a scan is not heard. Reported as the item leaves, ends or repeats, or after a minute of silence, from three seconds on. All kinds are reported: the host picks |
+| Cover resolver | The seam alone; the now-playing publisher is to ask it |
+
 ### Round video on Windows and Linux
 
 Out of scope. `mpx_player` plays no video there; a video backend is mpx's

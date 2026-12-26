@@ -41,6 +41,8 @@ export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
 export 'src/pool/player_pool.dart';
 export 'src/record/player_record_preview_engine.dart';
+export 'src/shared/playback_cover_resolver.dart';
+export 'src/shared/playback_heard.dart';
 export 'src/shared/playback_item.dart';
 export 'src/shared/playback_listened_sink.dart';
 export 'src/shared/playback_memory_policy.dart';
