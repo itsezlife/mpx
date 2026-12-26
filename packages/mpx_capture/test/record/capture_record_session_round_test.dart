@@ -8,6 +8,8 @@ import 'package:mpx_capture/testing.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 
+import '../support/file_work.dart';
+
 /// A session of one platform whose next recording is a round video, over fakes
 /// that write real files.
 final class _Rig {
@@ -60,13 +62,12 @@ final class _Rig {
   bool get isPhone =>
       platform == SoundPlatform.android || platform == SoundPlatform.ios;
 
-  /// Files are deleted by the system, off the event queue.
-  static Future<void> settle() async {
-    for (var i = 0; i < 4; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 4));
-      await pumpEventQueue();
-    }
-  }
+  static late FileWork _work;
+
+  /// Before each test.
+  static void watchFiles() => _work = FileWork.watch();
+
+  static Future<void> settle() => _work.settle();
 
   /// Makes a round the next kind; what follows is watched.
   Future<void> begin() async {
@@ -134,6 +135,8 @@ final class _Cutter implements Transcoder {
 }
 
 void main() {
+  setUp(_Rig.watchFiles);
+
   group('RoundRecordPolicy (V-12, R-45, R-46)', () {
     test('limits', () {
       expect(

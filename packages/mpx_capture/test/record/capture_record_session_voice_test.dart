@@ -7,16 +7,14 @@ import 'package:mpx_capture/testing.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 
+import '../support/file_work.dart';
+
 /// The session over the recorder it is used with, down to the files: only the
 /// microphone, the codec and the arbiter are fakes.
 void main() {
-  /// Files are written by the system, off the event queue.
-  Future<void> settle() async {
-    for (var i = 0; i < 6; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 4));
-      await pumpEventQueue();
-    }
-  }
+  late FileWork files;
+  setUp(() => files = FileWork.watch());
+  Future<void> settle() => files.settle();
 
   for (final platform in [SoundPlatform.android, SoundPlatform.desktop]) {
     group('CaptureRecordSession over CodecVoiceRecorder, '
@@ -32,7 +30,7 @@ void main() {
         hand = FakePcmCaptureHand();
         arbiter = FakeSoundArbiter();
         engine = FakeRecordPreviewEngine();
-        var files = 0;
+        var made = 0;
         return CaptureRecordSession(
           voice: CodecVoiceRecorder(
             hand: hand,
@@ -48,7 +46,7 @@ void main() {
           sender: host.sender,
           policy: RecordSessionPolicy.of(platform),
           rules: host.rules,
-          createPath: (_) => '${directory.path}/${files++}.ogg',
+          createPath: (_) => '${directory.path}/${made++}.ogg',
         );
       }
 
