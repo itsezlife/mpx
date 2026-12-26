@@ -53,11 +53,7 @@ final class _Slot implements PlaybackSlot {
       if (startAt != null) seekTo(startAt);
       return play();
     }
-    _start(
-      item,
-      startAt: startAt ?? Duration.zero,
-      queue: queue ?? PlaybackList([item]),
-    );
+    _start(item, startAt: startAt, queue: queue ?? PlaybackList([item]));
     _show();
   }
 
@@ -155,12 +151,9 @@ final class _Slot implements PlaybackSlot {
   // --- Items ---
 
   /// Makes [item] the slot's and plays it, from [queue] when one is given.
-  /// False when it was refused at once: the slot is as it was then.
-  bool _start(
-    PlaybackItem item, {
-    Duration startAt = Duration.zero,
-    PlaybackQueue? queue,
-  }) {
+  /// Without [startAt] it goes on from where it was left. False when it was
+  /// refused at once: the slot is as it was then.
+  bool _start(PlaybackItem item, {Duration? startAt, PlaybackQueue? queue}) {
     if (_player._isDisposed) return false;
     final backend = _player._backendOf(item);
     if (backend == null) {
@@ -168,7 +161,7 @@ final class _Slot implements PlaybackSlot {
       return false;
     }
     final before = _now;
-    final next = _Playback(this, item, backend, startAt);
+    final next = _Playback(this, item, backend, startAt ?? _placeOf(item));
     // On the claim of the one before: nothing else is to sound between them.
     next.claim = before?.claim;
     before?.claim = null;
@@ -187,10 +180,22 @@ final class _Slot implements PlaybackSlot {
     _tellQueue();
     // Only a new try is of the item before.
     if (before?.item.key == item.key) next._told.addAll(before!._told);
-    before?.end(_policy.fades.of(before.item.kind).stop);
+    before?.end(_policy.fades.of(before.item.kind).stop, isReplaced: true);
+    if (_policy.positions[item.kind]?.keeping == PlaybackKeeping.whenReplaced) {
+      _player._store?.forgetPosition(item.key);
+    }
     next.reach(PlaybackMoment.asked);
     next.open();
     return true;
+  }
+
+  /// Where [item] was left, if it is to go on from there.
+  Duration _placeOf(PlaybackItem item) {
+    final rule = _policy.positions[item.kind];
+    final place = _player._store?.positionOf(item.key);
+    if (rule == null || place == null) return Duration.zero;
+    final length = item.duration;
+    return length == null || rule.keeps(place, length) ? place : Duration.zero;
   }
 
   void _step(PlaybackStep step) {
@@ -211,6 +216,7 @@ final class _Slot implements PlaybackSlot {
 
   /// The item of [now] reached its end.
   void _ended(_Playback now) {
+    _player._store?.forgetPosition(now.item.key);
     final (next, isAwaited) = _lookFor(PlaybackStep.ended);
     if (isAwaited) {
       _awaited = PlaybackStep.ended;
@@ -308,7 +314,11 @@ final class _Slot implements PlaybackSlot {
   void _queueChanged() {
     final now = _now;
     if (now == null) return;
-    if (!_queue!.contains(now.item.key)) return _leave();
+    if (!_queue!.contains(now.item.key)) {
+      _leave();
+      _player._store?.forgetPosition(now.item.key);
+      return;
+    }
     switch (_awaited) {
       case null:
         _show();
@@ -354,9 +364,16 @@ final class _Slot implements PlaybackSlot {
     } else {
       _player._slotChanged(before.item?.key, null);
     }
-    if (next is! PlaybackSlotState$Playing || now == null) return;
+    if (now == null) return;
+    if (next is! PlaybackSlotState$Playing) {
+      now.stopWatching();
+      if (next is! PlaybackSlotState$Loading) now.keepPlace();
+      return;
+    }
     now.reach(PlaybackMoment.playing);
-    if (identical(now, _now)) unawaited(_fetchNext(now));
+    if (!identical(now, _now)) return;
+    now.watch();
+    unawaited(_fetchNext(now));
   }
 }
 
@@ -446,6 +463,7 @@ final class _Playback {
   /// The moments the listened sink was told of.
   final Set<PlaybackMoment> _told = {};
   Timer? _progress;
+  Timer? _keeping;
 
   // Where it sounds from, until it moved on.
   Duration _soundsFrom = Duration.zero;
@@ -632,20 +650,53 @@ final class _Playback {
   void reach(PlaybackMoment moment) {
     final sink = _player._listened;
     if (sink == null || _isOver) return;
-    if (moment == PlaybackMoment.playing) _awaitProgress();
     if (!_told.add(moment)) return;
     if (moment == PlaybackMoment.progressed) _progress?.cancel();
     sink.reached(item, moment);
   }
 
-  void _awaitProgress() {
-    if (_progress != null || _told.contains(PlaybackMoment.progressed)) return;
-    _soundsFrom = position;
-    _progress = Timer.periodic(_progressCheck, (_) {
-      if (_isMoving && position > _soundsFrom) {
-        reach(PlaybackMoment.progressed);
-      }
-    });
+  /// It sounds: follows how it goes on, until [stopWatching].
+  void watch() {
+    final toldAll =
+        _player._listened == null || _told.contains(PlaybackMoment.progressed);
+    if (!toldAll && _progress == null) {
+      _soundsFrom = position;
+      _progress = Timer.periodic(_progressCheck, (_) {
+        if (_isMoving && position > _soundsFrom) {
+          reach(PlaybackMoment.progressed);
+        }
+      });
+    }
+    final rule = _rule;
+    if (rule == null || rule.keeping != PlaybackKeeping.asItPlays) return;
+    _keeping ??= Timer.periodic(rule.every, (_) => keepPlace());
+  }
+
+  void stopWatching() {
+    _progress?.cancel();
+    _progress = null;
+    _keeping?.cancel();
+    _keeping = null;
+  }
+
+  // --- Its place ---
+
+  PlaybackPositionRule? get _rule => _player.policy.positions[item.kind];
+
+  /// Has the store keep where it is, or forget it when that is no place to go
+  /// on from. [isReplaced] when another item takes the slot.
+  void keepPlace({bool isReplaced = false}) {
+    final store = _player._store;
+    final rule = _rule;
+    final length = duration;
+    if (store == null || rule == null || length == null) return;
+    if (length < rule.from) return;
+    if (rule.keeping == PlaybackKeeping.whenReplaced && !isReplaced) return;
+    if (rule.keeps(position, length)) {
+      store.keepPosition(item.key, position);
+    } else {
+      store.forgetPosition(item.key);
+    }
   }
 
   // --- Its end ---
@@ -666,9 +717,11 @@ final class _Playback {
   }
 
   /// It is no longer the slot's. What sounds fades over [fade].
-  void end(Duration fade) {
+  /// [isReplaced] when another item takes its place.
+  void end(Duration fade, {bool isReplaced = false}) {
     if (_isOver) return;
-    _progress?.cancel();
+    stopWatching();
+    keepPlace(isReplaced: isReplaced);
     final fades = _isMoving && _pausing == null && fade > Duration.zero;
     _isOver = true;
     _watchDownload(watches: false);

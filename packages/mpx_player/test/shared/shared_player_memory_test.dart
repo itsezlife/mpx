@@ -133,4 +133,226 @@ void main() {
       expect(store.speeds, isEmpty);
     });
   });
+
+  group('position', () {
+    const second = Duration(seconds: 1);
+    const long = Duration(minutes: 30);
+    final b = SharedPlayerBench.voiceItem('b');
+
+    row(
+      'R-10 a long item: every so often, as it pauses, as it leaves',
+      (bench) {
+        final engine = bench.start(a)..advance(minute);
+        expect(store.positions, isEmpty);
+        bench.elapse(1000);
+        expect(store.positionOf(a.key), minute);
+        engine.advance(second);
+        bench.player.voice.pause();
+        expect(store.positionOf(a.key), minute + second);
+        bench.player.voice.seekTo(minute * 2);
+        bench.elapse(5000);
+        bench.player.voice.close();
+        expect(store.positionOf(a.key), minute * 2);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row(
+      'R-10 by the time of the rule',
+      (bench) {
+        bench.start(a).advance(minute);
+        bench.elapse(1999);
+        expect(store.positions, isEmpty);
+        bench.elapse(1);
+        expect(store.positionOf(a.key), minute);
+      },
+      policy: SharedPlayerPolicy.$IOS,
+      duration: long,
+    );
+
+    row(
+      'R-11 on the desktop only as another takes its place, not on a close',
+      (bench) {
+        bench.start(a).advance(minute);
+        bench
+          ..elapse(5000)
+          ..player.voice.pause();
+        expect(store.positions, isEmpty);
+        bench.start(b).advance(minute * 2);
+        expect(store.positions, {a.key: minute});
+        bench.player.voice.close();
+        expect(store.positions, {a.key: minute});
+      },
+      policy: SharedPlayerPolicy.$Desktop,
+      duration: long,
+    );
+
+    row(
+      'R-12 outside the band it is forgotten',
+      (bench) {
+        store.keepPosition(a.key, minute);
+        bench.start(a);
+        bench.player.voice.seekTo(second * 2);
+        bench.elapse(2000);
+        expect(store.positions, isEmpty);
+      },
+      policy: SharedPlayerPolicy.$IOS,
+      duration: long,
+    );
+
+    for (final platform in ['android', 'ios', 'desktop']) {
+      row(
+        'R-13 the end forgets it, $platform',
+        (bench) {
+          bench.start(a, queue: PlaybackList([a, b])).advance(minute);
+          bench.elapse(2000);
+          bench.engineOf(a).advance(long);
+          bench.settle();
+          expect(bench.voice.item, b);
+          expect(store.positionOf(a.key), isNull);
+        },
+        policy: switch (platform) {
+          'android' => SharedPlayerPolicy.$Android,
+          'ios' => SharedPlayerPolicy.$IOS,
+          _ => SharedPlayerPolicy.$Desktop,
+        },
+        duration: long,
+      );
+    }
+
+    row(
+      'R-13 also when it stays, or repeats',
+      (bench) {
+        bench.start(song).advance(minute);
+        bench.elapse(1000);
+        bench.engineOf(song).advance(long);
+        bench.settle();
+        expect(bench.music, holds<PlaybackSlotState$Paused>(song));
+        expect(store.positions, isEmpty);
+        bench.player.music
+          ..setRepeat(PlaybackRepeat.one)
+          ..play();
+        bench.settle();
+        bench.engineOf(song).advance(minute);
+        bench.elapse(1000);
+        bench.engineOf(song).advance(long);
+        bench.settle();
+        expect(store.positions, isEmpty);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row(
+      'R-14 it goes on from there, from a press and from a queue',
+      (bench) {
+        store
+          ..keepPosition(a.key, minute * 3)
+          ..keepPosition(b.key, minute * 4);
+        bench.start(a, queue: PlaybackList([a, b]));
+        expect(bench.player.voice.position, minute * 3);
+        bench.player.voice.next();
+        bench.settle();
+        expect(bench.player.voice.position, minute * 4);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row(
+      'R-14 not from outside the band',
+      (bench) {
+        final known = PlaybackItem(
+          key: a.key,
+          kind: a.kind,
+          media: a.media,
+          mimeType: a.mimeType,
+          duration: long,
+        );
+        store.keepPosition(a.key, long - second);
+        bench.start(known);
+        expect(bench.player.voice.position, Duration.zero);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row(
+      'R-15 a place asked for goes before',
+      (bench) {
+        store.keepPosition(a.key, minute * 3);
+        bench.player.play(a, startAt: Duration.zero);
+        bench.settle();
+        expect(bench.player.voice.position, Duration.zero);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row('R-16 a short item keeps nothing', (bench) {
+      bench.start(a).advance(second * 30);
+      bench.elapse(3000);
+      bench.player.voice.pause();
+      expect(store.positions, isEmpty);
+    }, policy: SharedPlayerPolicy.$Android);
+
+    row(
+      'R-16 and what is there for one is not used',
+      (bench) {
+        store.keepPosition(a.key, second * 30);
+        bench.start(
+          PlaybackItem(
+            key: a.key,
+            kind: a.kind,
+            media: a.media,
+            mimeType: a.mimeType,
+            duration: minute,
+          ),
+        );
+        expect(bench.player.voice.position, Duration.zero);
+      },
+      policy: SharedPlayerPolicy.$Android,
+    );
+
+    row(
+      'R-16 a kind with no rule',
+      (bench) {
+        final round = SharedPlayerBench.roundItem('round');
+        store.keepPosition(round.key, minute);
+        bench.start(round);
+        expect(bench.player.voice.position, Duration.zero);
+        bench.start(a).advance(minute);
+        bench.elapse(5000);
+        expect(store.positions.keys, [round.key]);
+      },
+      policy: SharedPlayerPolicy.$Web,
+      duration: long,
+    );
+
+    row(
+      'R-17 a deleted one is forgotten',
+      (bench) {
+        final queue = PlaybackList([a, b]);
+        bench.start(a, queue: queue).advance(minute);
+        bench.elapse(1000);
+        queue.items = [b];
+        expect(store.positions, isEmpty);
+      },
+      policy: SharedPlayerPolicy.$Android,
+      duration: long,
+    );
+
+    row(
+      'R-18 one kept on a switch is used once',
+      (bench) {
+        store.keepPosition(a.key, minute * 3);
+        bench.start(a);
+        expect(bench.player.voice.position, minute * 3);
+        expect(store.positions, isEmpty);
+      },
+      policy: SharedPlayerPolicy.$Desktop,
+      duration: long,
+    );
+  });
 }
