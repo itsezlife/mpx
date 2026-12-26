@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_bytes_cache/src/http/http_bytes_transfer.dart';
 import 'package:http_bytes_cache/src/http/http_bytes_upload.dart';
+import 'package:http_bytes_cache/src/http/landing_pace.dart';
 import 'package:http_bytes_cache/src/http/transfer_worker.dart';
 import 'package:http_bytes_cache/src/isolate_controller.dart';
 
@@ -513,6 +514,7 @@ Future<void> _transferHandler(
     final response = transfer?.response;
     if (transfer == null || response == null) return;
     final pending = BytesBuilder(copy: false);
+    final pace = LandingPace(config.landBytes);
     var offset = message.offset;
 
     void fail(TransferFailure kind, String why) {
@@ -529,6 +531,7 @@ Future<void> _transferHandler(
     bool flush() {
       if (pending.isEmpty) return true;
       final bytes = pending.takeBytes();
+      pace.written();
       for (var at = 0; at < bytes.length; at += config.landBytes) {
         final end = at + config.landBytes < bytes.length
             ? at + config.landBytes
@@ -560,7 +563,7 @@ Future<void> _transferHandler(
       (chunk) {
         armIdle();
         pending.add(chunk);
-        if (pending.length >= config.landBytes) flush();
+        if (pace.isDue(pending.length)) flush();
       },
       onError: (Object error) {
         if (transfer.aborted) return;

@@ -6,6 +6,7 @@ import 'package:http_bytes_cache/src/bytes_cache.dart';
 import 'package:http_bytes_cache/src/http/byte_range.dart';
 import 'package:http_bytes_cache/src/http/http_bytes_client.dart';
 import 'package:http_bytes_cache/src/http/http_bytes_transfer.dart';
+import 'package:http_bytes_cache/src/http/landing_pace.dart';
 import 'package:http_bytes_cache/src/http/request_priority.dart';
 import 'package:http_bytes_cache/src/ranged/byte_range_set.dart';
 import 'package:meta/meta.dart';
@@ -109,7 +110,7 @@ final class RangedParts {
 /// fetched in parts ([RangedParts]): single-range GETs through [client] (so
 /// its middlewares, priorities and slots apply), several in flight at once,
 /// each written to the sparse file at its offset as it arrives, in pieces of
-/// at least [writeBytes], and announced as [RangeLanded]. Parts land in any
+/// at least [writeBytes], smaller from a slow body, and announced as [RangeLanded]. Parts land in any
 /// order; a reader waits for the bytes it asked for, wherever they come
 /// from. An ask that runs to the end ([ByteRange.end] null) learns the
 /// length from its first part, then goes on in parts.
@@ -150,7 +151,8 @@ final class RangedBytes {
   /// How missing bytes are split and how many parts run at once.
   final RangedParts parts;
 
-  /// Bytes buffered from the network before one write to the sparse file.
+  /// Bytes buffered from the network before one write to the sparse file; a
+  /// slow body is written every quarter of a second all the same.
   final int writeBytes;
 
   final Map<BytesCacheKey, _RangedCore> _open = {};
@@ -906,9 +908,11 @@ final class _Fetch {
     }
 
     final pending = BytesBuilder(copy: false);
+    final pace = LandingPace(core.owner.writeBytes);
     Future<void> flush() async {
       if (pending.isEmpty || superseded) return;
       final bytes = pending.takeBytes();
+      pace.written();
       await core.land(offset, bytes, validator: validator, totalLength: total);
       offset += bytes.length;
       _landed(offset, bytes.length);
@@ -916,7 +920,7 @@ final class _Fetch {
 
     await for (final chunk in response.stream) {
       pending.add(chunk);
-      if (pending.length >= core.owner.writeBytes) await flush();
+      if (pace.isDue(pending.length)) await flush();
     }
     await flush();
   }

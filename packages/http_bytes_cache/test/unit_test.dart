@@ -15,6 +15,7 @@ import 'ranged/ranged_alias_test.dart' as ranged_alias_test;
 import 'ranged/ranged_resource_test.dart' as ranged_resource_test;
 import 'ranged/ranged_store_test.dart' as ranged_store_test;
 import 'ranged/ranged_transfer_test.dart' as ranged_transfer_test;
+import 'ranged/slow_body_test.dart' as slow_body_test;
 import 'resolve/bearer_middleware_test.dart' as bearer_middleware_test;
 import 'resolve/client_test.dart' as client_test;
 import 'resolve/conditional_middleware_test.dart'
@@ -79,6 +80,7 @@ void main() => group('Unit', () {
   ranged_store_test.main();
   ranged_resource_test.main();
   ranged_transfer_test.main();
+  slow_body_test.main();
   parallel_parts_test.main();
   fast_start_test.main();
   ranged_alias_test.main();
