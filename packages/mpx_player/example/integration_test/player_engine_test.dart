@@ -8,19 +8,26 @@ import 'package:mpx_player/testing.dart';
 import 'package:mpx_player_example/local_media.dart';
 
 /// The PlayerEngine contract on the platform's own player, reading the clip
-/// through the bytes cache's native reader from a loopback origin.
+/// through the bytes cache's native reader from a loopback origin. The clip is
+/// heard; with `--dart-define=MUTED=true` it plays too low to hear.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  late LocalMedia media;
+  const isMuted = bool.fromEnvironment('MUTED');
 
-  setUpAll(() async => media = await LocalMedia.start());
+  late LocalMedia media;
+  late PlayerBackend backend;
+
+  setUpAll(() async {
+    media = await LocalMedia.start();
+    backend = isMuted ? _Muted(media.backend) : media.backend;
+  });
   tearDownAll(() => media.close());
 
   group('NativePlayerBackend', () {
     PlayerEngineContract.run(
       () => PlayerEngineHarness(
-        backend: media.backend,
+        backend: backend,
         playable: LocalMedia.clip,
         unplayable: LocalMedia.garbage,
         settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
@@ -30,7 +37,7 @@ void main() {
     PictureInPictureContract.run(() => media.backend.pictureInPicture);
 
     Future<PlayerEngine> ready([MediaKey key = LocalMedia.clip]) async {
-      final engine = media.backend.create(key)..prepare();
+      final engine = backend.create(key)..prepare();
       addTearDown(engine.dispose);
       for (var i = 0; i < 200; i++) {
         if (engine.state.value.phase == PlayerPhase.ready) return engine;
@@ -167,4 +174,28 @@ void main() {
       await until(engine, () => pip.active.value == null);
     });
   });
+}
+
+/// The same players, too low to hear. Not at 0, where a platform may leave the
+/// sound out.
+final class _Muted implements PlayerBackend {
+  const _Muted(this._backend);
+
+  final PlayerBackend _backend;
+
+  @override
+  PlayerEngine create(MediaKey key, {bool withEffects = false}) =>
+      _backend.create(key, withEffects: withEffects)..setVolume(0.001);
+
+  @override
+  AdjustSupport get effects => _backend.effects;
+
+  @override
+  PlayerFrameReader openFrames(MediaKey key) => _backend.openFrames(key);
+
+  @override
+  SoundArbiter get arbiter => _backend.arbiter;
+
+  @override
+  PictureInPicture get pictureInPicture => _backend.pictureInPicture;
 }

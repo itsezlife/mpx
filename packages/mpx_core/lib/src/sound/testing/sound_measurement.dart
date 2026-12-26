@@ -44,25 +44,37 @@ final class SoundMeasurement {
 
   final PolicySoundArbiter _arbiter;
 
-  /// Everything the platform can tell without a hand on the device.
-  Future<SoundReport> run() async {
+  static const List<SoundSystemEvent> _events = [
+    SoundSystemEvent.interruption,
+    SoundSystemEvent.outputGone,
+  ];
+
+  /// Everything the platform can tell without a hand on the device. It takes
+  /// minutes: [onStep] is told before each step, counted from 1, and how many
+  /// there are.
+  Future<SoundReport> run({void Function(int step, int of)? onStep}) async {
+    // Beside the trips: the platform, the samples and the rest.
+    final steps = _events.length * SoundLoad.values.length * 2 + 3;
+    var step = 0;
+    void next() => onStep?.call(++step, steps);
+
+    next();
     final platform = await probe.platform();
     final figures = [...platform.figures];
-    for (final event in [
-      SoundSystemEvent.interruption,
-      SoundSystemEvent.outputGone,
-    ]) {
+    for (final event in _events) {
       for (final load in SoundLoad.values) {
         for (final natively in [true, false]) {
+          next();
           figures.addAll(
             await trips(event: event, natively: natively, load: load),
           );
         }
       }
     }
-    figures
-      ..addAll(await samples())
-      ..addAll(await rest());
+    next();
+    figures.addAll(await samples());
+    next();
+    figures.addAll(await rest());
     return SoundReport(facts: platform.facts, figures: figures);
   }
 
