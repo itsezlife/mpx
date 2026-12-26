@@ -356,7 +356,8 @@ receiver, a call's interruption, the silent switch, the background and a reset
 of the system's sound service. On a Mac a change of the default device and
 Bluetooth are not checked: that would have changed the maintainer's own
 settings. Capture through the device layer is not checked on a Mac, which would
-ask for the microphone. The stretch's sound is unheard. On Windows and Linux
+ask for the microphone. The stretch's sound is unheard, and so is a song on
+AVPlayer. On Windows and Linux
 the PCM path is neither built nor measured, and PipeWire through the PulseAudio
 client is unverified. Safari's autoplay rule is read from old posts; playback of an
 element never attached to the document is unverified. The bytes cache's

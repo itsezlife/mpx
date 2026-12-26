@@ -168,6 +168,26 @@ void main() {
     }
   });
 
+  const heard = String.fromEnvironment('SONG');
+  testWidgets(
+    'by ear: a song, quieter over a second, louder over a second, a seek',
+    (_) async {
+      final engine = await ready(media.backend, LocalMedia.songAt(heard));
+      const moment = Duration(seconds: 4);
+      const second = Duration(seconds: 1);
+      engine.play();
+      await Future<void>.delayed(moment);
+      engine.setVolume(0.2, over: second);
+      await Future<void>.delayed(moment);
+      engine.setVolume(1, over: second);
+      await Future<void>.delayed(moment);
+      engine.seekTo(const Duration(seconds: 30));
+      await Future<void>.delayed(moment);
+      expect(engine.state.value.phase, PlayerPhase.ready);
+    },
+    skip: heard.isEmpty,
+  );
+
   group('the PCM path', () {
     late PolicySoundArbiter arbiter;
     late PcmPlayerBackend backend;

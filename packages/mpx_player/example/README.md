@@ -69,6 +69,10 @@ them. The bundled songs are 56 dB below full: nothing is heard.
 ```shell
 flutter test integration_test/sound_engines_test.dart -d <simulator or macos>
 flutter test integration_test/shared_player_test.dart -d <simulator or macos>
+# Heard: an MP3, M4A or FLAC of over 40 s on the platform's own player. Not on
+# macOS, where the app may not read the file.
+flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
+  integration_test/sound_engines_test.dart -d <simulator>
 ```
 
 ## Measuring the sound arbiter

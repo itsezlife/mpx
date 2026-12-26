@@ -79,6 +79,10 @@ final class LocalMedia {
   static MediaKey$Remote typed(MediaKey$Remote song, String mimeType) =>
       MediaKey$Remote('${song.id}?$mimeType');
 
+  /// The song in the file at [path] of this device.
+  static MediaKey$Remote songAt(String path) =>
+      MediaKey$Remote(Uri.file(path).toString());
+
   /// The MIME type [key] is served and played as.
   static String mimeTypeOf(MediaKey key) =>
       _mimeTypeOf((key as MediaKey$Remote).id);
@@ -183,6 +187,9 @@ final class LocalMedia {
         ),
       ],
       MediaKey$Remote(id: 'file') => [PlayerSource.local(turnedFile.uri)],
+      MediaKey$Remote(:final id) when id.startsWith('file:') => [
+        PlayerSource.local(Uri.parse(id), mimeType: _mimeTypeOf(id)),
+      ],
       MediaKey$Remote(:final id) when files.containsKey(id.split('?').first) =>
         [
           PlayerSource(
