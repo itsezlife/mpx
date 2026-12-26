@@ -403,10 +403,10 @@ void main() {
         TransferNotificationAccess.granted,
       );
       expect(native.methods, ['requestNotificationAccess']);
-      expect(
-        recorder.whereOp(EnvelopeOp.notificationAccess).single.fields,
-        {'access': 'granted', 'asked': true},
-      );
+      expect(recorder.whereOp(EnvelopeOp.notificationAccess).single.fields, {
+        'access': 'granted',
+        'asked': true,
+      });
     });
 
     test('an answer it does not know reads blocked', () async {
