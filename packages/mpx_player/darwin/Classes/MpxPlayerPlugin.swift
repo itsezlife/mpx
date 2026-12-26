@@ -110,6 +110,9 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     players[playerId]?.setOutputDevice(deviceId)
   }
 
+  // AVPlayer gives nobody its sound.
+  func setSoundTap(playerId: Int64, samples: Int64, everyMs: Int64) throws {}
+
   func setTone(playerId: Int64, tone: NativeTone?) throws { players[playerId]?.setTone(tone) }
 
   func dispose(playerId: Int64) throws {

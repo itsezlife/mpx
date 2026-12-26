@@ -53,6 +53,7 @@ internal class MpxVideoPlayer(
     private val producer: TextureRegistry.SurfaceProducer?,
     private val chain: EffectChain?,
     renderers: MpxRenderersFactory,
+    private val tap: SoundTap?,
     parts: StreamParts,
     private val report: (NativePlayerSnapshot) -> Unit,
     private val failedCodecOf: (PlaybackException, String?) -> String?,
@@ -480,6 +481,11 @@ internal class MpxVideoPlayer(
         this.volume = volume
         val sound = sound
         if (sound == null) exo.volume = volume.toFloat() else sound.goToVolume(volume.toFloat(), overMs)
+    }
+
+    /** Tells of the last [samples] of the sound every [everyMs]; 0 stop it. */
+    fun tapSound(samples: Int, everyMs: Long) {
+        if (samples > 0) tap?.listen(samples, everyMs) else tap?.stop()
     }
 
     /**

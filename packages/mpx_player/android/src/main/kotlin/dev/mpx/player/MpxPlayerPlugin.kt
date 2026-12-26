@@ -1,6 +1,8 @@
 package dev.mpx.player
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import dev.mpx.core.VideoTone
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -25,6 +27,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     private var stills: MpxStillExtractor? = null
     private var frames: MpxFrameReaders? = null
     private val players = HashMap<Long, MpxVideoPlayer>()
+    private val main = Handler(Looper.getMainLooper())
     private var nextId = 1L
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -89,6 +92,10 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         }
         val chain = if (settings.effects) EffectChain(settings.tone?.toVideoTone()) else null
         val id = nextId++
+        // On the main thread: a player that is gone by then tells nothing.
+        val tap = if (!settings.tapsSound) null else SoundTap { samples ->
+            main.post { if (players.containsKey(id)) flutter.onSound(id, samples) {} }
+        }
         players[id] =
             MpxPlayerTrace.section("create", id) {
                 MpxVideoPlayer(
@@ -98,7 +105,8 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     settings = settings,
                     producer = if (settings.hasPicture) textures.createSurfaceProducer() else null,
                     chain = chain,
-                    renderers = MpxRenderersFactory(context, chain),
+                    renderers = MpxRenderersFactory(context, chain, tap),
+                    tap = tap,
                     parts = parts,
                     report = { snapshot -> flutter.onSnapshot(snapshot) {} },
                     failedCodecOf = device::failedCodecOf,
@@ -133,6 +141,10 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
 
     // Android routes the app's sound as a whole.
     override fun setOutputDevice(playerId: Long, deviceId: String?) = Unit
+
+    override fun setSoundTap(playerId: Long, samples: Long, everyMs: Long) {
+        players[playerId]?.tapSound(samples.toInt(), everyMs)
+    }
 
     override fun setTone(playerId: Long, tone: NativeTone?) {
         players[playerId]?.setTone(tone?.toVideoTone())

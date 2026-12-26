@@ -13,6 +13,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -40,7 +42,8 @@ import java.nio.ByteBuffer
  * for an SDR transfer; one that cannot ignores the key, and below API 31 HDR
  * shows SDR-clipped.
  *
- * The sound goes through [sound], which any thread can pause.
+ * The sound goes through [sound], which any thread can pause, and past [tap]
+ * where there is one.
  *
  * With a [chain] the video renderer is one for a player that has it.
  */
@@ -48,6 +51,7 @@ import java.nio.ByteBuffer
 internal class MpxRenderersFactory(
     context: Context,
     private val chain: EffectChain? = null,
+    private val tap: SoundTap? = null,
 ) : DefaultRenderersFactory(context) {
     /** The audio output of the player built from this; null before. */
     var sound: SilencedAudioSink? = null
@@ -58,9 +62,21 @@ internal class MpxRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioOutputPlaybackParams: Boolean,
     ): AudioSink? =
-        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+        plainSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
             ?.let(::SilencedAudioSink)
             .also { sound = it }
+
+    // The one of the factory, with [tap] in the sound's way.
+    private fun plainSink(context: Context, floats: Boolean, playbackParams: Boolean): AudioSink? =
+        if (tap == null) {
+            super.buildAudioSink(context, floats, playbackParams)
+        } else {
+            DefaultAudioSink.Builder(context)
+                .setEnableFloatOutput(floats)
+                .setEnableAudioOutputPlaybackParameters(playbackParams)
+                .setAudioProcessors(arrayOf(TeeAudioProcessor(tap)))
+                .build()
+        }
 
     override fun buildVideoRenderers(
         context: Context,
