@@ -36,8 +36,20 @@ void main() {
     SampleOutput.prepared(),
     assets: TestAssets({
       'tick.wav': TestSamples.wav(),
-      'text.wav': Uint8List.fromList('not a sound at all'.codeUnits),
+      'text.wav': TestSamples.text,
     }),
+  );
+
+  SampleOutputContract.run(
+    () => SampleOutputHarness(
+      output: SampleOutput.prepared(),
+      sound: TestSamples.wav(),
+      broken: TestSamples.text,
+      finish: () async {
+        await pumpEventQueue();
+        side.finish();
+      },
+    ),
   );
 
   SampleHandsContract.run(

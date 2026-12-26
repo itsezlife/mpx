@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:mpx_core/src/audio/sample_time.dart';
 import 'package:mpx_core/src/sound/device/sound_device_layer.dart';
 
 /// A [SoundDeviceLayer] of devices a test plugs in and out. What is played
@@ -153,12 +154,7 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
       values,
       channels: data.getUint16(22, Endian.little),
     );
-    final length = Duration(
-      microseconds:
-          samples.frames *
-          Duration.microsecondsPerSecond ~/
-          SoundDeviceLayer.sampleRate,
-    );
+    final length = SampleTime.durationOf(samples.frames);
     return length > longest ? null : samples;
   }
 
@@ -169,13 +165,7 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
     played.add(gain);
     final source = _add(gain);
     source._timer = Timer(
-      Duration(
-        microseconds:
-            samples.length ~/
-            channels *
-            Duration.microsecondsPerSecond ~/
-            SoundDeviceLayer.sampleRate,
-      ),
+      SampleTime.durationOf(samples.length ~/ channels),
       () => source._over(wasHeard: true),
     );
     if (source._ended.isCompleted) source._timer?.cancel();

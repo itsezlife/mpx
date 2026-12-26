@@ -41,7 +41,7 @@ one controller's bookkeeping and a cross-tab event.
 | Part | Values |
 | --- | --- |
 | Kind | video sound, voice message, round message, music, voice recording, round recording, recorded preview, short sound, in-app notification sound, call (the host's) |
-| Needs | a microphone or not; the output it wishes (system, speaker unless a headset, earpiece, a named device); whether it must outlive the screen and the foreground |
+| Needs | a microphone or not; the output it wishes (system, speaker unless a headset, earpiece, a named device). Not whether it outlives the screen or the foreground: the platforms ask that of the player and its service, never of the sound (`PlayerEngineUse.playsInBackground`), so no hand had anything to do with it |
 | Lifetime | filing returns a handle; the participant disposes it |
 
 - A **short sound** is a passing claim: it never displaces a holder and never
@@ -143,6 +143,11 @@ record) is an input the arbiter reads and turns into a route change for the
 claims whose kind allows it (V-20). A headset going away is a system event
 in the table: pause on the phones, reattach and go on at the desktop (V-32).
 
+What was paused as the phone left the ear plays when it comes back where the
+route policy says so (`SoundRoutePolicy.playsAtEar`: iOS). The arbiter lets the
+claim go on and the player starts; what a recording, a phone call or another app
+keeps paused stays so. Android leaves it to its user.
+
 #### Built as: the phone at the ear
 
 Built 2026-12-27: `RaiseDetector` (`PolicyRaiseDetector`) over the seam
@@ -155,10 +160,10 @@ says which surface is in front and hears of a raise there.
 | --- | --- | --- | --- | --- |
 | A voice or round plays, surface in front | near | Earpiece, once the phone was raised or is held upright; from the start again by the kind's rule | Earpiece, by the distance alone | Nothing is read |
 | The same, no surface in front | near | Nothing is read | Earpiece | Nothing |
-| It plays at the ear | away | Pauses, back to the loudspeaker | The same | n/a |
+| It plays at the ear | away | Pauses, back to the loudspeaker; raised again it stays paused | Pauses; raised again it plays (`playsAtEar`) | n/a |
 | It ends at the ear | end | The next thing starts (`onRaised`), recording at once | The same, recording after 1 s | n/a |
 | Nothing sounds, surface in front | raised and near | `onRaised`, with raise to listen and raise to speak both on | The same; the distance is read only for 1 s after the motion | n/a |
-| A raise started a recording | away | The arbiter pauses it; `onLowered` for what has not started yet | The same | n/a |
+| A raise started a recording | away | The arbiter ends it; `onLowered` for what has not started yet | The same | n/a |
 | Headset on, a call, another kind sounds, a switch off | any | Nothing is read, the screen lock is given back | Nothing is read | n/a |
 | Surface left, app hidden | leave | Nothing is read; what is at the ear stays there | Goes on while something plays | n/a |
 | At the ear | screen | A proximity screen lock is held while the ear is watched; the system darkens it when near | The system does it by itself while the distance is watched | n/a |
@@ -471,6 +476,12 @@ replaceable with `setupOf`. A rest gives everything back.
   is "output gone" and is heard with or without the focus. The app is told to
   duck rather than turned down by the system (`setWillPauseWhenDucked`), so the
   table decides. A sound given again ends a loss, as no gain follows then.
+- **A hand that does not answer** within ten seconds, on Android and on Apple's
+  platforms, counts as a refusal and is reported (`SoundOp.handSilent`): the
+  arbiter gives one decision at a time, and one that hangs would end every
+  sound after it. The limit is on the channel, not in the arbiter: what a native
+  hand still does is done before the next decision, which its queue holds, so
+  the state stays true. The desktop's layer has a limit of its own (above).
 - **Refused** is a request not granted at once; a delayed one is not accepted.
 - **What the sound is taken for** goes to each output that asks for it
   (`MpxSoundOutputs.add`), since on Android the player's own usage decides
@@ -482,14 +493,27 @@ replaceable with `setupOf`. A rest gives everything back.
   nothing; the package does not declare it.
 - **The sensor** counts once it told two different values: some are stuck.
 - **Not told**: another app's sound and a lost sound service, for which Android
-  has no public notice that leaves out the app itself. A phone call is a brief
-  loss; without the focus it is not told at all.
+  has no public notice that leaves out the app itself.
+- **A phone call** is an "interruption", whether or not the app has the focus
+  (`MpxPhoneCalls`), so nobody resumes after it and a recording ends into its
+  preview. From Android 12 on it is known by the audio mode
+  (`addOnModeChangedListener`: ringtone, in call, screening, redirect), before
+  that by the telephony's call state; neither needs a permission there. The
+  focus is lost briefly too, before or after, and the table settles both orders.
+  Not seen: a call that rings without a sound, until it is taken, from Android 12
+  on; a call that was on before the hand opened; calls of other apps, which are a
+  brief loss like any app's sound (their mode, "in communication", is also that
+  of the app's own calls).
+- **A platform that throws** (too many receivers, a system service that died)
+  refuses the decision at most. What the hand remembers is only what went
+  through, so the next decision asks again, and the error is reported
+  (`SoundOp.handFailed`). A sensor that throws refuses nothing.
 
 Checked on the JVM (the hand over a made-up platform), in Dart and on a Samsung
 SM-S938B (Android 16): the contract suite, a focus taken by a second request of
 the app, a voice in the earpiece, an armed pause through a stall
 ([Measured](#measured)). **Not checked**: a refused focus on the device, a loss
-to another app or a call, a pulled headset, Bluetooth, the sensor, another
+to another app or a phone call, a pulled headset, Bluetooth, the sensor, another
 phone or an older Android.
 
 ### Exit condition and fallback
@@ -671,17 +695,9 @@ Safari or Firefox refuses.
 
 ## Open in implementation
 
-- How an engine in another package reaches the desktop's output. The layer takes
-  a pull function's address (`SoundDeviceLayer.attach`), called on the device's
-  thread; whether an engine also needs a clock or its own table is for the
-  first engine to show. No engine has used it.
 - The desktop's devices tell of no arrival: a chosen device that comes back is
   used at the next open, not at once, and a device list on show is read anew by
   its host.
-- A time limit for a device that does not open (above).
-- A play the browser refuses although the hand let it start: the media
-  element's rejection has no way into the arbiter yet, since a holder's answer
-  has no "failed". The web engine's issue meets it first.
 - The quiet modes of Windows and Linux reach the notification policy through
   a host seam, not the arbiter (chat_scroll_view ADR 058 amendment).
 

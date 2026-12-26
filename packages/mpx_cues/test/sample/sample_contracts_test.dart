@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -57,6 +59,22 @@ void main() {
       });
     });
   }
+
+  group('FakeSampleOutput', () {
+    SampleOutputContract.run(() {
+      final output = FakeSampleOutput(isBroken: (file) => file.isEmpty);
+      return SampleOutputHarness(
+        output: output,
+        sound: Uint8List(1),
+        broken: Uint8List(0),
+        finish: () {
+          for (final voice in output.sounding) {
+            voice.finish();
+          }
+        },
+      );
+    });
+  });
 
   group('FakeSampleHands', () {
     SampleHandsContract.run(() {

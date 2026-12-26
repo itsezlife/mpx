@@ -132,12 +132,12 @@ final class RecordSessionPolicy {
   /// Which uses of speech recognition there are, where the host has any.
   final RecordSpeechPolicy speech;
 
-  /// A copy with the given values replaced. [trim] is a function, since null is
-  /// a value of it.
+  /// A copy with the given values replaced. [longest] and [trim] are functions,
+  /// since null is a value of them.
   RecordSessionPolicy copyWith({
     Duration? shortest,
     RoundRecordPolicy? round,
-    Duration? longest,
+    ValueGetter<Duration?>? longest,
     RecordAtLongest? atLongest,
     ValueGetter<RecordTrimRules?>? trim,
     RecordPreviewPolicy? preview,
@@ -153,7 +153,7 @@ final class RecordSessionPolicy {
   }) => RecordSessionPolicy(
     shortest: shortest ?? this.shortest,
     round: round ?? this.round,
-    longest: longest ?? this.longest,
+    longest: longest == null ? this.longest : longest(),
     atLongest: atLongest ?? this.atLongest,
     trim: trim == null ? this.trim : trim(),
     preview: preview ?? this.preview,

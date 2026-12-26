@@ -75,28 +75,6 @@ final class _Rig {
   void dispose() => directory.deleteSync(recursive: true);
 }
 
-final class _Halver implements PcmProcessor {
-  Float32List _held = Float32List(0);
-
-  @override
-  Float32List process(Float32List block) {
-    final ready = _held;
-    _held = Float32List.fromList([for (final sample in block) sample / 2]);
-    return ready;
-  }
-
-  @override
-  Float32List finish() => _held;
-}
-
-final class _Broken implements PcmProcessor {
-  @override
-  Float32List process(Float32List block) => throw StateError('broken');
-
-  @override
-  Float32List finish() => throw StateError('never asked');
-}
-
 void main() {
   late _Rig rig;
 
@@ -319,7 +297,7 @@ void main() {
 
   group('the processor slot', () {
     test('what it gives is recorded, to the last sample', () async {
-      setRig(_Rig(createProcessor: _Halver.new));
+      setRig(_Rig(createProcessor: () => FakePcmProcessor(gain: 0.5)));
       final recording = await rig.start();
       rig.hand
         ..give(Float32List.fromList([0.5, 1]))
@@ -330,11 +308,86 @@ void main() {
     });
 
     test('one that breaks down is dropped', () async {
-      setRig(_Rig(createProcessor: _Broken.new));
+      setRig(
+        _Rig(
+          createProcessor: () =>
+              FakePcmProcessor()..failNext = StateError('broken'),
+        ),
+      );
       final recording = await rig.start();
       rig.hand.give(Float32List.fromList([0.5, 1]));
       await rig.settle();
       expect(await rig.samplesOf(await recording.stop()), [0.5, 1]);
+    });
+
+    test('and that is reported', () async {
+      final events = RecordingDiagnostics.install();
+      setRig(
+        _Rig(
+          createProcessor: () =>
+              FakePcmProcessor()..failNext = StateError('broken'),
+        ),
+      );
+      final recording = await rig.start();
+      rig.hand.give(Float32List.fromList([0.5, 1]));
+      await rig.settle();
+      await recording.stop();
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: RecordOp.processorDropped,
+          error: isStateError,
+        ),
+      ]);
+    });
+  });
+
+  group('the waveform is as the policy says', () {
+    // A shout and, twice as long, a tenth of it.
+    Future<VoiceOutput> speakUnder(VoiceRecordPolicy policy) async {
+      setRig(_Rig(policy: policy));
+      final recording = await rig.start();
+      await rig.speak(100, loudness: 1);
+      await rig.speak(200, loudness: 0.1);
+      return recording.stop();
+    }
+
+    final short = VoiceRecordPolicy.ios.copyWith(waveformLength: 3);
+
+    test('as long', () async {
+      final output = await speakUnder(short);
+      expect(output.waveform.peaks, hasLength(3));
+      final AudioWaveform(:peaks) = output.waveform;
+      expect(peaks.first, greaterThan(peaks.last));
+    });
+
+    test('as high', () async {
+      final low = (await speakUnder(short)).waveform.peaks.last;
+      final high = (await speakUnder(
+        short.copyWith(waveformHeadroom: 0.5),
+      )).waveform.peaks.last;
+      expect(high, greaterThan(low));
+    });
+
+    test('as quiet, after a cut too', () async {
+      final output = await speakUnder(
+        short.copyWith(waveformFloor: 1, waveformHeadroom: 0.5),
+      );
+      expect(output.waveform.peaks.last, 3);
+      final cut = await rig.recorder.cut(
+        RecordedTake(
+          path: output.path,
+          kind: RecordKind.voice,
+          duration: output.duration,
+          waveform: output.waveform.peaks,
+          trim: const RecordTrim(
+            Duration(milliseconds: 150),
+            Duration(milliseconds: 300),
+          ),
+        ),
+        outputPath: rig.nextPath(),
+      );
+      expect(cut.waveform.peaks, [3, 3, 3]);
     });
   });
 

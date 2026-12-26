@@ -42,10 +42,7 @@ final class MixedSampleOutput implements SampleOutput<SoundSamples> {
     final decoder = await codec.openDecoder(file);
     try {
       final length = decoder.length;
-      if (length >
-          _longest.inMicroseconds *
-              OggOpusCodec.sampleRate ~/
-              Duration.microsecondsPerSecond) {
+      if (length > SampleTime.samplesIn(_longest)) {
         return null;
       }
       final values = await decoder.read(length);

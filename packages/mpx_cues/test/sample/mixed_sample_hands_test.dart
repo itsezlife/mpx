@@ -35,7 +35,7 @@ void main() {
   final assets = TestAssets({
     'tick.wav': TestSamples.wav(),
     'long.wav': TestSamples.wav(frames: 48000 * 60),
-    'text.wav': Uint8List.fromList('not a sound at all'.codeUnits),
+    'text.wav': TestSamples.text,
   });
 
   SampleHands handsOver(SoundDeviceLayer layer) =>
@@ -55,6 +55,16 @@ void main() {
           asset: _tick,
           file: bell,
           broken: none,
+          dispose: layer.dispose,
+        );
+      });
+
+      SampleOutputContract.run(() {
+        final layer = open();
+        return SampleOutputHarness(
+          output: SampleOutput.mixed(layer),
+          sound: TestSamples.wav(),
+          broken: TestSamples.text,
           dispose: layer.dispose,
         );
       });

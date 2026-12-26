@@ -267,10 +267,85 @@ void main() {
         bench.settle();
         expect(shown(bench.voice), playing);
         expect(bench.player.voice.position, const Duration(seconds: 5));
+        // The sensor is still listened to while it is paused.
+        hands.setNear(near: true);
+        bench.settle();
+        hands.setNear(near: false);
+        bench.settle();
+        expect(shown(bench.voice), paused);
+        expect((hands.applied.last as SoundDecision$Hold).watchesNear, isTrue);
       },
       routes: SoundPolicies.ios.routes,
       arbiter: () =>
           PolicySoundArbiter(policy: SoundPolicies.ios, hands: hands),
+    );
+  });
+
+  for (final (name, preset, comesBack) in [
+    ('ios', SoundPolicies.ios, playing),
+    ('android', SoundPolicies.android, paused),
+  ]) {
+    test('P-37 at the ear again: $comesBack, $name', () {
+      final hands = FakeSoundHands();
+      SharedPlayerBench.run(
+        (bench) {
+          bench.start(voice).advance(const Duration(seconds: 5));
+          for (var i = 0; i < 2; i++) {
+            hands.setNear(near: true);
+            bench.settle();
+            hands.setNear(near: false);
+            bench.settle();
+            expect(shown(bench.voice), paused);
+          }
+          hands.setNear(near: true);
+          bench.settle();
+          expect(shown(bench.voice), comesBack);
+          expect(bench.engineOf(voice).output, const SoundOutput.earpiece());
+          expect(bench.player.voice.position, const Duration(seconds: 5));
+        },
+        routes: preset.routes,
+        arbiter: () => PolicySoundArbiter(policy: preset, hands: hands),
+      );
+    });
+  }
+
+  test('P-37 what a recording or a phone call paused does not play for the '
+      'ear', () {
+    final hands = FakeSoundHands();
+    late PolicySoundArbiter arbiter;
+    SharedPlayerBench.run(
+      (bench) {
+        bench.start(voice).advance(const Duration(seconds: 5));
+        final recording = arbiter.file(
+          const SoundClaim(
+            SoundKind.voiceRecording,
+            output: SoundOutput.earpiece(),
+          ),
+        );
+        bench.settle();
+        hands.setNear(near: true);
+        bench.settle();
+        expect(shown(bench.voice), paused);
+        expect(recording.verdict, const SoundVerdict.goOn());
+        recording.dispose();
+        bench.settle();
+
+        bench.player.voice.play();
+        bench.settle();
+        expect(shown(bench.voice), playing);
+        hands
+          ..begin(SoundSystemEvent.interruption)
+          ..setNear(near: false)
+          ..setNear(near: true);
+        bench.settle();
+        expect(shown(bench.voice), paused);
+        hands.end(SoundSystemEvent.interruption);
+        bench.settle();
+        expect(shown(bench.voice), paused);
+      },
+      routes: SoundPolicies.ios.routes,
+      arbiter: () =>
+          arbiter = PolicySoundArbiter(policy: SoundPolicies.ios, hands: hands),
     );
   });
 

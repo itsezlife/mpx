@@ -15,12 +15,12 @@ import 'package:mpx_player/src/web/web_picture_js.dart';
 import 'package:web/web.dart' as web;
 
 /// One media element of the page, and the engine that has it.
-final class WebPlayerElement {
+final class WebPlayerElement$JS {
   /// Puts an element of [tag] into the page, out of sight.
-  WebPlayerElement(this.tag) {
+  WebPlayerElement$JS(this.tag) {
     media = _make();
     if (media.isA<web.HTMLVideoElement>()) {
-      _picture = WebPicture(id, media as web.HTMLVideoElement);
+      _picture = WebPicture$JS(id, media as web.HTMLVideoElement);
     }
   }
 
@@ -33,10 +33,10 @@ final class WebPlayerElement {
 
   /// The browser's element.
   late web.HTMLMediaElement media;
-  WebPicture? _picture;
+  WebPicture$JS? _picture;
 
-  WebPlayerEngine? _holder;
-  final Set<WebPlayerEngine> _waiting = {};
+  WebPlayerEngine$JS? _holder;
+  final Set<WebPlayerEngine$JS> _waiting = {};
 
   static const List<String> _events = [
     'loadedmetadata',
@@ -74,7 +74,7 @@ final class WebPlayerElement {
   }
 
   /// Gives it to [engine] at once. The one that had it stands.
-  void take(WebPlayerEngine engine) {
+  void take(WebPlayerEngine$JS engine) {
     if (identical(_holder, engine)) return;
     _waiting.remove(engine);
     _holder?._leave();
@@ -83,13 +83,13 @@ final class WebPlayerElement {
   }
 
   /// Gives it to [engine] once nobody plays on it or is opened by it.
-  void wait(WebPlayerEngine engine) {
+  void wait(WebPlayerEngine$JS engine) {
     _waiting.add(engine);
     _letIn();
   }
 
   /// [engine] needs it no more.
-  void release(WebPlayerEngine engine) {
+  void release(WebPlayerEngine$JS engine) {
     _waiting.remove(engine);
     if (!identical(_holder, engine)) return;
     _holder = null;
@@ -205,17 +205,17 @@ final class WebPlayerElement {
   }
 }
 
-/// A [PlayerEngine] on a [WebPlayerElement] it shares with others.
-final class WebPlayerEngine implements PlayerEngine {
+/// A [PlayerEngine] on a [WebPlayerElement$JS] it shares with others.
+final class WebPlayerEngine$JS implements PlayerEngine {
   /// Creates an engine for [key], idle.
-  WebPlayerEngine({
-    required WebPlayerElement element,
+  WebPlayerEngine$JS({
+    required WebPlayerElement$JS element,
     required this.key,
     required this.use,
     required int output,
     required PlayerSourcesOf sourcesOf,
-    required WebMediaLoader loader,
-    required void Function(WebPlayerEngine engine) onDispose,
+    required WebMediaLoader$JS loader,
+    required void Function(WebPlayerEngine$JS engine) onDispose,
   }) : _element = element,
        _output = output,
        _sourcesOf = sourcesOf,
@@ -228,11 +228,11 @@ final class WebPlayerEngine implements PlayerEngine {
   /// What it was made for.
   final PlayerEngineUse use;
 
-  final WebPlayerElement _element;
+  final WebPlayerElement$JS _element;
   final int _output;
   final PlayerSourcesOf _sourcesOf;
-  final WebMediaLoader _loader;
-  final void Function(WebPlayerEngine engine) _onDispose;
+  final WebMediaLoader$JS _loader;
+  final void Function(WebPlayerEngine$JS engine) _onDispose;
   final ValueNotifier<PlayerState> _state = ValueNotifier(const PlayerState());
 
   // What the element is to load, once it is known.

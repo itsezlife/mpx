@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:mpx_core/src/audio/audio_waveform.dart';
 import 'package:mpx_core/src/audio/ogg_opus_codec.dart';
+import 'package:mpx_core/src/audio/sample_time.dart';
 
 /// An [OggOpusCodec] for tests: its files are a head and the plain samples, so
 /// what is read is exactly what was written.
@@ -137,9 +138,7 @@ final class _FakeEncoder implements OggOpusEncoder {
   _FakeEncoder(OggOpusSettings settings)
     : _page = math.max(
         OggOpusCodec.packetLength,
-        settings.pageDuration.inMicroseconds *
-            OggOpusCodec.sampleRate ~/
-            Duration.microsecondsPerSecond,
+        SampleTime.samplesIn(settings.pageDuration),
       );
 
   final int _page;

@@ -87,6 +87,16 @@ final class PlayerEngineTable {
     'application/ogg',
   };
 
+  // What the reader of the plain formats reads.
+  static const Set<String> _plain = {
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/flac',
+    'audio/x-flac',
+    'audio/wav',
+    'audio/x-wav',
+  };
+
   static const Set<SoundKind> _pictures = {
     SoundKind.roundMessage,
     SoundKind.videoSound,
@@ -126,17 +136,7 @@ final class PlayerEngineTable {
   static const PlayerEngineTable $Desktop = PlayerEngineTable([
     PlayerEngineRule(null, kinds: _pictures),
     PlayerEngineRule(PlayerEngineKind.pcm, mimeTypes: _ogg),
-    PlayerEngineRule(
-      PlayerEngineKind.pcm,
-      mimeTypes: {
-        'audio/mpeg',
-        'audio/mp3',
-        'audio/flac',
-        'audio/x-flac',
-        'audio/wav',
-        'audio/x-wav',
-      },
-    ),
+    PlayerEngineRule(PlayerEngineKind.pcm, mimeTypes: _plain),
   ]);
 
   /// A browser: its own element plays everything.
@@ -157,12 +157,20 @@ final class PlayerEngineTable {
   /// What plays an item of [kind] in a [mimeType] file, or null when nothing
   /// does.
   PlayerEngineKind? engineFor(SoundKind kind, String mimeType) {
-    final type = mimeType.split(';').first.trim().toLowerCase();
+    final type = _bare(mimeType);
     for (final rule in rules) {
       if (rule._covers(kind, type)) return rule.engine;
     }
     return null;
   }
+
+  static String _bare(String mimeType) =>
+      mimeType.split(';').first.trim().toLowerCase();
+
+  /// Whether a [mimeType] file is one the reader of the plain formats reads,
+  /// for the native path.
+  @internal
+  static bool $isPlain(String mimeType) => _plain.contains(_bare(mimeType));
 
   @override
   bool operator ==(Object other) =>

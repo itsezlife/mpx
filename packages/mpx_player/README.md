@@ -1,6 +1,6 @@
 # mpx_player
 
-A hardware video player for mpx on Media3 and AVPlayer: a player pool with leases, one audio owner, picture in picture and feed playback modes.
+A player for mpx on the systems' own decoders (Media3, AVPlayer, the browser): a pool of video players with leases, picture in picture and feed playback modes, and one shared player for voices, round videos and music, with its queue and the system's media controls.
 
 ## Install
 

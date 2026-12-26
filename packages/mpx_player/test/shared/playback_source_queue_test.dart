@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 
@@ -216,6 +218,21 @@ void main() {
       await bench.at(13);
       expect(bench.waits(13, ended), isFalse);
       expect(bench.leads(13, ended), isNull);
+    });
+
+    test('the failure is reported', () async {
+      final events = RecordingDiagnostics.install();
+      final bench = _Bench(20, rules: small);
+      final error = bench.source.failNext = Exception('no network');
+      await bench.at(10);
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: PlayerOp.pageNotRead,
+          error: error,
+        ),
+      ]);
+      expect(events.events.single.stackTrace, isNotNull);
     });
 
     test('the next item is a new try', () async {

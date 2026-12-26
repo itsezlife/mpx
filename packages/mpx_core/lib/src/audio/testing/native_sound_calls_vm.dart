@@ -3,26 +3,35 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/src/audio/native_sound_file.dart';
+import 'package:mpx_core/src/audio/testing/native_sound_calls.dart';
 
-/// A file whose bytes come when a test says so, in any order, or never. Read on
-/// the isolate that made it.
-final class ArrivingFile {
-  ArrivingFile(this._file);
+/// Makes the bytes over functions of this isolate.
+ArrivingSoundBytes $createArrivingSoundBytes(Uint8List file) =>
+    ArrivingSoundBytes$VM(file);
+
+/// Calls the addresses of [file].
+CalledSoundFile $callSoundFile(NativeSoundFile file) =>
+    CalledSoundFile$VM(file);
+
+/// The [ArrivingSoundBytes] of the platforms with native code.
+final class ArrivingSoundBytes$VM implements ArrivingSoundBytes {
+  /// Creates the bytes of [_file].
+  ArrivingSoundBytes$VM(this._file);
 
   final Uint8List _file;
   late final List<bool> _isHere = List.filled(_file.length, false);
 
-  /// The offsets that were read before their byte was there, in order.
+  @override
   final List<int> missed = [];
 
-  /// The bytes asked of it, present or not: a reader that holds the whole file
-  /// asks for all of them.
+  @override
   int read = 0;
 
-  /// What a missing byte is answered with: that it is on its way, or a failure.
+  @override
   int answer = NativeSoundBytes.waits;
 
+  @override
   bool isClosed = false;
 
   late final NativeCallable<
@@ -32,6 +41,7 @@ final class ArrivingFile {
   late final NativeCallable<Void Function(Pointer<Void>)> _close =
       NativeCallable.isolateLocal((Pointer<Void> _) => isClosed = true);
 
+  @override
   NativeSoundBytes get bytes => NativeSoundBytes(
     user: 0,
     read: _read.nativeFunction.address,
@@ -39,7 +49,7 @@ final class ArrivingFile {
     length: _file.length,
   );
 
-  /// The bytes from [start] up to [end] are there from now on.
+  @override
   void land(int start, [int? end]) => _isHere.fillRange(
     math.max(start, 0),
     math.min(end ?? _file.length, _file.length),
@@ -60,21 +70,24 @@ final class ArrivingFile {
     return end - offset;
   }
 
+  @override
   void dispose() {
     _read.close();
     _close.close();
   }
 }
 
-/// A [NativeSoundFile] as a player calls it.
-final class CalledFile {
-  CalledFile(this.file);
+/// The [CalledSoundFile] of the platforms with native code.
+final class CalledSoundFile$VM implements CalledSoundFile {
+  /// Calls [file].
+  CalledSoundFile$VM(this.file);
 
+  @override
   final NativeSoundFile file;
 
   Pointer<Void> get _user => Pointer.fromAddress(file.user);
 
-  /// The next samples, up to [count] of each channel; null while it waits.
+  @override
   Float32List? read(int count) => using((arena) {
     final out = arena<Float>(count * file.channels);
     final got =
@@ -93,18 +106,19 @@ final class CalledFile {
     return Float32List.fromList(out.asTypedList(got * file.channels));
   });
 
-  /// What the seek answered.
+  @override
   int seek(int position) =>
       Pointer<NativeFunction<Int32 Function(Pointer<Void>, Int64)>>.fromAddress(
         file.seek,
       ).asFunction<int Function(Pointer<Void>, int)>()(_user, position);
 
+  @override
   void close() =>
       Pointer<NativeFunction<Void Function(Pointer<Void>)>>.fromAddress(
         file.close,
       ).asFunction<void Function(Pointer<Void>)>()(_user);
 
-  /// Everything from here to the end; nothing may be missing.
+  @override
   Float32List readAll() {
     final all = <double>[];
     while (true) {

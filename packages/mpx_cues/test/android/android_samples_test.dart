@@ -59,7 +59,7 @@ void main() {
         ringer: AndroidDeviceRinger(),
         assets: TestAssets({
           'tick.wav': TestSamples.wav(),
-          'text.wav': Uint8List.fromList('not a sound at all'.codeUnits),
+          'text.wav': TestSamples.text,
         }),
       );
 
@@ -67,6 +67,15 @@ void main() {
     await pumpEventQueue();
     side.finish();
   }
+
+  SampleOutputContract.run(
+    () => SampleOutputHarness(
+      output: SampleOutput.pooled(),
+      sound: TestSamples.wav(),
+      broken: TestSamples.text,
+      finish: finish,
+    ),
+  );
 
   SampleHandsContract.run(
     () => SampleHandsHarness(

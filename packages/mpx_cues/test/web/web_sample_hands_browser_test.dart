@@ -19,7 +19,7 @@ const _none = SampleSource.asset('none.wav');
 final AssetBundle _assets = TestAssets({
   'tick.wav': TestSamples.wav(),
   'long.wav': TestSamples.wav(frames: 48000 * 30),
-  'text.wav': Uint8List.fromList('not a sound at all'.codeUnits),
+  'text.wav': TestSamples.text,
 });
 
 /// The URL of a file as a page gets it from its user.
@@ -88,6 +88,14 @@ void main() {
       reason: 'run it with CHROME_EXECUTABLE=tool/chrome.sh',
     );
   });
+
+  SampleOutputContract.run(
+    () => SampleOutputHarness(
+      output: SampleOutput.inBrowser(mayStart: () => true)!,
+      sound: TestSamples.wav(),
+      broken: TestSamples.text,
+    ),
+  );
 
   SampleHandsContract.run(
     () => SampleHandsHarness(

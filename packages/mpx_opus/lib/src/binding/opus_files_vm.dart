@@ -36,9 +36,7 @@ final class OpusFiles$VM implements OpusFiles {
         final encoder = opusEncoderCreate(
           settings.bitrate,
           settings.tuning == OggOpusTuning.voice ? 1 : 0,
-          settings.pageDuration.inMicroseconds *
-              OggOpusCodec.sampleRate ~/
-              Duration.microsecondsPerSecond,
+          SampleTime.samplesIn(settings.pageDuration),
           OpusSerial.next(),
           error,
         );

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
@@ -45,6 +46,30 @@ void main() {
       sensors.sense(const EarSense(motionEvery: Duration(milliseconds: 30)));
       await pumpEventQueue();
       expect(native.motionEvery, 30000);
+    });
+
+    test('a screen the system does not darken is reported, and the phone is '
+        'read all the same', () async {
+      final events = RecordingDiagnostics.install();
+      final native = FakeNativeEar()
+        ..refusal = PlatformException(code: 'refused', message: 'WAKE_LOCK');
+      addTearDown(native.close);
+      final sensors = PlatformEarSensors(channel: native.channel);
+      addTearDown(sensors.dispose);
+      final read = <EarSample>[];
+      sensors.samples.listen(read.add);
+      await sensors.abilities;
+      sensors.sense(const EarSense(near: true, turnsScreenOff: true));
+      await pumpEventQueue();
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: SoundOp.handFailed,
+          fields: {'step': 'ear.sense'},
+          error: isA<PlatformException>(),
+        ),
+      ]);
+      expect(read, isNotEmpty);
     });
 
     test('has nothing where no native side answers', () async {

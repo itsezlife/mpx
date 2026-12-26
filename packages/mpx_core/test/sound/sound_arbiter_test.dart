@@ -505,6 +505,40 @@ void main() {
       },
     );
 
+    test('stands, and the others hear, when one told throws', () async {
+      final rig = _Rig({
+        SoundKind.voiceMessage: {
+          SoundKind.music: _pauseThenPlay,
+          SoundKind.videoSound: _pauseThenPlay,
+        },
+      });
+      final broken = rig.arbiter.file(
+        const SoundClaim(SoundKind.music),
+        onVerdict: (verdict) {
+          if (verdict is SoundVerdict$Pause) throw StateError('broken');
+        },
+      );
+      await pumpEventQueue();
+      final video = await rig.file(SoundKind.videoSound);
+      final told = <SoundVerdict>[];
+      final errors = <Object>[];
+      SoundHandle? voice;
+      runZonedGuarded(
+        () => voice = rig.arbiter.file(
+          const SoundClaim(SoundKind.voiceMessage),
+          onVerdict: told.add,
+        ),
+        (error, _) => errors.add(error),
+      );
+      expect(errors, [isA<StateError>()]);
+      expect(video.verdict, isA<SoundVerdict$Pause>());
+      expect(video.told.last, isA<SoundVerdict$Pause>());
+      expect(voice, isNotNull, reason: 'whoever filed can give it up');
+      broken.answer(SoundAnswer.done);
+      await pumpEventQueue();
+      expect(told, [_goOn]);
+    });
+
     test('after the arbiter is disposed is refused', () async {
       final rig = _Rig(const {});
       await rig.arbiter.dispose();

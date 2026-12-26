@@ -83,6 +83,11 @@ internal class MpxSoundChannel(private val context: Context, messenger: BinaryMe
                 "event" to mapOf("event" to signal.event, "began" to false, "paused" to emptyList<Long>())
             is MpxSoundSignal.Near -> "near" to mapOf("on" to signal.near)
             is MpxSoundSignal.Headset -> "headset" to mapOf("on" to signal.connected)
+            is MpxSoundSignal.Failed -> "failed" to mapOf(
+                "step" to signal.step,
+                "error" to signal.error.toString(),
+                "stack" to signal.error.stackTraceToString(),
+            )
         }
         channel.invokeMethod(method, arguments + ("hand" to caller))
     }

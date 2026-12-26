@@ -2,13 +2,13 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpx_capture/src/voice/voice_record_policy.dart';
-import 'package:mpx_capture/src/voice/voice_shaping.dart';
+import 'package:mpx_core/mpx_core.dart';
 
 /// The level of a sound, 0 to 1, on the scale of a [VoiceRecordPolicy].
 final class VoiceLevelMeter {
   /// Creates a meter.
   VoiceLevelMeter(VoiceRecordPolicy policy)
-    : _window = math.max(VoiceShaping.samplesIn(policy.levelWindow), 1),
+    : _window = math.max(SampleTime.samplesIn(policy.levelWindow), 1),
       _full = policy.fullLevel;
 
   final int _window;

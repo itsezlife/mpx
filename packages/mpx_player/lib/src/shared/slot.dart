@@ -280,21 +280,34 @@ final class _Slot implements PlaybackSlot {
     if (_isFetching || next == null) return;
     if (next.key == now.item.key || next.key == _fetched) return;
     if (!_player._mayFetchAhead(next)) return;
+    // The slot and its queue may go on while the files are asked for.
+    bool isStillNext() =>
+        identical(_now, now) &&
+        _lookFor(PlaybackStep.ended).$1?.key == next.key;
     _isFetching = true;
     try {
       if (when == PlaybackFetchAhead.onceWhole &&
           !await _isHere(transfers, now.item)) {
         return;
       }
-      _fetched = next.key;
       final isHere = await _isHere(transfers, next);
+      if (!isStillNext()) return;
+      _fetched = next.key;
       // One its user cancelled is not started again behind their back.
       final isCancelled =
           transfers.watch(next.media).value is AssetTransfer$AwaitingUser;
       if (isHere || isCancelled || _player._isDisposed) return;
       transfers.download(next.media, origin: TransferOrigin.auto);
+    } on Object catch (error, stackTrace) {
+      _fetched = next.key;
+      PolicySharedPlayer._fileNotAsked(error, stackTrace, isAhead: true);
     } finally {
       _isFetching = false;
+      // What came meanwhile was turned away by this one.
+      if (_now case final later?
+          when _state.value is PlaybackSlotState$Playing && !isStillNext()) {
+        unawaited(_fetchNext(later));
+      }
     }
   }
 
@@ -873,15 +886,23 @@ final class _Playback {
   /// it was: a file that is still not here will not come.
   Future<void> _ask({bool isFetched = false}) async {
     final transfers = _player._transfers!;
+    final bool isHere;
     _isAsking = true;
-    final lease = await transfers.leaseFile(item.media);
-    if (_isOver) return unawaited(lease?.release());
-    _lease = lease;
-    // A keeper without files, as in a browser, answers with the bytes.
-    final isHere =
-        lease != null || await transfers.readBytes(item.media) != null;
+    try {
+      final lease = await transfers.leaseFile(item.media);
+      if (_isOver) return unawaited(lease?.release());
+      _lease = lease;
+      // A keeper without files, as in a browser, answers with the bytes.
+      isHere = lease != null || await transfers.readBytes(item.media) != null;
+    } on Object catch (error, stackTrace) {
+      PolicySharedPlayer._fileNotAsked(error, stackTrace, isAhead: false);
+      if (_isOver) return;
+      _waitsForDownload = false;
+      return _fail(PlaybackProblem.missing, error);
+    } finally {
+      _isAsking = false;
+    }
     if (_isOver) return;
-    _isAsking = false;
     if (isHere) {
       _waitsForDownload = false;
       _arrived();
@@ -950,11 +971,7 @@ final class _Playback {
     before?.owner = null;
     final filed = _Claim(item.kind, this);
     filed.handle = _player._arbiter.file(
-      SoundClaim(
-        item.kind,
-        outlivesScreen: true,
-        outlivesForeground: _player.policy.inBackground.contains(item.kind),
-      ),
+      SoundClaim(item.kind),
       onVerdict: (verdict) => filed.owner?._obey(verdict),
       onOutput: (output) => filed.owner?._moveTo(output),
     );
@@ -1020,11 +1037,16 @@ final class _Playback {
   void _moveTo(SoundOutput output) {
     _engine?.setOutput(output);
     if (_player._routes.earGain != 0) setVolume();
-    if (output is SoundOutput$Earpiece &&
-        position < _player._routes.restartsUnder) {
-      seekTo(Duration.zero);
-      slot._show();
+    if (output is! SoundOutput$Earpiece) return;
+    final routes = _player._routes;
+    if (position < routes.restartsUnder) seekTo(Duration.zero);
+    // Not what a recording or a phone call keeps paused.
+    if (routes.playsAtEar &&
+        identical(slot._now, this) &&
+        (claim?.maySound ?? false)) {
+      play();
     }
+    slot._show();
   }
 
   // --- Its engine ---

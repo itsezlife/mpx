@@ -23,16 +23,17 @@ internal class MpxEarChannel(private val context: Context, messenger: BinaryMess
         when (call.method) {
             "open" -> result.success(open(caller))
             "sense" -> {
-                if (caller == id) {
-                    ear?.sense(
-                        MpxEarSense(
-                            near = call.argument<Boolean>("near") ?: false,
-                            motionEvery = call.argument<Int>("motionEvery"),
-                            turnsScreenOff = call.argument<Boolean>("turnsScreenOff") ?: false,
-                        ),
-                    )
+                val wanted = MpxEarSense(
+                    near = call.argument<Boolean>("near") ?: false,
+                    motionEvery = call.argument<Int>("motionEvery"),
+                    turnsScreenOff = call.argument<Boolean>("turnsScreenOff") ?: false,
+                )
+                try {
+                    if (caller == id) ear?.sense(wanted)
+                    result.success(null)
+                } catch (error: SecurityException) {
+                    result.error("refused", error.message, null)
                 }
-                result.success(null)
             }
             "close" -> {
                 if (caller == id) close()

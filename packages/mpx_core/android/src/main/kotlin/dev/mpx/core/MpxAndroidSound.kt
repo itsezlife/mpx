@@ -38,7 +38,15 @@ internal class MpxAndroidSound(
     override fun open(hand: MpxSoundHand) {
         this.hand = hand
         manager.registerAudioDeviceCallback(devices, events)
+        calls.open()
     }
+
+    private val calls = MpxPhoneCalls(
+        context,
+        events,
+        onFailed = { hand.failed("calls", it) },
+        onChanged = { hand.phoneCall(it) },
+    )
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
@@ -187,8 +195,12 @@ internal class MpxAndroidSound(
     }
 
     override fun close() {
-        manager.unregisterAudioDeviceCallback(devices)
-        onClosed()
+        try {
+            calls.close()
+            manager.unregisterAudioDeviceCallback(devices)
+        } finally {
+            onClosed()
+        }
     }
 
     private companion object {

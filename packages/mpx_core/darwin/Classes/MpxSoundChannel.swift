@@ -11,8 +11,22 @@ import Foundation
   private var hand: MpxSoundHand?
   private var system: MpxSoundSystem?
 
-  @objc public init(tell: @escaping (String, [String: Any]) -> Void) {
+  private let session: () -> MpxSoundSession?
+  private let watchNear: ((Bool) -> Void)?
+
+  @objc public convenience init(tell: @escaping (String, [String: Any]) -> Void) {
+    self.init(tell: tell, session: MpxSoundSystem.session, watchNear: nil)
+  }
+
+  /// Over a made-up `session`, with `watchNear` in place of the sensor, for a
+  /// check of its own.
+  init(
+    tell: @escaping (String, [String: Any]) -> Void,
+    session: @escaping () -> MpxSoundSession?, watchNear: ((Bool) -> Void)?
+  ) {
     self.tell = tell
+    self.session = session
+    self.watchNear = watchNear
   }
 
   /// Does what `method` says and answers once. False for a method it does not
@@ -37,13 +51,23 @@ import Foundation
         answer(false)
         return true
       }
-      system?.watchNear(arguments["near"] as? Bool ?? false)
+      let near = arguments["near"] as? Bool ?? false
       hand.apply(
         active: arguments["active"] as? Bool ?? false, setup: Self.setup(arguments)
-      ) { given in DispatchQueue.main.async { answer(given) } }
+      ) { given in
+        DispatchQueue.main.async { [weak self] in
+          // Watched for a sound that was given, by the hand that still works.
+          if given || !near, let self, self.id == caller { self.watch(near) }
+          answer(given)
+        }
+      }
     default: return false
     }
     return true
+  }
+
+  private func watch(_ near: Bool) {
+    if let watchNear { watchNear(near) } else { system?.watchNear(near) }
   }
 
   /// The engine goes away.
@@ -60,13 +84,15 @@ import Foundation
         self.tell(method, arguments.merging(["hand": caller]) { $1 })
       }
     }
-    let hand = MpxSoundHand(session: MpxSoundSystem.session()) { signal in
+    let hand = MpxSoundHand(session: session()) { signal in
       switch signal {
       case .began(let event, let paused):
         send("event", ["event": event, "began": true, "paused": paused])
       case .ended(let event):
         send("event", ["event": event, "began": false, "paused": [Int64]()])
       case .headset(let connected): send("headset", ["on": connected])
+      case .failed(let step, let error):
+        send("failed", ["step": step, "error": "\(error)"])
       }
     }
     self.hand = hand

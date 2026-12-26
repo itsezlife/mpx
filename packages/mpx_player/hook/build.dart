@@ -32,7 +32,11 @@ void main(List<String> args) async {
         'native/pcm/src/mpx_pcm_player.c',
         'native/pcm/third_party/sonic/sonic.c',
       ],
-      includes: ['native/pcm/include', 'native/pcm/third_party/sonic'],
+      includes: [
+        'native/include',
+        'native/pcm/include',
+        'native/pcm/third_party/sonic',
+      ],
       libraries: [
         if (os == OS.linux) ...['pthread', 'm'],
       ],
@@ -70,6 +74,7 @@ void main(List<String> args) async {
       name: 'mpx_now_playing',
       assetName: 'src/now_playing/windows/windows_controls_symbols.dart',
       sources: ['native/now_playing/windows/mpx_now_playing.cc'],
+      includes: ['native/include'],
       language: Language.cpp,
       // The WinRT headers take coroutines from it; before it they want ones the
       // compiler gave up.

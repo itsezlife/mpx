@@ -15,6 +15,9 @@ final class FakeNativeEar {
   int? open;
   Map<Object?, Object?> sensed = const {};
   bool isNear = false;
+
+  /// What the system refuses with after it did the rest.
+  PlatformException? refusal;
   int _time = 1000000;
 
   bool get readsNear => sensed['near'] == true;
@@ -37,6 +40,7 @@ final class FakeNativeEar {
         final wasNear = readsNear;
         sensed = arguments;
         if (readsNear && !wasNear) await tellDistance();
+        if (refusal case final refusal?) throw refusal;
       case 'close' when ear == open:
         open = null;
         sensed = const {};

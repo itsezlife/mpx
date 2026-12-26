@@ -78,8 +78,8 @@ final class RaiseSurface {
   /// records, at the ear.
   final void Function(Duration recordAfter) onRaised;
 
-  /// The phone left the ear after [onRaised]. What plays or records there is
-  /// paused by the arbiter; only what the host has not started yet is left to
-  /// it.
+  /// The phone left the ear after [onRaised]. The arbiter pauses what plays
+  /// there and ends what records; only what the host has not started yet is
+  /// left to it.
   final void Function()? onLowered;
 }

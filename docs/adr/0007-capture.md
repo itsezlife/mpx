@@ -265,7 +265,7 @@ native AAC, which stays LGPL.
 
 ## Amendment: voice and the record session (2026-12-26, proposed)
 
-Nothing is built. The V-nn values are those of the audio map's feature table
+Built; what was built and how is in ADR 0017. The V-nn values are those of the audio map's feature table
 (chat_scroll_view `.scratch/audio/table.md`).
 
 - **Voice recorder.** A seam beside the round recorder with its shape:

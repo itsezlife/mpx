@@ -8,6 +8,9 @@ final class FakeRecordTextSink implements RecordTextSink {
   /// Whether [send] takes what it is given.
   bool takesEverything;
 
+  /// What [send] fails with; null for an answer.
+  Error? sendError;
+
   /// The texts put into a field, oldest first.
   final List<(Object, String)> kept = [];
 
@@ -19,6 +22,7 @@ final class FakeRecordTextSink implements RecordTextSink {
 
   @override
   Future<bool> send(Object ownerKey, String text) async {
+    if (sendError case final error?) throw error;
     if (takesEverything) sent.add((ownerKey, text));
     return takesEverything;
   }

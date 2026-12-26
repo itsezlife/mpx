@@ -107,6 +107,20 @@ void main() {
         expect(voice.output, isNot(const SoundOutput.earpiece()));
       });
 
+      test('raised again, a voice goes on where the policy says so', () async {
+        final rig = _Rig(platform);
+        rig.file(_voice);
+        await rig.raise();
+        await rig.lower();
+        rig.told.clear();
+        await rig.raise();
+        expect(rig.told, [
+          if (platform == SoundPlatform.ios)
+            const SoundVerdict.goOn(playing: false),
+        ]);
+        expect(rig.raises, isEmpty, reason: 'it is no start of another');
+      });
+
       test('P-37 one that is paused still follows the ear', () async {
         final rig = _Rig(platform);
         final voice = rig.file(_voice);

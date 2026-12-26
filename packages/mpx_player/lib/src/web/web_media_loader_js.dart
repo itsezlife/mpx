@@ -7,12 +7,12 @@ import 'package:mpx_player/src/source/player_source.dart';
 import 'package:web/web.dart' as web;
 
 /// Brings a [PlayerSource] to where an element can load it.
-final class WebMediaLoader {
+final class WebMediaLoader$JS {
   /// Creates a loader that fetches through [_bytes].
-  WebMediaLoader(this._bytes) : _codec = null, _decodes = false;
+  WebMediaLoader$JS(this._bytes) : _codec = null, _decodes = false;
 
   /// Creates one that has [_codec] decode every file first.
-  WebMediaLoader.decoding(this._bytes, this._codec) : _decodes = true;
+  WebMediaLoader$JS.decoding(this._bytes, this._codec) : _decodes = true;
 
   final IBytesResolver _bytes;
   final OggOpusCodec? _codec;

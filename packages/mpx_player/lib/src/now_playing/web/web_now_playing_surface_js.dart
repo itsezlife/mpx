@@ -58,7 +58,7 @@ final class WebNowPlayingSurface$JS implements WebNowPlayingSurface {
 
   NowPlayingCommandHandler? _onCommand;
   Duration _skipBy = Duration.zero;
-  final WebScreenLock _screen = WebScreenLock();
+  final WebScreenLock$JS _screen = WebScreenLock$JS();
   NowPlayingDetails? _details;
   NowPlayingCover? _cover;
   // Where the browser finds a cover in memory.

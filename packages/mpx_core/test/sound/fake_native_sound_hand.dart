@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +12,12 @@ final class FakeNativeSoundHand {
   final MethodChannel channel = const MethodChannel('test.mpx.sound');
   final List<MethodCall> calls = [];
   int refusals = 0;
+
+  /// What every call but the opening is answered with.
+  PlatformException? throws;
+
+  /// Whether nothing is answered.
+  bool hangs = false;
   int? _open;
   Map<Object?, Object?> _armed = const {};
   final Set<int> paused = {};
@@ -24,6 +32,8 @@ final class FakeNativeSoundHand {
 
   Future<Object?> _answer(MethodCall call) async {
     calls.add(call);
+    if (hangs) return Completer<Object?>().future;
+    if (throws case final error?) throw error;
     final arguments = call.arguments as Map<Object?, Object?>;
     final hand = arguments['hand'] as int?;
     switch (call.method) {
@@ -60,6 +70,11 @@ final class FakeNativeSoundHand {
 
   Future<void> say(String method, {required bool on}) =>
       _send(method, {'hand': _open, 'on': on});
+
+  Future<void> fail(String step, String error, String stack) => _send(
+    'failed',
+    {'hand': _open, 'step': step, 'error': error, 'stack': stack},
+  );
 
   Future<void> _send(String method, Map<String, Object?> arguments) =>
       _messenger.handlePlatformMessage(

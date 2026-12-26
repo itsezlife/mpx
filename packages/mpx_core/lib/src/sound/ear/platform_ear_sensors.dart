@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mpx_core/src/diagnostics/mpx_diagnostics.dart';
+import 'package:mpx_core/src/diagnostics/mpx_event.dart';
+import 'package:mpx_core/src/diagnostics/sound_op.dart';
 import 'package:mpx_core/src/sound/ear/ear_sensors.dart';
 import 'package:mpx_core/src/sound/ear/policy_raise_detector.dart';
 import 'package:mpx_core/src/sound/ear/raise_detector.dart';
@@ -11,8 +14,9 @@ import 'package:mpx_core/src/sound/ear/raise_policy.dart';
 /// monitoring and motion manager.
 ///
 /// No permission is asked for them. On Android the screen goes dark only in an
-/// app that declares `android.permission.WAKE_LOCK`, else it stays on; iOS
-/// darkens it by itself while the distance is read.
+/// app that declares `android.permission.WAKE_LOCK`, else it stays on and
+/// `SoundOp.handFailed` says so; iOS darkens it by itself while the distance is
+/// read.
 ///
 /// The app has one phone, so the ones created last work and any before them
 /// read nothing more. The Flutter binding has to be there first.
@@ -99,12 +103,22 @@ final class PlatformEarSensors implements EarSensors {
         ...?arguments,
         'ear': _id,
       });
-    } on MissingPluginException {
-      return null;
-    } on PlatformException {
-      return null;
+    } on MissingPluginException catch (error, stackTrace) {
+      _report(method, error, stackTrace);
+    } on PlatformException catch (error, stackTrace) {
+      _report(method, error, stackTrace);
     }
+    return null;
   }
+
+  static void _report(String method, Object error, StackTrace stackTrace) =>
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.warning,
+        SoundOp.handFailed,
+        fields: () => {'step': 'ear.$method'},
+        error: error,
+        stackTrace: stackTrace,
+      );
 
   Future<void> _heard(MethodCall call) async {
     if (_isDisposed) return;

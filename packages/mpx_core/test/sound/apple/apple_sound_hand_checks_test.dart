@@ -21,7 +21,11 @@ void main() {
             'told',
         'rest',
       ),
-      ('a refusal is an answer', 'refused'),
+      (
+        'a refusal is an answer, a device that cannot be had is none, and what '
+            'the system said is told',
+        'refused',
+      ),
       ('tells of each interruption once, and of its end', 'interruption'),
       (
         'an interruption while the sound is being given stands',
@@ -33,6 +37,7 @@ void main() {
       ('pauses what is armed at once, whatever is busy', 'armed'),
       ('closed, it gives the sound back and is silent', 'closed'),
       ('knows a device that went away from one that was changed', 'devices'),
+      ('watches the sensor only for a sound that was given', 'sensor'),
       ('speaks to one opener at a time, on the main thread', 'channel'),
     ]) {
       test(name, () async => expect(await swift.run(['sound', check]), isNull));

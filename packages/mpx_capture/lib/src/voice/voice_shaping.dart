@@ -10,21 +10,9 @@ final class VoiceShaping {
   /// Creates the shaping of one recording. One that goes on after another take
   /// has no beginning of its own.
   VoiceShaping(VoiceRecordPolicy policy, {bool hasBeginning = true})
-    : _silent = hasBeginning ? samplesIn(policy.silentHead) : 0,
-      _fadeIn = hasBeginning ? samplesIn(policy.fadeIn) : 0,
-      _fadeOut = samplesIn(policy.fadeOut);
-
-  /// How many samples [duration] has.
-  static int samplesIn(Duration duration) =>
-      duration.inMicroseconds *
-      OggOpusCodec.sampleRate ~/
-      Duration.microsecondsPerSecond;
-
-  /// How long [samples] samples are.
-  static Duration durationOf(int samples) => Duration(
-    microseconds:
-        samples * Duration.microsecondsPerSecond ~/ OggOpusCodec.sampleRate,
-  );
+    : _silent = hasBeginning ? SampleTime.samplesIn(policy.silentHead) : 0,
+      _fadeIn = hasBeginning ? SampleTime.samplesIn(policy.fadeIn) : 0,
+      _fadeOut = SampleTime.samplesIn(policy.fadeOut);
 
   final int _silent;
   final int _fadeIn;

@@ -258,13 +258,7 @@ final class PcmPlayer implements Finalizable {
   /// goes on while Dart is busy.
   void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_isDisposed) return;
-    pcmPlayerVolume(
-      _handle,
-      volume,
-      over.inMicroseconds *
-          OggOpusCodec.sampleRate ~/
-          Duration.microsecondsPerSecond,
-    );
+    pcmPlayerVolume(_handle, volume, SampleTime.samplesIn(over));
   }
 
   /// The last [frames] that went out, both channels in one, as the file has

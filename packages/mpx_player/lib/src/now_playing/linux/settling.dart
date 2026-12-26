@@ -1,3 +1,6 @@
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_player/src/player/player_op.dart';
+
 /// Brings something outside the app to what was asked for last: runs its job,
 /// and once more when it was asked again meanwhile.
 ///
@@ -27,9 +30,14 @@ final class Settling {
       _isAsked = false;
       try {
         await _job();
-      } on Object {
+      } on Object catch (error, stackTrace) {
         // The bus client throws texts, too.
-        continue;
+        MpxDiagnostics.current.emit(
+          MpxEventLevel.warning,
+          PlayerOp.panelNotShown,
+          error: error,
+          stackTrace: stackTrace,
+        );
       }
     }
     _running = null;

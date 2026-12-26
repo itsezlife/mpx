@@ -4,6 +4,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 import 'dart:ui_web' as ui_web;
 
+import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/voice/pcm_capture_hand.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -239,7 +240,7 @@ final class _Feed implements PcmFeed {
     try {
       return context.createMediaStreamSource(_stream);
     } on Object {
-      unawaited(context.close().toDart);
+      unawaited(_end(context));
       return (_context = web.AudioContext()).createMediaStreamSource(_stream);
     }
   }
@@ -287,7 +288,21 @@ final class _Feed implements PcmFeed {
     _node?.disconnect();
     WebCaptureHand$JS._stop(_stream);
     final context = _context;
-    if (context == null || context.state == 'closed') return;
-    await context.close().toDart;
+    if (context != null) await _end(context);
+  }
+
+  // The track is stopped by then, so the microphone is off all the same.
+  static Future<void> _end(web.AudioContext context) async {
+    if (context.state == 'closed') return;
+    try {
+      await context.close().toDart;
+    } on Object catch (error, stackTrace) {
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.warning,
+        RecordOp.microphoneNotFreed,
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 }

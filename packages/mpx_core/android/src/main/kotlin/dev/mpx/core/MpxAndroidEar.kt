@@ -8,7 +8,6 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.PowerManager
-import android.util.Log
 
 /**
  * The sensors of the phone, and the system's lock that darkens the screen
@@ -88,15 +87,11 @@ internal class MpxAndroidEar(
         ?.apply { setReferenceCounted(false) }
 
     // Held for as long as the phone is at the ear, however long that is: it
-    // keeps nothing awake, and every way out of [MpxEar] lets it go.
+    // keeps nothing awake, and every way out of [MpxEar] lets it go. An app that
+    // does not declare WAKE_LOCK gets a SecurityException.
     @SuppressLint("WakelockTimeout")
     override fun darken(darkens: Boolean) {
         val lock = lock ?: return
-        try {
-            if (darkens) lock.acquire() else if (lock.isHeld) lock.release()
-        } catch (error: SecurityException) {
-            // The app does not declare WAKE_LOCK: the screen stays on.
-            Log.w("MpxEar", "the screen stays on at the ear", error)
-        }
+        if (darkens) lock.acquire() else if (lock.isHeld) lock.release()
     }
 }

@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
+import 'package:mpx_capture/src/voice/capture_claim.dart';
 import 'package:mpx_capture/src/voice/pcm_capture_hand.dart';
 import 'package:mpx_capture/src/voice/voice_level_meter.dart';
 import 'package:mpx_capture/src/voice/voice_record_policy.dart';
-import 'package:mpx_capture/src/voice/voice_shaping.dart';
 import 'package:mpx_core/mpx_core.dart';
 
 /// What a `CaptureRecordSession` listens with for a dictation: a microphone
@@ -57,7 +57,7 @@ final class DictationSource extends ChangeNotifier {
   int _samples = 0;
 
   /// How much was heard.
-  Duration get elapsed => VoiceShaping.durationOf(_samples);
+  Duration get elapsed => SampleTime.durationOf(_samples);
 
   /// How loud it is, 0 to 1.
   double level = 0;
@@ -113,15 +113,12 @@ final class DictationSource extends ChangeNotifier {
 
 /// One opening of the microphone, from its claim to its end.
 final class _Microphone {
-  _Microphone(this._source) {
-    _granted.future.ignore();
-  }
+  _Microphone(this._source);
 
   final DictationSource _source;
-  final Completer<void> _granted = Completer<void>();
+  late final CaptureClaim _claim = CaptureClaim(_take);
   final Completer<void> _heard = Completer<void>();
   final Completer<void> _ending = Completer<void>();
-  SoundHandle? _handle;
   PcmFeed? _feed;
   Future<void> _work = Future<void>.value();
 
@@ -134,16 +131,9 @@ final class _Microphone {
 
   Future<void> _open(List<Future<void>> after) async {
     final owner = _source._owner;
-    if (owner._readClaim() case final kind?) {
-      final handle = _handle = owner._arbiter.file(
-        SoundClaim(kind),
-        onVerdict: _onVerdict,
-      );
-      _onVerdict(handle.verdict);
-    } else {
-      _granted.complete();
-    }
-    await _granted.future;
+    final kind = owner._readClaim();
+    _claim.file(owner._arbiter, kind == null ? null : SoundClaim(kind));
+    await _claim.granted;
     await Future.any([Future.wait(after), _ending.future]);
     _check();
     final feed = _feed = await owner._hand.open(input: owner._readInput());
@@ -163,30 +153,9 @@ final class _Microphone {
     if (_isOver) throw const CaptureCancelled();
   }
 
-  void _onVerdict(SoundVerdict verdict) {
-    switch (verdict) {
-      case SoundVerdict$GoOn(playing: true) || SoundVerdict$GoOnAtLevel():
-        if (!_granted.isCompleted) _granted.complete();
-      case SoundVerdict$Refused(:final reason):
-        _take(CaptureRefused(reason));
-      case SoundVerdict$Pause() ||
-          SoundVerdict$Stop() ||
-          SoundVerdict$GoOn(playing: false):
-        _take(
-          const CaptureFailed(
-            'the sound was taken',
-            code: CaptureFailed.interrupted,
-          ),
-        );
-      case SoundVerdict$Wait():
-        break;
-    }
-  }
-
   void _take(CaptureException error) {
     if (_isOver) return;
     _taken ??= error;
-    if (!_granted.isCompleted) _granted.completeError(error);
     // One that is still opening fails there.
     if (_feed != null) _source._lose(this);
   }
@@ -195,7 +164,7 @@ final class _Microphone {
   /// for the sound gets it when the device is free.
   Future<void> close() async {
     _ending.complete();
-    if (!_granted.isCompleted) _granted.completeError(const CaptureCancelled());
+    _claim.cancel();
     var isOpen = true;
     try {
       await _work;
@@ -208,9 +177,7 @@ final class _Microphone {
     } on Object {
       // It is as closed as it gets.
     } finally {
-      _handle
-        ?..answer(SoundAnswer.done)
-        ..dispose();
+      _claim.giveUp();
     }
   }
 }

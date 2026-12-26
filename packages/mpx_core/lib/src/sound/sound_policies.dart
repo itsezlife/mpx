@@ -116,6 +116,7 @@ abstract final class SoundPolicies {
       restartsUnder: Duration(milliseconds: 1500),
       earGain: 5,
       raiseStarts: _raiseStarts,
+      playsAtEar: true,
     ),
     switches: {
       SoundSwitch.pauseWhileRecording: true,

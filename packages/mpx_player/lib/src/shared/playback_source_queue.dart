@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_player/src/player/player_op.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_queue_policy.dart';
@@ -378,8 +380,15 @@ final class PlaybackSourceQueue extends ChangeNotifier
           onlyAtHand: onlyAtHand,
         ),
       );
-    } on Object {
+    } on Object catch (error, stackTrace) {
       // Told by the state of the edge.
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.warning,
+        PlayerOp.pageNotRead,
+        fields: () => {'towards': end.name},
+        error: error,
+        stackTrace: stackTrace,
+      );
     }
     // Another part took its place meanwhile.
     if (!identical(part.edges[end], edge)) return;

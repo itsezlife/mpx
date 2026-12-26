@@ -236,6 +236,16 @@ void main() {
     expect('${engine.state.value.error}', contains('No source'));
   });
 
+  test('gives no frames, and nothing more once let go', () async {
+    final reader = open().openFrames(_round);
+    await expectLater(
+      reader.frameAt(Duration.zero),
+      throwsA(isA<VideoFrameFailed>()),
+    );
+    reader.release();
+    expect(await reader.frameAt(Duration.zero), isNull);
+  });
+
   test('says whether the browser plays Ogg/Opus', () {
     expect(WebPlayerBackend.hasOpus, isTrue);
     final type = globalContext['HTMLMediaElement']! as JSObject;

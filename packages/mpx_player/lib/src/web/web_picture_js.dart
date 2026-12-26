@@ -9,17 +9,17 @@ import 'package:web/web.dart' as web;
 
 /// The frame a video element shows, as an image. Frames are taken only while
 /// someone listens.
-final class WebPicture extends ChangeNotifier
+final class WebPicture$JS extends ChangeNotifier
     implements ValueListenable<ui.Image?> {
   /// Creates the picture of [_video], found by [id].
-  WebPicture(this.id, this._video) {
+  WebPicture$JS(this.id, this._video) {
     _all[id] = this;
   }
 
-  static final Map<int, WebPicture> _all = {};
+  static final Map<int, WebPicture$JS> _all = {};
 
   /// The picture with [id], while it is there.
-  static WebPicture? of(int id) => _all[id];
+  static WebPicture$JS? of(int id) => _all[id];
 
   /// The id of the texture that stands for it.
   final int id;

@@ -15,8 +15,8 @@ import 'package:web/web.dart' as web;
 ///
 /// One that did not load or broke down is ended; what it had open fails, and
 /// the next file gets a new one.
-final class OpusWorker {
-  OpusWorker._(LibopusWebFiles files)
+final class OpusWorker$JS {
+  OpusWorker$JS._(LibopusWebFiles files)
     : _worker = web.Worker(_url(files.worker, _workerAsset).toString().toJS) {
     _worker
       ..addEventListener('message', _onMessage.toJS)
@@ -32,13 +32,13 @@ final class OpusWorker {
   }
 
   /// The worker for [files], started when there is none.
-  factory OpusWorker.of(LibopusWebFiles files) {
+  factory OpusWorker$JS.of(LibopusWebFiles files) {
     final running = _running[files];
     if (running != null && !running._hasEnded) return running;
-    return _running[files] = OpusWorker._(files);
+    return _running[files] = OpusWorker$JS._(files);
   }
 
-  static final Map<LibopusWebFiles, OpusWorker> _running = {};
+  static final Map<LibopusWebFiles, OpusWorker$JS> _running = {};
 
   static const String _workerAsset =
       'packages/mpx_opus/assets/mpx_opus_worker.js';

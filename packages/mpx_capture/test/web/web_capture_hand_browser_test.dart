@@ -2,6 +2,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -112,6 +114,30 @@ void main() {
     expect(page.tracks.single.readyState, 'live');
     await feed.close();
     expect(page.tracks.single.readyState, 'ended');
+  });
+
+  test('a browser that will not let its context go is reported, and stops '
+      'nothing', () async {
+    final events = RecordingDiagnostics.install();
+    final prototype =
+        (globalContext['AudioContext']! as JSObject)['prototype']! as JSObject;
+    final close = prototype['close'];
+    addTearDown(() => prototype['close'] = close);
+    final feed = await PageMicrophone.hand().open();
+    prototype['close'] = (() => Future<void>.error('stuck').toJS).toJS;
+    final lost = expectLater(feed.blocks.drain<void>(), throwsA(anything));
+    page.unplug();
+    await lost;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await feed.close();
+    expect(page.tracks.single.readyState, 'ended');
+    expect(events.events, [
+      isMpxEvent(
+        level: MpxEventLevel.warning,
+        op: RecordOp.microphoneNotFreed,
+        error: isNotNull,
+      ),
+    ]);
   });
 
   test('a worklet that is not there is a failure, and lets the device '

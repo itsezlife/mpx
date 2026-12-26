@@ -4,11 +4,16 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/pcm/pcm_player.dart';
+import 'package:mpx_player/src/testing/fake_native_sound_files.dart';
 
-/// Files that are nothing but their samples, 32-bit floats of one channel. One
-/// on its way opens as an Ogg file does: with its first bytes and its last.
-final class BareFiles implements NativeSoundStreams {
-  const BareFiles();
+/// The files of the platforms with a native path.
+FakeNativeSoundFiles $createFakeNativeSoundFiles() =>
+    const FakeNativeSoundFiles$VM();
+
+/// The [FakeNativeSoundFiles] over the PCM path.
+final class FakeNativeSoundFiles$VM implements FakeNativeSoundFiles {
+  /// Creates the files.
+  const FakeNativeSoundFiles$VM();
 
   @override
   NativeSoundFile openNative(Uint8List file) => file.isEmpty

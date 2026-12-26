@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/backend/player_engine_table.dart';
+import 'package:mpx_player/src/player/player_op.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/shared/playback_heard.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
@@ -185,6 +186,18 @@ final class PolicySharedPlayer implements SharedPlayer {
 
   void _refuse(PlaybackItem item, PlaybackProblem problem) =>
       _refusal.value = PlaybackRefusal(item, problem);
+
+  static void _fileNotAsked(
+    Object error,
+    StackTrace stackTrace, {
+    required bool isAhead,
+  }) => MpxDiagnostics.current.emit(
+    isAhead ? MpxEventLevel.warning : MpxEventLevel.error,
+    PlayerOp.fileNotAsked,
+    fields: () => {'ahead': isAhead},
+    error: error,
+    stackTrace: stackTrace,
+  );
 
   void _slotChanged(PlaybackItemKey? before, PlaybackItemKey? now) {
     _foremost.value = _slots

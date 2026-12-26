@@ -31,6 +31,7 @@ internal class MpxEar(private val system: MpxEarSystem) {
         if (!wanted.turnsScreenOff && before.turnsScreenOff) system.darken(false)
         if (wanted.near != before.near) system.readDistance(wanted.near)
         if (wanted.motionEvery != before.motionEvery) system.readMotion(wanted.motionEvery)
+        // Last, as the system may refuse it: the sensors are read all the same.
         if (wanted.turnsScreenOff && !before.turnsScreenOff) system.darken(true)
     }
 
