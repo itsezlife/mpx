@@ -212,6 +212,12 @@ final class FakePlayerEngine implements PlayerEngine {
   /// Pauses it as the platform does on a system event it was armed for.
   void pauseAhead() => _isPausedAhead = !_disposed && _state.value.playing;
 
+  /// Pauses it as a system may by itself, a browser at a media key: the engine
+  /// says so, and nobody asked it to.
+  void pauseByItself() {
+    if (!_disposed) _emit(_state.value.copyWith(playing: false));
+  }
+
   @override
   Duration get position => _position;
 

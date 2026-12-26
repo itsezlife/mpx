@@ -107,6 +107,20 @@ void main() {
     expect(gains(), [1]);
   });
 
+  test('the browser pauses it, as at a media key: the slot is '
+      'paused', () async {
+    final player = open();
+    player.play(item('voice'));
+    await moves(player.voice);
+    PageMedia.elements('audio').single.pause();
+    await until(
+      'the slot follows',
+      () => player.voice.state.value is PlaybackSlotState$Paused,
+    );
+    player.voice.play();
+    await moves(player.voice);
+  });
+
   test('a start the browser refuses is told, and the next touch plays '
       'it', () async {
     final player = open();

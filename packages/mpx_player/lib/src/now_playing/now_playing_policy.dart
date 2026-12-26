@@ -166,7 +166,8 @@ final class NowPlayingPolicy {
   /// Whether nothing is shown while the app is locked.
   final bool hidesWhenLocked;
 
-  /// The kinds that keep the app awake while they play.
+  /// The kinds that keep the app awake while they play, or wait to go on by
+  /// themselves.
   final Set<SoundKind> keepsAppAwake;
 
   /// The kinds that keep the screen on while they play.

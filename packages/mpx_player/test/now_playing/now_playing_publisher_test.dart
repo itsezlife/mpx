@@ -477,6 +477,21 @@ void main() {
     expect(surface.state, const NowPlayingState.hidden());
   });
 
+  test('V-35 what comes back by itself keeps the app awake while it waits, '
+      'and not the screen', () async {
+    publish();
+    final round = item('round', SoundKind.roundMessage);
+    for (final (comesBack, wakes) in [
+      (true, {NowPlayingWake.app}),
+      (false, <NowPlayingWake>{}),
+    ]) {
+      player.voice.show(PlaybackSlotState$Paused(round, comesBack: comesBack));
+      await pumpEventQueue();
+      expect(shown().status, NowPlayingStatus.paused);
+      expect(surface.state.wakes, wakes, reason: 'comes back: $comesBack');
+    }
+  });
+
   test('what plays already is shown by a new publisher', () async {
     player.play(song);
     publish();

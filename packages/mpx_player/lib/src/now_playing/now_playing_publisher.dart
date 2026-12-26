@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/now_playing/now_playing_command.dart';
 import 'package:mpx_player/src/now_playing/now_playing_details.dart';
 import 'package:mpx_player/src/now_playing/now_playing_policy.dart';
@@ -180,16 +181,20 @@ final class NowPlayingPublisher {
 
   // Of both slots: music may play on under a voice that stands.
   Set<NowPlayingWake> get _wakes {
-    final kinds = {
-      for (final slot in [_player.voice, _player.music])
-        if (slot.state.value case PlaybackSlotState(isOn: true, :final item?))
-          item.kind,
-    };
+    final states = [_player.voice.state.value, _player.music.state.value];
+    bool has(Set<SoundKind> kinds, bool Function(PlaybackSlotState) holds) =>
+        states.any((state) => kinds.contains(state.item?.kind) && holds(state));
     return {
-      if (kinds.any(policy.keepsAppAwake.contains)) NowPlayingWake.app,
-      if (kinds.any(policy.keepsScreenOn.contains)) NowPlayingWake.screen,
+      // An app asleep could not play on after a call.
+      if (has(policy.keepsAppAwake, (state) => state.isOn || _comesBack(state)))
+        NowPlayingWake.app,
+      if (has(policy.keepsScreenOn, (state) => state.isOn))
+        NowPlayingWake.screen,
     };
   }
+
+  static bool _comesBack(PlaybackSlotState state) =>
+      state is PlaybackSlotState$Paused && state.comesBack;
 
   /// Listens to the details of [item] and of no other.
   ValueListenable<NowPlayingDetails>? _follow(PlaybackItem? item) {
