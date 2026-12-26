@@ -42,6 +42,7 @@ export 'src/library/playback_library_source.dart';
 export 'src/now_playing/android/android_now_playing_look.dart';
 export 'src/now_playing/android/android_now_playing_surface.dart';
 export 'src/now_playing/apple/apple_now_playing_surface.dart';
+export 'src/now_playing/linux/linux_now_playing_surface.dart';
 export 'src/now_playing/now_playing_command.dart';
 export 'src/now_playing/now_playing_details.dart';
 export 'src/now_playing/now_playing_policy.dart';

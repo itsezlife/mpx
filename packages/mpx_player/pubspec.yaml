@@ -17,6 +17,8 @@ dependencies:
   # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
   # dependencies go under dependencies.
   code_assets: ^1.2.1
+  # The session bus of Linux (lib/src/now_playing/linux).
+  dbus: '>=0.7.12 <0.9.0'
   ffi: ^2.1.0
   # Edges fixed by ADR 0001; nothing else in the workspace.
   flutter:

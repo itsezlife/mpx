@@ -31,6 +31,8 @@ import 'now_playing/android_now_playing_surface_test.dart'
     as android_now_playing_surface_test;
 import 'now_playing/apple_now_playing_surface_test.dart'
     as apple_now_playing_surface_test;
+import 'now_playing/linux_now_playing_surface_test.dart'
+    as linux_now_playing_surface_test;
 import 'now_playing/now_playing_player_test.dart' as now_playing_player_test;
 import 'now_playing/now_playing_policy_test.dart' as now_playing_policy_test;
 import 'now_playing/now_playing_publisher_test.dart'
@@ -107,6 +109,7 @@ void main() {
     android_now_playing_surface_test.main,
   );
   group('apple_now_playing_surface_test', apple_now_playing_surface_test.main);
+  group('linux_now_playing_surface_test', linux_now_playing_surface_test.main);
   group('now_playing_player_test', now_playing_player_test.main);
   group('now_playing_policy_test', now_playing_policy_test.main);
   group('now_playing_publisher_test', now_playing_publisher_test.main);

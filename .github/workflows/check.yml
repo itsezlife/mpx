@@ -235,6 +235,30 @@ jobs:
         working-directory: packages/mpx_player
         run: flutter test test/pcm
 
+  # The media player interface over a session bus of its own: a real daemon, and
+  # a player tool that is not ours looking at it.
+  player-linux-bus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Install the bus and the player tool
+        run: sudo apt-get update && sudo apt-get install --yes dbus playerctl
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_player
+        env:
+          MPX_TEST_BUS: session
+        run: >
+          dbus-run-session -- flutter test
+          test/now_playing/linux_now_playing_surface_test.dart
+
   # The microphone of a page. The script gives the browser a made-up one. The
   # example has the recorder over the real codec in its worker.
   capture-web:
