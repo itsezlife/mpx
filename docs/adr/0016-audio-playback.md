@@ -261,6 +261,8 @@ Windows, Linux and the web. The tables are `test/now_playing/`.
 | Background | The state names what is to stay awake, the app or the screen, by the kinds that are on in either slot, also while nothing is shown. The Android preset asks for the app, which its service answers; iOS and the web ask for nothing, their session and tab do it |
 | iOS and macOS | `AppleNowPlayingSurface`; see below |
 | Android | `AndroidNowPlayingSurface`; see below. Both share one channel and one Dart side, `ChannelNowPlayingSurface`, which is not public |
+| The web | `WebNowPlayingSurface`, over the page's media session; see below |
+| The system's own doing | An engine that is paused or played by nobody here (a media key the page has no handler for, a player that stops with the app in the background) moves the slot as its user would: a pause makes the claim silent; a play is stood first and sounds only on a verdict |
 | Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
 
 #### On iOS and macOS
@@ -306,6 +308,22 @@ from out of sight, other makers' phones, older versions.
 
 A pause that comes back by itself keeps the app awake on every platform: an app
 asleep could not play on after a call.
+
+#### On the web
+
+| Point | Built |
+| --- | --- |
+| The entry | The page's media session: texts, the picture, playing or paused, length, position and speed. Loading is told as paused. The speed stays the item's while it stands, since a rate of 0 is refused, and the state stops the clock. No length, no position |
+| Commands | A handler for each action of the controls offered, none for the rest. What this browser does not know is asked once, by setting it, and is not offered |
+| A skip | The browser's own amount when it names one, else the policy's: 10 s |
+| The picture | Handed over with the texts, and only when either is another one. One in memory is a blob address, let go of after the next is there |
+| Awake | The tab lives while it sounds. The screen by the page's wake lock, taken again when the page is seen again; the preset does not ask for it |
+| Several tabs | Each has its own session, and the browser picks. A start in one pauses the other over the arbiter's channel, and that one says paused. It keeps its entry, so it can be played on from there |
+| Several surfaces | The one made last has the session, also after a hot restart |
+
+Checked in headless Chrome by reading the session back and calling the handlers
+the page registered. Not checked: the controls as a person sees them, a real
+media key, Safari and Firefox.
 
 ### After the sound service was lost
 

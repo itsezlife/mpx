@@ -455,14 +455,13 @@ final class _Playback {
   bool _wantsPlay = true;
   bool _comesBack = false;
   bool _isHeld = false;
-  // Whether the engine was last told to play, not to pause.
-  bool _isSounding = false;
   bool _isHere = false;
   bool _isAsking = false;
   bool _waitsForDownload = false;
   bool _watchesDownload = false;
   bool _wasHeard = false;
   bool _wasRefused = false;
+  bool _wasOn = false;
   bool _isOver = false;
 
   /// The moments the listened sink was told of.
@@ -593,12 +592,12 @@ final class _Playback {
     slot._scan = null;
     setSpeed();
     if (over == Duration.zero) {
-      _pauseEngine();
+      _engine?.pause();
     } else {
       _engine?.setVolume(0, over: over);
       _pausing = Timer(over, () {
         _pausing = null;
-        _pauseEngine();
+        _engine?.pause();
       });
     }
     claim?.fallSilent();
@@ -808,7 +807,6 @@ final class _Playback {
     final engine = _engine;
     if (engine == null) return;
     _engine = null;
-    _isSounding = false;
     engine.state.removeListener(_engineChanged);
     engine.pause();
     // Not inside the call that told of its end.
@@ -995,6 +993,10 @@ final class _Playback {
         .toDouble();
   }
 
+  /// Whether the engine is to be on now.
+  bool get _isToSound =>
+      _wantsPlay && !_isHeld && _isHere && (claim?.maySound ?? false);
+
   /// Brings the engine to the volume of now, unless it is on its way out.
   void setVolume() {
     if (_pausing == null) _engine?.setVolume(_loudness);
@@ -1004,11 +1006,6 @@ final class _Playback {
   void _stand() {
     _pausing?.cancel();
     _pausing = null;
-    _pauseEngine();
-  }
-
-  void _pauseEngine() {
-    _isSounding = false;
     _engine?.pause();
   }
 
@@ -1032,7 +1029,6 @@ final class _Playback {
       if (!fadesOut) engine.setVolume(0);
       _comeIn();
     }
-    _isSounding = true;
     engine.play();
   }
 
@@ -1058,6 +1054,7 @@ final class _Playback {
     );
     if (!_wasHeard) _fadeIn = _fades.start;
     _speedSet = null;
+    _wasOn = false;
     setSpeed();
     engine
       ..setVolume(_loudness)
@@ -1085,16 +1082,16 @@ final class _Playback {
       reach(PlaybackMoment.progressed);
       return slot._ended(this);
     }
-    if (_isSounding && !state.playing && !state.isRefused) return _wasPaused();
     if (_wantsPlay && state.playing) _comeIn();
-    slot._show();
-  }
-
-  /// The system paused the engine by itself, as a browser does at a media key:
-  /// its user's pause, made elsewhere.
-  void _wasPaused() {
-    _isSounding = false;
-    pause();
+    final wasOn = _wasOn;
+    _wasOn = state.playing;
+    // The system paused or played it by itself, for a key or a button of its
+    // own: that is its user's, and sounds only with a verdict too.
+    if (wasOn && !state.playing && _isToSound) return slot.pause();
+    if (!wasOn && state.playing && !_isToSound) {
+      _stand();
+      return slot.play();
+    }
     slot._show();
   }
 }

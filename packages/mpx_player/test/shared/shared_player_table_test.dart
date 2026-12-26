@@ -978,29 +978,6 @@ void main() {
     }, policy: SharedPlayerPolicy.$Web);
   });
 
-  group('S-04 the engine paused by itself, nobody asked', () {
-    row('the slot is paused, and gives up the sound', (bench) {
-      final engine = bench.start(a)..advance(const Duration(seconds: 3));
-      engine.pauseByItself();
-      expect(bench.voice, holds<_Paused>(a));
-      expect((bench.voice as _Paused).comesBack, isFalse);
-      expect(bench.player.voice.position, const Duration(seconds: 3));
-      expect(bench.sound.last.answers.last, SoundAnswer.silent);
-      bench.player.voice.play();
-      expect(bench.voice, holds<_Playing>(a));
-      expect(engine.state.value.playing, isTrue);
-    });
-
-    row('one that is held for a seek goes on after it', (bench) {
-      final engine = bench.start(a);
-      bench.player.voice.holdPosition(pauses: true);
-      expect(bench.voice, holds<_Playing>(a));
-      bench.player.voice.releasePosition();
-      expect(engine.state.value.playing, isTrue);
-      expect(bench.voice, holds<_Playing>(a));
-    });
-  });
-
   group('While a start is under way', () {
     row('a new queue is there from its first state', (bench) {
       bench.start(a);
@@ -1259,5 +1236,52 @@ void main() {
       bench.settle();
       expect(fetched(bench), [ofB]);
     }, policy: fetching(PlaybackFetchAhead.onceWhole));
+  });
+
+  group('the system moves the player by itself, for a key of its own', () {
+    row('a pause: the slot is paused, its claim silent', (bench) {
+      final engine = bench.start(a);
+      final states = valuesOf(bench.player.voice.state);
+      engine.pause();
+      expect(states, [holds<_Paused>(a)]);
+      expect(bench.sound.last.answers, [SoundAnswer.silent]);
+      bench.player.voice.play();
+      expect(engine.state.value.playing, isTrue);
+      expect(bench.voice, holds<_Playing>(a));
+    });
+
+    row('a play: on a verdict, as its user\'s', (bench) {
+      final engine = bench.start(a);
+      bench.player.voice.pause();
+      engine.play();
+      expect(bench.voice, holds<_Playing>(a));
+      expect(engine.state.value.playing, isTrue);
+      expect(bench.sound.last.answers, [SoundAnswer.silent, SoundAnswer.done]);
+    });
+
+    row('a play that is refused the sound: it stands', (bench) {
+      final engine = bench.start(a);
+      bench.sound.last.give(const SoundVerdict.pause());
+      final refusals = bench.refusals;
+      bench.sound.refuseNext = SoundRefusal.callInProgress;
+      engine.play();
+      expect(engine.state.value.playing, isFalse);
+      expect(bench.voice, holds<_Paused>(a));
+      expect(refusals, [('a', PlaybackProblem.callInProgress)]);
+    });
+
+    row('what the player did itself is none of it', (bench) {
+      final engine = bench.start(a);
+      bench.player.voice.holdPosition(pauses: true);
+      expect(engine.state.value.playing, isFalse);
+      expect(bench.voice.isOn, isTrue);
+      bench.player.voice.releasePosition();
+      expect(engine.state.value.playing, isTrue);
+      bench.sound.last.give(const SoundVerdict.wait());
+      expect(engine.state.value.playing, isFalse);
+      expect(bench.voice, holds<_Loading>(a));
+      bench.sound.last.give(const SoundVerdict.goOn());
+      expect(bench.voice, holds<_Playing>(a));
+    });
   });
 }
