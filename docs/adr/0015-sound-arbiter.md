@@ -305,8 +305,12 @@ Dart code. On Linux that code is about 50 KB.
 
 Opening a conferencing app's virtual device on the Mac blocked inside the
 system's own call and never came back. The app stays responsive, but the layer
-answers nothing more. An open needs a time limit, as the output of the PCM path
-has on the Mac (three seconds, ADR 0016); the layer has none yet.
+answers nothing more. So an open that takes longer than three seconds
+(`SoundDeviceLayer.open(limit:)`), as long as the output of the PCM path has on
+the Mac (ADR 0016), counts as failed: what waits for it ends unheard, a claim is
+refused. A device that opens after all is closed again, unless it was asked for
+once more. A layer whose device never comes back opens no other: each try waits
+out the limit.
 
 ### Built as: the hand on iOS and macOS
 

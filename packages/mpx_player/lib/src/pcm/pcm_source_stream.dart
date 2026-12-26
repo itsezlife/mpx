@@ -77,7 +77,7 @@ final class PcmSourceStream {
   /// Opens the file with the codec's [files], once what that reads is there.
   /// The file is the caller's. Ends with an error where it cannot, also when
   /// this is closed meanwhile.
-  Future<NativeSoundFile> openFile(NativeSoundFiles files) async {
+  Future<NativeSoundFile> openFile(NativeSoundStreams files) async {
     while (true) {
       if (_isClosed) throw StateError('$_key is closed');
       final file = files.openStreamed(_bytes);

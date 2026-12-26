@@ -4,4 +4,5 @@ import 'package:mpx_core/src/sound/device/sound_device_layer.dart';
 SoundDeviceLayer? $openSoundDeviceLayer({
   required bool isSilent,
   required Duration closesAfter,
+  required Duration limit,
 }) => null;

@@ -163,6 +163,7 @@ export 'src/sound/android/android_sound_setup.dart';
 export 'src/sound/apple/apple_sound_hands.dart';
 export 'src/sound/apple/apple_sound_setup.dart';
 export 'src/sound/device/desktop_sound_hands.dart';
+export 'src/sound/device/plain_sound_files.dart';
 export 'src/sound/device/sound_device_layer.dart';
 export 'src/sound/platform/platform_sound_hands.dart';
 export 'src/sound/policy_sound_arbiter.dart';

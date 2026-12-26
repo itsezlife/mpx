@@ -14,7 +14,11 @@ abstract interface class NativeSoundFiles {
   /// The bytes are copied. Fails as the codec's own reading does, on the web
   /// always: there is no native code to read it.
   NativeSoundFile openNative(Uint8List file);
+}
 
+/// A codec that also reads files which are still on their way; one that is no
+/// such codec is given files whole.
+abstract interface class NativeSoundStreams implements NativeSoundFiles {
   /// Opens a file at its start of which not all may be there yet, or answers
   /// null while what its opening reads is not: [bytes] knows by then what that
   /// is, and the same call is made again once it came.
@@ -84,7 +88,7 @@ final class NativeSoundBytes {
 /// void close(void* user);
 /// ```
 ///
-/// One of [NativeSoundFiles.openStreamed] gives [NativeSoundBytes.waits] where
+/// One of [NativeSoundStreams.openStreamed] gives [NativeSoundBytes.waits] where
 /// it needs bytes that are not there yet, and does not wait itself. The same
 /// call made again goes on from there; a seek that waits has to be made again,
 /// or another one, before the next reading.

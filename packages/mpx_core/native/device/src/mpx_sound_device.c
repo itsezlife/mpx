@@ -82,13 +82,21 @@ enum { DART_INT64 = 3, DART_ARRAY = 6 };
 
 // --- The layer ---
 
-typedef enum { JOB_OPEN, JOB_CLOSE, JOB_LIST, JOB_LOSE, JOB_QUIT } job_type;
+typedef enum {
+  JOB_OPEN,
+  JOB_CLOSE,
+  JOB_LIST,
+  JOB_LOSE,
+  JOB_STALL,
+  JOB_QUIT
+} job_type;
 
 typedef struct job {
   struct job* next;
   job_type type;
   int32_t kind;
   int64_t request;
+  int32_t milliseconds;
   char id[MPX_SOUND_ID_SIZE];
 } job;
 
@@ -425,6 +433,9 @@ static int run_job(mpx_sound_layer* layer, const job* next) {
     case JOB_LOSE:
       // Stopped behind the layer's back: the same notice as a real loss.
       return device->is_open && ma_device_stop(&device->device) == MA_SUCCESS;
+    case JOB_STALL:
+      ma_sleep((ma_uint32)next->milliseconds);
+      return 1;
     case JOB_QUIT:
       break;
   }
@@ -569,6 +580,12 @@ int64_t mpx_sound_device_lose(mpx_sound_layer* layer, int32_t kind) {
   return ask(layer, new_job(JOB_LOSE, kind), 0);
 }
 
+int64_t mpx_sound_layer_stall(mpx_sound_layer* layer, int32_t milliseconds) {
+  job* next = new_job(JOB_STALL, 0);
+  if (next != NULL) next->milliseconds = milliseconds;
+  return ask(layer, next, 0);
+}
+
 int32_t mpx_sound_device_at(mpx_sound_layer* layer, int32_t kind, int32_t index,
                             char* id, char* name) {
   int32_t result = -1;
@@ -689,24 +706,28 @@ int32_t mpx_sound_input_read(mpx_sound_layer* layer, float* out,
 
 #define READ_FRAMES 4800
 
-int64_t mpx_sound_file_read(const uint8_t* file, int64_t size, int64_t longest,
-                            float** samples, int32_t* channels) {
-  if (file == NULL || size <= 0 || longest <= 0) return -1;
-  ma_decoder decoder;
+// Opens `file` for samples of the layer's kind, of two channels at the most.
+static int open_decoder(const uint8_t* file, int64_t size, ma_uint32 seek_points,
+                        ma_decoder* decoder) {
+  if (file == NULL || size <= 0) return 0;
   ma_decoder_config config =
       ma_decoder_config_init(ma_format_f32, 0, MPX_SOUND_RATE);
-  if (ma_decoder_init_memory(file, (size_t)size, &config, &decoder) !=
+  config.seekPointCount = seek_points;
+  if (ma_decoder_init_memory(file, (size_t)size, &config, decoder) !=
       MA_SUCCESS) {
-    return -1;
+    return 0;
   }
-  if (decoder.outputChannels > CHANNELS) {
-    ma_decoder_uninit(&decoder);
-    config.channels = CHANNELS;
-    if (ma_decoder_init_memory(file, (size_t)size, &config, &decoder) !=
-        MA_SUCCESS) {
-      return -1;
-    }
-  }
+  if (decoder->outputChannels <= CHANNELS) return 1;
+  ma_decoder_uninit(decoder);
+  config.channels = CHANNELS;
+  return ma_decoder_init_memory(file, (size_t)size, &config, decoder) ==
+         MA_SUCCESS;
+}
+
+int64_t mpx_sound_file_read(const uint8_t* file, int64_t size, int64_t longest,
+                            float** samples, int32_t* channels) {
+  ma_decoder decoder;
+  if (longest <= 0 || !open_decoder(file, size, 0, &decoder)) return -1;
   const size_t frame = decoder.outputChannels * sizeof(float);
   float* data = NULL;
   int64_t room = 0;
@@ -739,6 +760,69 @@ int64_t mpx_sound_file_read(const uint8_t* file, int64_t size, int64_t longest,
 }
 
 void mpx_sound_samples_free(float* samples) { free(samples); }
+
+// Points an MP3 is sought from: every few seconds of a song.
+#define SEEK_POINTS 128
+
+struct mpx_sound_file {
+  ma_decoder decoder;
+  int64_t position;
+  int64_t length;
+  uint8_t bytes[];
+};
+
+mpx_sound_file* mpx_sound_file_open(const uint8_t* file, int64_t size,
+                                    int32_t* channels, int64_t* length) {
+  if (file == NULL || size <= 0) return NULL;
+  mpx_sound_file* self =
+      (mpx_sound_file*)malloc(sizeof(mpx_sound_file) + (size_t)size);
+  if (self == NULL) return NULL;
+  memcpy(self->bytes, file, (size_t)size);
+  if (!open_decoder(self->bytes, size, SEEK_POINTS, &self->decoder)) {
+    free(self);
+    return NULL;
+  }
+  ma_uint64 frames = 0;
+  ma_decoder_get_length_in_pcm_frames(&self->decoder, &frames);
+  self->position = 0;
+  self->length = *length = (int64_t)frames;
+  *channels = (int32_t)self->decoder.outputChannels;
+  return self;
+}
+
+int64_t mpx_sound_file_next(void* file, float* samples, int64_t count) {
+  mpx_sound_file* self = (mpx_sound_file*)file;
+  const int64_t left = self->length - self->position;
+  if (count > left) count = left;
+  int64_t done = 0;
+  while (done < count) {
+    ma_uint64 got = 0;
+    ma_decoder_read_pcm_frames(&self->decoder,
+                               samples + done * self->decoder.outputChannels,
+                               (ma_uint64)(count - done), &got);
+    if (got == 0) break;
+    done += (int64_t)got;
+  }
+  self->position += done;
+  return done;
+}
+
+int32_t mpx_sound_file_seek(void* file, int64_t position) {
+  mpx_sound_file* self = (mpx_sound_file*)file;
+  // Nothing is read from the end on, wherever the decoder stands.
+  if (position < self->length &&
+      ma_decoder_seek_to_pcm_frame(&self->decoder, (ma_uint64)position) !=
+          MA_SUCCESS) {
+    return -1;
+  }
+  self->position = position;
+  return 0;
+}
+
+void mpx_sound_file_close(void* file) {
+  ma_decoder_uninit(&((mpx_sound_file*)file)->decoder);
+  free(file);
+}
 
 void mpx_sound_layer_mix(mpx_sound_layer* layer, float* out, int32_t frames) {
   memset(out, 0, (size_t)frames * CHANNELS * sizeof(float));

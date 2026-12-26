@@ -7,7 +7,7 @@ import 'package:mpx_player/src/pcm/pcm_player.dart';
 
 /// Files that are nothing but their samples, 32-bit floats of one channel. One
 /// on its way opens as an Ogg file does: with its first bytes and its last.
-final class BareFiles implements NativeSoundFiles {
+final class BareFiles implements NativeSoundStreams {
   const BareFiles();
 
   @override

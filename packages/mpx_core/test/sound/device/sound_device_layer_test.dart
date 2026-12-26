@@ -217,4 +217,56 @@ void main() {
     expect(value('MPX_SOUND_ID_SIZE'), 520);
     expect(value('MPX_SOUND_RATE'), SoundDeviceLayer.sampleRate);
   });
+
+  group('a device that hangs', () {
+    late SoundDeviceLayer$VM layer;
+    setUp(() {
+      layer =
+          SoundDeviceLayer.open(
+                isSilent: true,
+                closesAfter: _closesAfter,
+                limit: const Duration(milliseconds: 200),
+              )!
+              as SoundDeviceLayer$VM;
+      addTearDown(layer.dispose);
+    });
+
+    test('opens no output, and what sounds ends unheard', () async {
+      layer.stall(const Duration(milliseconds: 900));
+      final source = layer.play(Float32List(SoundDeviceLayer.sampleRate));
+      final waited = Stopwatch()..start();
+      expect(await layer.holdOutput(null), isFalse);
+      expect(await source.ended, isFalse);
+      expect(waited.elapsedMilliseconds, inInclusiveRange(150, 700));
+      expect(layer.isOutputOpen, isFalse);
+    });
+
+    test('is closed again when it opens after all, for nobody', () async {
+      layer.stall(const Duration(milliseconds: 400));
+      expect(await layer.holdOutput(null), isFalse);
+      layer.releaseOutput();
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      // One that is still open has something to lose.
+      expect(await layer.lose(SoundDeviceKind.output), isFalse);
+    });
+
+    test('records nothing, and lets the next recording be', () async {
+      layer.stall(const Duration(milliseconds: 400));
+      expect(await layer.record(), isNull);
+      // It waits for the one that hangs, less than its limit by now.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final recording = await layer.record();
+      expect(recording, isNotNull);
+      expect(await recording!.blocks.first, isNotEmpty);
+      await recording.stop();
+    });
+
+    test('does not close the output opened after it', () async {
+      layer.stall(const Duration(milliseconds: 300));
+      expect(await layer.holdOutput(null), isFalse);
+      expect(await layer.holdOutput(null), isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(await layer.lose(SoundDeviceKind.output), isTrue);
+    });
+  });
 }

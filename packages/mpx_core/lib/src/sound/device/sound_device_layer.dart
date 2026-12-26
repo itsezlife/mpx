@@ -29,13 +29,16 @@ abstract interface class SoundDeviceLayer {
   /// and the web, and on a Mac unless its build asks for one.
   ///
   /// The devices of a [isSilent] layer take the time of real ones and are
-  /// heard by nobody; it is for tests.
+  /// heard by nobody; it is for tests. A device that takes longer than [limit]
+  /// to open counts as one that cannot be opened: some hang for good.
   static SoundDeviceLayer? open({
     bool isSilent = false,
     Duration closesAfter = defaultClosesAfter,
+    Duration limit = defaultLimit,
   }) => environment_specific.$openSoundDeviceLayer(
     isSilent: isSilent,
     closesAfter: closesAfter,
+    limit: limit,
   );
 
   /// The values a second of one channel, in and out.
@@ -43,6 +46,9 @@ abstract interface class SoundDeviceLayer {
 
   /// How long the output stays open without a sound unless told otherwise.
   static const Duration defaultClosesAfter = Duration(milliseconds: 500);
+
+  /// How long a device may take to open unless told otherwise.
+  static const Duration defaultLimit = Duration(seconds: 3);
 
   /// How long the output stays open without a sound.
   Duration get closesAfter;

@@ -235,14 +235,17 @@ final class _PcmPlayerEngine implements PlayerEngine {
       final source = _choose(sources);
       if (source == null) return _fail('No source of $key plays here');
       final NativeSoundFile file;
-      if (_backend._stream case final open?
-          when source.kind != PlayerSourceKind.local) {
+      final files = _backend._files;
+      if ((_backend._stream, files) case (
+        final open?,
+        final NativeSoundStreams files,
+      ) when source.kind != PlayerSourceKind.local) {
         stream = await open(source.request, _cancel);
-        file = await stream.openFile(_backend._files);
+        file = await stream.openFile(files);
       } else {
         final bytes = await _backend._read(source, _cancel);
         if (_isDisposed) return;
-        file = _backend._files.openNative(bytes);
+        file = files.openNative(bytes);
       }
       player = PcmPlayer.open(file, output: _backend._output);
       final sound = await PcmSoundOutput.of(player, host: _backend._host);

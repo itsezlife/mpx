@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define MPX_SOUND_ABI_VERSION 2
+#define MPX_SOUND_ABI_VERSION 3
 #define MPX_SOUND_RATE 48000
 
 // The most sources that sound at once.
@@ -95,6 +95,11 @@ MPX_SOUND_EXPORT int64_t mpx_sound_devices_list(mpx_sound_layer* layer);
 MPX_SOUND_EXPORT int64_t mpx_sound_device_lose(mpx_sound_layer* layer,
                                                int32_t kind);
 
+// Keeps the layer's thread busy for `milliseconds`, as a device that hangs; for
+// tests. It is answered then.
+MPX_SOUND_EXPORT int64_t mpx_sound_layer_stall(mpx_sound_layer* layer,
+                                               int32_t milliseconds);
+
 // Device `index` of `kind` in the last list: writes its id and name and
 // returns 1 for the system's default one, 0 for another, -1 past the end.
 MPX_SOUND_EXPORT int32_t mpx_sound_device_at(mpx_sound_layer* layer,
@@ -144,6 +149,21 @@ MPX_SOUND_EXPORT int64_t mpx_sound_file_read(const uint8_t* file, int64_t size,
                                              int64_t longest, float** samples,
                                              int32_t* channels);
 MPX_SOUND_EXPORT void mpx_sound_samples_free(float* samples);
+
+typedef struct mpx_sound_file mpx_sound_file;
+
+// Opens a copy of such a file to be read bit by bit, at its start, as
+// NativeSoundFile (lib/src/audio/native_sound_file.dart) describes: a `count`
+// and a `position` count frames. Null when it cannot be read or there is no
+// memory. Sets its `channels`, 1 or 2, and its `length`. Needs no layer.
+MPX_SOUND_EXPORT mpx_sound_file* mpx_sound_file_open(const uint8_t* file,
+                                                     int64_t size,
+                                                     int32_t* channels,
+                                                     int64_t* length);
+MPX_SOUND_EXPORT int64_t mpx_sound_file_next(void* file, float* samples,
+                                             int64_t count);
+MPX_SOUND_EXPORT int32_t mpx_sound_file_seek(void* file, int64_t position);
+MPX_SOUND_EXPORT void mpx_sound_file_close(void* file);
 
 #ifdef __cplusplus
 }

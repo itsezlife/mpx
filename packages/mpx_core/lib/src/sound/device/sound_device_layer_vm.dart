@@ -15,6 +15,7 @@ import 'package:mpx_core/src/sound/device/sound_device_layer.dart';
 SoundDeviceLayer? $openSoundDeviceLayer({
   required bool isSilent,
   required Duration closesAfter,
+  required Duration limit,
 }) {
   // The compiler knows the answer for its target, so that a phone's app leaves
   // all of this out.
@@ -29,14 +30,18 @@ SoundDeviceLayer? $openSoundDeviceLayer({
   return SoundDeviceLayer$VM.create(
     isSilent: isSilent,
     closesAfter: closesAfter,
+    limit: limit,
   );
 }
 
 /// The layer of `native/device`: the devices, the mixing and the thread that
 /// opens them are there; when a device is open is decided here.
 final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
-  SoundDeviceLayer$VM._(this.closesAfter, {required bool opensOutput})
-    : _opensOutput = opensOutput;
+  SoundDeviceLayer$VM._(
+    this.closesAfter,
+    this.limit, {
+    required bool opensOutput,
+  }) : _opensOutput = opensOutput;
 
   /// Creates a layer, or answers null when there is no memory for one.
   ///
@@ -44,9 +49,14 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
   static SoundDeviceLayer$VM? create({
     required bool isSilent,
     required Duration closesAfter,
+    Duration limit = SoundDeviceLayer.defaultLimit,
     @visibleForTesting bool opensOutput = true,
   }) {
-    final layer = SoundDeviceLayer$VM._(closesAfter, opensOutput: opensOutput);
+    final layer = SoundDeviceLayer$VM._(
+      closesAfter,
+      limit,
+      opensOutput: opensOutput,
+    );
     final port = RawReceivePort(layer._onEvent, 'mpx_core sound device layer');
     final handle = soundLayerCreate(
       isSilent ? 1 : 0,
@@ -77,6 +87,9 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
 
   @override
   final Duration closesAfter;
+
+  /// How long a device may take to open.
+  final Duration limit;
 
   final bool _opensOutput;
   late final RawReceivePort _port;
@@ -121,8 +134,25 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
     final text = id == null
         ? nullptr
         : id.toNativeUtf8(allocator: arena).cast<Char>();
-    return _ask(soundDeviceOpen(_handle, kind, text));
+    final request = _lastOpening[kind] = soundDeviceOpen(_handle, kind, text);
+    final answer = _ask(request);
+    return answer.timeout(
+      limit,
+      onTimeout: () {
+        // It may open after all, for nobody by then. Another opening closes it
+        // by itself, and is not to be closed for it.
+        answer.then((number) {
+          if (number == 0 || _isDisposed) return;
+          if (_lastOpening[kind] != request) return;
+          unawaited(_ask(soundDeviceClose(_handle, kind)));
+        }).ignore();
+        return 0;
+      },
+    );
   });
+
+  /// The last request to open a device of each kind.
+  final List<int> _lastOpening = [0, 0];
 
   @override
   Future<List<SoundDevice>> devices(SoundDeviceKind kind) async {
@@ -321,16 +351,19 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
     return recording;
   }
 
-  /// Makes a device stop as if it were unplugged.
+  /// Keeps the devices from doing anything for [time], as one that hangs.
   @visibleForTesting
-  Future<void> lose(SoundDeviceKind kind) async {
-    if (_isDisposed) return;
-    await _ask(
-      soundDeviceLose(
-        _handle,
-        kind == SoundDeviceKind.output ? _output : _input,
-      ),
+  void stall(Duration time) => soundLayerStall(_handle, time.inMilliseconds);
+
+  /// Makes a device stop as if it were unplugged; false where none is open.
+  @visibleForTesting
+  Future<bool> lose(SoundDeviceKind kind) async {
+    if (_isDisposed) return false;
+    final request = soundDeviceLose(
+      _handle,
+      kind == SoundDeviceKind.output ? _output : _input,
     );
+    return await _ask(request) != 0;
   }
 
   /// Mixes [frames] stereo frames, as an open output does.

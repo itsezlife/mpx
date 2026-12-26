@@ -130,6 +130,7 @@ import 'sound/apple/apple_sound_hands_test.dart' as apple_sound_hands_test;
 import 'sound/apple/apple_sound_setup_test.dart' as apple_sound_setup_test;
 import 'sound/device/desktop_sound_hands_test.dart' as desktop_sound_hands_test;
 import 'sound/device/device_layer_hook_test.dart' as device_layer_hook_test;
+import 'sound/device/plain_sound_files_test.dart' as plain_sound_files_test;
 import 'sound/device/sound_device_layer_test.dart' as sound_device_layer_test;
 import 'sound/sound_arbiter_test.dart' as sound_arbiter_test;
 import 'sound/sound_arbitration_table_test.dart'
@@ -301,6 +302,7 @@ void main() {
   group('apple_sound_setup_test', apple_sound_setup_test.main);
   group('desktop_sound_hands_test', desktop_sound_hands_test.main);
   group('device_layer_hook_test', device_layer_hook_test.main);
+  group('plain_sound_files_test', plain_sound_files_test.main);
   group('sound_device_layer_test', sound_device_layer_test.main);
   group('sound_arbiter_test', sound_arbiter_test.main);
   group('sound_contracts_test', sound_contracts_test.main);

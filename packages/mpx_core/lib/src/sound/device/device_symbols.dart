@@ -22,7 +22,7 @@ typedef SoundReadNative =
     Int32 Function(Pointer<Void> user, Pointer<Float> out, Int32 frames);
 
 /// `MPX_SOUND_ABI_VERSION`: what these bindings are written for.
-const int soundAbiVersion = 2;
+const int soundAbiVersion = 3;
 
 /// `MPX_SOUND_ID_SIZE`.
 const int soundIdSize = 520;
@@ -67,6 +67,11 @@ external int soundDeviceOpen(
   int kind,
   Pointer<Char> id,
 );
+
+@Native<Int64 Function(Pointer<SoundLayerHandle>, Int32)>(
+  symbol: 'mpx_sound_layer_stall',
+)
+external int soundLayerStall(Pointer<SoundLayerHandle> layer, int milliseconds);
 
 @Native<Int64 Function(Pointer<SoundLayerHandle>, Int32)>(
   symbol: 'mpx_sound_device_close',
@@ -179,3 +184,28 @@ external int soundFileRead(
 
 @Native<Void Function(Pointer<Float>)>(symbol: 'mpx_sound_samples_free')
 external void soundSamplesFree(Pointer<Float> samples);
+
+@Native<
+  Pointer<Void> Function(Pointer<Uint8>, Int64, Pointer<Int32>, Pointer<Int64>)
+>(symbol: 'mpx_sound_file_open')
+external Pointer<Void> soundFileOpen(
+  Pointer<Uint8> file,
+  int size,
+  Pointer<Int32> channels,
+  Pointer<Int64> length,
+);
+
+@Native<Int64 Function(Pointer<Void>, Pointer<Float>, Int64)>(
+  symbol: 'mpx_sound_file_next',
+)
+external int soundFileNext(
+  Pointer<Void> file,
+  Pointer<Float> samples,
+  int count,
+);
+
+@Native<Int32 Function(Pointer<Void>, Int64)>(symbol: 'mpx_sound_file_seek')
+external int soundFileSeek(Pointer<Void> file, int position);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'mpx_sound_file_close')
+external void soundFileClose(Pointer<Void> file);

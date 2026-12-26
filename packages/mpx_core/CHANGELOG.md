@@ -6,8 +6,11 @@
 - `SoundAnswer.refused`: a holder whose player the platform does not let sound. Its
   claim ends as `SoundRefusal.activationFailed`.
 - `NativeSoundFiles`: a codec opens a sound file for native code to read, without
-  Dart in between. `openStreamed` opens one whose bytes are still on their way
-  (`NativeSoundBytes`): where some are missing it says so instead of waiting.
+  Dart in between. `NativeSoundStreams` also opens one whose bytes are still on
+  their way (`NativeSoundBytes`): where some are missing it says so instead of
+  waiting.
+- `PlainSoundFiles`: WAV, MP3 and FLAC files for native code to read, where the
+  sound device layer is.
 - `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records
   files a `SoundClaim`, does what the `SoundVerdict` says and disposes its
   handle. `PolicySoundArbiter` follows a replaceable `SoundPolicy` and works
@@ -26,6 +29,8 @@
   that mixes everything the app plays, a choice of output and input device, and
   go on in the default device when theirs is unplugged. Not heard yet. macOS
   gets the layer with the user define `sound_device_layer: true`.
+  A device that hangs while it opens counts as none after three seconds
+  (`SoundDeviceLayer.open(limit:)`).
   `SoundDeviceLayer.decode` reads a whole WAV, MP3 or FLAC file into samples.
   `FakeSoundDeviceLayer` and `SoundDeviceLayerContract` in `testing.dart`.
 - `AppleSoundHands`: iOS and macOS. On iOS they own the app's audio session
