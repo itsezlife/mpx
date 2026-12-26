@@ -263,7 +263,7 @@ the platform's surface: the Media3 session, Now Playing, SMTC, MPRIS, the
 Media Session API. Commands come back as the same commands a view sends.
 Which kinds publish, which commands exist and what keeps playing in the
 background are policy values per platform with capability flags (V-34,
-V-35; Windows has no seek). A pause from outside is mirrored into the
+V-35; the preset of Windows has no seek). A pause from outside is mirrored into the
 slot's wish.
 
 #### Built as
@@ -287,6 +287,8 @@ Windows, Linux and the web. The tables are `test/now_playing/`.
 | iOS and macOS | `AppleNowPlayingSurface`; see below |
 | Android | `AndroidNowPlayingSurface`; see below. Both share one channel and one Dart side, `ChannelNowPlayingSurface`, which is not public |
 | The web | `WebNowPlayingSurface`, over the page's media session; see below |
+| Windows | `WindowsNowPlayingSurface`, over the system media transport controls; see below |
+| Linux | `LinuxNowPlayingSurface`, over MPRIS on the session bus; see below |
 | The system's own doing | An engine that is paused or played by nobody here (a media key the page has no handler for, a player that stops with the app in the background) moves the slot as its user would: a pause makes the claim silent; a play is stood first and sounds only on a verdict |
 | Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
 
@@ -372,6 +374,50 @@ asleep could not play on after a call.
 Checked in headless Chrome by reading the session back and calling the handlers
 the page registered. Not checked: the controls as a person sees them, a real
 media key, Safari and Firefox.
+
+#### On Windows
+
+| Point | Built |
+| --- | --- |
+| The native side | C++ over the system's own headers, `native/now_playing/windows`, compiled by the build hook; no plugin class |
+| Its thread | An entry has a thread of its own with a message loop and a window nobody sees, to which the system ties the controls. The app's threads never wait for the system, and it needs no window of the app's |
+| The entry | Title, performer, album, picture, playing or paused, length, position, speed, repeat, shuffle. Loading is told as paused; hidden is closed, cleared and disabled |
+| Commands | Play, pause, stop, previous, next are buttons with a flag. Position, repeat, shuffle and speed have none: the system offers each while somebody listens for it, so the listener comes and goes with the control. They are posted to a Dart port, so a press after a hot restart reaches nobody and breaks nothing |
+| Seek | The system has it (below). The preset leaves it off, a policy that lists it turns it on |
+| Open | A click on the entry activates the hidden window; that is told as `open`. The host brings its own window to the front |
+| The picture | Bytes and files as a stream, an address by the system itself |
+| Awake | A power request for the app (execution) and one for the screen (display) |
+| Not offered | Volume and a skip by an amount: the system has no such command. Its fast forward and rewind are not a skip |
+| Several | Each surface has its own window and its own entry. After a hot restart the one of before is closed by a finalizer; not checked |
+
+**H-48, whether "no seek" is a limit of Windows: it is not one of its API.** The
+desktop reference leaves its setters for position and rate empty. In CI another
+process reads our length, position and speed back from the system, sees a seek
+offered exactly while a state offers it, and a position it asks for arrives. What
+the panel of a Windows desktop draws of it is not seen.
+
+#### On Linux
+
+| Point | Built |
+| --- | --- |
+| The bus client | The `dbus` package (MPL-2.0), in pure Dart: no native code, no thread. The bounds reach over 0.7 and 0.8, since other plugins are on either |
+| The entry | One object with the two interfaces of a media player, on the bus while something is shown. Hidden, the name is given back: a paused player that is hidden is no player |
+| Its name | The Flatpak's or the Snap's id, which may take no other; else the host's; else the executable's. A second process has its process id behind it |
+| Changes | Told by name, once per state, only those that differ; repeat and shuffle are not there at all while not offered, as the specification has it. A position is told when it differs by more than 100 ms from what a client counts on by itself |
+| Commands | All of the seam. A position of an item that has gone, or outside of it, does nothing. "Quit" is `stop`. A rate of 0 is a pause. An amount to skip by is a seek where only seek is offered |
+| Raise | Not under Wayland, where an app cannot bring itself to the front, unless the host says it can |
+| The picture | An address. One in memory is a file in the user's runtime directory for as long as it is shown. The reference puts the picture itself into the address; not every desktop reads that, and it makes a message as large as the picture, which the client does not write in parts |
+| Awake | The desktop portal's inhibition, `suspend` for the app and `idle` for the screen, asked for beside the entry since a portal may take long to answer. For the screen the screen saver service where there is no portal; the reference resets the X server's timer there |
+| Several | Each has its own connection and name. After a hot restart the one of before goes with its connection; not checked |
+| No bus | Nothing is shown and nothing fails |
+
+Both are **tested in CI and never seen by a person; no app was built.** Linux: the
+contract and more over a real `dbus-daemon` of its own (`dbus-run-session`), read
+and called by another client, and by `playerctl`; the portal and the screen saver
+are the test's own. Not checked: a desktop's panel, a media key, a real portal,
+inside a Flatpak or a Snap. Windows: another process reads the system's list of
+media sessions and its power requests, and presses through that list. Not
+checked: the panel as drawn, a media key, a click on the entry.
 
 ### After the sound service was lost
 
