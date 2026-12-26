@@ -23,6 +23,7 @@ dependencies:
     path: ..
 
 dev_dependencies:
+  ffi: ^2.1.0
   flutter_test:
     sdk: flutter
   integration_test:
@@ -33,6 +34,9 @@ dev_dependencies:
     path: ../../mpx_capture
   mpx_library:
     path: ../../mpx_library
+  # The codec the PCM path reads a voice with (integration_test/pcm_path.dart).
+  mpx_opus:
+    path: ../../mpx_opus
   # The player-backed video surface, checked on the platform's own player
   # (integration_test/video_surface_test.dart).
   mpx_ui:
@@ -70,6 +74,8 @@ flutter:
     # sources. Also in mpx_capture's example.
     - assets/late_empty_edit.mp4
     - assets/late_no_edit_list.mp4
+    # 5 s of a drawn sound as an Ogg/Opus voice; mpx_opus' own golden file.
+    - assets/take.ogg
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

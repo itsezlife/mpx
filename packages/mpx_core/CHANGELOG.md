@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `NativeSoundFiles`: a codec opens a sound file for native code to read, without
+  Dart in between.
 - `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records
   files a `SoundClaim`, does what the `SoundVerdict` says and disposes its
   handle. `PolicySoundArbiter` follows a replaceable `SoundPolicy` and works
