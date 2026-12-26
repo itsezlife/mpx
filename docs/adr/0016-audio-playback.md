@@ -301,10 +301,33 @@ CarPlay, playback under a locked screen; nor the media keys of a Mac.
 | The look | `AndroidNowPlayingLook`: icon, buttons and their order, words, channel, how long it stays |
 | Players of the pool | No longer attach themselves to the service: only the publisher feeds it |
 
+Checked there: a pause of the system's media session service pauses the slot and
+its player; out of sight a kind of `SharedPlayerPolicy.inBackground` plays on, and
+one that is not is paused by its backend and its slot with it.
+
 Checked on one phone with Android 16 through a controller of the session and the
 app's own notification. Not checked: the entry and the lock screen as drawn, a
 headset's and Bluetooth buttons, minutes with the screen off, a tap on the entry
 from out of sight, other makers' phones, older versions.
+
+##### The library of a car
+
+| Point | Built |
+| --- | --- |
+| One session | The same as the notification's, as a library session; the service is a `MediaLibraryService`. A second session for the car would never hear what plays |
+| The host's part | `PlaybackLibrarySource`: folders by path. A folder of items is a `PlaybackQueueSource`, so what is listed is also what plays on; titles come from the publisher's lookup. No folder is known to the player |
+| Pages | A car asks by number, a queue source by item: the last item of each page is kept. Who knows no pages gets the first 100 |
+| Names | A folder's is its path, so it opens again after the app was closed; an item's has its owner too, and is good until the source changes |
+| Start | An item chosen is played by Dart through `onPlay`; the session's own playlist stays the one entry |
+| Who may look | The service is open to every app: the host's list of packages (a car's and the assistant's by default), the app itself, and those the system trusts with all media. A package name is all that is checked of the listed ones, not its signature |
+| Locked | The source answers with no folders and notifies; what was given before does not play any more |
+| Covers | 128 pixels, inside the answer; an address is left to the car |
+| Before the app has opened | A question waits 10 s for a surface. The library lives in the app's Flutter engine: with the app not running a car finds an empty one, unless the host starts an engine by itself |
+| Not here | Search, by voice too, and playing on what was last played without the app |
+
+Checked through the system's media browser and the library's own, inside the
+example. Android Auto itself was not run, neither in a car nor on its desktop
+unit.
 
 A pause that comes back by itself keeps the app awake on every platform: an app
 asleep could not play on after a call.

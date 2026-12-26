@@ -21,7 +21,8 @@ import io.flutter.plugin.common.PluginRegistry
 internal class NowPlayingChannel(context: Context, messenger: BinaryMessenger) :
     MethodChannel.MethodCallHandler, PluginRegistry.NewIntentListener {
     /** One surface of this engine. */
-    private inner class Surface(val id: Int) : NowPlayingOwner {
+    private inner class Surface(val id: Int, override val browsers: Set<String>?) :
+        NowPlayingOwner {
         override fun send(command: String, value: Any?): ListenableFuture<*> {
             val done = SettableFuture.create<Unit>()
             val answer =
@@ -40,6 +41,28 @@ internal class NowPlayingChannel(context: Context, messenger: BinaryMessenger) :
             // The session shows nothing new while it waits: a busy Dart must not
             // hold it for good.
             main.postDelayed({ done.set(Unit) }, PATIENCE_MS)
+            return done
+        }
+
+        override fun ask(method: String, arguments: Map<String, Any?>): ListenableFuture<Any?> {
+            val done = SettableFuture.create<Any?>()
+            channel.invokeMethod(
+                method,
+                arguments + ("surface" to id),
+                object : MethodChannel.Result {
+                    override fun success(result: Any?) = Unit.also { done.set(result) }
+
+                    override fun error(code: String, message: String?, details: Any?) =
+                        Unit.also { done.setException(IllegalStateException(message)) }
+
+                    override fun notImplemented() = error("", "the surface is over", null)
+                },
+            )
+            // A source may ask a server.
+            main.postDelayed(
+                { done.setException(IllegalStateException("no answer")) },
+                LIBRARY_PATIENCE_MS,
+            )
             return done
         }
     }
@@ -65,12 +88,13 @@ internal class NowPlayingChannel(context: Context, messenger: BinaryMessenger) :
         val id = call.argument<Int>("surface")!!
         when (call.method) {
             "open" -> {
-                val next = Surface(id)
+                val next = Surface(id, call.argument<List<String>>("browsers")?.toSet())
                 surface = next
                 keepScreenOn(false)
                 entry.open(next, NowPlayingLook.of(call.arguments as Map<*, *>))
             }
             "show" -> surface?.takeIf { it.id == id && entry.isOf(it) }?.let { show(call) }
+            "changed" -> if (surface?.let(entry::isOf) == true) entry.libraryChanged()
             "close" -> if (surface?.id == id) end()
             else -> return result.notImplemented()
         }
@@ -127,5 +151,6 @@ internal class NowPlayingChannel(context: Context, messenger: BinaryMessenger) :
 
     private companion object {
         const val PATIENCE_MS = 2000L
+        const val LIBRARY_PATIENCE_MS = 20_000L
     }
 }

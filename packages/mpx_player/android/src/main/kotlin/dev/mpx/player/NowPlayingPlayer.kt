@@ -8,6 +8,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
 /**
@@ -21,6 +22,9 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
     private var shown: NowPlayingShown? = null
     private var artwork: ByteArray? = null
     private var position = PositionSupplier.ZERO
+
+    /** Whether an item of a library may be started, also while nothing is shown. */
+    var canStart = false
 
     fun show(shown: NowPlayingShown?, artwork: ByteArray?) {
         // A cover that comes late does not move it.
@@ -38,7 +42,7 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
     }
 
     override fun getState(): State {
-        val shown = shown ?: return State.Builder().setAvailableCommands(READING).build()
+        val shown = shown ?: return State.Builder().setAvailableCommands(commandsOf(emptySet())).build()
         val state =
             State.Builder()
                 .setAvailableCommands(commandsOf(shown.controls))
@@ -81,6 +85,7 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
 
     private fun commandsOf(controls: Set<String>): Player.Commands {
         val commands = READING.buildUpon()
+        if (canStart) commands.addAll(COMMAND_SET_MEDIA_ITEM, COMMAND_PREPARE)
         for (control in controls) {
             when (control) {
                 "playPause" -> commands.add(COMMAND_PLAY_PAUSE)
@@ -98,6 +103,16 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
     }
 
     // --- Commands of a controller ------------------------------------------
+
+    // The session asked Dart for the item before (MpxNowPlaying): its state is
+    // here already.
+    override fun handleSetMediaItems(
+        mediaItems: MutableList<MediaItem>,
+        startIndex: Int,
+        startPositionMs: Long,
+    ): ListenableFuture<*> = Futures.immediateVoidFuture()
+
+    override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean) =
         send(if (playWhenReady) "play" else "pause", null)

@@ -2,8 +2,8 @@ package dev.mpx.player
 
 import android.content.Intent
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 
 /**
  * Keeps the app running while it plays out of its user's sight, and shows the
@@ -27,12 +27,16 @@ import androidx.media3.session.MediaSessionService
  *   </intent-filter>
  * </service>
  * ```
+ *
+ * An app that gives its surface a `PlaybackLibrary` names two more actions there,
+ * `androidx.media3.session.MediaLibraryService` and
+ * `android.media.browse.MediaBrowserService`.
  */
 @UnstableApi
-class MpxPlaybackService : MediaSessionService() {
+class MpxPlaybackService : MediaLibraryService() {
     private val entry by lazy { MpxNowPlaying.of(this) }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession =
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession =
         entry.session
 
     // Started by the app or, with a media button, by the system. Without the app

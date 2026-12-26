@@ -39,7 +39,7 @@ internal class NowPlayingCovers(private val context: Context, private val onArri
         if (source == null) return
         val mine = asked
         reading.execute {
-            val read = read(source)
+            val read = read(context, source, SIDE)
             main.post {
                 if (mine != asked || read == null) return@post
                 cover = read
@@ -48,51 +48,54 @@ internal class NowPlayingCovers(private val context: Context, private val onArri
         }
     }
 
-    // A picture that cannot be read is none: the system has a stand-in.
-    private fun read(source: Map<*, *>): NowPlayingCover? =
-        try {
-            val file = bytesOf(source)
-            decode(file)?.let { picture ->
-                val encoded = ByteArrayOutputStream()
-                picture.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)
-                NowPlayingCover(picture, encoded.toByteArray())
+    companion object {
+        private const val TAG = "mpx_now_playing"
+        private const val SIDE = 640
+        private const val QUALITY = 90
+
+        /**
+         * The cover [source] names, no larger than [side]; not on the main thread. One
+         * that cannot be read is none: the system has a stand-in.
+         */
+        fun read(context: Context, source: Map<*, *>, side: Int): NowPlayingCover? =
+            try {
+                val file = bytesOf(context, source)
+                decode(file, side)?.let { picture ->
+                    val encoded = ByteArrayOutputStream()
+                    picture.compress(Bitmap.CompressFormat.JPEG, QUALITY, encoded)
+                    NowPlayingCover(picture, encoded.toByteArray())
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "a cover could not be read", error)
+                null
             }
-        } catch (error: Exception) {
-            Log.w(TAG, "a cover could not be read", error)
-            null
+
+        private fun bytesOf(context: Context, source: Map<*, *>): ByteArray {
+            (source["bytes"] as ByteArray?)?.let { return it }
+            (source["path"] as String?)?.let { return File(it).readBytes() }
+            val data = DefaultDataSource.Factory(context).createDataSource()
+            try {
+                data.open(DataSpec(Uri.parse(source["uri"] as String)))
+                return DataSourceUtil.readToEnd(data)
+            } finally {
+                data.close()
+            }
         }
 
-    private fun bytesOf(source: Map<*, *>): ByteArray {
-        (source["bytes"] as ByteArray?)?.let { return it }
-        (source["path"] as String?)?.let { return File(it).readBytes() }
-        val data = DefaultDataSource.Factory(context).createDataSource()
-        try {
-            data.open(DataSpec(Uri.parse(source["uri"] as String)))
-            return DataSourceUtil.readToEnd(data)
-        } finally {
-            data.close()
+        private fun decode(file: ByteArray, side: Int): Bitmap? {
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(file, 0, file.size, size)
+            val largest = maxOf(size.outWidth, size.outHeight)
+            val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, largest / side) }
+            val picture = BitmapFactory.decodeByteArray(file, 0, file.size, options) ?: return null
+            val scale = side.toFloat() / maxOf(picture.width, picture.height)
+            if (scale >= 1) return picture
+            return Bitmap.createScaledBitmap(
+                picture,
+                maxOf(1, (picture.width * scale).toInt()),
+                maxOf(1, (picture.height * scale).toInt()),
+                /* filter= */ true,
+            )
         }
-    }
-
-    private fun decode(file: ByteArray): Bitmap? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(file, 0, file.size, size)
-        val side = maxOf(size.outWidth, size.outHeight)
-        val options = BitmapFactory.Options().apply { inSampleSize = maxOf(1, side / SIDE) }
-        val picture = BitmapFactory.decodeByteArray(file, 0, file.size, options) ?: return null
-        val scale = SIDE.toFloat() / maxOf(picture.width, picture.height)
-        if (scale >= 1) return picture
-        return Bitmap.createScaledBitmap(
-            picture,
-            maxOf(1, (picture.width * scale).toInt()),
-            maxOf(1, (picture.height * scale).toInt()),
-            /* filter= */ true,
-        )
-    }
-
-    private companion object {
-        const val TAG = "mpx_now_playing"
-        const val SIDE = 640
-        const val QUALITY = 90
     }
 }

@@ -124,6 +124,10 @@ and service and presses the entry's buttons.
 ```shell
 # Installs the example and removes it, with its data, when it is done.
 flutter test integration_test/now_playing_android_test.dart -d <phone>
+# A song that may not play out of sight.
+flutter test integration_test/background_android_test.dart -d <phone>
+# The library, through the browser a car's screen uses.
+flutter test integration_test/library_android_test.dart -d <phone>
 (cd android && ./gradlew :mpx_player:testDebugUnitTest) # when the service goes
 ```
 

@@ -6,6 +6,11 @@
   system's media controls of Android, for a `NowPlayingPublisher`, and the service
   that keeps the app playing out of sight. How it looks is an
   `AndroidNowPlayingLook`.
+- `PlaybackLibrary`: what the app plays, in folders of the host's
+  `PlaybackLibrarySource`, found and played on a car's screen through
+  `AndroidNowPlayingSurface(library:)`. Tried with a media browser on a phone, not
+  with a car. `FakePlaybackLibrarySource` and `PlaybackLibrarySourceContract` are
+  for tests.
 - **Breaking** on Android: `MpxPlaybackService` runs only for an
   `AndroidNowPlayingSurface`. A pool's players with `backgroundAudio` still play on
   when the app is hidden, but no longer bring a notification and the service.
