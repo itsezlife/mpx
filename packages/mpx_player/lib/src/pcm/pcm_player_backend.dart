@@ -326,11 +326,11 @@ final class _PcmPlayerEngine implements PlayerEngine {
         _state.value = _state.value.copyWith(playing: false, isRefused: true);
       case PcmPlayerEvent.unreadable:
         _fail('The file of $key cannot be read any further');
-      case PcmPlayerEvent.noOutput:
       case PcmPlayerEvent.waits when _phase == PlayerPhase.ready:
         _state.value = _state.value.copyWith(phase: PlayerPhase.buffering);
       case PcmPlayerEvent.goesOn when _phase == PlayerPhase.buffering:
         _state.value = _state.value.copyWith(phase: PlayerPhase.ready);
+      case PcmPlayerEvent.noOutput:
       case PcmPlayerEvent.outputLost:
       case PcmPlayerEvent.waits:
       case PcmPlayerEvent.goesOn:

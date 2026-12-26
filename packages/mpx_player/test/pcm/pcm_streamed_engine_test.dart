@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Platform, sleep;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -246,5 +246,23 @@ void main() {
         settle: () => Future<void>.delayed(const Duration(milliseconds: 20)),
       ),
     );
+  });
+
+  test('an output that did not run, told once it plays again, is no '
+      'hole', () async {
+    server.let(0);
+    final engine = await ready();
+    engine.play();
+    await until(engine, (_) => engine.position > Duration.zero);
+    engine.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    backend.players.single.stallOutput(const Duration(milliseconds: 3400));
+    engine.play();
+    // The player gives up while nothing here runs, so that is told late.
+    sleep(const Duration(milliseconds: 3200));
+    engine.play();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(engine.state.value.phase, PlayerPhase.ready);
+    expect(engine.state.value.playing, isTrue);
   });
 }
