@@ -4,10 +4,10 @@ import 'dart:ui' show AppLifecycleState;
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/record_at_longest.dart';
+import 'package:mpx_capture/src/record/record_preview_player.dart';
 import 'package:mpx_capture/src/record/record_session_policy.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
 import 'package:mpx_capture/src/record/voice_take_source.dart';
-import 'package:mpx_capture/src/round/round_preview_pictures.dart';
 import 'package:mpx_capture/src/round/round_take_recorder.dart';
 import 'package:mpx_capture/src/speech/dictation_recorder.dart';
 import 'package:mpx_capture/src/speech/speech_text.dart';
@@ -24,6 +24,8 @@ final class CaptureRecordSession implements RecordSession {
   /// Creates a session in idle.
   ///
   /// Without [round] a round video is refused; a host then offers one kind.
+  /// Without [preview] a take is not heard before it is sent, and a round has
+  /// no picture there.
   /// Without [speech] no voice is written down, and without [dictation] too
   /// nothing is dictated.
   /// [createPath] names the file of each recording, a new one every time; the
@@ -38,6 +40,7 @@ final class CaptureRecordSession implements RecordSession {
     required RecordSessionPolicy policy,
     required String Function(RecordKind kind) createPath,
     RoundTakeRecorder? round,
+    RecordPreviewPlayer? preview,
     RecordSpeech? speech,
     DictationRecorder? dictation,
     RecordRules rules = const RecordRules(),
@@ -45,6 +48,7 @@ final class CaptureRecordSession implements RecordSession {
     Future<void> Function()? startSound,
   }) : _voice = voice,
        _round = round,
+       _player = preview,
        _speech = speech,
        _dictation = dictation,
        _store = store,
@@ -59,6 +63,7 @@ final class CaptureRecordSession implements RecordSession {
 
   final VoiceRecorder _voice;
   final RoundTakeRecorder? _round;
+  final RecordPreviewPlayer? _player;
   final RecordSpeech? _speech;
   final DictationRecorder? _dictation;
   final RecordTakeStore _store;
@@ -101,8 +106,11 @@ final class CaptureRecordSession implements RecordSession {
   /// The texts of owners that left, on their way to the host.
   Future<void> _leaving = Future<void>.value();
 
-  /// The picture of the round in the preview, and whose it is.
-  ({String path, RoundPreviewPicture picture})? _shown;
+  /// The take of the preview as it is heard and seen.
+  TakePreview? _heard;
+
+  /// The closing of the latest one, whose file is free after it.
+  Future<void> _closing = Future<void>.value();
 
   /// The work with the store and with files, in order.
   Future<void> _keeping = Future<void>.value();
@@ -119,61 +127,91 @@ final class CaptureRecordSession implements RecordSession {
 
   void _go(RecordPhase phase, [RecordCue? cue]) {
     if (_disposed) return;
-    final before = _shown?.picture;
-    final next = _withPicture(phase);
-    final after = _shown?.picture;
+    final before = _heard;
+    final next = _heardIn(phase);
+    final after = _heard;
     _phase.value = next;
-    // Once nobody paints it any more.
-    if (before != after) before?.close();
+    // Once nobody paints its picture any more.
+    if (before != after) _close(before);
     if (cue != null && !_disposed) _cues.add(cue);
   }
 
-  /// [phase] with the recorded picture, which is open for as long as its take
-  /// is in the preview.
-  RecordPhase _withPicture(RecordPhase phase) {
+  /// [phase] with how its take is heard and seen. The player is open for as
+  /// long as the take is in the preview.
+  RecordPhase _heardIn(RecordPhase phase) {
     // It is passed through, and may lead back to the same preview.
     if (phase is RecordPhase$Refused) return phase;
-    if (phase is! RecordPhase$Preview || phase.kind != RecordKind.round) {
-      _shown = null;
+    if (phase is! RecordPhase$Preview) {
+      _heard = null;
       return phase;
     }
-    final RecordPhase$Preview(:take) = phase;
-    if (_shown?.path != take.path) _shown = _show(take);
+    final RecordPhase$Preview(:take, :playback) = phase;
+    if (_heard?.path != take.path) {
+      _heard = _player?.open(
+        take,
+        policy: _policy.preview,
+        onChange: _onHeard,
+        // It may have been gone for a send that was not taken.
+        at: playback?.position,
+      );
+    }
+    final heard = _heard;
+    if (heard == null) return phase;
     return _preview(
       phase.ownerKey,
       take,
       offersViewOnce: phase.offersViewOnce,
-      picture: _shown?.picture.picture.value,
+      playback: heard.playback,
+      picture: heard.picture,
     );
   }
 
-  ({String path, RoundPreviewPicture picture})? _show(RecordedTake take) {
-    final picture = _round?.show(take);
-    if (picture == null) return null;
-    final shown = (path: take.path, picture: picture);
-    picture.picture.addListener(() {
-      if (_shown?.picture != picture) return;
-      if (_phase.value case final RecordPhase$Preview preview) _go(preview);
-    });
-    return shown;
+  void _onHeard() {
+    if (_phase.value case final RecordPhase$Preview preview) _go(preview);
+  }
+
+  /// Does [act] to the player of the preview, if there is one.
+  void _toHeard(void Function(TakePreview heard) act) {
+    if (_phase.value is! RecordPhase$Preview) return;
+    if (_heard case final heard?) {
+      act(heard);
+      _onHeard();
+    }
+  }
+
+  void _close(TakePreview? heard) {
+    if (heard != null) _closing = heard.close();
   }
 
   RecordPhase$Preview _preview(
     Object ownerKey,
     RecordedTake take, {
     required bool offersViewOnce,
+    RecordPlayback? playback,
     RecordPicture? picture,
   }) => RecordPhase$Preview(
     ownerKey: ownerKey,
     take: take,
     offersViewOnce: offersViewOnce,
     canRecordOn: _canRecordOn(take.kind),
+    trimRules: _trimRulesOf(take),
+    playback: playback,
     picture: picture,
   );
 
   /// The recorder of round videos writes a whole file and cannot go on after
   /// it.
   static bool _canRecordOn(RecordKind kind) => kind == RecordKind.voice;
+
+  /// How [take] may be cut; null when it may not.
+  RecordTrimRules? _trimRulesOf(RecordedTake take) {
+    final rules = switch (take.kind) {
+      RecordKind.voice => _policy.trim,
+      RecordKind.round when _round?.cuts ?? false => _policy.round.trim,
+      RecordKind.round => null,
+    };
+    return (rules?.offersFor(take.duration) ?? false) ? rules : null;
+  }
 
   void _idle(RecordKind kind, [RecordCue? cue]) {
     _turn++;
@@ -443,6 +481,7 @@ final class CaptureRecordSession implements RecordSession {
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
         if (_dictated != null) return _leaveDictation();
+        pausePreview();
         _phase.value is RecordPhase$Starting ? cancel() : _end();
         // The text of a take stays as it is.
         _live?.dropText();
@@ -545,6 +584,9 @@ final class CaptureRecordSession implements RecordSession {
   void _recordOn(RecordPhase$Preview preview) {
     final turn = ++_turn;
     final RecordPhase$Preview(:ownerKey, :take) = preview;
+    // Before the microphone is asked for, which waits for its end.
+    _close(_heard);
+    _heard = null;
     final written = take.keptTranscript;
     // Without what was said before, the text would lack its beginning.
     final transcript = written == null || !_transcribes(ownerKey)
@@ -666,6 +708,7 @@ final class CaptureRecordSession implements RecordSession {
           preview.ownerKey,
           preview.take.withTranscript(text.text),
           offersViewOnce: preview.offersViewOnce,
+          playback: preview.playback,
         ),
         null => preview,
       };
@@ -1159,12 +1202,30 @@ final class CaptureRecordSession implements RecordSession {
   }
 
   @override
-  void trim(RecordTrim? range) {
-    if (_phase.value case final RecordPhase$Preview preview
-        when preview.kind == RecordKind.voice || (_round?.cuts ?? false)) {
-      _change(preview, preview.take.withTrim(range));
-    }
+  void trim(RecordTrim? range, {bool settled = true}) {
+    final preview = _phase.value;
+    if (preview is! RecordPhase$Preview) return;
+    final RecordPhase$Preview(:take, :trimRules) = preview;
+    if (trimRules == null) return;
+    final end = take.trim?.end ?? take.duration;
+    final cut = take.withTrim(
+      range == null
+          ? null
+          : trimRules.fit(range, take.duration, keepsEnd: range.end == end),
+    );
+    _heard?.trim(cut, settled: settled);
+    _change(preview, cut, keeps: settled);
   }
+
+  @override
+  void playPreview() => _toHeard((heard) => heard.play());
+
+  @override
+  void pausePreview() => _toHeard((heard) => heard.pause());
+
+  @override
+  void seekPreview(Duration position, {bool settled = true}) =>
+      _toHeard((heard) => heard.seek(position, settled: settled));
 
   @override
   void setViewOnce({required bool viewOnce}) {
@@ -1183,9 +1244,14 @@ final class CaptureRecordSession implements RecordSession {
     }
   }
 
-  void _change(RecordPhase$Preview preview, RecordedTake take) {
-    if (take == preview.take || _disposed) return;
-    _keep(preview.ownerKey, take, null);
+  /// The preview has [take] now, which is stored too when it [keeps].
+  void _change(
+    RecordPhase$Preview preview,
+    RecordedTake take, {
+    bool keeps = true,
+  }) {
+    if (_disposed) return;
+    if (keeps) _keep(preview.ownerKey, take, null);
     _go(
       _preview(preview.ownerKey, take, offersViewOnce: preview.offersViewOnce),
     );
@@ -1291,11 +1357,14 @@ final class CaptureRecordSession implements RecordSession {
         }
       });
 
-  Future<void> _delete(RecordKind kind, String path) async => switch (kind) {
-    RecordKind.voice => await _voice.delete(path),
-    // One that was kept for a session without its recorder stays.
-    RecordKind.round => await _round?.delete(path),
-  };
+  Future<void> _delete(RecordKind kind, String path) async {
+    await _closing;
+    return switch (kind) {
+      RecordKind.voice => await _voice.delete(path),
+      // One that was kept for a session without its recorder stays.
+      RecordKind.round => await _round?.delete(path),
+    };
+  }
 
   @override
   Future<void> dispose() async {
@@ -1316,9 +1385,10 @@ final class CaptureRecordSession implements RecordSession {
     ) when !_policy.keepsTakes) {
       _afterKeeping(() => _delete(take.kind, take.path));
     }
-    _shown?.picture.close();
-    _shown = null;
+    _close(_heard);
+    _heard = null;
     await live?.source.cancel();
+    await _closing;
     await _lastDictation?.freed;
     await _leaving;
     await _keeping;

@@ -25,6 +25,8 @@ import 'pool/effect_chain_test.dart' as effect_chain_test;
 import 'pool/handoff_test.dart' as handoff_test;
 import 'pool/picture_in_picture_test.dart' as picture_in_picture_test;
 import 'pool/player_pool_test.dart' as player_pool_test;
+import 'record/player_record_preview_engine_test.dart'
+    as player_record_preview_engine_test;
 import 'widget/player_view_test.dart' as player_view_test;
 
 void main() {
@@ -49,5 +51,9 @@ void main() {
   group('handoff_test', handoff_test.main);
   group('picture_in_picture_test', picture_in_picture_test.main);
   group('player_pool_test', player_pool_test.main);
+  group(
+    'player_record_preview_engine_test',
+    player_record_preview_engine_test.main,
+  );
   group('player_view_test', player_view_test.main);
 }

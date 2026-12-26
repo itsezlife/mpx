@@ -35,11 +35,31 @@ void main() {
           session: session,
           record: session.record,
           refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+          listen: session.listen,
+          refuseNextPlay: () => session.refuseNextPlay =
+              const RecordRefusal.sound(SoundRefusal.callInProgress),
           shortest: session.minimum,
         );
       });
     });
   }
+
+  group('FakeRecordSession, neither played nor cut', () {
+    RecordSessionContract.run((host) {
+      final session = FakeRecordSession(
+        store: host.store,
+        sender: host.sender,
+        rules: host.rules,
+        plays: false,
+        trimRules: null,
+      );
+      return RecordSessionHarness(
+        session: session,
+        record: session.record,
+        refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+      );
+    });
+  });
 
   group('FakeRecordSession, dictation', () {
     RecordDictationContract.run((host) {
@@ -107,6 +127,9 @@ void main() {
         session: session,
         record: session.record,
         refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+        listen: session.listen,
+        refuseNextPlay: () =>
+            session.refuseNextPlay = const RecordRefusal.failed(),
       );
     });
 

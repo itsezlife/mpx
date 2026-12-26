@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/recording/record_picture.dart';
+import 'package:mpx_core/src/recording/record_playback.dart';
+import 'package:mpx_core/src/recording/record_trim_rules.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/sound/sound_verdict.dart';
@@ -266,6 +268,8 @@ sealed class RecordPhase {
     required RecordedTake take,
     bool offersViewOnce,
     bool canRecordOn,
+    RecordTrimRules? trimRules,
+    RecordPlayback? playback,
     RecordPicture? picture,
   }) = RecordPhase$Preview;
 
@@ -432,6 +436,8 @@ final class RecordPhase$Preview extends RecordPhase {
     required this.take,
     this.offersViewOnce = false,
     this.canRecordOn = true,
+    this.trimRules,
+    this.playback,
     this.picture,
   });
 
@@ -448,6 +454,14 @@ final class RecordPhase$Preview extends RecordPhase {
   /// ignored, and a skin offers none.
   final bool canRecordOn;
 
+  /// How this take may be cut; null when it may not. Without it a trim is
+  /// ignored, and a skin draws no handles.
+  final RecordTrimRules? trimRules;
+
+  /// Whether it is being heard, and where; null when nothing can play it. It
+  /// changes many times a second while it plays.
+  final RecordPlayback? playback;
+
   /// The recorded picture of a round video, once it gives frames.
   final RecordPicture? picture;
 
@@ -461,6 +475,8 @@ final class RecordPhase$Preview extends RecordPhase {
       other.take == take &&
       other.offersViewOnce == offersViewOnce &&
       other.canRecordOn == canRecordOn &&
+      other.trimRules == trimRules &&
+      other.playback == playback &&
       other.picture == picture;
 
   @override
@@ -470,11 +486,13 @@ final class RecordPhase$Preview extends RecordPhase {
     take,
     offersViewOnce,
     canRecordOn,
+    trimRules,
+    playback,
     picture,
   );
 
   @override
-  String toString() => 'RecordPhase.preview($ownerKey, $take)';
+  String toString() => 'RecordPhase.preview($ownerKey, $take, $playback)';
 }
 
 /// See [RecordPhase.dictatingHeld].

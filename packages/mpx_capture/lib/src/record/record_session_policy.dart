@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/record/record_at_longest.dart';
+import 'package:mpx_capture/src/record/record_preview_policy.dart';
 import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -15,6 +16,8 @@ final class RecordSessionPolicy {
     required this.round,
     this.longest,
     this.atLongest = RecordAtLongest.preview,
+    this.trim,
+    this.preview = RecordPreviewPolicy.desktop,
     this.keepsTakes = false,
     this.leavingHeld = RecordLeave.asksToDiscard,
     this.leavingLocked = RecordLeave.asksToDiscard,
@@ -38,6 +41,8 @@ final class RecordSessionPolicy {
   static const RecordSessionPolicy android = RecordSessionPolicy(
     shortest: Duration(milliseconds: 700),
     round: RoundRecordPolicy.android,
+    trim: RecordTrimRules.android,
+    preview: RecordPreviewPolicy.android,
     keepsTakes: true,
     leavingHeld: RecordLeave.mayLeave,
     leavingStill: RecordLeave.mayLeave,
@@ -51,6 +56,8 @@ final class RecordSessionPolicy {
   static const RecordSessionPolicy ios = RecordSessionPolicy(
     shortest: Duration(milliseconds: 500),
     round: RoundRecordPolicy.ios,
+    trim: RecordTrimRules.ios,
+    preview: RecordPreviewPolicy.ios,
     keepsTakes: true,
     leavingHeld: RecordLeave.asksToPause,
     leavingLocked: RecordLeave.asksToPause,
@@ -64,6 +71,7 @@ final class RecordSessionPolicy {
   static const RecordSessionPolicy desktop = RecordSessionPolicy(
     shortest: Duration(seconds: 1),
     round: RoundRecordPolicy.desktop,
+    trim: RecordTrimRules.desktop,
     longest: Duration(minutes: 100),
     atLongest: RecordAtLongest.sendHeld,
     skin: RecordSkinPolicies.desktop,
@@ -87,6 +95,12 @@ final class RecordSessionPolicy {
 
   /// What happens at [longest].
   final RecordAtLongest atLongest;
+
+  /// How a voice may be cut in its preview; null when it may not.
+  final RecordTrimRules? trim;
+
+  /// How the take of a preview is heard.
+  final RecordPreviewPolicy preview;
 
   /// Whether the take of a preview is kept in the host's store under its owner
   /// key, there for its return. Without it a recording whose owner leaves is
@@ -118,12 +132,15 @@ final class RecordSessionPolicy {
   /// Which uses of speech recognition there are, where the host has any.
   final RecordSpeechPolicy speech;
 
-  /// A copy with the given values replaced.
+  /// A copy with the given values replaced. [trim] is a function, since null is
+  /// a value of it.
   RecordSessionPolicy copyWith({
     Duration? shortest,
     RoundRecordPolicy? round,
     Duration? longest,
     RecordAtLongest? atLongest,
+    ValueGetter<RecordTrimRules?>? trim,
+    RecordPreviewPolicy? preview,
     bool? keepsTakes,
     RecordLeave? leavingHeld,
     RecordLeave? leavingLocked,
@@ -138,6 +155,8 @@ final class RecordSessionPolicy {
     round: round ?? this.round,
     longest: longest ?? this.longest,
     atLongest: atLongest ?? this.atLongest,
+    trim: trim == null ? this.trim : trim(),
+    preview: preview ?? this.preview,
     keepsTakes: keepsTakes ?? this.keepsTakes,
     leavingHeld: leavingHeld ?? this.leavingHeld,
     leavingLocked: leavingLocked ?? this.leavingLocked,

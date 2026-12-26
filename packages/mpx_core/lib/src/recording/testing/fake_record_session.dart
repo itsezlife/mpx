@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_picture.dart';
+import 'package:mpx_core/src/recording/record_playback.dart';
 import 'package:mpx_core/src/recording/record_seams.dart';
 import 'package:mpx_core/src/recording/record_session.dart';
 import 'package:mpx_core/src/recording/record_skin_policy.dart';
 import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/record_speech_policy.dart';
+import 'package:mpx_core/src/recording/record_trim_rules.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/recording/testing/fake_record_sender.dart';
@@ -16,8 +18,9 @@ import 'package:mpx_core/src/recording/testing/fake_record_take_store.dart';
 /// A [RecordSession] without a recorder: no microphone, no file, no clock.
 ///
 /// It moves through the phases as the contract says. A test lets time pass
-/// with [record], says what was spoken with [hear] and what goes wrong with
-/// [refuseNext].
+/// with [record] and, in a preview that plays, with [listen], says what was
+/// spoken with [hear] and what goes wrong with [refuseNext] and
+/// [refuseNextPlay].
 final class FakeRecordSession implements RecordSession {
   /// Creates a session in idle.
   FakeRecordSession({
@@ -29,6 +32,8 @@ final class FakeRecordSession implements RecordSession {
     this.onLeave = RecordLeave.mayLeave,
     this.holdsStart = false,
     this.recordsOn = const {RecordKind.voice},
+    this.trimRules = RecordTrimRules.android,
+    this.plays = true,
     this.speech,
     this.speechPolicy = RecordSpeechPolicy.android,
   }) : store = store ?? FakeRecordTakeStore(),
@@ -59,6 +64,12 @@ final class FakeRecordSession implements RecordSession {
   /// The kinds whose finished take can be recorded on.
   final Set<RecordKind> recordsOn;
 
+  /// How a take may be cut; null for a session that cuts none.
+  final RecordTrimRules? trimRules;
+
+  /// Whether a preview can be heard.
+  final bool plays;
+
   /// The host's part in dictation. Its recogniser is not asked: a test says
   /// what it heard with [hear].
   final RecordSpeech? speech;
@@ -68,6 +79,13 @@ final class FakeRecordSession implements RecordSession {
 
   /// The reason the next start or resume is refused with; used up by it.
   RecordRefusal? refuseNext;
+
+  /// The reason the next play of a preview is refused with; used up by it.
+  RecordRefusal? refuseNextPlay;
+
+  /// Whether the preview played when a finger took hold of it; null while none
+  /// does.
+  bool? _playedBefore;
 
   final ValueNotifier<RecordPhase> _phase = ValueNotifier(
     const RecordPhase.idle(),
@@ -144,6 +162,28 @@ final class FakeRecordSession implements RecordSession {
     _said = _saidBefore.followedBy(text, at: _before);
     _change((recording) => recording);
   }
+
+  /// Lets [time] pass in a preview, which is heard if it plays.
+  void listen(Duration time) {
+    final preview = _phase.value;
+    if (preview is! RecordPhase$Preview) return;
+    final playback = preview.playback;
+    if (playback == null || !playback.isPlaying) return;
+    final (_, end) = _keptOf(preview.take);
+    final position = playback.position + time;
+    _go(
+      _with(
+        preview,
+        preview.take,
+        playback: position < end
+            ? RecordPlayback(isPlaying: true, position: position)
+            : RecordPlayback(position: end),
+      ),
+    );
+  }
+
+  static (Duration, Duration) _keptOf(RecordedTake take) =>
+      (take.trim?.start ?? Duration.zero, take.trim?.end ?? take.duration);
 
   /// Gives a round recording its camera's picture, or a preview the recorded
   /// one.
@@ -347,7 +387,7 @@ final class FakeRecordSession implements RecordSession {
     _go(RecordPhase.finishing(ownerKey: ownerKey, kind: take.kind));
     final sent = await speech.sink.send(ownerKey, text);
     if (_disposed || turn != _turn) return;
-    if (!sent) return _go(preview);
+    if (!sent) return _go(_paused(preview));
     unawaited(store.delete(ownerKey));
     _idle(take.kind, RecordCue.sent);
   }
@@ -394,7 +434,7 @@ final class FakeRecordSession implements RecordSession {
           ),
           RecordCue.refused,
         );
-        return _go(before);
+        return _go(before is RecordPhase$Preview ? _paused(before) : before);
       }
     }
     switch (before) {
@@ -479,7 +519,7 @@ final class FakeRecordSession implements RecordSession {
       sent = await sender.send(ownerKey, _cut(take).withTranscript(null));
     }
     if (_disposed || turn != _turn) return;
-    if (!sent) return _go(preview);
+    if (!sent) return _go(_paused(preview));
     unawaited(store.delete(ownerKey));
     _idle(take.kind, RecordCue.sent);
   }
@@ -516,9 +556,102 @@ final class FakeRecordSession implements RecordSession {
   }
 
   @override
-  void trim(RecordTrim? range) {
-    if (_phase.value case final RecordPhase$Preview preview) {
-      _go(_with(preview, preview.take.withTrim(range)));
+  void trim(RecordTrim? range, {bool settled = true}) {
+    final preview = _phase.value;
+    if (preview is! RecordPhase$Preview) return;
+    final RecordPhase$Preview(:take, :trimRules, :playback) = preview;
+    if (trimRules == null) return;
+    final cut = take.withTrim(
+      range == null
+          ? null
+          : trimRules.fit(
+              range,
+              take.duration,
+              keepsEnd: range.end == _keptOf(take).$2,
+            ),
+    );
+    final played = _playedBefore ?? playback?.isPlaying ?? false;
+    _playedBefore = settled ? null : played;
+    _go(
+      _with(
+        preview,
+        cut,
+        playback: playback == null
+            ? null
+            : RecordPlayback(
+                isPlaying: settled && played,
+                refusal: playback.refusal,
+                position: _keptOf(cut).$1,
+              ),
+      ),
+    );
+  }
+
+  @override
+  void playPreview() {
+    final preview = _phase.value;
+    if (preview is! RecordPhase$Preview) return;
+    final playback = preview.playback;
+    if (playback == null || playback.isPlaying) return;
+    _playedBefore = null;
+    final (start, end) = _keptOf(preview.take);
+    final reason = refuseNextPlay;
+    refuseNextPlay = null;
+    _go(
+      _with(
+        preview,
+        preview.take,
+        playback: RecordPlayback(
+          isPlaying: reason == null,
+          position: playback.position < end ? playback.position : start,
+          refusal: reason,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void pausePreview() {
+    if (_phase.value
+        case final RecordPhase$Preview preview &&
+            RecordPhase$Preview(:final playback?)) {
+      _playedBefore = null;
+      _go(
+        _with(
+          preview,
+          preview.take,
+          playback: RecordPlayback(
+            position: playback.position,
+            refusal: playback.refusal,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void seekPreview(Duration position, {bool settled = true}) {
+    if (_phase.value
+        case final RecordPhase$Preview preview &&
+            RecordPhase$Preview(:final playback?)) {
+      final (start, end) = _keptOf(preview.take);
+      final played = _playedBefore ?? playback.isPlaying;
+      _playedBefore = settled ? null : played;
+      _go(
+        _with(
+          preview,
+          preview.take,
+          playback: RecordPlayback(
+            isPlaying: settled && played,
+            refusal: playback.refusal,
+            position: position < start
+                ? start
+                : position > end
+                ? end
+                : position,
+          ),
+        ),
+      );
     }
   }
 
@@ -548,11 +681,10 @@ final class FakeRecordSession implements RecordSession {
     if (_disposed || turn != _turn) return;
     if (take == null) return _idle(kind ?? _phase.value.kind);
     _go(
-      RecordPhase.preview(
-        ownerKey: ownerKey,
-        take: take,
+      _previewWith(
+        ownerKey,
+        take,
         offersViewOnce: rules.offersViewOnce(ownerKey, take.kind),
-        canRecordOn: recordsOn.contains(take.kind),
       ),
     );
   }
@@ -633,23 +765,53 @@ final class FakeRecordSession implements RecordSession {
     return true;
   }
 
-  RecordPhase$Preview _previewOf(LiveRecording recording) =>
-      RecordPhase$Preview(
-        ownerKey: recording.ownerKey,
-        take: _takeOf(recording),
-        offersViewOnce: recording.offersViewOnce,
-        canRecordOn: recordsOn.contains(recording.kind),
-      );
+  RecordPhase$Preview _previewOf(LiveRecording recording) => _previewWith(
+    recording.ownerKey,
+    _takeOf(recording),
+    offersViewOnce: recording.offersViewOnce,
+  );
+
+  /// The preview of [take], standing at its start.
+  RecordPhase$Preview _previewWith(
+    Object ownerKey,
+    RecordedTake take, {
+    required bool offersViewOnce,
+  }) => RecordPhase$Preview(
+    ownerKey: ownerKey,
+    take: take,
+    offersViewOnce: offersViewOnce,
+    canRecordOn: recordsOn.contains(take.kind),
+    trimRules: (trimRules?.offersFor(take.duration) ?? false)
+        ? trimRules
+        : null,
+    playback: plays ? RecordPlayback(position: _keptOf(take).$1) : null,
+  );
+
+  /// [preview] again, after it was gone.
+  RecordPhase _paused(RecordPhase$Preview preview) {
+    _playedBefore = null;
+    return _with(
+      preview,
+      preview.take,
+      playback: switch (preview.playback) {
+        RecordPlayback(:final position) => RecordPlayback(position: position),
+        null => null,
+      },
+    );
+  }
 
   RecordPhase _with(
     RecordPhase$Preview preview,
     RecordedTake take, {
+    RecordPlayback? playback,
     RecordPicture? picture,
   }) => RecordPhase.preview(
     ownerKey: preview.ownerKey,
     take: take,
     offersViewOnce: preview.offersViewOnce,
     canRecordOn: preview.canRecordOn,
+    trimRules: preview.trimRules,
+    playback: playback ?? preview.playback,
     picture: picture ?? preview.picture,
   );
 

@@ -99,6 +99,14 @@ abstract final class RecordDictationContract {
 
       RecordedTake take() => (session.phase.value as RecordPhase$Preview).take;
 
+      /// Whether the preview offers no cut, which skips the test.
+      bool cannotTrim() {
+        final preview = session.phase.value as RecordPhase$Preview;
+        if (preview.trimRules != null) return false;
+        markTestSkipped('cannot be cut');
+        return true;
+      }
+
       test('offers what the host and the user say', () {
         expect(session.dictationFor(owner), RecordDictationOffer.none);
         host.wantsTranscript = false;
@@ -322,6 +330,7 @@ abstract final class RecordDictationContract {
         await record();
         session.stopToPreview();
         await settle();
+        if (cannotTrim()) return;
         session.trim(const RecordTrim(Duration.zero, Duration(seconds: 2)));
         expect(take().keptTranscript!.text, 'one two');
         session.trim(null);
@@ -352,6 +361,7 @@ abstract final class RecordDictationContract {
           ..sendText()
           ..stopToPreview();
         await settle();
+        if (cannotTrim()) return;
         session
           ..trim(const RecordTrim(Duration(seconds: 1), Duration(seconds: 3)))
           ..sendText();

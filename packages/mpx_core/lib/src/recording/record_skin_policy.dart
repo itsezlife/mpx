@@ -14,7 +14,7 @@ enum RecordHint {
   /// The take can be opened only once.
   viewOnce,
 
-  /// The take can be cut.
+  /// Recording on after a cut drops what was cut off. Asked before it does.
   trim,
 
   /// What the button records after its kind was switched.

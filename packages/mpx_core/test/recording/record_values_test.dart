@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 
 void main() {
   test('a hint is shown as often as the policy says (V-55)', () {
@@ -10,6 +11,41 @@ void main() {
     expect(policy.shows(RecordHint.lock, shown: 3), isFalse);
     expect(policy.shows(RecordHint.hold, shown: 99), isTrue);
     expect(policy.shows(RecordHint.trim, shown: 0), isFalse);
+  });
+
+  test(
+    'S-152 (R-37, R-50) the toggle of a preview is the session\'s',
+    () async {
+      final session = FakeRecordSession()..start('owner');
+      addTearDown(session.dispose);
+      const toggle = RecordIntent.togglePreview();
+      expect(toggle.isForControl, isFalse);
+      bool isPlaying() => switch (session.phase.value) {
+        RecordPhase$Preview(:final playback?) => playback.isPlaying,
+        _ => false,
+      };
+      await pumpEventQueue();
+      session
+        ..record(const Duration(seconds: 3))
+        ..stopToPreview();
+      expect(toggle.applyTo(session, ownerKey: 'owner'), isTrue);
+      expect(isPlaying(), isTrue);
+      toggle.applyTo(session, ownerKey: 'owner');
+      expect(isPlaying(), isFalse);
+    },
+  );
+
+  test('(R-56) recording on after a cut asks once on a phone', () {
+    int? asks(SoundPlatform platform) =>
+        RecordSkinPolicies.of(platform).hints[RecordHint.trim];
+    expect(asks(SoundPlatform.android), 1);
+    expect(asks(SoundPlatform.ios), 1);
+    for (final platform in [SoundPlatform.desktop, SoundPlatform.web]) {
+      expect(
+        RecordSkinPolicies.of(platform).shows(RecordHint.trim, shown: 0),
+        isFalse,
+      );
+    }
   });
 
   test('a turned picture stands upright', () {

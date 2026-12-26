@@ -80,6 +80,7 @@ AssetCacheProvider(
 - `SoundDeviceLayer`: on Windows and Linux, one mixed output, the choice of
   devices and the microphone's samples.
 - `RecordSession`: the contract a record control draws, without a recorder.
+- `RecordPreviewEngine`: what plays a recorded take before it is sent.
 - `RecordGesturePolicy`: hold, slide, lock, click and keys as a pure function,
   with a preset per platform.
 - Diagnostics events through `MpxDiagnostics.current`.

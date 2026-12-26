@@ -250,6 +250,8 @@ final RecordSession session = CaptureRecordSession(
 | Longest take | any | any | 100 min | any |
 | Leaving | keeps the take; asks when locked | asks to pause, keeps the take | asks to discard | asks to discard |
 | Out of sight | ends into the preview | ends into the preview | goes on | goes on |
+| Cutting a voice | from any length, 1 s stays | from 2 s, 1 s stays | 200 ms stays | no |
+| Cutting a round | as a voice | as a voice | no | no |
 | After the permission prompt | press again | records if still held | records | records |
 
 | Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
@@ -267,7 +269,6 @@ final session = CaptureRecordSession(
     recorder: const PlatformRoundVideoRecorder(),
     arbiter: arbiter,
     transcoder: transcoder, // cuts a trimmed round; null: no trim
-    pictures: pictures,     // your player's texture for the preview, or null
   ),
 );
 ```
@@ -276,6 +277,28 @@ The camera's texture is in the phase (`LiveRecording.picture`), so a control
 paints it without this package. A finished round cannot be recorded on
 (`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
 video is refused: offer voices only.
+
+A take is heard before it is sent where the host binds a player for it.
+`mpx_player` has one:
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  preview: RecordPreviewPlayer(
+    engine: PlayerRecordPreviewEngine(
+      backend: playerBackend, // whose sourcesOf gives PlayerSource.local
+      keyOf: keyOfTake,
+    ),
+    arbiter: arbiter,
+  ),
+);
+```
+
+A control draws `RecordPhase$Preview.playback` and calls `playPreview`,
+`pausePreview` and `seekPreview`. It draws handles where `trimRules` is not
+null, and calls `trim`. While a finger is down it passes `settled: false`.
+Without `preview` there is no `playback`, and a round has no picture in its
+preview.
 
 It dictates, and writes a voice down as it is recorded, where the host has a
 recogniser. Both are on for Android only (`RecordSessionPolicy.speech`):

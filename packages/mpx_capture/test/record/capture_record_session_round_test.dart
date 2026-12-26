@@ -20,9 +20,9 @@ final class _Rig {
               recorder: recorder,
               arbiter: arbiter,
               transcoder: _Cutter(transcoder),
-              pictures: pictures,
             )
           : null,
+      preview: RecordPreviewPlayer(engine: pictures, arbiter: arbiter),
       store: host.store,
       sender: host.sender,
       policy: policy ?? RecordSessionPolicy.of(platform),
@@ -46,7 +46,7 @@ final class _Rig {
   );
   final FakeSoundArbiter arbiter = FakeSoundArbiter();
   final FakeTranscoder transcoder = FakeTranscoder();
-  final FakeRoundPreviewPictures pictures = FakeRoundPreviewPictures();
+  final FakeRecordPreviewEngine pictures = FakeRecordPreviewEngine();
   final ManualPlaybackLifecycleSource lifecycle = ManualPlaybackLifecycleSource(
     initial: AppLifecycleState.resumed,
   );
@@ -468,7 +468,8 @@ void main() {
           ..send();
         await _Rig.settle();
         final take = rig.host.sender.sent.single.$2;
-        expect(take.duration, const Duration(seconds: 1));
+        // S-140 (R-51): a desktop and the web cut no round.
+        expect(take.duration, Duration(seconds: rig.isPhone ? 1 : 3));
         expect(take.trim, isNull);
         expect(take.viewOnce, isTrue);
         expect(rig.files, [take.path]);

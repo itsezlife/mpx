@@ -79,6 +79,13 @@ enum RecordLeave {
 ///   back.
 /// - A take of a recorder that cannot go on after it says so in its preview
 ///   (`canRecordOn`): there a resume is ignored.
+/// - A take is cut only where its preview offers it (`trimRules`), and as those
+///   rules allow: a range that is too short is widened.
+/// - A preview is heard through [playPreview], [pausePreview] and
+///   [seekPreview]; its `playback` says how. It plays the kept part only and is
+///   paused at the end of it. A play that is refused leaves it paused with the
+///   reason: the phase does not turn refused, and no cue is told.
+/// - A preview that ends, whichever way, is silent.
 /// - A stop is paused until its take is there; what is asked meanwhile holds.
 /// - A session may write the take of its preview to the store before the owner
 ///   leaves. It is gone from there once the take is.
@@ -154,7 +161,21 @@ abstract interface class RecordSession {
   void switchKind(Object ownerKey, RecordKind kind);
 
   /// Keeps only [range] of the take in the preview; null keeps all of it.
-  void trim(RecordTrim? range);
+  ///
+  /// Not [settled] while a finger still holds a handle: the preview is paused,
+  /// and what it does after is the platform's rule.
+  void trim(RecordTrim? range, {bool settled = true});
+
+  /// Plays the take in the preview, from its start when it stands at the end.
+  void playPreview();
+
+  /// Pauses the preview where it is.
+  void pausePreview();
+
+  /// Moves the preview to [position] in the whole take, held inside the kept
+  /// part. Not [settled] while a finger still moves it: the preview is paused,
+  /// and goes on after if it played.
+  void seekPreview(Duration position, {bool settled = true});
 
   /// Lets the recording be opened only once, or freely, from a locked
   /// recording on.

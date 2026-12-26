@@ -30,6 +30,8 @@ import 'prepare/fake_preparation_codec_contract_test.dart'
 import 'prepare/media_preparer_test.dart' as media_preparer_test;
 import 'prepare/preparation_policy_test.dart' as preparation_policy_test;
 import 'preset/compression_preset_test.dart' as compression_preset_test;
+import 'record/capture_record_session_preview_test.dart'
+    as capture_record_session_preview_test;
 import 'record/capture_record_session_round_test.dart'
     as capture_record_session_round_test;
 import 'record/capture_record_session_speech_test.dart'
@@ -37,8 +39,6 @@ import 'record/capture_record_session_speech_test.dart'
 import 'record/capture_record_session_test.dart' as capture_record_session_test;
 import 'record/capture_record_session_voice_test.dart'
     as capture_record_session_voice_test;
-import 'round/fake_round_preview_pictures_contract_test.dart'
-    as fake_round_preview_pictures_contract_test;
 import 'round/fake_round_video_recorder_contract_test.dart'
     as fake_round_video_recorder_contract_test;
 import 'round/round_video_preview_test.dart' as round_video_preview_test;
@@ -93,6 +93,10 @@ void main() {
   );
   group('media_preparer_test', media_preparer_test.main);
   group(
+    'capture_record_session_preview_test',
+    capture_record_session_preview_test.main,
+  );
+  group(
     'capture_record_session_round_test',
     capture_record_session_round_test.main,
   );
@@ -104,10 +108,6 @@ void main() {
   group(
     'capture_record_session_voice_test',
     capture_record_session_voice_test.main,
-  );
-  group(
-    'fake_round_preview_pictures_contract_test',
-    fake_round_preview_pictures_contract_test.main,
   );
   group(
     'fake_round_video_recorder_contract_test',

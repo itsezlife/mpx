@@ -13,6 +13,7 @@ final class RoundRecordPolicy {
     required this.longest,
     this.atLongest = RecordAtLongest.preview,
     this.config = const RoundVideoConfig(),
+    this.trim,
     this.offersGrowingOutput = false,
   });
 
@@ -30,6 +31,7 @@ final class RoundRecordPolicy {
     longest: Duration(milliseconds: 59500),
     atLongest: RecordAtLongest.send,
     config: RoundVideoConfig(side: 480, videoBitrate: 1200000),
+    trim: RecordTrimRules.android,
   );
 
   /// iOS.
@@ -37,6 +39,7 @@ final class RoundRecordPolicy {
     shortest: Duration(seconds: 1),
     longest: Duration(milliseconds: 59500),
     config: RoundVideoConfig(side: 400),
+    trim: RecordTrimRules.ios,
   );
 
   /// The desktop.
@@ -66,23 +69,30 @@ final class RoundRecordPolicy {
   /// The encoding, and the camera to start with.
   final RoundVideoConfig config;
 
+  /// How a round may be cut in its preview; null when it may not. Without a
+  /// `Transcoder` none is.
+  final RecordTrimRules? trim;
+
   /// Whether the file is to be offered to the sender while it grows. Off in
   /// every preset, and without effect: no recorder writes a round that can be
   /// read before it is whole.
   final bool offersGrowingOutput;
 
-  /// A copy with the given values replaced.
+  /// A copy with the given values replaced. [trim] is a function, since null is
+  /// a value of it.
   RoundRecordPolicy copyWith({
     Duration? shortest,
     Duration? longest,
     RecordAtLongest? atLongest,
     RoundVideoConfig? config,
+    ValueGetter<RecordTrimRules?>? trim,
     bool? offersGrowingOutput,
   }) => RoundRecordPolicy(
     shortest: shortest ?? this.shortest,
     longest: longest ?? this.longest,
     atLongest: atLongest ?? this.atLongest,
     config: config ?? this.config,
+    trim: trim == null ? this.trim : trim(),
     offersGrowingOutput: offersGrowingOutput ?? this.offersGrowingOutput,
   );
 }

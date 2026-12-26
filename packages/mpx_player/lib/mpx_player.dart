@@ -36,5 +36,6 @@ export 'src/player/player_diagnostics.dart';
 export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
 export 'src/pool/player_pool.dart';
+export 'src/record/player_record_preview_engine.dart';
 export 'src/source/player_source.dart';
 export 'src/widget/player_view.dart';

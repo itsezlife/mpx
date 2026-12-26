@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_session.dart';
 import 'package:mpx_core/src/recording/record_skin_policy.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
@@ -52,15 +53,15 @@ sealed class RecordIntent {
   /// The control asks whether to throw the recording away.
   const factory RecordIntent.askToDiscard() = RecordIntent$AskToDiscard;
 
-  /// The control plays or pauses the preview.
+  /// [RecordSession.playPreview] or [RecordSession.pausePreview], the one that
+  /// changes something.
   const factory RecordIntent.togglePreview() = RecordIntent$TogglePreview;
 
   /// Whether the control does it, and not a session.
   bool get isForControl => switch (this) {
     RecordIntent$ShowHint() ||
     RecordIntent$OfferKinds() ||
-    RecordIntent$AskToDiscard() ||
-    RecordIntent$TogglePreview() => true,
+    RecordIntent$AskToDiscard() => true,
     RecordIntent$Start() ||
     RecordIntent$Lock() ||
     RecordIntent$Resume() ||
@@ -71,7 +72,8 @@ sealed class RecordIntent {
     RecordIntent$Pause() ||
     RecordIntent$Dictate() ||
     RecordIntent$KeepText() ||
-    RecordIntent$SendText() => false,
+    RecordIntent$SendText() ||
+    RecordIntent$TogglePreview() => false,
   };
 
   /// Calls the intent on [session] for [ownerKey]. False, and nothing done,
@@ -100,10 +102,15 @@ sealed class RecordIntent {
         session.keepText();
       case RecordIntent$SendText():
         session.sendText();
+      case RecordIntent$TogglePreview():
+        final isPlaying = switch (session.phase.value) {
+          RecordPhase$Preview(:final playback?) => playback.isPlaying,
+          _ => false,
+        };
+        isPlaying ? session.pausePreview() : session.playPreview();
       case RecordIntent$ShowHint() ||
           RecordIntent$OfferKinds() ||
-          RecordIntent$AskToDiscard() ||
-          RecordIntent$TogglePreview():
+          RecordIntent$AskToDiscard():
         return false;
     }
     return true;

@@ -113,7 +113,10 @@ import 'recording/record_dictation_gesture_test.dart'
 import 'recording/record_gesture_policy_test.dart'
     as record_gesture_policy_test;
 import 'recording/record_gesture_table_test.dart' as record_gesture_table_test;
+import 'recording/record_preview_engine_test.dart'
+    as record_preview_engine_test;
 import 'recording/record_speech_test.dart' as record_speech_test;
+import 'recording/record_trim_rules_test.dart' as record_trim_rules_test;
 import 'recording/record_values_test.dart' as record_values_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
@@ -295,7 +298,9 @@ void main() {
   group('record_dictation_gesture_test', record_dictation_gesture_test.main);
   group('record_gesture_policy_test', record_gesture_policy_test.main);
   group('record_gesture_table_test', record_gesture_table_test.main);
+  group('record_preview_engine_test', record_preview_engine_test.main);
   group('record_speech_test', record_speech_test.main);
+  group('record_trim_rules_test', record_trim_rules_test.main);
   group('record_values_test', record_values_test.main);
   group('audio_waveform_test', audio_waveform_test.main);
   group('fake_ogg_opus_codec_test', fake_ogg_opus_codec_test.main);

@@ -33,6 +33,11 @@
   it starts is too short. `RecordSkinPolicies` has the hints of each platform.
 - `RecordPhase.preview` has `canRecordOn`: false where the recorder cannot go on
   after a finished take, as for a round video. A resume is ignored there.
+- A preview is played, paused and sought through `RecordSession`
+  (`playPreview`, `pausePreview`, `seekPreview`); `RecordPhase$Preview.playback`
+  says how, with the reason of a refused play. `trimRules` says whether and how
+  a take may be cut, and `trim` holds a range to it. The player is behind the
+  `RecordPreviewEngine` seam, with a fake and a contract suite.
 - Dictation and the live transcript of a voice, behind the host's recogniser:
   `RecordSpeech` with `RecordRecogniser` and `RecordTextSink`, `SpokenText`,
   three phases (`dictatingHeld`, `dictatingLocked`, `dictationPaused`) and the

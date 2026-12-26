@@ -22,12 +22,13 @@ abstract final class RecordSkinPolicies {
     },
   );
 
-  /// iOS: like Android, without the hint to lock and to cut.
+  /// iOS: like Android, without the hint to lock.
   static const RecordSkinPolicy ios = RecordSkinPolicy(
     hints: {
       RecordHint.hold: null,
       RecordHint.pause: 3,
       RecordHint.viewOnce: null,
+      RecordHint.trim: 1,
     },
   );
 

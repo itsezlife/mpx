@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
+import 'package:mpx_core/src/recording/record_playback.dart';
 import 'package:mpx_core/src/recording/record_seams.dart';
 import 'package:mpx_core/src/recording/record_session.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
@@ -38,6 +39,8 @@ final class RecordSessionHarness {
     required this.session,
     required this.record,
     required this.refuseNext,
+    this.listen,
+    this.refuseNextPlay,
     this.shortest,
     this.settle = pumpEventQueue,
     this.dispose,
@@ -51,6 +54,13 @@ final class RecordSessionHarness {
 
   /// Makes the recorder fail the next start or resume.
   final void Function() refuseNext;
+
+  /// Lets this much of a preview be heard while it plays; null when the session
+  /// has nothing to play a take with.
+  final FutureOr<void> Function(Duration time)? listen;
+
+  /// Makes the next play be refused. Given with [listen].
+  final void Function()? refuseNextPlay;
 
   /// The shortest recording the session keeps; null when it keeps any.
   final Duration? shortest;
@@ -109,6 +119,13 @@ abstract final class RecordSessionContract {
           return true;
         }
         return false;
+      }
+
+      /// Whether the preview offers no cut, which skips the test.
+      bool cannotTrim() {
+        if (phaseAs<RecordPhase$Preview>().trimRules != null) return false;
+        markTestSkipped('cannot be cut');
+        return true;
       }
 
       Future<void> startHeld() async {
@@ -321,12 +338,18 @@ abstract final class RecordSessionContract {
         expect(cues.last, RecordCue.stopped);
 
         const range = RecordTrim(Duration(seconds: 1), Duration(seconds: 3));
+        final isOffered = phaseAs<RecordPhase$Preview>().trimRules != null;
         session.trim(range);
         await harness.settle();
-        expect(phaseAs<RecordPhase$Preview>().take.trim, range);
+        expect(
+          phaseAs<RecordPhase$Preview>().take.trim,
+          isOffered ? range : isNull,
+        );
         session.trim(null);
         await harness.settle();
         expect(phaseAs<RecordPhase$Preview>().take.trim, isNull);
+        session.pausePreview();
+        await harness.settle();
 
         final before = phaseAs<RecordPhase$Preview>();
         session.resume();
@@ -436,6 +459,7 @@ abstract final class RecordSessionContract {
 
       test('a cut take is sent cut', () async {
         await toPreview();
+        if (cannotTrim()) return;
         session
           ..trim(const RecordTrim(Duration(seconds: 1), Duration(seconds: 3)))
           ..send();
@@ -630,11 +654,201 @@ abstract final class RecordSessionContract {
           ..send()
           ..cancel()
           ..trim(null)
+          ..playPreview()
+          ..pausePreview()
+          ..seekPreview(some)
           ..setViewOnce(viewOnce: true);
         await harness.settle();
         expect(session.phase.value, before);
         expect(phases, isEmpty);
         expect(cues, isEmpty);
+      });
+
+      group('the preview', () {
+        RecordPlayback playback() => phaseAs<RecordPhase$Preview>().playback!;
+
+        /// A take in the preview; whether it cannot be played, which skips the
+        /// test.
+        Future<bool> cannotPlay() async {
+          await toPreview();
+          if (harness.listen != null) return false;
+          markTestSkipped('nothing plays it');
+          return true;
+        }
+
+        Future<void> listen(int milliseconds) async {
+          await harness.settle();
+          await harness.listen!(Duration(milliseconds: milliseconds));
+          await harness.settle();
+        }
+
+        Matcher at(int milliseconds) => isA<Duration>().having(
+          (time) => time.inMilliseconds,
+          'milliseconds',
+          milliseconds,
+        );
+
+        test('says when nothing plays it, and ignores a play', () async {
+          await toPreview();
+          final before = phaseAs<RecordPhase$Preview>();
+          if (harness.listen != null) {
+            return expect(before.playback, const RecordPlayback());
+          }
+          expect(before.playback, isNull);
+          session
+            ..playPreview()
+            ..seekPreview(some)
+            ..pausePreview();
+          await harness.settle();
+          expect(session.phase.value, before);
+        });
+
+        test('plays, pauses in place and goes on', () async {
+          if (await cannotPlay()) return;
+          final told = [...cues];
+          session.playPreview();
+          await listen(1000);
+          expect(playback().isPlaying, isTrue);
+          expect(playback().position, at(1000));
+
+          session.pausePreview();
+          await listen(500);
+          expect(playback().isPlaying, isFalse);
+          expect(playback().position, at(1000));
+
+          session.playPreview();
+          await listen(500);
+          expect(playback().position, at(1500));
+          expect(cues, told, reason: 'no cue of a recording');
+        });
+
+        test('pauses at the end, and begins anew', () async {
+          if (await cannotPlay()) return;
+          session.playPreview();
+          await listen(some.inMilliseconds + 100);
+          expect(playback().isPlaying, isFalse);
+          session.playPreview();
+          await listen(500);
+          expect(playback().isPlaying, isTrue);
+          expect(playback().position, at(500));
+        });
+
+        test('is sought inside the take', () async {
+          if (await cannotPlay()) return;
+          session.seekPreview(const Duration(seconds: 2));
+          await harness.settle();
+          expect(
+            playback(),
+            const RecordPlayback(position: Duration(seconds: 2)),
+          );
+          session.playPreview();
+          await listen(500);
+          expect(playback().position, at(2500));
+          session
+            ..pausePreview()
+            ..seekPreview(const Duration(minutes: 1));
+          await harness.settle();
+          expect(playback().position, some);
+          session.seekPreview(const Duration(seconds: -1));
+          await harness.settle();
+          expect(playback().position, Duration.zero);
+        });
+
+        for (final played in [true, false]) {
+          test('a finger that seeks holds it, and it '
+              '${played ? 'goes on' : 'stays paused'} after', () async {
+            if (await cannotPlay()) return;
+            if (played) session.playPreview();
+            await listen(100);
+            session
+              ..seekPreview(const Duration(seconds: 2), settled: false)
+              ..seekPreview(const Duration(seconds: 1), settled: false);
+            await listen(500);
+            expect(playback().isPlaying, isFalse);
+            expect(playback().position, at(1000));
+            session.seekPreview(const Duration(milliseconds: 1500));
+            await listen(500);
+            expect(playback().isPlaying, played);
+            expect(playback().position, at(played ? 2000 : 1500));
+          });
+        }
+
+        test('plays only the kept part', () async {
+          if (await cannotPlay() || cannotTrim()) return;
+          session
+            ..trim(const RecordTrim(Duration(seconds: 1), Duration(seconds: 2)))
+            ..pausePreview();
+          await harness.settle();
+          session.seekPreview(Duration.zero);
+          await harness.settle();
+          expect(playback().position, at(1000));
+          session.playPreview();
+          await listen(500);
+          expect(playback().position, at(1500));
+          await listen(1000);
+          expect(playback().isPlaying, isFalse);
+          expect(
+            playback().position.inMilliseconds,
+            inInclusiveRange(1000, 2000),
+          );
+        });
+
+        test('stands still while a handle is held', () async {
+          if (await cannotPlay() || cannotTrim()) return;
+          session.playPreview();
+          await listen(100);
+          const range = RecordTrim(Duration(seconds: 1), Duration(seconds: 3));
+          session.trim(range, settled: false);
+          await listen(500);
+          expect(phaseAs<RecordPhase$Preview>().take.trim, range);
+          expect(playback().isPlaying, isFalse);
+          expect(playback().position, at(1000));
+        });
+
+        test('a refused play leaves it paused with the reason, until the next '
+            'play', () async {
+          if (await cannotPlay()) return;
+          final before = phaseAs<RecordPhase$Preview>();
+          harness.refuseNextPlay!();
+          session.playPreview();
+          await harness.settle();
+          expect(playback().isPlaying, isFalse);
+          expect(playback().refusal, isNotNull);
+          expect(phaseAs<RecordPhase$Preview>().take, before.take);
+          expect(phases.whereType<RecordPhase$Refused>(), isEmpty);
+          session
+            ..seekPreview(const Duration(seconds: 1))
+            ..pausePreview();
+          await harness.settle();
+          expect(playback().refusal, isNotNull);
+
+          session.playPreview();
+          await listen(100);
+          expect(playback().isPlaying, isTrue);
+          expect(playback().refusal, isNull);
+        });
+
+        test('one the host did not take is there again, paused', () async {
+          if (await cannotPlay()) return;
+          session.playPreview();
+          await listen(1000);
+          host.sender.takesEverything = false;
+          session.send();
+          await harness.settle();
+          expect(playback().isPlaying, isFalse);
+        });
+
+        test('a cut the rules do not allow is not taken as it is', () async {
+          final take = await toPreview();
+          final rules = phaseAs<RecordPhase$Preview>().trimRules;
+          const range = RecordTrim(Duration(seconds: 1), Duration(seconds: 1));
+          session.trim(range);
+          await harness.settle();
+          final cut = phaseAs<RecordPhase$Preview>().take.trim;
+          if (rules == null) return expect(cut, isNull);
+          expect(rules.offersFor(take.duration), isTrue);
+          expect(cut, rules.fit(range, take.duration));
+        });
       });
 
       test('is silent once disposed', () async {

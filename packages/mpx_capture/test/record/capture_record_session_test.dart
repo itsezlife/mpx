@@ -100,8 +100,13 @@ void main() {
     group('CaptureRecordSession, ${platform.name}', () {
       RecordSessionContract.run((host) {
         final voice = FakeVoiceRecorder();
+        final engine = FakeRecordPreviewEngine();
+        final arbiter = FakeSoundArbiter();
         var files = 0;
         return RecordSessionHarness(
+          listen: engine.pass,
+          refuseNextPlay: () =>
+              arbiter.refuseNext = SoundRefusal.callInProgress,
           session: CaptureRecordSession(
             voice: voice,
             store: host.store,
@@ -109,6 +114,7 @@ void main() {
             policy: RecordSessionPolicy.of(platform),
             createPath: (_) => '/takes/${files++}',
             rules: host.rules,
+            preview: RecordPreviewPlayer(engine: engine, arbiter: arbiter),
           ),
           record: (time) => voice.last.record(time),
           refuseNext: () => voice.failNext = const CaptureFailed('refused'),
@@ -509,13 +515,14 @@ void main() {
           ..trim(cut)
           ..resume();
         await pumpEventQueue();
-        expect(rig.voice.last.onto?.trim, cut);
+        // The web cuts nothing.
+        expect(rig.voice.last.onto?.trim, cell(cut, cut, cut, null));
         rig
           ..record(1000)
           ..session.stopToPreview();
         await pumpEventQueue();
         final take = (rig.phase as RecordPhase$Preview).take;
-        expect(take.duration, const Duration(seconds: 2));
+        expect(take.duration.inSeconds, cell(2, 2, 2, 4));
         expect(take.trim, isNull);
       });
 
@@ -526,11 +533,12 @@ void main() {
           ..send();
         await pumpEventQueue();
         final take = rig.host.sender.sent.single.$2;
-        expect(take.duration, const Duration(seconds: 1));
+        expect(take.duration.inSeconds, cell(1, 1, 1, 3));
         expect(rig.voice.files, {take.path});
       });
 
       row('S-44 (R-55, B-06)', 'a cut that fails loses nothing', () async {
+        if (platform == SoundPlatform.web) return;
         await rig.reach('preview');
         rig.voice.failNextCut = const CaptureFailed('full');
         rig.session
@@ -653,6 +661,7 @@ void main() {
               RecordHint.hold: null,
               RecordHint.pause: 3,
               RecordHint.viewOnce: null,
+              RecordHint.trim: 1,
             },
             {RecordHint.kind: null, RecordHint.viewOnce: null},
             <RecordHint, int?>{},

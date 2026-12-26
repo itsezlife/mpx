@@ -1,13 +1,15 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_capture/mpx_capture.dart';
 import 'package:mpx_capture/testing.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_opus/mpx_opus.dart';
+
+import '../../../mpx_opus/test/ogg_pages.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
@@ -139,6 +141,49 @@ void main() {
       cut.waveform,
       await rig.codec.waveformOf(File(cut.path).readAsBytesSync()),
     );
+  });
+
+  test('a cut take is the packets of its kept part, byte for byte', () async {
+    final rig = _Rig();
+    addTearDown(rig.dispose);
+    final whole = await rig.record(
+      Float32List.fromList([
+        ..._tone(1, .05),
+        ..._tone(1, .1),
+        ..._tone(1, .2),
+      ]),
+    );
+    const start = Duration(milliseconds: 1230);
+    const end = Duration(milliseconds: 2170);
+    final cut = await rig.recorder.cut(
+      _takeOf(whole, trim: const RecordTrim(start, end)),
+      outputPath: rig.nextPath(),
+    );
+    List<Uint8List> packetsOf(String path) => [
+      // After the head and the tags.
+      for (final page in OggPage.read(File(path).readAsBytesSync()).skip(2))
+        ...page.packets,
+    ];
+    final all = packetsOf(whole.path);
+    final kept = packetsOf(cut.path);
+    const packet = OggOpusCodec.packetLength;
+    int packetAt(Duration time) =>
+        time.inMicroseconds *
+        _second ~/
+        Duration.microsecondsPerSecond ~/
+        packet;
+    final from = List.generate(
+      all.length - kept.length + 1,
+      (i) => i,
+    ).singleWhere((i) => listEquals(all[i], kept.first));
+    for (final (i, bytes) in kept.indexed) {
+      expect(bytes, all[from + i], reason: 'packet $i');
+    }
+    // No more than the kept part, and what a decoder hears before it.
+    expect(from, lessThanOrEqualTo(packetAt(start)));
+    expect(from, greaterThanOrEqualTo(packetAt(start) - 5));
+    expect(from + kept.length, greaterThan(packetAt(end)));
+    expect(from + kept.length, lessThanOrEqualTo(packetAt(end) + 2));
   });
 
   test('a take goes on after its kept part, twice', () async {

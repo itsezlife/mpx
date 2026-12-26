@@ -14,9 +14,12 @@
 - The session records round videos where it is given a `RoundTakeRecorder`: the
   round recorder under a claim of the sound arbiter. `RoundRecordPolicy` has the
   limits and the encoding of each platform. The phase carries the camera's
-  picture, and the recorded one through the host's `RoundPreviewPictures`; a
-  trimmed round is cut by the host's `Transcoder`. A finished round cannot be
-  recorded on.
+  picture; a trimmed round is cut by the host's `Transcoder`. A finished round
+  cannot be recorded on.
+- A take is heard in its preview, and a round seen, where the session is given a
+  `RecordPreviewPlayer` over a `RecordPreviewEngine`. `RecordPreviewPolicy` says
+  what the end and a handle let go do; `RecordSessionPolicy.trim` and
+  `RoundRecordPolicy.trim` say what may be cut on each platform.
 - The session dictates and writes voices down where the host gives it a
   `RecordSpeech` and a `DictationRecorder`. On by `RecordSessionPolicy.speech`,
   for Android only.

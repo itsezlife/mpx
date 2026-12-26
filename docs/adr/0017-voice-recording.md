@@ -40,7 +40,7 @@ input class; both mobile clients upload a round video while it records.
 
 | Layer | Takes | Gives | Where |
 | --- | --- | --- | --- |
-| Record session | Intents: start, lock, pause, resume, stop to preview, send, cancel, switch kind, trim, set view once | A sealed phase (idle, starting, recording held, recording locked, paused, preview, finishing, refused) with the take's time, level and waveform | Contract in `mpx_core`; implementation in `mpx_capture` |
+| Record session | Intents: start, lock, pause, resume, stop to preview, send, cancel, switch kind, trim, set view once, play / pause / seek the preview | A sealed phase (idle, starting, recording held, recording locked, paused, preview, finishing, refused) with the take's time, level and waveform | Contract in `mpx_core`; implementation in `mpx_capture` |
 | Record gesture policy (pure) | Raw pointer and key events (down, moved by dx / dy, up with a velocity, cancelled, key), the input class, the session's phase | Intents, and progress toward cancel and toward lock for a skin to draw | `mpx_core`, beside the session's contract |
 | Record control | Pointer events, the session's phase | Pixels | The host's (the chat's is in its own UI package), over the contract only |
 
@@ -88,7 +88,7 @@ the rest of the package does; it has no channel and no permission.
 | Part | Is |
 | --- | --- |
 | `RecordSession` | The ten intents, and `restore` / `leave` for an owner that comes and goes; `phase`, `cues`, `skin` |
-| `RecordPhase` | Eight sealed phases. Held, locked and paused carry a `LiveRecording` (owner, kind, elapsed, level, waveform, view once, picture); preview carries the `RecordedTake` |
+| `RecordPhase` | Eight sealed phases. Held, locked and paused carry a `LiveRecording` (owner, kind, elapsed, level, waveform, view once, picture); preview carries the `RecordedTake`, how it may be cut (`trimRules`) and how it is heard (`playback`) |
 | `RecordRefusal` | The arbiter's `SoundRefusal`, or a permission, the host's no, a failure |
 | `RecordTakeStore`, `RecordSender`, `GrowingOutput` | The host's seams |
 | `RecordRules` | "May start", "may send" (yes, no, or stop and wait for a decision), "offers view once" |
@@ -225,11 +225,11 @@ through one internal shape and keeps one table.
   reference clients go on from a round's preview: that waits for the later
   writer.
 - **The pictures.** The camera's is in the phase from the first frame until the
-  take is there. The recorded one comes through `RoundPreviewPictures`, a seam
-  of the host's, open for as long as the take is in the preview: this package
-  has no player.
+  take is there. The recorded one is the preview player's (see Preview), open
+  for as long as the take is in the preview.
 - **A trimmed round** is cut by the `Transcoder` the host binds; without one a
-  trim of a round is not taken. A cut that moves the start encodes again.
+  round is not offered a trim. A cut that moves the start encodes again. The
+  phones offer it, the desktop and the web do not (R-51).
 - **Permission.** The round recorder only says whether it may record, not
   whether it had to ask. "Press again after the prompt" holds where the
   microphone was undecided.
@@ -241,6 +241,43 @@ preview" claim, outside the queue (V-16). Whether a player bar shows it is a
 policy value. A skin reaches it through the contract only: its play state
 and position are in the phase, its play, pause and seek are asked of the
 session.
+
+As built (issue 42):
+
+- **Where the player lives.** Three parts, and no edge between the optional
+  packages. `mpx_core` has the seam `RecordPreviewEngine`: it opens the file of
+  a take, plays, seeks, fades, and gives a round's picture. `mpx_capture` has
+  `RecordPreviewPlayer`, which files the claim and holds the rules, over
+  whatever engine the host binds. `mpx_player` implements the seam with
+  `PlayerRecordPreviewEngine`: one platform player per take, outside its pool,
+  so that it takes no slot, no queue and no audio focus. The one seam replaces
+  the earlier one for a round's picture: one decoder gives sound and picture.
+- **How a skin reaches it.** `RecordPhase$Preview.playback` is the wish to play,
+  the position in the whole take and the reason of the last refusal.
+  `RecordSession.playPreview`, `pausePreview` and `seekPreview` drive it. A
+  null `playback` says that nothing can play the take. A refusal stands in the
+  preview until the next play; the phase does not turn refused and no cue is
+  told, since no recording was refused.
+- **The claim** is filed with the first play and kept through a pause of the
+  user's, which answers it "silent". It is given up at the end of the kept part,
+  and when the preview ends, only once the player is closed: the microphone of a
+  recording that goes on waits for that. The file of the take is deleted after
+  it too.
+- **Trim (V-15).** `RecordTrimRules` says from which length a take is cut and
+  how short a part may be: 1 s on the phones, 200 ms on the desktop; iOS from
+  2 s on; the web cuts nothing. A range too short is widened away from the
+  handle that stayed. Part of the limit is a width, which a skin asks of
+  `shortestIn`. The phase carries the rules where a cut is offered, so a skin
+  draws no handle that does nothing.
+- **A finger** on a handle or on the waveform sends its moves as not `settled`:
+  the preview stands still and nothing is stored. Let go, a seek goes on if it
+  played; a handle does what `RecordPreviewPolicy.release` says (Android plays
+  on if it played, iOS always plays and after the second handle only the last
+  second, the desktop stops).
+- Going on after a cut drops what was cut off. `RecordHint.trim` is the skin's
+  question before it, once on Android and iOS (R-56).
+- **Not modelled:** the silent loop in which the reference clients show a round
+  before it is played. Its picture stands still until the play.
 
 ### Voice and round
 
@@ -423,9 +460,6 @@ there, on an Android phone or on an iPhone.
 
 - A round writer whose file can be read while it grows, and its layout:
   later work, not this ADR's.
-- Where the recorded preview's small player lives: `mpx_capture` has no
-  edge to `mpx_player` (ADR 0001) and no ticket names its engine. Settled
-  by the preview issue, with how the phase carries its play state.
 - Whether Android keeps its system encoder.
 - The look and motion of a control: ported from the reference's draw code
   with a device loop, no prototype.

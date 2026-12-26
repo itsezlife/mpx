@@ -301,7 +301,6 @@ void main() {
         RecordIntent.showHint(RecordHint.hold),
         RecordIntent.offerKinds(),
         RecordIntent.askToDiscard(),
-        RecordIntent.togglePreview(),
       ];
       for (final ask in asks) {
         expect(ask.isForControl, isTrue);
@@ -312,6 +311,7 @@ void main() {
         RecordIntent.dictate(),
         RecordIntent.keepText(),
         RecordIntent.sendText(),
+        RecordIntent.togglePreview(),
       ]) {
         expect(intent.isForControl, isFalse);
         expect(intent.applyTo(session, ownerKey: 'owner'), isTrue);

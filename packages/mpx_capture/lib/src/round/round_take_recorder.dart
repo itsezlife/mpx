@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
-import 'package:mpx_capture/src/round/round_preview_pictures.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_capture/src/voice/voice_file_io.dart'
@@ -21,22 +20,17 @@ final class RoundTakeRecorder {
   /// Binds the parts.
   ///
   /// [transcoder] cuts a trimmed take; without it a round is not trimmed.
-  /// [pictures] shows the recorded video in the preview; without it the
-  /// preview has no picture.
   const RoundTakeRecorder({
     required RoundVideoRecorder recorder,
     required SoundArbiter arbiter,
     Transcoder? transcoder,
-    RoundPreviewPictures? pictures,
   }) : _recorder = recorder,
        _arbiter = arbiter,
-       _transcoder = transcoder,
-       _pictures = pictures;
+       _transcoder = transcoder;
 
   final RoundVideoRecorder _recorder;
   final SoundArbiter _arbiter;
   final Transcoder? _transcoder;
-  final RoundPreviewPictures? _pictures;
 
   /// Whether a take can be cut.
   @internal
@@ -91,10 +85,6 @@ final class RoundTakeRecorder {
         .output;
     return _takeOf(output).withViewOnce(viewOnce: take.viewOnce);
   }
-
-  /// Opens the recorded picture of [take]; null where there is none.
-  @internal
-  RoundPreviewPicture? show(RecordedTake take) => _pictures?.open(take);
 
   /// Deletes a finished file. Harmless when it is gone.
   @internal
