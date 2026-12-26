@@ -309,6 +309,82 @@ system's own call and never came back. The app stays responsive, but the layer
 answers nothing more: the listening issue decides whether an open needs a time
 limit.
 
+### Built as: the hand on iOS and macOS
+
+`AppleSoundHands`, over a native hand in `mpx_core/darwin`
+(`MpxSoundHand`, Swift, without the engine's types; the plugin's Objective-C
+passes the channel `dev.mpx.sound` on to it).
+
+**What to set is decided in Dart.** `AppleSoundSetup.of` is the pure mapping from a
+decision to one setup; a host gives another function (`setupOf`). The native
+side only applies.
+
+| Decision | Category | Mode | Options | Loudspeaker by override |
+| --- | --- | --- | --- | --- |
+| Playback | playback | default | mixing or ducking, by the stance | no |
+| Playback in the earpiece | play and record | default | A2DP; the stance | no |
+| A recording | play and record | default | hands-free; the stance | when the output is "speaker unless a headset" and there is none |
+| A call | play and record | voice chat | hands-free, A2DP, mixing | the same |
+| Rest | ambient, solo ambient, or left as it is | default | none | no |
+
+- **Every session call runs on the hand's queue**; the calls assert in a debug
+  build that they are not on the main thread. The proximity sensor is the
+  device's, not the session's, and is switched on the main thread as the
+  platform demands.
+- **A setup is compared with what the session says it has**, not with what was
+  last asked, so a lost sound service, or anyone who changed it, is put right
+  (B-52). An option changes under the active session.
+- **Rest**: the outputs known to `MpxSoundOutputs` stop their engines, then the
+  session is turned off, then the override and the preferred input are cleared
+  and the resting category is set (B-47). Nothing is turned off at start.
+- **Events are taken on the thread they come on**; only the hop to Dart uses the
+  main thread. An interruption that ends without "should resume" is "lost for
+  good", then the end. An end may never come: the sound given again is one.
+- **A headset** that comes or goes while the sound is held has the override and
+  the microphone applied again, as the override falls with a route change.
+- **Another app's sound** is told by the system only to an app that is active
+  and holds the sound. The hand reads it again with each decision and when the
+  app comes back to the front, not in between.
+- **macOS**: every decision is given. The output that goes away is seen in the
+  system's device list, not the headphone jack of a Mac where built-in output
+  and jack are one device. An app built with the device layer gets
+  `DesktopSoundHands` instead.
+
+**A reaction armed ahead** (`SoundReflexHands.arm`): "on this event pause these
+outputs at once, then tell". Nothing calls it: whether a pause must happen
+through a stall of the UI isolate is the maintainer's decision. On iOS the UI
+isolate runs on the main thread, and the system posts an interruption on the
+main thread too (its documentation), a route change on another. So through a
+stall arming helps with a pulled headset only; an interruption is not even heard
+before the stall ends, though the system silences the app itself. Main thread
+blocked for 300 ms, 20 events each, 2026-12-26, debug builds: paused 0.05 ms after the event on
+macOS (0.1 at worst), 0.09 to 0.15 ms on the simulator (0.2 to 0.9 at worst). A
+call of `arm` takes 0.12 to 0.14 ms (median), 0.8 at the 95th percentile at most.
+
+What using it needs: each engine registers its output (`MpxSoundOutputs.add`)
+with a pause that may run on any thread; a handle carries the output's id; the
+arbiter reads for each event the cells of all that sound and arms again when
+they, the switches or the cells' answers change; an engine paused this way tells
+its player, which must not take it for the user's pause.
+
+**Two that set the session outside the arbiter:**
+
+- A capture session changed the app's category by itself for its microphone.
+  With an arbiter it no longer does (`mpxLeaveSoundToArbiter`); without one all
+  is as before. **Then the microphone needs a claim.** The round recorder has one
+  through `RoundTakeRecorder`; the camera session has none, so its videos may
+  have no sound in an app with an arbiter until whoever opens it files one.
+- The pool's own session code stays until its players file claims. Until then it
+  is a guest (`MpxSoundGuests`): its calls run on the hand's queue, never while
+  a claim holds the sound, and the hand rests only once the pool is silent.
+
+Run 2026-12-26 on the iPhone 17 Pro Max simulator (iOS 26.4.1) and a Mac: the contract
+suite, the arbiter over the real session, the pool beside the hand; events and
+the refused activation were made up. **Not checked on a real iPhone**: a call,
+another app's sound, headsets and Bluetooth, the loudspeaker override, the
+earpiece and its sensor, the silent switch, the background, a real reset, a
+camera's microphone under a claim.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a

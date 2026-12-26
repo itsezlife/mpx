@@ -15,6 +15,7 @@ final class SoundHandsHarness {
     this.end,
     this.events = const {},
     this.refuseNext,
+    this.output,
     this.dispose,
   });
 
@@ -35,8 +36,24 @@ final class SoundHandsHarness {
   /// where a test cannot.
   final FutureOr<void> Function()? refuseNext;
 
+  /// Makes something that sounds and that [SoundReflexHands] can pause, for
+  /// hands that are such. Null where a test has none.
+  final FutureOr<SoundTestOutput> Function()? output;
+
   /// Releases what the harness made besides [hands].
   final FutureOr<void> Function()? dispose;
+}
+
+/// Something that sounds, for a contract run.
+final class SoundTestOutput {
+  /// Creates an output the platform side knows as [id].
+  const SoundTestOutput({required this.id, required this.isPaused});
+
+  /// What `SoundReflexHands.arm` takes.
+  final int id;
+
+  /// Whether the platform side paused it.
+  final FutureOr<bool> Function() isPaused;
 }
 
 /// The contract every [SoundHands] meets; see its documentation. No test of
@@ -114,6 +131,76 @@ abstract final class SoundHandsContract {
             reason: event.name,
           );
         }
+      });
+
+      group('armed', () {
+        late SoundReflexHands hands;
+        late SoundTestOutput output;
+        const event = SoundSystemEvent.outputGone;
+
+        /// Whether it can run here.
+        Future<bool> prepare() async {
+          final made = await harness.output?.call();
+          if ((harness.hands, made) case (
+            final SoundReflexHands able,
+            final made?,
+          ) when harness.events.contains(event)) {
+            hands = able;
+            output = made;
+            await hands.apply(music);
+            return true;
+          }
+          markTestSkipped('pauses nothing by itself here');
+          return false;
+        }
+
+        Future<List<SoundSignal>> provoke(SoundSystemEvent event) async {
+          heard.clear();
+          await harness.begin!(event);
+          await pumpEventQueue();
+          return [...heard];
+        }
+
+        test('nothing pauses by itself until it is asked for', () async {
+          if (!await prepare()) return;
+          expect(
+            await provoke(event),
+            contains(const SoundSignal.began(event)),
+          );
+          expect(await output.isPaused(), isFalse);
+        });
+
+        test('its outputs pause before the event is told, and are '
+            'named', () async {
+          if (!await prepare()) return;
+          await hands.arm({
+            event: {output.id},
+          });
+          expect(
+            await provoke(event),
+            contains(SoundSignal.began(event, paused: {output.id})),
+          );
+          expect(await output.isPaused(), isTrue);
+        });
+
+        test('another event pauses nothing, and arming anew forgets what was '
+            'armed', () async {
+          if (!await prepare()) return;
+          await hands.arm({
+            event: {output.id},
+          });
+          for (final other in harness.events.difference({event})) {
+            await provoke(other);
+            if (other.isLasting) await harness.end?.call(other);
+          }
+          expect(await output.isPaused(), isFalse);
+          await hands.arm(const {});
+          expect(
+            await provoke(event),
+            contains(const SoundSignal.began(event)),
+          );
+          expect(await output.isPaused(), isFalse);
+        });
       });
 
       test('is silent once disposed and gives nothing more', () async {

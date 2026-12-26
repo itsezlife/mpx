@@ -12,6 +12,10 @@ void main() {
         begin: hands.begin,
         end: hands.end,
         refuseNext: () => hands.refusals = 1,
+        output: () => SoundTestOutput(
+          id: 1,
+          isPaused: () => hands.pausedOutputs.contains(1),
+        ),
       );
     });
   });

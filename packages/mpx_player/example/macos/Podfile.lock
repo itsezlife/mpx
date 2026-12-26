@@ -60,7 +60,7 @@ SPEC CHECKSUMS:
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
   irondash_engine_context: 893c7d96d20ce361d7e996f39d360c4c2f9869ba
   mpx_capture: 69eac42b668b78e2df95ac4933c790450bef5c8c
-  mpx_core: 711d889f9451225da18dd9200d806ce331157da6
+  mpx_core: 06759f063b32c810792f0ff2b0820d1f40d9d11c
   mpx_library: d6b1109c3e147aa0656bc9b1e40f3b016a287935
   mpx_player: bb392ebd2d528d339531684a4127e27cd87e8975
   super_native_extensions: c2795d6d9aedf4a79fae25cb6160b71b50549189

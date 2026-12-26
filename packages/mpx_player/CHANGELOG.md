@@ -4,6 +4,8 @@
 
 - `PlayerRecordPreviewEngine` plays the take of a record session's preview, with
   a player of its own beside the pool.
+- On iOS, in an app with a sound arbiter, the pool sets the audio session only
+  while no claim holds the sound, and off the main thread.
 - `PlayerEngine.seekTo` says what quick seeks do, and the contract holds it.
 - Android: seeks of a paused player wait for each other's frame, and only the
   last one asked for meanwhile is made. In a quick row of them no frame reached

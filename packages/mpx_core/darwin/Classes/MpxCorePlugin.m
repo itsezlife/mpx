@@ -22,6 +22,12 @@
  */
 #import "MpxCorePlugin.h"
 
+#if __has_include(<mpx_core/mpx_core-Swift.h>)
+#import <mpx_core/mpx_core-Swift.h>
+#else
+#import "mpx_core-Swift.h"
+#endif
+
 #import <CoreVideo/CoreVideo.h>
 #import <os/lock.h>
 #include <stdint.h>
@@ -318,6 +324,9 @@ int32_t mpx_frame_texture_count(void) {
   /* The ids this engine made, to end them when it goes. */
   NSMutableSet<NSNumber*>* _ids;
   dispatch_source_t _memoryPressure;
+  /* The arbiter's hand on the app's sound; its channel is `dev.mpx.sound`. */
+  MpxSoundChannel* _sound;
+  FlutterMethodChannel* _soundChannel;
 }
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
@@ -326,6 +335,25 @@ int32_t mpx_frame_texture_count(void) {
       [FlutterMethodChannel methodChannelWithName:@"dev.mpx.frame_texture"
                                   binaryMessenger:[registrar messenger]];
   [registrar addMethodCallDelegate:plugin channel:channel];
+  [plugin openSoundChannel:[registrar messenger]];
+}
+
+- (void)openSoundChannel:(NSObject<FlutterBinaryMessenger>*)messenger {
+  FlutterMethodChannel* channel = [FlutterMethodChannel methodChannelWithName:@"dev.mpx.sound"
+                                                              binaryMessenger:messenger];
+  MpxSoundChannel* sound = [[MpxSoundChannel alloc]
+      initWithTell:^(NSString* method, NSDictionary<NSString*, id>* arguments) {
+        [channel invokeMethod:method arguments:arguments];
+      }];
+  [channel setMethodCallHandler:^(FlutterMethodCall* call, FlutterResult result) {
+    NSDictionary* arguments =
+        [call.arguments isKindOfClass:[NSDictionary class]] ? call.arguments : @{};
+    if (![sound handle:call.method arguments:arguments answer:result]) {
+      result(FlutterMethodNotImplemented);
+    }
+  }];
+  _sound = sound;
+  _soundChannel = channel;
 }
 
 - (instancetype)initWithTextures:(NSObject<FlutterTextureRegistry>*)textures {
@@ -394,6 +422,8 @@ int32_t mpx_frame_texture_count(void) {
 - (void)detachFromEngineForRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
   for (NSNumber* textureId in [_ids copy]) [self destroy:textureId.longLongValue];
   dispatch_source_cancel(_memoryPressure);
+  [_soundChannel setMethodCallHandler:nil];
+  [_sound detach];
 }
 
 @end

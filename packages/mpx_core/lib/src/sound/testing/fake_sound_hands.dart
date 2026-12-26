@@ -5,7 +5,7 @@ import 'package:mpx_core/src/sound/sound_kind.dart';
 
 /// A [SoundHands] without a platform: it gives the sound to whoever asks and
 /// reports what a test tells it to.
-final class FakeSoundHands implements SoundHands {
+final class FakeSoundHands implements SoundReflexHands {
   /// Creates hands that answer [result] at once, or when the test says so
   /// while [holdsAnswers] is true.
   FakeSoundHands({this.result = SoundApplied.done, this.holdsAnswers = false});
@@ -28,6 +28,12 @@ final class FakeSoundHands implements SoundHands {
   );
   final Set<SoundSystemEvent> _lasting = {};
   bool _disposed = false;
+
+  /// What is armed now.
+  Map<SoundSystemEvent, Set<int>> armed = const {};
+
+  /// The outputs an armed event paused.
+  final Set<int> pausedOutputs = {};
 
   /// Whether [dispose] ran.
   bool get isDisposed => _disposed;
@@ -57,11 +63,19 @@ final class FakeSoundHands implements SoundHands {
   @override
   Stream<SoundSignal> get signals => _signals.stream;
 
+  @override
+  Future<void> arm(Map<SoundSystemEvent, Set<int>> pauses) async {
+    armed = {...pauses};
+  }
+
   /// Reports that [event] happened, or began. A lasting one that goes on
   /// already is not reported twice.
   void begin(SoundSystemEvent event) {
     if (event.isLasting && !_lasting.add(event)) return;
-    _report(SoundSignal.began(event));
+    if (_disposed) return;
+    final paused = armed[event] ?? const {};
+    pausedOutputs.addAll(paused);
+    _report(SoundSignal.began(event, paused: paused));
   }
 
   /// Reports the end of [event], if it goes on.

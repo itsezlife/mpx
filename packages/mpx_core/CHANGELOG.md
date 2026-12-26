@@ -23,6 +23,15 @@
   gets the layer with the user define `sound_device_layer: true`.
   `SoundDeviceLayer.decode` reads a whole WAV, MP3 or FLAC file into samples.
   `FakeSoundDeviceLayer` and `SoundDeviceLayerContract` in `testing.dart`.
+- `AppleSoundHands`: iOS and macOS. On iOS they own the app's audio session
+  and set it as `AppleSoundSetup` says for each decision, replaceable with
+  `setupOf`; no call of it is made on the main thread. Once nothing holds the
+  sound the session rests in the state the policy names, and after a lost sound
+  service everything is set again. macOS has no session: they report an output
+  that goes away.
+- `SoundReflexHands`: hands that can be told ahead which outputs to pause as an
+  event begins, before Dart hears of it. Off until asked for; the arbiter does
+  not use it.
 - `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
   `videoOnly` for an app that plays only video. Change one cell with
   `SoundArbitrationPolicy.withCell`, or write your own policy.

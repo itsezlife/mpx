@@ -1,4 +1,5 @@
 import AVFoundation
+import mpx_core
 
 #if os(iOS)
   import Flutter
@@ -27,6 +28,10 @@ final class SoundProbe {
   private let player = ProbePlayer()
   private var trip: ProbeTrip?
   private var observers: [NSObjectProtocol] = []
+
+  /// The output the arbiter's hand can pause, and when it did.
+  private var output: Int64 = 0
+  private var outputPausedAt: Int64 = 0
 
   private init(messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "dev.mpx.sound_probe", binaryMessenger: messenger)
@@ -101,6 +106,52 @@ final class SoundProbe {
         usleep(60_000)
         DispatchQueue.main.async { result(latency) }
       }
+    case "post":
+      // As the system does it, to the hand that works in this app.
+      DispatchQueue.global(qos: .userInitiated).async { [self] in
+        postToHand(arguments)
+        // Behind what the hand has just sent to Dart.
+        DispatchQueue.main.async { result(nil) }
+      }
+    case "output":
+      outputPausedAt = 0
+      if output == 0 {
+        output = MpxSoundOutputs.add(
+          pause: { [weak self] in self?.outputPausedAt = ProbeClock.now },
+          release: { [weak self] in self?.player.stop() })
+      }
+      result(output)
+    case "outputPaused":
+      result(outputPausedAt != 0)
+    case "stalledTrip":
+      outputPausedAt = 0
+      var eventAt: Int64 = 0
+      DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.05) {
+        [self] in
+        eventAt = ProbeClock.now
+        postToHand(["event": "outputGone", "began": true])
+      }
+      usleep(300_000)
+      result(outputPausedAt == 0 ? nil : outputPausedAt - eventAt)
+    case "session":
+      calls.async { [self] in
+        let facts = sessionFacts()
+        DispatchQueue.main.async { result(facts) }
+      }
+    case "refuseNext":
+      #if os(iOS)
+        SessionRefusal.arm()
+      #endif
+      result(nil)
+    case "loseSession":
+      calls.async {
+        #if os(iOS)
+          // What is left once the system's sound service came back.
+          try? AVAudioSession.sharedInstance().setActive(false)
+          try? AVAudioSession.sharedInstance().setCategory(.soloAmbient)
+        #endif
+        DispatchQueue.main.async { result(nil) }
+      }
     case "platform":
       calls.async { [self] in
         let measured = platform()
@@ -160,6 +211,54 @@ final class SoundProbe {
         usleep(2000)
       }
     }
+  }
+
+  private func postToHand(_ arguments: [String: Any]) {
+    let event = arguments["event"] as? String
+    let center = NotificationCenter.default
+    #if os(iOS)
+      let began = arguments["began"] as? Bool ?? true
+      switch event {
+      case "interruption":
+        typealias Kind = AVAudioSession.InterruptionType
+        let options: AVAudioSession.InterruptionOptions =
+          arguments["resumes"] as? Bool == false ? [] : .shouldResume
+        center.post(
+          name: AVAudioSession.interruptionNotification, object: nil,
+          userInfo: [
+            AVAudioSessionInterruptionTypeKey: (began ? Kind.began : Kind.ended).rawValue,
+            AVAudioSessionInterruptionOptionKey: options.rawValue,
+          ])
+      case "outputGone": post("outputGone")
+      case "servicesReset":
+        center.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+      case "anotherApp":
+        typealias Kind = AVAudioSession.SilenceSecondaryAudioHintType
+        center.post(
+          name: AVAudioSession.silenceSecondaryAudioHintNotification, object: nil,
+          userInfo: [
+            AVAudioSessionSilenceSecondaryAudioHintTypeKey: (began ? Kind.begin : Kind.end).rawValue
+          ])
+      default: break
+      }
+    #else
+      if event == "outputGone" { center.post(name: .mpxSoundOutputGone, object: nil) }
+    #endif
+  }
+
+  private func sessionFacts() -> [String: Any]? {
+    #if os(iOS)
+      let session = AVAudioSession.sharedInstance()
+      let capture = AVCaptureSession()
+      capture.mpxLeaveSoundToArbiter()
+      return [
+        "category": session.category.rawValue, "mode": session.mode.rawValue,
+        "mixes": session.categoryOptions.contains(.mixWithOthers),
+        "captureSetsIt": capture.automaticallyConfiguresApplicationAudioSession,
+      ]
+    #else
+      return nil
+    #endif
   }
 
   /// Tells of [event] as the system does, through the same observer on iOS.
@@ -385,6 +484,45 @@ final class SoundProbe {
     }
   #endif
 }
+
+#if os(iOS)
+  /// Makes the system's session refuse to be turned on, once, as it does during
+  /// a call: nothing an app can ask for makes the simulator refuse.
+  private enum SessionRefusal {
+    private static let lock = NSLock()
+    private static var isArmed = false
+    private static var isIn = false
+
+    static func arm() {
+      lock.lock()
+      defer { lock.unlock() }
+      isArmed = true
+      guard !isIn else { return }
+      isIn = true
+      let name = NSSelectorFromString("setActive:withOptions:error:")
+      guard let method = class_getInstanceMethod(AVAudioSession.self, name) else { return }
+      typealias Failure = AutoreleasingUnsafeMutablePointer<NSError?>
+      typealias Original = @convention(c) (AnyObject, Selector, Bool, UInt, Failure?) -> Bool
+      let original = unsafeBitCast(method_getImplementation(method), to: Original.self)
+      let refusing: @convention(block) (AnyObject, Bool, UInt, Failure?) -> Bool = {
+        session, active, options, error in
+        guard active, take() else { return original(session, name, active, options, error) }
+        error?.pointee = NSError(
+          domain: NSOSStatusErrorDomain,
+          code: AVAudioSession.ErrorCode.insufficientPriority.rawValue)
+        return false
+      }
+      method_setImplementation(method, imp_implementationWithBlock(refusing))
+    }
+
+    private static func take() -> Bool {
+      lock.lock()
+      defer { lock.unlock() }
+      defer { isArmed = false }
+      return isArmed
+    }
+  }
+#endif
 
 /// Microseconds of the clock the render callback is stamped with.
 enum ProbeClock {
