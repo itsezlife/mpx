@@ -194,10 +194,7 @@ void main() {
       );
       const twice = SoundRoutePolicy(earGain: 6);
       expect(twice.gainOf(const SoundOutput.earpiece()), closeTo(2, .01));
-      expect(
-        const SoundRoutePolicy().gainOf(const SoundOutput.earpiece()),
-        1,
-      );
+      expect(const SoundRoutePolicy().gainOf(const SoundOutput.earpiece()), 1);
     });
 
     test('V-19 microphone', () {

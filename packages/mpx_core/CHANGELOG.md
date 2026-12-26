@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `RaiseDetector`: the phone at the ear. `PlatformEarSensors.detector()` given to
+  `PolicySoundArbiter(ear:)` moves a voice to the earpiece, darkens the screen
+  there and tells the surface in front (`RaiseSurface`) of a raise with nothing
+  playing. When that is, is a `RaisePolicy`. An Android app declares `WAKE_LOCK`
+  for the dark screen. Tried on a phone lying still, not yet at an ear.
+- `SoundRoutePolicy.earGain`: how much louder a sound is at the earpiece.
+- `FakeEarSensors`, `FakeRaiseDetector` and their contracts in `testing.dart`.
 - `TrackedTransfers.download` says how a caller knows that nothing was started;
   `FakeTrackedTransfers.canDownload` stands in for transfers that only upload.
 - `MediaKind.audio`: sound without a picture. No decoder can be registered for it.

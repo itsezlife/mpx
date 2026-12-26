@@ -132,6 +132,14 @@ import 'sound/device/desktop_sound_hands_test.dart' as desktop_sound_hands_test;
 import 'sound/device/device_layer_hook_test.dart' as device_layer_hook_test;
 import 'sound/device/plain_sound_files_test.dart' as plain_sound_files_test;
 import 'sound/device/sound_device_layer_test.dart' as sound_device_layer_test;
+import 'sound/ear/apple_ear_checks_test.dart' as apple_ear_checks_test;
+import 'sound/ear/ear_sensors_test.dart' as ear_sensors_test;
+import 'sound/ear/policy_raise_detector_test.dart'
+    as policy_raise_detector_test;
+import 'sound/ear/raise_detector_contract_test.dart'
+    as raise_detector_contract_test;
+import 'sound/ear/raise_motion_test.dart' as raise_motion_test;
+import 'sound/ear/sound_arbiter_ear_test.dart' as sound_arbiter_ear_test;
 import 'sound/sound_arbiter_test.dart' as sound_arbiter_test;
 import 'sound/sound_arbitration_table_test.dart'
     as sound_arbitration_table_test;
@@ -304,6 +312,12 @@ void main() {
   group('device_layer_hook_test', device_layer_hook_test.main);
   group('plain_sound_files_test', plain_sound_files_test.main);
   group('sound_device_layer_test', sound_device_layer_test.main);
+  group('apple_ear_checks_test', apple_ear_checks_test.main);
+  group('ear_sensors_test', ear_sensors_test.main);
+  group('policy_raise_detector_test', policy_raise_detector_test.main);
+  group('raise_detector_contract_test', raise_detector_contract_test.main);
+  group('raise_motion_test', raise_motion_test.main);
+  group('sound_arbiter_ear_test', sound_arbiter_ear_test.main);
   group('sound_arbiter_test', sound_arbiter_test.main);
   group('sound_contracts_test', sound_contracts_test.main);
   group('sound_holders_listenable_test', sound_holders_listenable_test.main);

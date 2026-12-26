@@ -143,6 +143,51 @@ record) is an input the arbiter reads and turns into a route change for the
 claims whose kind allows it (V-20). A headset going away is a system event
 in the table: pause on the phones, reattach and go on at the desktop (V-32).
 
+#### Built as: the phone at the ear
+
+Built 2026-12-27: `RaiseDetector` (`PolicyRaiseDetector`) over the seam
+`EarSensors` (`PlatformEarSensors`, whose native side only delivers readings),
+`RaisePolicy` with a preset per platform, and `SoundRoutePolicy.raiseStarts` and
+`earGain`. The arbiter owns the detector and tells it what the ear is for; a host
+says which surface is in front and hears of a raise there.
+
+| State | Trigger | Android | iOS | Desktop, web |
+| --- | --- | --- | --- | --- |
+| A voice or round plays, surface in front | near | Earpiece, once the phone was raised or is held upright; from the start again by the kind's rule | Earpiece, by the distance alone | Nothing is read |
+| The same, no surface in front | near | Nothing is read | Earpiece | Nothing |
+| It plays at the ear | away | Pauses, back to the loudspeaker | The same | n/a |
+| It ends at the ear | end | The next thing starts (`onRaised`), recording at once | The same, recording after 1 s | n/a |
+| Nothing sounds, surface in front | raised and near | `onRaised`, with raise to listen and raise to speak both on | The same; the distance is read only for 1 s after the motion | n/a |
+| A raise started a recording | away | The arbiter pauses it; `onLowered` for what has not started yet | The same | n/a |
+| Headset on, a call, another kind sounds, a switch off | any | Nothing is read, the screen lock is given back | Nothing is read | n/a |
+| Surface left, app hidden | leave | Nothing is read; what is at the ear stays there | Goes on while something plays | n/a |
+| At the ear | screen | A proximity screen lock is held while the ear is watched; the system darkens it when near | The system does it by itself while the distance is watched | n/a |
+
+- **The motion** is one pure rule, `RaiseMotionRule`: movement along gravity, six
+  readings one way and then six the other, each above 15; ten weak ones at most
+  between; good for a second. Upright at the ear counts as well. Table-tested
+  over samples.
+- **The motion on iOS is our own rule, not the reference's gesture class**, which
+  is private API. Whether it is as sure on an iPhone is unverified.
+- **What sounded at the ear for under half a second starts nothing by ending**
+  (`startsAgainAfter`): a file that fails at once would be started for ever.
+- **The host decides what to start**, in `onRaised`: resume a paused recording,
+  else play the first voice nobody heard, else record after the given time.
+- **The gain at the ear** is one value, 5 dB on iOS and 0 elsewhere. The reference
+  has 12 dB for a start at the ear and 5 for a flip there while playing; one value
+  was wanted, and the lower one distorts less. It is applied where the samples are
+  ours (Ogg voices). AVPlayer goes no louder than the file, so an AAC voice and a
+  round video get none.
+- **The host declares `WAKE_LOCK`** on Android. Without it the screen stays on and
+  the rest works.
+- On Android the volume keys at the earpiece set the call's volume only when the
+  host's activity says so (`setVolumeControlStream`): the window is the host's.
+
+Checked on the Android phone (SM-S938B, 2026-12-27): 196 readings of each motion
+sensor in 6 s, none after, the sensor unregistered; the screen lock taken and given
+back, and gone with the process. It lay on a table: no raise and no dark screen
+was seen. The simulator has neither sensor.
+
 ### Desktop devices
 
 The desktop has no session to own; the hands there are the device layer:

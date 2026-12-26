@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- `PlaybackSlot.level`: how loud what plays is now, and its bands, for a picture
+  that moves with the sound. Read only while somebody listens, by
+  `SharedPlayerPolicy.level`. No permission is needed. iOS has it for Ogg files
+  only, the web not at all.
+- `SharedPlayer.volumeKeyPressed` says which video on the screen a press of a
+  volume key starts with sound. `KeyboardVolumeKeys` hears them on Android; iOS gives them
+  to no app.
+- A voice at the earpiece gets `SoundRoutePolicy.earGain` where the player can be
+  louder than its file (Ogg files on iOS).
+- **Breaking** for other implementers: `PlaybackSlot` has `level` and
+  `SharedPlayer` has `volumeKeyPressed`.
 - An item that must be here whole fails as `PlaybackProblem.missing` where the
   given transfers start no download. It stayed loading for ever.
 - `PolicySharedPlayer.dispose` disposes what it told with: nothing of the player

@@ -187,6 +187,36 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 | Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
 | Voice boost (V-33) | The policy lets a voice on the web go to 2, told to the engine as `PlayerEngineUse.loudest`; only the web's can |
 | Zero volume (V-33) | A value of the policy. Nothing here reads the system's volume |
+| A volume key (P-45) | `SharedPlayer.volumeKeyPressed` picks from the host's list of what is on the screen, by `SharedPlayerPolicy.volumeKey`; the host starts it. The key comes from the seam `PlaybackVolumeKeys`. `KeyboardVolumeKeys` hears it on Android, where Flutter's engine hands it on, and a press that was used does not change the volume. On iOS an app is not given the key: the reference listens to a private notification, the public ways (the session's volume observed, the camera's capture interaction) miss presses at the ends of the scale or need a camera. The rule is there, a host may feed it, mpx reads nothing |
+| The level (P-51) | See below |
+
+#### The level of what plays
+
+`PlaybackSlot.level` tells how loud the sound is now, read only while somebody
+listens to it. `SharedPlayerPolicy.level` is the rule: which kinds, how often, how
+many samples, and what is made of them. A host may write its own.
+
+| | Android | iOS | Desktop, web |
+| --- | --- | --- | --- |
+| Rule | `PlaybackSpectrumRule`: loudness and six bands | `PlaybackPeakRule`: the peak | None; the row draws its waveform |
+| Of | Voice and music | Voice | n/a |
+| Every | 64 ms | 25 ms | n/a |
+| Read from | An audio processor in the player | The PCM path's own samples | The PCM path can, if a host sets a rule |
+
+- **An audio processor and not the system's visualizer**, which needs the
+  permission to record.
+- **What it cannot do**: AVPlayer gives nobody its sound, so an AAC voice and a
+  round video on iOS have no level, nor has the browser's element. On Android the
+  sound is read before the output holds it back, so the level is ahead of the ear,
+  by what the output buffers. The reference delays its drawing by 130 ms; that is
+  the view's.
+- The output takes some 260 ms of sound at once. The windows of it are told one
+  after another, 64 ms apart, and one due later than 300 ms is left out.
+- The reference reads its samples interleaved, so half of its window is the old
+  one. That is not copied: both channels are mixed.
+
+Checked muted on 2026-12-27: 71 levels in 4.5 s on the phone and 75 on the
+simulator, with the Android rule and no floor; none once nobody listened.
 
 ### The queue
 

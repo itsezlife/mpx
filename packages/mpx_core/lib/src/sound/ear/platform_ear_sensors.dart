@@ -95,7 +95,10 @@ final class PlatformEarSensors implements EarSensors {
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     try {
-      return await _channel.invokeMethod<T>(method, {...?arguments, 'ear': _id});
+      return await _channel.invokeMethod<T>(method, {
+        ...?arguments,
+        'ear': _id,
+      });
     } on MissingPluginException {
       return null;
     } on PlatformException {

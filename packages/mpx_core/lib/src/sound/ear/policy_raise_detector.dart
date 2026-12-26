@@ -14,7 +14,7 @@ final class PolicyRaiseDetector implements RaiseDetector {
   /// that passes.
   PolicyRaiseDetector({
     required EarSensors sensors,
-    this.policy = const RaisePolicy(),
+    this.policy = RaisePolicy.android,
     Duration Function()? clock,
   }) : _sensors = sensors,
        _clock = clock ?? _stopwatch() {

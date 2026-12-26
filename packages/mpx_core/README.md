@@ -77,6 +77,8 @@ AssetCacheProvider(
   `VideoEffectChain` and `SubjectSegmenter`.
 - `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
   everything in an app that sounds or records.
+- `RaiseDetector`: the phone raised to the ear, for what plays and for a
+  conversation where raising it starts something.
 - `SoundDeviceLayer`: on Windows and Linux, one mixed output, the choice of
   devices and the microphone's samples.
 - `RecordSession`: the contract a record control draws, without a recorder.
@@ -85,6 +87,31 @@ AssetCacheProvider(
   with a preset per platform.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
+
+## The phone at the ear
+
+```dart
+final ear = PlatformEarSensors.detector(); // null where there is no ear
+final arbiter = PolicySoundArbiter(
+  policy: SoundPolicies.of(platform),
+  hands: PlatformSoundHands.forPlatform()!,
+  ear: ear,
+  readInputs: readSwitches,
+);
+
+// While a conversation is in front, and the app is not hidden:
+final surface = RaiseSurface(
+  mayStart: () => composer.isEmpty,
+  onRaised: (recordAfter) => startVoiceOrRecording(recordAfter),
+  onLowered: cancelWhatHasNotStarted,
+);
+ear?.enter(surface);
+ear?.leave(surface);
+```
+
+An Android app declares `android.permission.WAKE_LOCK`, or the screen stays on at
+the ear. Its activity calls `setVolumeControlStream(STREAM_VOICE_CALL)` while a
+sound is there, if the volume keys are to change it.
 
 ## Docs
 

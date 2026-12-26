@@ -71,6 +71,24 @@ player.play(voice, queue: PlaybackList(voices));
 
 Tests of views use `FakeSharedPlayer`.
 
+#### The level and the volume keys
+
+```dart
+// Loudness and bands, read only while it is listened to.
+ValueListenableBuilder(
+  valueListenable: player.voice.level,
+  builder: (context, level, _) => Blob(loudness: level?.loudness ?? 0),
+);
+
+// Which video on the screen a press starts; true keeps the volume as it is.
+final keys = KeyboardVolumeKeys();
+keys.addListener(() {
+  final row = player.volumeKeyPressed(rowsOnScreen());
+  if (row != null) open(row);
+  return row != null;
+});
+```
+
 #### The system's media controls
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a

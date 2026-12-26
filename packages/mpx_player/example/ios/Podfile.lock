@@ -66,7 +66,7 @@ SPEC CHECKSUMS:
   integration_test: 4a889634ef21a45d28d50d622cf412dc6d9f586e
   irondash_engine_context: 8e58ca8e0212ee9d1c7dc6a42121849986c88486
   mpx_capture: 69eac42b668b78e2df95ac4933c790450bef5c8c
-  mpx_core: 06759f063b32c810792f0ff2b0820d1f40d9d11c
+  mpx_core: 62121ab7c1723e34c02fdd4f748c67504a36456b
   mpx_library: d6b1109c3e147aa0656bc9b1e40f3b016a287935
   mpx_player: 0da82d1a8a07481a9657ab72635ffa11d1dbb208
   super_native_extensions: b763c02dc3a8fd078389f410bf15149179020cb4
