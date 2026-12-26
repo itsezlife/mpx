@@ -223,10 +223,16 @@ final class PlaybackVolumeKeyRule {
     this.over = 0,
     this.unlistenedFirst = false,
     this.onlyAtRest = false,
+    this.wholeFirst = false,
+    this.onlyWithEmptySlots = false,
   });
 
-  /// Android's: whatever is visible.
-  static const PlaybackVolumeKeyRule $Android = PlaybackVolumeKeyRule();
+  /// Android's: whatever is visible, one shown whole first, while no voice,
+  /// round or music is in a slot of the player.
+  static const PlaybackVolumeKeyRule $Android = PlaybackVolumeKeyRule(
+    wholeFirst: true,
+    onlyWithEmptySlots: true,
+  );
 
   /// iOS's: one shown by more than 70 %, an unlistened one first, while
   /// nothing sounds.
@@ -245,21 +251,39 @@ final class PlaybackVolumeKeyRule {
   /// Whether the press does nothing while the app or another one sounds.
   final bool onlyAtRest;
 
+  /// Whether one shown whole comes before those cut off. With none shown whole
+  /// it is the last of them, as the first has been scrolled past.
+  final bool wholeFirst;
+
+  /// Whether the press does nothing while a slot of the player has an item,
+  /// one that is paused included.
+  final bool onlyWithEmptySlots;
+
   /// Which of [visible], in the order of the screen, starts; null for none.
   /// [isAtRest] is whether nothing sounds now: no holder at the
-  /// [SoundArbiter] and no other app.
+  /// [SoundArbiter] and no other app; [slotsAreEmpty] whether neither slot of
+  /// the player has an item.
   T? pick<T extends Object>(
     Iterable<PlaybackSighting<T>> visible, {
     required bool isAtRest,
+    bool slotsAreEmpty = true,
   }) {
     if (onlyAtRest && !isAtRest) return null;
-    T? first;
-    for (final sighting in visible) {
-      if (sighting.share <= over) continue;
-      if (!unlistenedFirst || !sighting.isListened) return sighting.value;
-      first ??= sighting.value;
-    }
-    return first;
+    if (onlyWithEmptySlots && !slotsAreEmpty) return null;
+    final shown = [
+      for (final sighting in visible)
+        if (sighting.share > over) sighting,
+    ];
+    if (shown.isEmpty) return null;
+    final fresh = shown.where((sighting) => !sighting.isListened);
+    final among = unlistenedFirst && fresh.isNotEmpty ? fresh : shown;
+    return (wholeFirst
+            ? among.firstWhere(
+                (sighting) => sighting.share >= 1,
+                orElse: () => among.last,
+              )
+            : among.first)
+        .value;
   }
 
   @override
@@ -267,8 +291,16 @@ final class PlaybackVolumeKeyRule {
       other is PlaybackVolumeKeyRule &&
       other.over == over &&
       other.unlistenedFirst == unlistenedFirst &&
-      other.onlyAtRest == onlyAtRest;
+      other.onlyAtRest == onlyAtRest &&
+      other.wholeFirst == wholeFirst &&
+      other.onlyWithEmptySlots == onlyWithEmptySlots;
 
   @override
-  int get hashCode => Object.hash(over, unlistenedFirst, onlyAtRest);
+  int get hashCode => Object.hash(
+    over,
+    unlistenedFirst,
+    onlyAtRest,
+    wholeFirst,
+    onlyWithEmptySlots,
+  );
 }

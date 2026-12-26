@@ -68,6 +68,7 @@ import 'shared/playback_scan_test.dart' as playback_scan_test;
 import 'shared/playback_source_queue_test.dart' as playback_source_queue_test;
 import 'shared/playback_store_contract_test.dart'
     as playback_store_contract_test;
+import 'shared/playback_volume_keys_test.dart' as playback_volume_keys_test;
 import 'shared/shared_player_arbiter_test.dart' as shared_player_arbiter_test;
 import 'shared/shared_player_contract_test.dart' as shared_player_contract_test;
 import 'shared/shared_player_heard_test.dart' as shared_player_heard_test;
@@ -156,6 +157,7 @@ void main() {
     playback_queue_source_contract_test.main,
   );
   group('playback_source_queue_test', playback_source_queue_test.main);
+  group('playback_volume_keys_test', playback_volume_keys_test.main);
   group('shared_player_arbiter_test', shared_player_arbiter_test.main);
   group('shared_player_contract_test', shared_player_contract_test.main);
   group('shared_player_policy_test', shared_player_policy_test.main);

@@ -178,6 +178,61 @@ void main() {
     },
   );
 
+  // What a press starts, of a round and a video that are both shown whole.
+  String? pressed(SharedPlayerBench bench) => bench.player.volumeKeyPressed([
+    const PlaybackSighting('round', share: 1, isListened: true),
+    const PlaybackSighting('video', share: 1, isListened: false),
+  ]);
+
+  void key(
+    String name,
+    // Android, iOS, desktop, web.
+    List<String?> wanted,
+    void Function(SharedPlayerBench bench, FakeSoundHands hands, SoundArbiter)
+    body,
+  ) {
+    for (final platform in SoundPlatform.values) {
+      test('P-45 a volume key $name, ${platform.name}: '
+          '${wanted[platform.index]}', () {
+        final hands = FakeSoundHands();
+        final sounds = SoundPolicies.of(platform);
+        final arbiter = PolicySoundArbiter(policy: sounds, hands: hands);
+        SharedPlayerBench.run(
+          (bench) {
+            body(bench, hands, arbiter);
+            bench.settle();
+            expect(pressed(bench), wanted[platform.index]);
+          },
+          policy: SharedPlayerPolicy.of(platform),
+          routes: sounds.routes,
+          arbiter: () => arbiter,
+        );
+      });
+    }
+  }
+
+  key('at rest', ['round', 'video', null, null], (_, _, _) {});
+  key('while music plays', [null, null, null, null], (bench, _, _) {
+    bench.start(song);
+  });
+  key('while a voice is paused', [null, null, null, null], (bench, _, _) {
+    bench.transfers.setFile(voice.media, '/voice');
+    bench.start(voice);
+    bench.player.voice.pause();
+  });
+  key('while another video sounds', ['round', null, null, null], (
+    _,
+    _,
+    arbiter,
+  ) {
+    arbiter.file(const SoundClaim(SoundKind.videoSound));
+  });
+  key('while another app plays', ['round', null, null, null], (_, hands, _) {
+    hands.begin(SoundSystemEvent.anotherApp);
+  });
+  key('during a call', [null, null, null, null], (_, _, arbiter) {
+    arbiter.file(const SoundClaim(SoundKind.call));
+  });
   test('T-05 paused by its user meanwhile: it does not come back', () {
     final hands = FakeSoundHands();
     SharedPlayerBench.run(

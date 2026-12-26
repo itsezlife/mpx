@@ -104,6 +104,15 @@ final class FakeSharedPlayer implements SharedPlayer {
   }
 
   @override
+  T? volumeKeyPressed<T extends Object>(
+    Iterable<PlaybackSighting<T>> visible,
+  ) => policy.volumeKey?.pick(
+    visible,
+    isAtRest: _foremost.value == null,
+    slotsAreEmpty: _foremost.value == null,
+  );
+
+  @override
   void leaveOwner(String owner) {
     for (final slot in [voice, music]) {
       final item = slot.state.value.item;

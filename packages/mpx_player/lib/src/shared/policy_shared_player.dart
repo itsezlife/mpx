@@ -146,6 +146,19 @@ final class PolicySharedPlayer implements SharedPlayer {
   }
 
   @override
+  T? volumeKeyPressed<T extends Object>(Iterable<PlaybackSighting<T>> visible) {
+    final rule = policy.volumeKey;
+    final holders = _arbiter.holders;
+    if (_isDisposed || rule == null) return null;
+    if (holders.any((claim) => claim.kind == SoundKind.call)) return null;
+    return rule.pick(
+      visible,
+      isAtRest: holders.isEmpty && !_arbiter.otherAppPlays,
+      slotsAreEmpty: _foremost.value == null,
+    );
+  }
+
+  @override
   void leaveOwner(String owner) {
     for (final slot in _slots) {
       final item = slot._now?.item;

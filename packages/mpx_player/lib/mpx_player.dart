@@ -69,6 +69,7 @@ export 'src/shared/playback_slot_state.dart';
 export 'src/shared/playback_source_queue.dart';
 export 'src/shared/playback_store.dart';
 export 'src/shared/playback_volume.dart';
+export 'src/shared/playback_volume_keys.dart';
 export 'src/shared/policy_shared_player.dart';
 export 'src/shared/shared_player.dart';
 export 'src/shared/shared_player_policy.dart';

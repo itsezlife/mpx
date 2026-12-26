@@ -59,6 +59,18 @@ abstract interface class SharedPlayer {
   /// from where it is.
   void play(PlaybackItem item, {PlaybackQueue? queue, Duration? startAt});
 
+  /// A volume key was pressed while [visible], in the order of the screen, can
+  /// be started with sound: which of them starts by
+  /// [SharedPlayerPolicy.volumeKey], or null when the key is to change the
+  /// volume.
+  ///
+  /// The host tells of the press (`PlaybackVolumeKeys`), starts what it is
+  /// given (a round by [play], a silent video with its sound) and keeps the
+  /// press from the system. It leaves out of [visible] what sounds already and
+  /// what may be seen only once, and tells nothing while something covers the
+  /// conversation. During a call the answer is null.
+  T? volumeKeyPressed<T extends Object>(Iterable<PlaybackSighting<T>> visible);
+
   /// The user left [owner] (`PlaybackItemKey.owner`); see
   /// [SharedPlayerPolicy.whenOwnerLeaves].
   void leaveOwner(String owner);

@@ -290,13 +290,24 @@ void main() {
     const heard = PlaybackSighting('heard', share: 1, isListened: true);
     const fresh = PlaybackSighting('fresh', share: 0.8, isListened: false);
 
-    test('the first visible one on Android, whatever else sounds', () {
+    test('on Android one shown whole, else the last that is cut off', () {
       const rule = PlaybackVolumeKeyRule.$Android;
-      expect(rule.pick(const [half, heard, fresh], isAtRest: false), 'half');
+      expect(rule.pick(const [half, heard, fresh], isAtRest: false), 'heard');
+      expect(rule.pick(const [half, fresh], isAtRest: false), 'fresh');
+      expect(rule.pick(const [half], isAtRest: false), 'half');
       expect(
         rule.pick(const <PlaybackSighting<String>>[], isAtRest: true),
         null,
       );
+    });
+
+    test('and nothing there while a slot has an item', () {
+      T? pick<T extends Object>(
+        PlaybackVolumeKeyRule rule,
+        PlaybackSighting<T> one,
+      ) => rule.pick([one], isAtRest: true, slotsAreEmpty: false);
+      expect(pick(PlaybackVolumeKeyRule.$Android, heard), null);
+      expect(pick(PlaybackVolumeKeyRule.$IOS, heard), 'heard');
     });
 
     test('on iOS an unlistened one over 70 % visible, else a listened', () {
