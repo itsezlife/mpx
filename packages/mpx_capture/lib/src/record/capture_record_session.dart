@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/record_at_longest.dart';
 import 'package:mpx_capture/src/record/record_preview_player.dart';
@@ -103,6 +104,9 @@ final class CaptureRecordSession implements RecordSession {
 
   /// The microphone of the latest dictation, which may still be open.
   DictationSource? _lastDictation;
+
+  /// The take the host was given and has not answered for.
+  _LeavingTake? _leavingTake;
 
   /// The texts of owners that left, on their way to the host.
   Future<void> _leaving = Future<void>.value();
@@ -241,11 +245,33 @@ final class CaptureRecordSession implements RecordSession {
     _go(then);
   }
 
-  static RecordRefusal _reasonOf(Object error) => switch (error) {
-    CaptureRefused(:final reason) => RecordRefusal.sound(reason),
-    CapturePermissionDenied() => const RecordRefusal.permission(),
-    _ => const RecordRefusal.failed(),
-  };
+  /// Why a start or a resume ended with [error], which is reported where the
+  /// refusal does not say it.
+  static RecordRefusal _reasonOf(Object error, StackTrace stackTrace) {
+    switch (error) {
+      case CaptureRefused(:final reason):
+        return RecordRefusal.sound(reason);
+      case CapturePermissionDenied():
+        return const RecordRefusal.permission();
+      default:
+        _report(RecordOp.notStarted, error, stackTrace);
+        return const RecordRefusal.failed();
+    }
+  }
+
+  static void _report(
+    RecordOp op,
+    Object error,
+    StackTrace stackTrace, {
+    MpxEventLevel level = MpxEventLevel.error,
+    bool isText = false,
+  }) => MpxDiagnostics.current.emit(
+    level,
+    op,
+    fields: isText ? () => const {'text': true} : null,
+    error: error,
+    stackTrace: stackTrace,
+  );
 
   // --- Start ---
 
@@ -324,8 +350,8 @@ final class CaptureRecordSession implements RecordSession {
         );
         return _follow(live);
       }
-    } on Object catch (error) {
-      refusal = _reasonOf(error);
+    } on Object catch (error, stackTrace) {
+      refusal = _reasonOf(error, stackTrace);
     }
     if (_isStale(turn)) return;
     _drop(_live);
@@ -628,9 +654,9 @@ final class CaptureRecordSession implements RecordSession {
   Future<void> _goOn(int turn, _Live live, RecordPhase before) async {
     try {
       await live.source.resume();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (_isStale(turn)) return;
-      _refuse(before.ownerKey!, _reasonOf(error), before);
+      _refuse(before.ownerKey!, _reasonOf(error, stackTrace), before);
       _live = live;
       return;
     }
@@ -688,11 +714,11 @@ final class CaptureRecordSession implements RecordSession {
     unawaited(() async {
       try {
         await live.source.started;
-      } on Object catch (error) {
+      } on Object catch (error, stackTrace) {
         if (_isStale(turn)) return;
         live.transcript?.drop();
         _previewText = live.before;
-        _refuse(ownerKey, _reasonOf(error), _refreshed(preview));
+        _refuse(ownerKey, _reasonOf(error, stackTrace), _refreshed(preview));
         return;
       }
       if (_isStale(turn)) return;
@@ -735,8 +761,9 @@ final class CaptureRecordSession implements RecordSession {
     try {
       final take = await live.end();
       return _isStale(turn) ? null : take;
-    } on Object {
+    } on Object catch (error, stackTrace) {
       if (_isStale(turn)) return null;
+      _report(RecordOp.takeLost, error, stackTrace);
       _loseLive(live, ownerKey);
       return null;
     }
@@ -810,6 +837,7 @@ final class CaptureRecordSession implements RecordSession {
     // Asked for now, so that the recorder stops before anyone is told.
     final taking = live == null ? null : _takeOf(turn, live, ownerKey);
     final recording = _recording;
+    live?.viewOnce = recording?.viewOnce ?? false;
     _go(RecordPhase.finishing(ownerKey: ownerKey, kind: before.kind));
     final RecordPhase$Preview preview;
     if (before is RecordPhase$Preview) {
@@ -821,13 +849,17 @@ final class CaptureRecordSession implements RecordSession {
       _live = null;
     }
     final whole = preview.take;
+    final leaving = _leavingTake = _LeavingTake(ownerKey, whole, live?.onto);
     final sent = await _handOver(
       turn,
       ownerKey,
       whole.withTranscript(null),
       decision,
     );
-    if (_isStale(turn)) return;
+    if (_isStale(turn)) {
+      return _endLeaving(leaving, isOver: sent != null, sentPath: sent?.path);
+    }
+    _leavingTake = null;
     if (sent == null) {
       final back = _refreshed(preview);
       _keep(ownerKey, back.take, live?.onto);
@@ -838,6 +870,25 @@ final class CaptureRecordSession implements RecordSession {
       if (live?.onto case final onto? when onto.path != whole.path) onto.path,
     ]);
     _idle(whole.kind, RecordCue.sent);
+  }
+
+  /// Settles [leaving] once the host answered after the session was disposed,
+  /// which has kept it by then where the platform does. It [isOver] when it was
+  /// taken, with the file at [sentPath].
+  void _endLeaving(
+    _LeavingTake leaving, {
+    required bool isOver,
+    String? sentPath,
+  }) {
+    if (!isOver && _policy.keepsTakes) return;
+    final _LeavingTake(:ownerKey, :take, :onto) = leaving;
+    _afterKeeping(() async {
+      // Another session may have recorded for this owner since.
+      final kept = await _store.read(ownerKey);
+      if (kept?.path == take.path) await _store.delete(ownerKey);
+      if (take.path != sentPath) await _delete(take.kind, take.path);
+      await _deleteOld(onto, take);
+    });
   }
 
   /// Gives [take] to the host, cut; what was given, or null when it was not
@@ -853,10 +904,15 @@ final class CaptureRecordSession implements RecordSession {
       if (decision != null && !await decision) return null;
       if (_isStale(turn)) return null;
       cut = take.trim == null ? take : await _cut(take);
-      if (_isStale(turn)) return null;
-      if (await _sender.send(ownerKey, cut)) return cut;
-    } on Object {
+      if (!_isStale(turn) && await _sender.send(ownerKey, cut)) return cut;
+    } on Object catch (error, stackTrace) {
       // Not taken, whatever the reason: the take is in its preview again.
+      _report(
+        RecordOp.notSent,
+        error,
+        stackTrace,
+        level: MpxEventLevel.warning,
+      );
     }
     if (cut != null && cut.path != take.path) {
       unawaited(_delete(cut.kind, cut.path));
@@ -1076,10 +1132,14 @@ final class CaptureRecordSession implements RecordSession {
         case _Access.denied:
           refusal = const RecordRefusal.permission();
       }
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (!_isStale(turn)) {
         dictating.drop();
-        _refuse(ownerKey, _reasonOf(error), const RecordPhase.idle());
+        _refuse(
+          ownerKey,
+          _reasonOf(error, stackTrace),
+          const RecordPhase.idle(),
+        );
       }
       return;
     }
@@ -1153,10 +1213,10 @@ final class CaptureRecordSession implements RecordSession {
     unawaited(() async {
       try {
         await _openFor(dictating.source);
-      } on Object catch (error) {
+      } on Object catch (error, stackTrace) {
         if (_isStale(turn)) return;
         final still = RecordPhase.dictationPaused(_dictated!);
-        _refuse(dictating.ownerKey, _reasonOf(error), still);
+        _refuse(dictating.ownerKey, _reasonOf(error, stackTrace), still);
         _dictating = dictating;
         return;
       }
@@ -1227,7 +1287,14 @@ final class CaptureRecordSession implements RecordSession {
   Future<bool> _sendText(Object ownerKey, SpokenText text) async {
     try {
       return await _speech!.sink.send(ownerKey, text.text);
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      _report(
+        RecordOp.notSent,
+        error,
+        stackTrace,
+        level: MpxEventLevel.warning,
+        isText: true,
+      );
       return false;
     }
   }
@@ -1235,14 +1302,19 @@ final class CaptureRecordSession implements RecordSession {
   /// The owner is away: the text goes to its field, and the session is free.
   void _leaveDictation() {
     final _Dictating(:ownerKey, :source, :text) = _dictating!;
-    _leaving = Future.wait([
-      _leaving,
-      () async {
-        await source.close();
-        await text.finish(within: _policy.speech.lastWordsWithin);
-        _keepText(ownerKey, text);
-      }(),
-    ]).then((_) {}, onError: (Object _) {});
+    _leaving =
+        Future.wait([
+          _leaving,
+          () async {
+            await source.close();
+            await text.finish(within: _policy.speech.lastWordsWithin);
+            _keepText(ownerKey, text);
+          }(),
+        ]).then(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) =>
+              _report(RecordOp.notKept, error, stackTrace, isText: true),
+        );
     _idle(RecordKind.voice);
   }
 
@@ -1255,8 +1327,10 @@ final class CaptureRecordSession implements RecordSession {
     await _previewText?.finish(within: _policy.speech.lastWordsWithin);
     if (_isStale(turn)) return;
     final last = _refreshed(preview);
+    final leaving = _leavingTake = _LeavingTake(ownerKey, last.take, null);
     final isSent = await _sendText(ownerKey, last.take.keptTranscript!);
-    if (_isStale(turn)) return;
+    if (_isStale(turn)) return _endLeaving(leaving, isOver: isSent);
+    _leavingTake = null;
     if (!isSent) {
       _keep(ownerKey, last.take, null);
       return _go(last);
@@ -1383,15 +1457,7 @@ final class CaptureRecordSession implements RecordSession {
       _keep(ownerKey, before.take, null);
       _idle(before.kind);
     } else if (_recording case final recording? when !_dropsShort(recording)) {
-      final live = _live!;
-      final taking = live.end();
-      _afterKeeping(() async {
-        final take = live
-            .written(await taking)
-            .withViewOnce(viewOnce: recording.viewOnce);
-        await _store.write(ownerKey, take);
-        await _deleteOld(live.onto, take);
-      });
+      _keepLive(_live!..viewOnce = recording.viewOnce, ownerKey);
       _idle(before.kind);
     }
     return RecordLeave.mayLeave;
@@ -1404,7 +1470,23 @@ final class CaptureRecordSession implements RecordSession {
   void _afterKeeping(Future<void> Function() work) {
     _keeping = _keeping
         .then((_) => work())
-        .then((_) {}, onError: (Object _) {});
+        .then(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) =>
+              _report(RecordOp.notKept, error, stackTrace),
+        );
+  }
+
+  /// Finishes [live] and keeps its take, which no preview will show.
+  void _keepLive(_Live live, Object ownerKey) {
+    final taking = live.end();
+    _afterKeeping(() async {
+      final take = live
+          .written(await taking)
+          .withViewOnce(viewOnce: live.viewOnce);
+      await _store.write(ownerKey, take);
+      await _deleteOld(live.onto, take);
+    });
   }
 
   /// Keeps [take] for [ownerKey] where the platform does. The file of [old],
@@ -1448,8 +1530,23 @@ final class CaptureRecordSession implements RecordSession {
     _lifecycle?.removeListener(_onLifecycle);
     final live = _live;
     _live = null;
-    _drop(live);
-    live?.before?.drop();
+    // One its user has ended is no longer under way.
+    final keepsLive = live?.ending != null && _policy.keepsTakes;
+    if (keepsLive) {
+      live!.viewOnce = _recording?.viewOnce ?? live.viewOnce;
+      _keepLive(live, _phase.value.ownerKey!);
+      live.dropText();
+    } else {
+      _drop(live);
+      live?.before?.drop();
+    }
+    if (_leavingTake case _LeavingTake(
+      :final ownerKey,
+      :final take,
+      :final onto,
+    ) when _policy.keepsTakes) {
+      _keep(ownerKey, take, onto);
+    }
     _previewText?.drop();
     final dictating = _dictating;
     _dictating = null;
@@ -1461,13 +1558,24 @@ final class CaptureRecordSession implements RecordSession {
     }
     _close(_heard);
     _heard = null;
-    await live?.source.cancel();
+    await (keepsLive ? live?.source.freed : live?.source.cancel());
     await _closing;
     await _lastDictation?.freed;
     await _leaving;
     await _keeping;
     await _cues.close();
   }
+}
+
+/// A take with the host, which has yet to say whether it takes it.
+final class _LeavingTake {
+  const _LeavingTake(this.ownerKey, this.take, this.onto);
+
+  final Object ownerKey;
+  final RecordedTake take;
+
+  /// The take it went on from.
+  final RecordedTake? onto;
 }
 
 enum _Access { granted, denied, startAgain }
@@ -1538,6 +1646,9 @@ final class _Live {
     transcript?.drop();
     before?.drop();
   }
+
+  /// Whether its take is to be seen once, as it was when it ended.
+  bool viewOnce = false;
 
   /// Whether the session records with it, not only waits for it.
   bool hasStarted = false;

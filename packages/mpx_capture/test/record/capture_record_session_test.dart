@@ -791,6 +791,182 @@ void main() {
       expect(rig.voice.last.state.value.phase, VoiceRecordingPhase.done);
       expect(rig.voice.files, isEmpty);
     });
+
+    group('disposed with a take that is on its way out', () {
+      Set<String> kept() => {
+        for (final take in rig.host.store.takes.values) take.path,
+      };
+
+      test('keeps it when it was not taken', () async {
+        await rig.reach('finishing');
+        rig.host.sender.takesEverything = false;
+        await rig.session.dispose();
+        expect(kept(), rig.voice.files);
+        expect(rig.voice.files, hasLength(1));
+        rig.gate.complete();
+        await pumpEventQueue();
+        expect(kept(), rig.voice.files);
+        expect(rig.voice.files, hasLength(1));
+      });
+
+      test('forgets it when it was taken after all', () async {
+        await rig.reach('finishing');
+        await rig.session.dispose();
+        rig.gate.complete();
+        await pumpEventQueue();
+        expect(rig.host.sender.sent, hasLength(1));
+        expect(rig.isKept, isFalse);
+        expect(rig.voice.files, {rig.host.sender.sent.single.$2.path});
+      });
+
+      test('leaves the take of a session after it alone', () async {
+        await rig.reach('finishing');
+        await rig.session.dispose();
+        const other = RecordedTake(
+          path: '/other',
+          kind: RecordKind.voice,
+          duration: Duration(seconds: 1),
+          waveform: [],
+        );
+        rig.host.store.takes[_Rig.owner] = other;
+        rig.gate.complete();
+        await pumpEventQueue();
+        expect(kept(), {'/other'});
+      });
+
+      test(
+        'keeps it, with its view once, when it was not even finished',
+        () async {
+          await rig.reach('locked');
+          rig.session
+            ..setViewOnce(viewOnce: true)
+            ..send();
+          await rig.session.dispose();
+          expect(kept(), rig.voice.files);
+          expect(rig.host.store.takes.values.single.viewOnce, isTrue);
+          expect(rig.host.sender.sent, isEmpty);
+        },
+      );
+
+      test('keeps one that was stopped and not in its preview yet', () async {
+        await rig.reach('locked');
+        rig.session.stopToPreview();
+        await rig.session.dispose();
+        expect(kept(), rig.voice.files);
+        expect(rig.voice.files, hasLength(1));
+      });
+
+      test('leaves no file of its cut', () async {
+        await rig.reach('preview');
+        rig.session.trim(
+          const RecordTrim(Duration(seconds: 1), Duration(seconds: 3)),
+        );
+        await pumpEventQueue();
+        rig.session.send();
+        await rig.session.dispose();
+        await pumpEventQueue();
+        expect(rig.host.sender.sent, isEmpty);
+        expect(kept(), rig.voice.files);
+        expect(rig.voice.files, hasLength(1));
+      });
+
+      test('deletes it where takes are not kept', () async {
+        final rig = _Rig(
+          SoundPlatform.android,
+          policy: RecordSessionPolicy.android.copyWith(keepsTakes: false),
+        );
+        await rig.reach('finishing');
+        rig.host.sender.takesEverything = false;
+        await rig.dispose();
+        rig.gate.complete();
+        await pumpEventQueue();
+        expect(rig.isKept, isFalse);
+        expect(rig.voice.files, isEmpty);
+      });
+    });
+
+    group('reports, with the error,', () {
+      late RecordingDiagnostics events;
+      setUp(() => events = RecordingDiagnostics.install());
+
+      void expectOne(MpxEventLevel level, RecordOp op, Object error) {
+        expect(events.events, [isMpxEvent(level: level, op: op, error: error)]);
+        expect(events.events.single.stackTrace, isNotNull);
+      }
+
+      test('a start that broke down, and none that was refused', () async {
+        rig.voice.failNext = const CaptureRefused(SoundRefusal.callInProgress);
+        await rig.reach('starting');
+        await pumpEventQueue();
+        expect(events.events, isEmpty);
+        rig.voice.failNext = const CaptureFailed('broken');
+        await rig.reach('starting');
+        await pumpEventQueue();
+        expectOne(
+          MpxEventLevel.error,
+          RecordOp.notStarted,
+          isA<CaptureFailed>(),
+        );
+      });
+
+      test(
+        'a recording that broke down, and none that was cancelled',
+        () async {
+          await rig.reach('locked');
+          rig.session
+            ..stopToPreview()
+            ..cancel();
+          await pumpEventQueue();
+          expect(events.events, isEmpty);
+          await rig.reach('locked');
+          rig.voice.failNextStop = const CaptureFailed('full');
+          rig.session.stopToPreview();
+          await pumpEventQueue();
+          expectOne(
+            MpxEventLevel.error,
+            RecordOp.takeLost,
+            isA<CaptureFailed>(),
+          );
+        },
+      );
+
+      test('a take whose cut failed, and none the host refused', () async {
+        await rig.reach('preview');
+        rig.host.sender.takesEverything = false;
+        rig.session.send();
+        await pumpEventQueue();
+        expect(events.events, isEmpty);
+        rig.session.trim(
+          const RecordTrim(Duration(seconds: 1), Duration(seconds: 3)),
+        );
+        await pumpEventQueue();
+        rig.voice.failNextCut = const CaptureFailed('full');
+        rig.session.send();
+        await pumpEventQueue();
+        expectOne(
+          MpxEventLevel.warning,
+          RecordOp.notSent,
+          isA<CaptureFailed>(),
+        );
+      });
+
+      test('a take the store did not keep', () async {
+        final session = CaptureRecordSession(
+          voice: rig.voice,
+          store: _BrokenStore(),
+          sender: rig.host.sender,
+          policy: RecordSessionPolicy.android,
+          createPath: (_) => '/broken',
+        );
+        addTearDown(session.dispose);
+        session.start('a');
+        await pumpEventQueue();
+        rig.record(3000);
+        session.stopToPreview();
+        await pumpEventQueue();
+        expectOne(MpxEventLevel.error, RecordOp.notKept, isStateError);
+      });
+    });
   });
 }
 
