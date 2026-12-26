@@ -1,0 +1,372 @@
+import 'dart:async';
+import 'dart:ffi';
+import 'dart:io' show Platform;
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+import 'package:meta/meta.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_player/src/pcm/pcm_symbols.dart';
+
+/// Plays one sound file whose samples native code reads, where the system's
+/// player cannot open it: an Ogg/Opus voice on iOS and macOS.
+///
+/// Reading, stretching and the output are native and go on while Dart is
+/// busy. A position counts samples of one channel at
+/// [OggOpusCodec.sampleRate].
+final class PcmPlayer implements Finalizable {
+  PcmPlayer._(this._handle, this._port, this.length) {
+    _finalizer.attach(this, _handle.cast(), detach: this);
+    _port.handler = _heard;
+  }
+
+  /// Opens a player at the start of [file], which is its own from now on, over
+  /// an [output] of its own.
+  factory PcmPlayer.open(
+    NativeSoundFile file, {
+    PcmOutput output = const PcmOutput(),
+  }) => PcmPlayer._open(file, output, output._kind);
+
+  /// Opens a player that has no output: whoever is handed [address] and
+  /// [reader] takes its sound, as `mpx_core`'s sound device layer does.
+  ///
+  /// It has stopped taking it before [dispose].
+  factory PcmPlayer.pulled(NativeSoundFile file) =>
+      PcmPlayer._open(file, const PcmOutput(), PcmOutputNumber.none);
+
+  factory PcmPlayer._open(NativeSoundFile file, PcmOutput output, int kind) {
+    final port = RawReceivePort(null, 'mpx_player PCM player');
+    final handle = using((arena) {
+      final struct = arena<PcmFileStruct>();
+      struct.ref
+        ..user = Pointer.fromAddress(file.user)
+        ..read = Pointer.fromAddress(file.read)
+        ..seek = Pointer.fromAddress(file.seek)
+        ..close = Pointer.fromAddress(file.close)
+        ..channels = file.channels
+        ..length = file.length;
+      final setup = arena<PcmSetupStruct>();
+      setup.ref
+        ..kind = kind
+        ..isMuted = output.isMuted ? 1 : 0
+        ..limit = output.limit.inMilliseconds
+        ..closesAfter = output.closesAfter.inMilliseconds
+        ..device = _text(output.device, arena);
+      return pcmPlayerCreate(
+        struct,
+        setup,
+        NativeApi.postCObject,
+        port.sendPort.nativePort,
+      );
+    });
+    if (handle == nullptr) {
+      port.close();
+      throw StateError('no memory or no thread for a player');
+    }
+    return PcmPlayer._(handle, port, file.length);
+  }
+
+  /// A file of [samples] a test has drawn, each reading of which takes
+  /// [readsIn].
+  @visibleForTesting
+  static NativeSoundFile drawn(
+    Float32List samples, {
+    int channels = 1,
+    Duration readsIn = Duration.zero,
+  }) => using((arena) {
+    final data = arena<Float>(samples.isEmpty ? 1 : samples.length);
+    data.asTypedList(samples.length).setAll(0, samples);
+    final file = arena<PcmFileStruct>();
+    final length = samples.length ~/ channels;
+    if (pcmFileDraw(data, length, channels, readsIn.inMicroseconds, file) ==
+        0) {
+      throw StateError('no memory');
+    }
+    return NativeSoundFile(
+      user: file.ref.user.address,
+      read: file.ref.read.address,
+      seek: file.ref.seek.address,
+      close: file.ref.close.address,
+      channels: channels,
+      length: length,
+    );
+  });
+
+  /// Whether the app has the native side: on iOS and macOS alone.
+  static bool get isAvailable {
+    if (!Platform.isIOS && !Platform.isMacOS) return false;
+    try {
+      return pcmLibraryAbiVersion() == pcmAbiVersion;
+      // The one sign of a target no library was bundled for.
+      // ignore: avoid_catching_errors
+    } on ArgumentError {
+      return false;
+    }
+  }
+
+  /// The clock of [PcmPlayerStats], which does not go while the device sleeps.
+  static Duration get now => Duration(microseconds: pcmNow() ~/ 1000);
+
+  static Pointer<Char> _text(String? text, Allocator allocator) =>
+      text == null ? nullptr : text.toNativeUtf8(allocator: allocator).cast();
+
+  static final NativeFinalizer _finalizer = NativeFinalizer(
+    Native.addressOf(pcmPlayerDestroy),
+  );
+
+  final Pointer<PcmPlayerHandle> _handle;
+  final RawReceivePort _port;
+  final StreamController<PcmPlayerEvent> _events = StreamController.broadcast();
+  bool _isDisposed = false;
+
+  /// How many samples of one channel the file is long.
+  final int length;
+
+  /// The address of a `void release(void* player)` that pauses and returns once
+  /// the output stands: what has to be before an audio session is turned off.
+  static final int releaser =
+      Native.addressOf<NativeFunction<Void Function(Pointer<PcmPlayerHandle>)>>(
+        pcmPlayerRelease,
+      ).address;
+
+  /// The address of the `mpx_sound_read_fn` that takes the sound of a
+  /// [PcmPlayer.pulled].
+  static final int reader =
+      Native.addressOf<
+            NativeFunction<Int32 Function(Pointer<Void>, Pointer<Float>, Int32)>
+          >(pcmPlayerRead)
+          .address;
+
+  /// What happens to it by itself. A broadcast stream.
+  Stream<PcmPlayerEvent> get events => _events.stream;
+
+  /// Whether it is to sound: not after the end, nor once native code has
+  /// paused it.
+  bool get isPlaying => !_isDisposed && pcmPlayerPlays(_handle) != 0;
+
+  /// The player for native code: what [pauser] and [reader] are called with.
+  int get address => _handle.address;
+
+  /// The address of a `void pause(void* player)` for any thread, which does
+  /// not wait: what the sound arbiter's hand calls at a system event.
+  static final int pauser =
+      Native.addressOf<NativeFunction<Void Function(Pointer<PcmPlayerHandle>)>>(
+        pcmPlayerPause,
+      ).address;
+
+  /// The sample that is heard now; after a [seek] the one asked for.
+  int get position => _isDisposed ? 0 : pcmPlayerPosition(_handle);
+
+  /// How it did so far.
+  PcmPlayerStats get stats => using((arena) {
+    final stats = arena<PcmStatsStruct>();
+    if (!_isDisposed) pcmPlayerStats(_handle, stats);
+    return PcmPlayerStats._(stats.ref);
+  });
+
+  /// Sounds from where it stands.
+  void play() {
+    if (_isDisposed) return;
+    pcmPlayerPlay(_handle);
+  }
+
+  /// Falls silent within a moment and stands there.
+  void pause() {
+    if (_isDisposed) return;
+    pcmPlayerPause(_handle);
+  }
+
+  /// Goes to the sample [position], held to the file, playing or not. The last
+  /// of many calls counts.
+  void seek(int position) {
+    if (_isDisposed) return;
+    pcmPlayerSeek(_handle, position);
+  }
+
+  /// How fast it plays, 1 for the file's own speed.
+  double get speed => _speed;
+  double _speed = 1;
+
+  /// Plays at [speed] with the pitch of the file, at once and from where it
+  /// is. Held to 0.25 to 4.
+  void setSpeed(double speed) {
+    assert(speed > 0, 'a speed is more than 0');
+    if (_isDisposed) return;
+    _speed = speed.clamp(.25, 4);
+    pcmPlayerSpeed(_handle, _speed);
+  }
+
+  /// Goes evenly to [volume], 0 to 1, [over] a time, natively: a fade or a duck
+  /// goes on while Dart is busy.
+  void setVolume(double volume, {Duration over = Duration.zero}) {
+    if (_isDisposed) return;
+    pcmPlayerVolume(
+      _handle,
+      volume,
+      over.inMicroseconds *
+          OggOpusCodec.sampleRate ~/
+          Duration.microsecondsPerSecond,
+    );
+  }
+
+  /// Pauses and returns once the output stands, or after [PcmOutput.limit].
+  void release() {
+    if (_isDisposed) return;
+    pcmPlayerRelease(_handle);
+  }
+
+  /// Goes on in the output device [id], as in [PcmOutput.device].
+  // Not a field that is read: a name for an action.
+  // ignore: use_setters_to_change_properties
+  void setDevice(String? id) {
+    if (_isDisposed) return;
+    using((arena) => pcmPlayerDevice(_handle, _text(id, arena)));
+  }
+
+  /// Keeps the output from doing anything for [time], as a device that hangs.
+  @visibleForTesting
+  void stallOutput(Duration time) =>
+      pcmPlayerStall(_handle, time.inMilliseconds);
+
+  /// Takes the output away, as if its device were unplugged.
+  @visibleForTesting
+  void loseOutput() => pcmPlayerLose(_handle);
+
+  /// Takes the next [frames] stereo frames, as a device does.
+  Float32List pull(int frames) => using((arena) {
+    final out = arena<Float>(frames * 2);
+    if (!_isDisposed) pcmPlayerRead(_handle.cast(), out, frames);
+    return Float32List.fromList(out.asTypedList(frames * 2));
+  });
+
+  void _heard(Object? message) {
+    if (_isDisposed) return;
+    switch (message) {
+      case PcmEventNumber.ended:
+        _events.add(PcmPlayerEvent.ended);
+      case PcmEventNumber.unreadable:
+        _events.add(PcmPlayerEvent.unreadable);
+      case PcmEventNumber.noOutput:
+        _events.add(PcmPlayerEvent.noOutput);
+      case PcmEventNumber.outputLost:
+        _events.add(PcmPlayerEvent.outputLost);
+    }
+  }
+
+  /// Falls silent and closes the file. Idempotent.
+  Future<void> dispose() async {
+    if (_isDisposed) return;
+    _isDisposed = true;
+    _finalizer.detach(this);
+    pcmPlayerDestroy(_handle.cast());
+    _port.close();
+    await _events.close();
+  }
+}
+
+/// What happens to a [PcmPlayer] by itself.
+enum PcmPlayerEvent {
+  /// It played to its end and stands there.
+  ended,
+
+  /// The file cannot be read any further; it ends where that is.
+  unreadable,
+
+  /// There is no output, or it did not run within [PcmOutput.limit]: it stands
+  /// and does not sound later by itself.
+  noOutput,
+
+  /// The device of its output is gone. It goes on in the system's default
+  /// one.
+  outputLost,
+}
+
+/// The output of a [PcmPlayer]: the system's audio unit.
+///
+/// It takes no audio session and no focus; those are the sound arbiter's. On
+/// macOS it follows the system's default device, unless told to use a
+/// [device].
+@immutable
+final class PcmOutput {
+  /// Creates the setup of an output.
+  const PcmOutput({
+    this.device,
+    this.isMuted = false,
+    this.limit = const Duration(seconds: 3),
+    this.closesAfter = const Duration(milliseconds: 500),
+  }) : _kind = PcmOutputNumber.system;
+
+  /// An output that takes the time of a real one and is heard by nobody.
+  @visibleForTesting
+  const PcmOutput.silent({
+    this.limit = const Duration(seconds: 3),
+    this.closesAfter = const Duration(milliseconds: 500),
+  }) : device = null,
+       isMuted = true,
+       _kind = PcmOutputNumber.silent;
+
+  final int _kind;
+
+  /// The device of a Mac, by the system's own id for it. Null for the system's
+  /// default one, which also replaces one that is not there.
+  final String? device;
+
+  /// Whether silence goes out, with everything else as if it were heard: for
+  /// measuring.
+  final bool isMuted;
+
+  /// How long a player that is to sound waits for its output to run before it
+  /// gives up. A device may never open.
+  final Duration limit;
+
+  /// How long the output runs on after the sound, so that the next one begins
+  /// at once.
+  final Duration closesAfter;
+}
+
+/// How a [PcmPlayer] did.
+@immutable
+final class PcmPlayerStats {
+  PcmPlayerStats._(PcmStatsStruct stats)
+    : underruns = stats.underruns,
+      soundAt = _time(stats.soundAt),
+      silentAt = _time(stats.silentAt),
+      outputFrames = stats.outputFrames,
+      outputAt = _time(stats.outputAt),
+      taking = Duration(microseconds: stats.taking ~/ 1000),
+      making = Duration(microseconds: stats.making ~/ 1000),
+      readyIn = Duration(microseconds: stats.readyIn ~/ 1000),
+      isOutputRunning = stats.isOutputRunning != 0;
+
+  static Duration? _time(int nanoseconds) =>
+      nanoseconds == 0 ? null : Duration(microseconds: nanoseconds ~/ 1000);
+
+  /// How often its output wanted more than was ready.
+  final int underruns;
+
+  /// When the first sample after the last play or seek left the device, by
+  /// [PcmPlayer.now]. Null until then.
+  final Duration? soundAt;
+
+  /// When the last sample left the device.
+  final Duration? silentAt;
+
+  /// The frames the output has taken, silent ones too.
+  final int outputFrames;
+
+  /// When the last of [outputFrames] leaves: with it, the output's clock.
+  final Duration? outputAt;
+
+  /// How long the output's thread was busy with the player.
+  final Duration taking;
+
+  /// The processor's time of the player's own thread.
+  final Duration making;
+
+  /// How long the last seek or change of speed took to be ready.
+  final Duration readyIn;
+
+  /// Whether the output runs.
+  final bool isOutputRunning;
+}
