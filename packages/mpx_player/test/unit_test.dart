@@ -36,6 +36,8 @@ import 'pcm/pcm_player_backend_test.dart' as pcm_player_backend_test;
 import 'pcm/pcm_player_test.dart' as pcm_player_test;
 import 'pcm/pcm_sound_output_test.dart' as pcm_sound_output_test;
 import 'pcm/pcm_source_bytes_test.dart' as pcm_source_bytes_test;
+import 'pcm/pcm_source_stream_test.dart' as pcm_source_stream_test;
+import 'pcm/pcm_streamed_engine_test.dart' as pcm_streamed_engine_test;
 import 'pool/effect_chain_test.dart' as effect_chain_test;
 import 'pool/handoff_test.dart' as handoff_test;
 import 'pool/picture_in_picture_test.dart' as picture_in_picture_test;
@@ -96,6 +98,8 @@ void main() {
   group('pcm_player_test', pcm_player_test.main);
   group('pcm_sound_output_test', pcm_sound_output_test.main);
   group('pcm_source_bytes_test', pcm_source_bytes_test.main);
+  group('pcm_source_stream_test', pcm_source_stream_test.main);
+  group('pcm_streamed_engine_test', pcm_streamed_engine_test.main);
   group('effect_chain_test', effect_chain_test.main);
   group('handoff_test', handoff_test.main);
   group('picture_in_picture_test', picture_in_picture_test.main);

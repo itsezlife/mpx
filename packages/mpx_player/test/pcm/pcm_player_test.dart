@@ -584,10 +584,14 @@ void main() {
       readsIn: const Duration(milliseconds: 30),
     )..play();
     await _settle();
-    final heard = <double>[];
+    // By the clock, as a device takes them, however late this gets to run.
+    final clock = Stopwatch()..start();
     for (var i = 0; i < 60; i++) {
-      heard.addAll(player.pull(_block));
-      await Future<void>.delayed(const Duration(milliseconds: 10));
+      player.pull(_block);
+      final next = const Duration(milliseconds: 10) * (i + 1);
+      if (next > clock.elapsed) {
+        await Future<void>.delayed(next - clock.elapsed);
+      }
     }
     expect(player.stats.underruns, greaterThan(2));
     expect(player.position, inInclusiveRange(4800, 60 * _block - 4800));

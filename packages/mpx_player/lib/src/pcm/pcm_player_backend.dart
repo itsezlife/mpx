@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http_bytes_cache/http_bytes_cache.dart';
+import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
@@ -14,6 +15,7 @@ import 'package:mpx_player/src/native/player_messages.g.dart';
 import 'package:mpx_player/src/pcm/pcm_player.dart';
 import 'package:mpx_player/src/pcm/pcm_sound_output.dart';
 import 'package:mpx_player/src/pcm/pcm_source_bytes.dart';
+import 'package:mpx_player/src/pcm/pcm_source_stream.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/source/player_source.dart';
@@ -53,11 +55,20 @@ final class PcmPlayerBackend implements PlayerBackend {
     required RangedBytes ranged,
     required PlayerSourcesOf sourcesOf,
     required SoundArbiter arbiter,
+    NativeRangedReaders? readers,
     PlayerSourceWatch? watchSource,
     PcmOutput output = const PcmOutput(),
   }) : this.over(
          files: files,
          read: PcmSourceBytes(ranged, watchSource: watchSource).read,
+         stream: readers == null
+             ? null
+             : (source, cancel) => PcmSourceStream.open(
+                 readers,
+                 source,
+                 cancel,
+                 watchSource: watchSource,
+               ),
          sourcesOf: sourcesOf,
          arbiter: arbiter,
          host: PlayerHostApi(),
@@ -73,9 +84,11 @@ final class PcmPlayerBackend implements PlayerBackend {
     required PlayerSourcesOf sourcesOf,
     required this.arbiter,
     required PlayerHostApi host,
+    PcmStreamOpener? stream,
     PcmOutput output = const PcmOutput(),
   }) : _files = files,
        _read = read,
+       _stream = stream,
        _sourcesOf = sourcesOf,
        _host = host,
        _output = output {
@@ -85,6 +98,7 @@ final class PcmPlayerBackend implements PlayerBackend {
 
   final NativeSoundFiles _files;
   final PcmSourceReader _read;
+  final PcmStreamOpener? _stream;
   final PlayerSourcesOf _sourcesOf;
   final PlayerHostApi _host;
   final PcmOutput _output;
@@ -161,6 +175,9 @@ final class _PcmPlayerEngine implements PlayerEngine {
   PcmPlayer? _player;
   PcmSoundOutput? _sound;
 
+  // Null for a file that was read whole.
+  PcmSourceStream? _stream;
+
   // Where it stands while there is no player.
   Duration? _at;
   String? _device;
@@ -204,22 +221,31 @@ final class _PcmPlayerEngine implements PlayerEngine {
 
   Future<void> _open() async {
     PcmPlayer? player;
+    PcmSourceStream? stream;
     try {
       final sources = await _backend._sourcesOf(key);
       if (_isDisposed) return;
       final source = _choose(sources);
       if (source == null) return _fail('No source of $key plays here');
-      final bytes = await _backend._read(source, _cancel);
-      if (_isDisposed) return;
-      player = PcmPlayer.open(
-        _backend._files.openNative(bytes),
-        output: _backend._output,
-      );
+      final NativeSoundFile file;
+      if (_backend._stream case final open?
+          when source.kind != PlayerSourceKind.local) {
+        stream = await open(source.request, _cancel);
+        file = await stream.openFile(_backend._files);
+      } else {
+        final bytes = await _backend._read(source, _cancel);
+        if (_isDisposed) return;
+        file = _backend._files.openNative(bytes);
+      }
+      player = PcmPlayer.open(file, output: _backend._output);
       final sound = await PcmSoundOutput.of(player, host: _backend._host);
-      if (_isDisposed) return await _release(player, sound);
-      _ready(player, sound);
+      if (_isDisposed) return await _release(player, sound, stream);
+      _ready(player, sound, stream);
     } on Object catch (error) {
-      if (_player == null) unawaited(player?.dispose());
+      if (_player == null) {
+        unawaited(stream?.close());
+        unawaited(player?.dispose());
+      }
       if (!_isDisposed) _fail('Opening $key failed: $error');
     }
   }
@@ -244,9 +270,10 @@ final class _PcmPlayerEngine implements PlayerEngine {
   }
 
   // Takes the wishes that came while it opened.
-  void _ready(PcmPlayer player, PcmSoundOutput sound) {
+  void _ready(PcmPlayer player, PcmSoundOutput sound, PcmSourceStream? stream) {
     _player = player;
     _sound = sound;
+    _stream = stream;
     player.events.listen(_heard);
     final PlayerState(:playing, :speed, :volume) = _state.value;
     player
@@ -257,11 +284,24 @@ final class _PcmPlayerEngine implements PlayerEngine {
     if (playing) player.play();
     final duration = _toTime(player.length);
     _state.value = _state.value.copyWith(
-      phase: PlayerPhase.ready,
+      phase: player.isWaiting ? PlayerPhase.buffering : PlayerPhase.ready,
       duration: duration,
-      buffered: [PlayerTimeRange(Duration.zero, duration)],
+      buffered: _bufferedOf(duration),
+    );
+    stream?.feed(
+      player,
+      onChanged: () =>
+          _state.value = _state.value.copyWith(buffered: _bufferedOf(duration)),
+      onFailed: (error) => _fail('$error'),
     );
   }
+
+  // By the share of the bytes: a file does not say when a byte is heard, and
+  // speech and music alike take about the same of them all along.
+  List<PlayerTimeRange> _bufferedOf(Duration duration) => [
+    for (final (start, end) in _stream?.there ?? const [(0.0, 1.0)])
+      PlayerTimeRange(duration * start, duration * end),
+  ];
 
   void _heard(PcmPlayerEvent event) {
     final player = _player;
@@ -280,6 +320,10 @@ final class _PcmPlayerEngine implements PlayerEngine {
       case PcmPlayerEvent.unreadable:
         _fail('The file of $key cannot be read any further');
       case PcmPlayerEvent.noOutput:
+      case PcmPlayerEvent.waits when _phase == PlayerPhase.ready:
+        _state.value = _state.value.copyWith(phase: PlayerPhase.buffering);
+      case PcmPlayerEvent.goesOn when _phase == PlayerPhase.buffering:
+        _state.value = _state.value.copyWith(phase: PlayerPhase.ready);
       case PcmPlayerEvent.outputLost:
       case PcmPlayerEvent.waits:
       case PcmPlayerEvent.goesOn:
@@ -301,13 +345,20 @@ final class _PcmPlayerEngine implements PlayerEngine {
     _at = position;
     final player = _player;
     final sound = _sound;
+    final stream = _stream;
     _player = null;
     _sound = null;
-    if (player != null) unawaited(_release(player, sound!));
+    _stream = null;
+    if (player != null) unawaited(_release(player, sound!, stream));
   }
 
-  static Future<void> _release(PcmPlayer player, PcmSoundOutput sound) async {
+  static Future<void> _release(
+    PcmPlayer player,
+    PcmSoundOutput sound,
+    PcmSourceStream? stream,
+  ) async {
     player.pause();
+    unawaited(stream?.close());
     try {
       await sound.remove();
     } on Object catch (error, stackTrace) {

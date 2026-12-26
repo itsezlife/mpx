@@ -224,6 +224,10 @@ final class PcmPlayer implements Finalizable {
     pcmPlayerSeek(_handle, position);
   }
 
+  /// Whether it waits for more of its file, as its events have told so far.
+  bool get isWaiting => _isWaiting;
+  bool _isWaiting = false;
+
   /// Has it try again where it waits for more of its file; it does not try by
   /// itself.
   void landed() {
@@ -311,8 +315,10 @@ final class PcmPlayer implements Finalizable {
       case PcmEventNumber.outputLost:
         _events.add(PcmPlayerEvent.outputLost);
       case PcmEventNumber.waits:
+        _isWaiting = true;
         _events.add(PcmPlayerEvent.waits);
       case PcmEventNumber.goesOn:
+        _isWaiting = false;
         _events.add(PcmPlayerEvent.goesOn);
     }
   }
