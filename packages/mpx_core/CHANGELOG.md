@@ -9,6 +9,9 @@
   `SoundRefusal`; `holders` says who sounds now (`SoundHoldersListenable` for
   widgets). `FakeSoundArbiter`, `FakeSoundHands`, `SoundArbiterContract` and
   `SoundHandsContract` in `testing.dart`. No platform side yet.
+- `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
+  `videoOnly` for an app that plays only video. Change one cell with
+  `SoundArbitrationPolicy.withCell`, or write your own policy.
 - A surface that does not loop (`AssetProfile.loop` false) and takes over an
   entry another surface looped goes on from the frame on show, plays that pass
   to its end and holds its rest frame. `AssetPlaybackContract` checks it.

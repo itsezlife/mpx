@@ -108,9 +108,12 @@ import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
 import 'sound/sound_arbiter_test.dart' as sound_arbiter_test;
+import 'sound/sound_arbitration_table_test.dart'
+    as sound_arbitration_table_test;
 import 'sound/sound_contracts_test.dart' as sound_contracts_test;
 import 'sound/sound_holders_listenable_test.dart'
     as sound_holders_listenable_test;
+import 'sound/sound_policies_test.dart' as sound_policies_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
 import 'texture/frame_texture_pool_test.dart' as frame_texture_pool_test;
@@ -268,4 +271,6 @@ void main() {
   group('sound_arbiter_test', sound_arbiter_test.main);
   group('sound_contracts_test', sound_contracts_test.main);
   group('sound_holders_listenable_test', sound_holders_listenable_test.main);
+  group('sound_arbitration_table_test', sound_arbitration_table_test.main);
+  group('sound_policies_test', sound_policies_test.main);
 }

@@ -140,6 +140,7 @@ export 'src/sound/sound_holding_policy.dart';
 export 'src/sound/sound_inputs.dart';
 export 'src/sound/sound_kind.dart';
 export 'src/sound/sound_output.dart';
+export 'src/sound/sound_policies.dart';
 export 'src/sound/sound_policy.dart';
 export 'src/sound/sound_route_policy.dart';
 export 'src/sound/sound_verdict.dart';

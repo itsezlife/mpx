@@ -206,6 +206,22 @@ What the outline above left open:
 - **A refused resume** leaves the holder paused; it is not a refusal of its
   claim.
 
+### Built as: the table and its presets
+
+`SoundPolicies` holds one preset per platform and `videoOnly(platform)`, the
+same preset with the video column of six rows replaced (R16). The whole
+table, each cell with its source row and the inferred ones marked, is
+chat_scroll_view `.scratch/audio/arbitration-table.md`; the test holds a copy
+written by hand and one case per cell. Cells no reference shows follow two
+rules: the app's own playback is never recorded (A-08, B-92), and a recording
+is refused during a call.
+
+**Dictation files a claim where the policy says so** (A-29).
+`SoundArbitrationPolicy.dictation` is the kind it files as, or null. Android's
+preset is null, as the reference: a dictation pauses nothing. The other
+presets say voice recording. They have no reference to follow, and on iOS
+only a claim may open the microphone. A host sets either value.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a
@@ -274,9 +290,6 @@ milestone's first issue.
   decision.
 - The mechanism of the cross-tab hand (the research names
   `BroadcastChannel`; unverified).
-- Whether the dictation states file a claim: the Android reference pauses
-  nothing for them (A-29), a policy value beside V-03. Settled by the issue
-  that writes the table.
 - The quiet modes of Windows and Linux reach the notification policy through
   a host seam, not the arbiter (chat_scroll_view ADR 058 amendment).
 
