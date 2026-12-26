@@ -6,7 +6,11 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'apple/apple_haptic_player_test.dart' as apple_haptic_player_test;
+import 'apple/apple_sample_output_test.dart' as apple_sample_output_test;
+import 'apple/apple_swift_checks_test.dart' as apple_swift_checks_test;
 import 'haptic/haptic_player_test.dart' as haptic_player_test;
+import 'haptic/policy_haptic_player_test.dart' as policy_haptic_player_test;
 import 'package_test.dart' as package_test;
 import 'sample/mixed_sample_hands_test.dart' as mixed_sample_hands_test;
 import 'sample/policy_sample_player_test.dart' as policy_sample_player_test;
@@ -15,9 +19,13 @@ import 'sample/sample_policies_test.dart' as sample_policies_test;
 import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
+  group('apple_haptic_player_test', apple_haptic_player_test.main);
+  group('apple_sample_output_test', apple_sample_output_test.main);
+  group('apple_swift_checks_test', apple_swift_checks_test.main);
   group('haptic_player_test', haptic_player_test.main);
   group('mixed_sample_hands_test', mixed_sample_hands_test.main);
   group('package_test', package_test.main);
+  group('policy_haptic_player_test', policy_haptic_player_test.main);
   group('policy_sample_player_test', policy_sample_player_test.main);
   group('sample_contracts_test', sample_contracts_test.main);
   group('sample_policies_test', sample_policies_test.main);

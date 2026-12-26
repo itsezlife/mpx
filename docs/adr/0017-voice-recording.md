@@ -219,6 +219,21 @@ through one internal shape and keeps one table.
 - **Limits and encoding (V-12)** are `RoundRecordPolicy`, a part of
   `RecordSessionPolicy`. Its `offersGrowingOutput` is off in every preset and
   without effect until a writer exists.
+- **At the longest** every preset ends into the preview. Android's said "sent"
+  until 2026-12-26: a misreading of its reference, whose timer stops the round
+  into the preview. `RecordAtLongest.send` stays for a host that wants it.
+  `RecordSession.longestOf` tells a control the length, also in idle; it is the
+  recorder's own limit where that is shorter.
+- **The camera's buttons.** The contract has `switchCamera` and `setFlash`, and
+  the recording phases carry a `RecordCamera`: can switch, is switching, has a
+  light, light on, the screen is the light. The session keeps them; the recorder
+  is unchanged. A change is taken one at a time, stands the picture still and
+  goes on in the same file; the light is out after a change, a pause and the end.
+  What is offered is `RoundRecordPolicy.switchesCamera` and `lightsScreen`, on
+  for the phones, off for the desktop and the web. Two limits of the recorder as
+  it is: it lights no torch, so a back camera has no light; and it does not say
+  how many cameras there are, so a device with one shows the button until the
+  first change gives the same camera.
 - **A finished round cannot be recorded on.** The recorder writes one whole file
   and nothing here joins two. The preview says so (`canRecordOn`), a resume is
   ignored there, and a skin offers none. A paused round goes on in its file. The

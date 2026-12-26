@@ -44,6 +44,15 @@ final class VoiceTakeSource implements TakeSource {
   RecordPicture? get picture => null;
 
   @override
+  RecordCamera? get camera => null;
+
+  @override
+  void switchCamera() {}
+
+  @override
+  void setFlash({required bool on}) {}
+
+  @override
   Future<void> pause() => _recording.pause();
 
   @override

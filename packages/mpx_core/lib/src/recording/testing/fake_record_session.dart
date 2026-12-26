@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/src/recording/record_camera.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_picture.dart';
 import 'package:mpx_core/src/recording/record_playback.dart';
@@ -34,6 +35,13 @@ final class FakeRecordSession implements RecordSession {
     this.recordsOn = const {RecordKind.voice},
     this.trimRules = RecordTrimRules.android,
     this.plays = true,
+    this.camera = const RecordCamera(
+      canSwitch: true,
+      hasFlash: true,
+      lightsScreen: true,
+    ),
+    this.holdsSwitch = false,
+    this.longest = const {},
     this.speech,
     this.speechPolicy = RecordSpeechPolicy.android,
   }) : store = store ?? FakeRecordTakeStore(),
@@ -66,6 +74,16 @@ final class FakeRecordSession implements RecordSession {
 
   /// How a take may be cut; null for a session that cuts none.
   final RecordTrimRules? trimRules;
+
+  /// The camera a round starts with. Changed, it lights the screen if it did
+  /// not, and the other way round.
+  final RecordCamera camera;
+
+  /// Whether a change of the camera waits for [endSwitch].
+  bool holdsSwitch;
+
+  /// How long each kind may be, told by [longestOf]. Nothing ends by itself.
+  final Map<RecordKind, Duration> longest;
 
   /// Whether a preview can be heard.
   final bool plays;
@@ -194,6 +212,14 @@ final class FakeRecordSession implements RecordSession {
     _change((recording) => recording.copyWith(picture: picture));
   }
 
+  /// Ends a change of the camera held by [holdsSwitch], with [camera] now.
+  void endSwitch(RecordCamera camera) {
+    if (_phase.value case RecordPhase$Paused(:final recording)) {
+      return _go(RecordPhase.paused(recording.copyWith(camera: camera)));
+    }
+    _change((recording) => recording.copyWith(camera: camera));
+  }
+
   /// Ends a recording from outside, as a lost microphone does: into its
   /// preview. A dictation is paused.
   void interrupt() => _dictation == null ? stopToPreview() : pause();
@@ -225,6 +251,46 @@ final class FakeRecordSession implements RecordSession {
   }
 
   // ---- Intents ----
+
+  @override
+  Duration? longestOf(RecordKind kind) => longest[kind];
+
+  @override
+  void switchCamera() {
+    final camera = _camera;
+    if (camera == null || !camera.canSwitch) return;
+    _change(
+      (recording) => recording.copyWith(
+        camera: camera.copyWith(isSwitching: true, isFlashOn: false),
+      ),
+    );
+    if (holdsSwitch) return;
+    final turn = _turn;
+    scheduleMicrotask(() {
+      if (_disposed || turn != _turn) return;
+      endSwitch(
+        camera.copyWith(isFlashOn: false, lightsScreen: !camera.lightsScreen),
+      );
+    });
+  }
+
+  @override
+  void setFlash({required bool on}) {
+    final camera = _camera;
+    if (camera == null || !camera.hasFlash) return;
+    _change(
+      (recording) => recording.copyWith(camera: camera.copyWith(isFlashOn: on)),
+    );
+  }
+
+  /// The camera while a round records and it does not change.
+  RecordCamera? get _camera => switch (_phase.value) {
+    RecordPhase$RecordingHeld(:final recording) ||
+    RecordPhase$RecordingLocked(
+      :final recording,
+    ) when !(recording.camera?.isSwitching ?? true) => recording.camera,
+    RecordPhase() => null,
+  };
 
   @override
   bool start(Object ownerKey, {bool raised = false}) {
@@ -280,6 +346,7 @@ final class FakeRecordSession implements RecordSession {
       ownerKey: ownerKey,
       kind: kind,
       offersViewOnce: rules.offersViewOnce(ownerKey, kind),
+      camera: kind == RecordKind.round ? camera : null,
     );
     _go(
       _locks
@@ -412,7 +479,11 @@ final class FakeRecordSession implements RecordSession {
     if (_phase.value
         case RecordPhase$RecordingHeld(:final recording) ||
             RecordPhase$RecordingLocked(:final recording)) {
-      _go(RecordPhase.paused(recording.copyWith(level: 0)), RecordCue.paused);
+      final still = recording.copyWith(
+        level: 0,
+        camera: recording.camera?.copyWith(isFlashOn: false),
+      );
+      _go(RecordPhase.paused(still), RecordCue.paused);
     }
   }
 
@@ -462,6 +533,7 @@ final class FakeRecordSession implements RecordSession {
               waveform: kept.waveform,
               offersViewOnce: offersViewOnce,
               viewOnce: kept.viewOnce,
+              camera: kept.kind == RecordKind.round ? camera : null,
               transcript: _said,
             ),
           ),

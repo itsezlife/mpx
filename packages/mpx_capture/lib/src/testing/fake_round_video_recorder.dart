@@ -40,7 +40,11 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
   bool permitted;
 
   /// The cameras the device has.
-  final Set<CameraFacing> cameras;
+  Set<CameraFacing> cameras;
+
+  /// Completes when the next changes of the camera are done, or fails them;
+  /// null for at once.
+  Future<void>? switching;
 
   /// Real time per recorded frame; null when only a test records.
   final Duration? tick;
@@ -177,6 +181,8 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
 
   @override
   Future<CameraFacing> switchCamera() async {
+    if (job.isDone) return _camera;
+    await _owner.switching;
     if (job.isDone) return _camera;
     final other = _cameras.where((c) => c != _camera);
     if (other.isNotEmpty) {

@@ -265,7 +265,7 @@ final RecordSession session = CaptureRecordSession(
 | After the permission prompt | press again | records if still held | records | records |
 
 | Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
-| Longest round | 59.5 s, then sent | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
+| Longest round | 59.5 s, then the preview | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
 
 The session deletes the files it has no use for; one that was sent is the
 host's.
@@ -284,7 +284,10 @@ final session = CaptureRecordSession(
 ```
 
 The camera's texture is in the phase (`LiveRecording.picture`), so a control
-paints it without this package. A finished round cannot be recorded on
+paints it without this package. `LiveRecording.camera` says whether it can be
+changed and lit, `switchCamera` and `setFlash` do it, and `longestOf` gives the
+length of a full ring. The light is the screen, for the front camera only: the
+recorder turns no torch on. A finished round cannot be recorded on
 (`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
 video is refused: offer voices only.
 
