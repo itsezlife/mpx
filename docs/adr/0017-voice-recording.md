@@ -49,6 +49,12 @@ input class; both mobile clients upload a round video while it records.
   to send on the web. It holds the reference's thresholds (V-08, V-09), the
   second press guard and the tap hint. It is tested as a table without
   widgets; a host with its own control gets the same rules.
+- As built: a value (`RecordGesturePolicy`) with one pure function, state and
+  event in, state and intents out. It owns no timer: the state says when it
+  wants to hear of time. The web's preset is one click form for every width
+  and input class; a narrow window can have rules of its own. A release while
+  the session still starts is sent like any other, and the session drops it
+  as too short.
 - The session's guards (minimum length, busy while starting or finishing, a
   stop during a finishing send, permission answered mid-press) are rows of
   its own state × trigger × platform table.

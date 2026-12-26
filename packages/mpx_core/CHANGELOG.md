@@ -17,6 +17,10 @@
   the `RecordedTake`, and the host's `RecordTakeStore`, `RecordSender` and
   `RecordRules`. A fake and a contract suite for each seam in
   `testing.dart`.
+- `RecordGesturePolicy`: how pointers and keys become the intents of a
+  recording, as a pure function a control steps with raw events. It also gives
+  the progress toward cancel and toward the lock. `RecordGesturePolicies` has a
+  preset for Android, iOS, the desktop and the web; every threshold is a value.
 - `OggOpusCodec`: the seam through which Ogg/Opus files are written, read with
   seek, cropped and joined. `FakeOggOpusCodec` and `OggOpusCodecContract` in
   `testing.dart`.

@@ -228,6 +228,7 @@ final class FakeRecordSession implements RecordSession {
 
   @override
   void stopToPreview() {
+    if (_dropsStarting()) return;
     final recording = _recording;
     if (recording == null || _dropsShort(recording)) return;
     _go(_previewOf(recording), RecordCue.stopped);
@@ -235,6 +236,7 @@ final class FakeRecordSession implements RecordSession {
 
   @override
   void send() {
+    if (_dropsStarting()) return;
     final before = _phase.value;
     final recording = _recording;
     final RecordPhase preview;
@@ -389,6 +391,14 @@ final class FakeRecordSession implements RecordSession {
     RecordPhase$Finishing() ||
     RecordPhase$Refused() => null,
   };
+
+  /// What ends while it starts was too short.
+  bool _dropsStarting() {
+    final before = _phase.value;
+    if (before is! RecordPhase$Starting) return false;
+    _idle(before.kind, RecordCue.tooShort);
+    return true;
+  }
 
   bool _dropsShort(LiveRecording recording) {
     if (recording.elapsed >= minimum) return false;

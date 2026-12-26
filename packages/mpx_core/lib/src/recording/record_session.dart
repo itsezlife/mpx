@@ -63,6 +63,8 @@ enum RecordLeave {
 ///
 /// - There is one recording at a time: [start] answers false while another
 ///   is under way, and changes nothing.
+/// - A recording that is sent or stopped while it still starts was too short:
+///   it is dropped, and the phase is idle at once.
 /// - An intent the phase does not take is ignored. While the phase is
 ///   finishing every intent is, so a take is handed over once.
 /// - A refusal is the phase refused, then idle in the same turn.

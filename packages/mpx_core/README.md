@@ -78,6 +78,8 @@ AssetCacheProvider(
 - `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
   everything in an app that sounds or records.
 - `RecordSession`: the contract a record control draws, without a recorder.
+- `RecordGesturePolicy`: hold, slide, lock, click and keys as a pure function,
+  with a preset per platform.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 

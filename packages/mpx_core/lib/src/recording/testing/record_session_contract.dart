@@ -313,6 +313,24 @@ abstract final class RecordSessionContract {
         expect(cues, isNot(contains(RecordCue.started)));
       });
 
+      final ends = {
+        'sent': (RecordSession session) => session.send(),
+        'stopped': (RecordSession session) => session.stopToPreview(),
+      };
+      for (final MapEntry(key: how, value: end) in ends.entries) {
+        test('one $how while it starts was too short', () async {
+          session.start(owner);
+          end(session);
+          phaseAs<RecordPhase$Idle>();
+          await harness.settle();
+          phaseAs<RecordPhase$Idle>();
+          expect(cues, [RecordCue.tooShort]);
+          expect(host.sender.sent, isEmpty);
+          expect(host.store.takes, isEmpty);
+          expect(session.start(owner), isTrue);
+        });
+      }
+
       test('a finishing recording hears nothing more', () async {
         await startLocked();
         final gate = Completer<void>();
