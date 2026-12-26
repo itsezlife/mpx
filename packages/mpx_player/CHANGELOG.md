@@ -2,14 +2,17 @@
 
 ## Unreleased
 
+- `AppleNowPlayingSurface`: the system's media controls of iOS and macOS, for a
+  `NowPlayingPublisher`.
+- `NativePlayerBackend(arbiter:)`: the arbiter of the app. After iOS lost its sound
+  service the backend's players are opened anew and go on.
 - `PcmPlayerBackend` (`native.dart`): players of Ogg/Opus files on iOS and macOS,
   behind the same seam, over the codec the host gives (`mpx_opus`). With
   `readers:` a file plays while it arrives: it buffers where bytes are missing
   and can be sought into what is not fetched yet.
 - `NowPlayingPublisher` shows what a `SharedPlayer` plays in the system's media
   controls and brings their commands back, by a `NowPlayingPolicy` preset per
-  platform. Titles and covers are the host's. No platform has a
-  `NowPlayingSurface` yet; `FakeNowPlayingSurface` and
+  platform. Titles and covers are the host's. `FakeNowPlayingSurface` and
   `NowPlayingSurfaceContract` are for tests.
 - `SharedPlayer`: the one player of an app's voices, round videos and music, with a
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
@@ -29,6 +32,13 @@
 - `PlaybackCoverResolver`: the seam for a cover from elsewhere.
 - **Breaking** for other implementers: `PlaybackQueue` has `awaits` and `follow`,
   `PlaybackSlot` has `queue`, `setOrder` and `otherSpeed`.
+- The web plays: `WebPlayerBackend.inBrowser` has one `<audio>` element for voices
+  and music and one `<video>` element for what has a picture. A file that needs
+  request headers is fetched whole first; `WebPlayerBackend.decoded` plays
+  Ogg/Opus where the browser cannot, with an `OggOpusCodec`. Tried in Chrome only.
+- `PlayerEngineUse.loudest`: a volume above 1, up to which a voice on the web can be
+  turned. `PlayerState.volume` may be above 1 then.
+- Android plays Ogg/Opus voices, MP3 and M4A without a picture. Tried on a phone.
 - `PlayerPicture` shows the picture of a player state without a lease.
 - `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.
 - An engine can be made for sound alone: `PlayerBackend.create(use:

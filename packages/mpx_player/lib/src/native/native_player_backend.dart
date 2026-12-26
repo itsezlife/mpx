@@ -72,7 +72,9 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// with a chain.
 ///
 /// Its players leave the platform's sound state alone: the arbiter of their
-/// `PlayerPool` sees to it, or [arbiter] for a pool without one.
+/// `PlayerPool` sees to it, or [arbiter] for a pool without one. An app with an
+/// arbiter of its own gives it here too: after iOS lost its sound service, only
+/// the arbiter tells that every player has to be opened anew.
 ///
 /// Also brings the platform's picture in picture ([pictureInPicture]) and the
 /// hardware probe ([device]). Without [backgroundAudio] a player pauses when the
@@ -102,6 +104,7 @@ final class NativePlayerBackend implements PlayerBackend {
     bool backgroundAudio = false,
     PreparedBuffer preparedBuffer = PreparedBuffer.standard,
     PlayerSourceWatch? watchSource,
+    SoundArbiter? arbiter,
   }) : this.over(
          host: PlayerHostApi(),
          publish: (request) async {
@@ -129,6 +132,7 @@ final class NativePlayerBackend implements PlayerBackend {
          loadPlaylist: (playlists ?? BytesResolver.shared()).resolve,
          backgroundAudio: backgroundAudio,
          preparedBuffer: preparedBuffer,
+         arbiter: arbiter,
        );
 
   /// Creates the backend over [host], a stand-in for the platform side in
@@ -144,6 +148,7 @@ final class NativePlayerBackend implements PlayerBackend {
     PlayerPlaylistLoader? loadPlaylist,
     bool backgroundAudio = false,
     this.preparedBuffer = PreparedBuffer.standard,
+    SoundArbiter? arbiter,
     bool receive = true,
     Stopwatch? clock,
     Timer Function(void Function() check)? startWatchdog,
@@ -157,7 +162,9 @@ final class NativePlayerBackend implements PlayerBackend {
        _readerApi = readerApi,
        _sourcesOf = sourcesOf,
        _loadPlaylist = loadPlaylist ?? BytesResolver.shared().resolve,
+       _arbiter = arbiter,
        _backgroundAudio = backgroundAudio {
+    arbiter?.addResetListener(_reopen);
     _receiver = _Receiver(this);
     if (receive) PlayerFlutterApi.setUp(_receiver);
     _pictureInPicture = _NativePictureInPicture(this);
@@ -215,7 +222,9 @@ final class NativePlayerBackend implements PlayerBackend {
   final PreparedBuffer preparedBuffer;
 
   late final _Receiver _receiver;
-  PolicySoundArbiter? _arbiter;
+  // The host's, or this backend's own once it is asked for.
+  SoundArbiter? _arbiter;
+  PolicySoundArbiter? _ownArbiter;
   late final _NativePictureInPicture _pictureInPicture;
   late final Future<void> _ready;
   late final Future<PlayerDevice> _device;
@@ -243,10 +252,21 @@ final class NativePlayerBackend implements PlayerBackend {
   /// (`PlayerDevice.budget`) and to the choice of a quality.
   Future<PlayerDevice> get device => _device;
 
-  /// [VideoSound.arbiter], this backend's to dispose. The app has one sound:
-  /// once this is made it takes the place of any arbiter made before.
+  /// The host's, if it gave one. Else [VideoSound.arbiter], this backend's to
+  /// dispose. The app has one sound: once this is made it takes the place of any
+  /// arbiter made before.
   @override
-  SoundArbiter get arbiter => _arbiter ??= VideoSound.arbiter();
+  SoundArbiter get arbiter =>
+      _arbiter ??= (_ownArbiter = VideoSound.arbiter())
+        ..addResetListener(_reopen);
+
+  // The players made before are dead without a word: they neither play on nor
+  // fail.
+  void _reopen() {
+    for (final engine in _engines.values.toList()) {
+      engine._openAnew('the sound service was lost');
+    }
+  }
 
   @override
   PictureInPicture get pictureInPicture => _pictureInPicture;
@@ -328,7 +348,8 @@ final class NativePlayerBackend implements PlayerBackend {
     for (final reader in _frameReaders.toList()) {
       reader.release();
     }
-    if (_arbiter case final arbiter?) unawaited(arbiter.dispose());
+    _arbiter?.removeResetListener(_reopen);
+    if (_ownArbiter case final arbiter?) unawaited(arbiter.dispose());
     PlayerFlutterApi.setUp(null);
   }
 
@@ -940,9 +961,14 @@ final class _NativePlayerEngine implements PlayerEngine {
   // this one was.
   void _retryAfterDecoderFailure() {
     _log('decoder ${_codec ?? '-'} failed; trying the next source');
+    _openAnew('its decoder failed');
+  }
+
+  // Goes on in another platform player, from where this one was.
+  void _openAnew(String reason) {
     _seekTarget ??= position;
     _advancing = false;
-    _closeNative('its decoder failed');
+    _closeNative(reason);
     _phase = PlayerPhase.preparing;
     _last = null;
     _emit();

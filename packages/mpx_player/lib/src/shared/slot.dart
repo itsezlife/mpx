@@ -987,7 +987,9 @@ final class _Playback {
     final rule = _player.policy.volume;
     final loudest = rule.loudestOf(item.kind);
     final level = volume.level > loudest ? loudest : volume.level;
-    return (rule.gainOf(level) * (claim?.level ?? 1)).clamp(0, 1).toDouble();
+    return (rule.gainOf(level) * (claim?.level ?? 1))
+        .clamp(0, loudest)
+        .toDouble();
   }
 
   /// Brings the engine to the volume of now, unless it is on its way out.
@@ -1042,6 +1044,7 @@ final class _Playback {
         hasPicture: item.kind == SoundKind.roundMessage,
         playsInBackground: policy.inBackground.contains(item.kind),
         pitchWhenFaster: policy.pitchWhenFaster,
+        loudest: math.max(1, policy.volume.loudestOf(item.kind)),
       ),
     );
     if (!_wasHeard) _fadeIn = _fades.start;

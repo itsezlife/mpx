@@ -84,7 +84,7 @@ final class PlayerState {
          'A failed player carries its error, and only a failed one.',
        ),
        assert(speed > 0, 'Speed is positive.'),
-       assert(volume >= 0 && volume <= 1, 'Volume is 0 to 1.');
+       assert(volume >= 0, 'Volume is not negative.');
 
   /// Where the player stands.
   final PlayerPhase phase;
@@ -136,7 +136,8 @@ final class PlayerState {
   /// Whether a pass that ends starts again from the beginning.
   final bool looping;
 
-  /// The audio volume, 0 (silent) to 1.
+  /// The audio volume, 0 (silent) to 1 (the file as it is), and above 1 for an
+  /// engine that can be louder (`PlayerEngineUse.loudest`).
   final double volume;
 
   /// Why the player failed, for logs and for the host's decision to show an

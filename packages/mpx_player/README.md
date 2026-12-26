@@ -59,7 +59,8 @@ final player = PolicySharedPlayer(
     table: PlayerEngineTable.of(defaultTargetPlatform),
     backends: {PlayerEngineKind.system: backend},
   ),
-  arbiter: arbiter, // the app's one, also given to its PlayerPool
+  // The app's one, also given to its PlayerPool and its backends.
+  arbiter: arbiter,
   policy: SharedPlayerPolicy.of(platform),
   routes: sounds.routes,
   transfers: transfers,
@@ -73,13 +74,13 @@ Tests of views use `FakeSharedPlayer`.
 #### The system's media controls
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a
-`NowPlayingSurface`, the system's controls of one platform. The package has no
-surface of its own yet.
+`NowPlayingSurface`, the system's controls of one platform. The package has
+`AppleNowPlayingSurface` for iOS and macOS.
 
 ```dart
 final publisher = NowPlayingPublisher(
   player: player,
-  surface: surface,
+  surface: AppleNowPlayingSurface.open()!, // null on other platforms
   // Title, performer and cover; it notifies when the cover comes later.
   detailsOf: (item) => library.detailsOf(item.key),
   onOpen: (item) => router.show(item.key),
@@ -88,7 +89,22 @@ publisher.setLocked(locked: true); // when the app has a lock of its own
 ```
 
 What is shown and offered is `NowPlayingPolicy.of(platform)`; replace a part with
-`copyWith`. A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+`copyWith`. On iOS the preset shows music alone; this shows voices too, with a
+skip and a speed:
+
+```dart
+final policy = NowPlayingPolicy.$IOS.copyWith(
+  controls: {
+    ...NowPlayingPolicy.$IOS.controls,
+    SoundKind.voiceMessage: {
+      NowPlayingControl.playPause,
+      NowPlayingControl.skip,
+      NowPlayingControl.speed,
+    },
+  },
+);
+```
+ A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
 
 A `PlaybackList` plays the items it is given. A longer list comes from a
 `PlaybackQueueSource` the app implements over its data:
@@ -108,12 +124,45 @@ optional: a `PlaybackStore` (speeds, and where long items were left), a
 `PlaybackListenedSink` (an item was played) and a `PlaybackHeardSink` (which
 parts of it were heard).
 
+#### In a browser
+
+The backend is `WebPlayerBackend`, one for the page:
+
+```dart
+final page = WebPlayerBackend.inBrowser(sourcesOf: sourcesOf, codec: codec)!;
+final backends = PlayerBackends(
+  table: PlayerEngineTable.of(
+    defaultTargetPlatform,
+    hasOpus: WebPlayerBackend.hasOpus,
+  ),
+  backends: {
+    PlayerEngineKind.element: page,
+    PlayerEngineKind.decodedElement: page.decoded,
+  },
+);
+```
+
+Its engines share one element of a sort, so of two only one plays. A video of
+another server, and a voice louder than its file, need that server's CORS
+headers.
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet), and MP3, M4A
   and FLAC.
   Android also plays WebM, Matroska and HLS.
-  Background audio needs the `audio` background mode in `Info.plist`.
+  Background audio, and the entry on the lock screen, need the `audio`
+  background mode in the iOS app's `Info.plist`; macOS needs nothing. A cover by
+  its address is fetched by the system's client: `http` needs an App Transport
+  Security exception, and a sandboxed Mac app `com.apple.security.network.client`.
+
+```xml
+<key>UIBackgroundModes</key>
+<array>
+  <string>audio</string>
+</array>
+```
+
 - Android picture in picture needs
   `android:supportsPictureInPicture="true"` on the activity. Background
   audio needs the service declared in the app's manifest:
@@ -173,6 +222,8 @@ warm neighbours (`state.lease`).
   as `PlayerEngineKind.pcm` in `PlayerBackends`. Given
   `NativeRangedReaders` too, a file plays while it arrives; without them it is
   read whole first
+- `WebPlayerBackend`: the page's own media elements, with the video's frames
+  drawn by Flutter
 - `PlayerDevice`: the hardware probe and the prepared-player gate
   (`PlayerDevice.budget`); a codec whose decoder failed is skipped next time
 - `PlayerPool.openFrames`: single frames of a key at any time and size, for a

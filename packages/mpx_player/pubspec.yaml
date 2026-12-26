@@ -33,6 +33,8 @@ dependencies:
   native_toolchain_c: ^0.19.2
   http_bytes_cache:
     path: ../http_bytes_cache
+  # The elements of a page (lib/src/web).
+  web: ^1.1.1
 
 flutter:
   plugin:

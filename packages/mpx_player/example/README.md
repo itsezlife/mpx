@@ -14,6 +14,30 @@ flutter test integration_test -d macos
 flutter test --dart-define=MUTED=true integration_test/player_engine_test.dart -d <device>
 ```
 
+## Sound files alone
+
+`integration_test/sound_alone_test.dart` plays an Ogg/Opus voice (Android only),
+an MP3 and an M4A with no picture: the engine contract, each to its end, and on
+Android the time from a play or a seek to the sound that leaves the device.
+Muted; `shared_player_test.dart` has the same files in the two slots.
+
+```shell
+flutter test integration_test/sound_alone_test.dart -d <device>
+# Heard, each file at 1, 1.2, 1.5 and 2:
+flutter test --dart-define=BY_EAR=true --name "by ear" \
+  integration_test/sound_alone_test.dart -d <device>
+```
+
+## In a browser
+
+```shell
+# Ogg/Opus through the browser and through the codec, in headless Chrome:
+CHROME_EXECUTABLE=$PWD/../tool/chrome.sh \
+  flutter test --platform chrome test/web_test.dart
+# Heard, with a button per file; open the printed address in any browser:
+flutter run -d web-server -t integration_test/web_by_ear.dart
+```
+
 ## The sound arbiter's hands
 
 `integration_test/sound_hands_test.dart` holds `AppleSoundHands` to its
@@ -78,6 +102,24 @@ flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
 `integration_test/streamed_sound_test.dart` plays an Ogg/Opus file that a local
 server holds back in parts, muted: it waits at a hole, goes on, and is sought
 into what is not there.
+
+## The system's media controls
+
+`integration_test/now_playing_test.dart` holds `AppleNowPlayingSurface` to its
+contract. A probe in this example alone reads what the system's info and command
+centers hold and gives the command center a command as the system does, by a call
+that is not public; no other app is told. Then a real song is moved the same way.
+Nothing is heard. The lock screen, Control Center, media keys and a headset's
+buttons are left to try by hand.
+
+```shell
+flutter test integration_test/now_playing_test.dart -d <simulator or macos>
+# A song for a minute behind another app. When the log says so, open another one
+# (xcrun simctl launch booted com.apple.Preferences). A simulator suspends no app,
+# so there it says nothing of whether iOS lets the app live.
+flutter test --dart-define=BACKGROUND=true --plain-name "out of sight" \
+  integration_test/now_playing_test.dart -d <iOS device>
+```
 
 ## Measuring the sound arbiter
 

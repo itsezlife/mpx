@@ -389,7 +389,9 @@ final class FakePlayerEngine implements PlayerEngine {
   void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_disposed) return;
     _volumeOver = over;
-    _emit(_state.value.copyWith(volume: volume.clamp(0, 1)));
+    _emit(
+      _state.value.copyWith(volume: volume.clamp(0, use.loudest).toDouble()),
+    );
   }
 
   @override

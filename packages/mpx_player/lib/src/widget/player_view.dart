@@ -3,6 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
 import 'package:mpx_player/src/pool/player_pool.dart';
+import 'package:mpx_player/src/widget/player_texture_vm.dart'
+    if (dart.library.js_interop) 'package:mpx_player/src/widget/player_texture_js.dart'
+    as environment_specific;
 
 /// Shows the picture of a leased player: its texture, turned upright and
 /// fitted into the space it is given.
@@ -127,7 +130,7 @@ class PlayerPicture extends StatelessWidget {
       _onTexture?.call(textureId);
       Widget picture = SizedBox.fromSize(
         size: size,
-        child: Texture(textureId: textureId),
+        child: environment_specific.$playerTexture(textureId),
       );
       if (state.quarterTurns % 4 != 0) {
         picture = RotatedBox(quarterTurns: state.quarterTurns, child: picture);

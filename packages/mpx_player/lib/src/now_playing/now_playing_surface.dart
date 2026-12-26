@@ -9,7 +9,7 @@ typedef NowPlayingCommandHandler = bool Function(NowPlayingCommand command);
 /// `NowPlayingPublisher` shows what plays and where its commands come from.
 ///
 /// - It shows the last [show]n state, nothing before the first. The same state
-///   again changes nothing.
+///   again tells its position anew: the item went back to it.
 /// - It offers the controls of that state and no other, and tells a command of
 ///   those only, as it came: the player moves, and a new state follows. It never
 ///   moves a player itself.

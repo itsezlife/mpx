@@ -191,6 +191,12 @@ abstract final class PlayerEngineContract {
         expect(engine.state.value.volume, 1);
       });
 
+      test('goes above 1 only for a use that asks for it', () async {
+        final engine = await rig.prepared();
+        engine.setVolume(2);
+        expect(engine.state.value.volume, 1);
+      });
+
       test('plays on whatever output it is sent to', () async {
         final engine = rig.engineFor(rig.harness.playable)
           ..setOutput(const SoundOutput.device('gone'))
