@@ -38,6 +38,8 @@ void main() {
           listen: session.listen,
           refuseNextPlay: () => session.refuseNextPlay =
               const RecordRefusal.sound(SoundRefusal.callInProgress),
+          askNext: () => session.asksNext = true,
+          answer: session.answer,
           shortest: session.minimum,
         );
       });
@@ -68,6 +70,7 @@ void main() {
         sender: host.sender,
         rules: host.rules,
         plays: false,
+        knowsCamera: false,
       )..switchKind('somebody', RecordKind.round);
       await pumpEventQueue();
       return RecordSessionHarness(
@@ -164,6 +167,7 @@ void main() {
         session: session,
         record: session.record,
         refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+        knowsCamera: true,
         listen: session.listen,
         refuseNextPlay: () =>
             session.refuseNextPlay = const RecordRefusal.failed(),

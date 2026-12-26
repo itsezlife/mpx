@@ -42,7 +42,10 @@ final class RecordSessionHarness {
     required this.refuseNext,
     this.listen,
     this.refuseNextPlay,
+    this.askNext,
+    this.answer,
     this.shortest,
+    this.knowsCamera = false,
     this.settle = pumpEventQueue,
     this.dispose,
   });
@@ -63,8 +66,18 @@ final class RecordSessionHarness {
   /// Makes the next play be refused. Given with [listen].
   final void Function()? refuseNextPlay;
 
+  /// Makes the next start ask the person for access and wait for [answer]; null
+  /// when a session never asks.
+  final void Function()? askNext;
+
+  /// What the person says to the question of [askNext]. Given with it.
+  final void Function({required bool allowed})? answer;
+
   /// The shortest recording the session keeps; null when it keeps any.
   final Duration? shortest;
+
+  /// Whether the session knows the camera of a round video before it is open.
+  final bool knowsCamera;
 
   /// Lets the session's work run.
   final Future<void> Function() settle;
@@ -168,6 +181,82 @@ abstract final class RecordSessionContract {
         },
       );
 
+      test('a start says how far it is, forward only, and opens the device '
+          'last', () async {
+        session.start(owner);
+        await harness.settle();
+        phaseAs<RecordPhase$RecordingHeld>();
+        final steps = [
+          for (final phase in phases.whereType<RecordPhase$Starting>())
+            phase.step,
+        ];
+        expect(steps.first, RecordStartStep.checking);
+        expect(steps.last, RecordStartStep.opening);
+        expect(steps, [...steps]..sort((a, b) => a.index - b.index));
+        expect(
+          steps,
+          isNot(contains(RecordStartStep.asking)),
+          reason: 'nobody was asked',
+        );
+      });
+
+      group('asking the person', () {
+        RecordStartStep step() => phaseAs<RecordPhase$Starting>().step;
+
+        /// Whether the session never asks, which skips the test. Else a start
+        /// waits for the answer.
+        Future<bool> neverAsks() async {
+          if (harness.askNext case final askNext?) {
+            askNext();
+            session.start(owner);
+            await harness.settle();
+            return false;
+          }
+          markTestSkipped('never asks');
+          return true;
+        }
+
+        test('is a step of its own, until the answer', () async {
+          if (await neverAsks()) return;
+          expect(step(), RecordStartStep.asking);
+          expect(cues, isEmpty);
+          phases.clear();
+          harness.answer!(allowed: true);
+          await harness.settle();
+          expect(
+            phases.whereType<RecordPhase$Starting>().map((phase) => phase.step),
+            everyElement(RecordStartStep.opening),
+          );
+          // Some platforms want the button pressed again after the question.
+          expect(
+            session.phase.value,
+            anyOf(isA<RecordPhase$RecordingHeld>(), isA<RecordPhase$Idle>()),
+          );
+          expect(phases.whereType<RecordPhase$Refused>(), isEmpty);
+        });
+
+        test('a no is a refusal', () async {
+          if (await neverAsks()) return;
+          harness.answer!(allowed: false);
+          await harness.settle();
+          expect(
+            phases.whereType<RecordPhase$Refused>().single.reason,
+            const RecordRefusal.permission(),
+          );
+          phaseAs<RecordPhase$Idle>();
+        });
+
+        test('an answer after a cancel starts nothing', () async {
+          if (await neverAsks()) return;
+          session.cancel();
+          phaseAs<RecordPhase$Idle>();
+          phases.clear();
+          harness.answer!(allowed: true);
+          await harness.settle();
+          expect(phases, isEmpty);
+        });
+      });
+
       test('a recording says how long it is and how loud', () async {
         await startHeld();
         final RecordPhase$RecordingHeld(:recording) = phaseAs();
@@ -204,8 +293,7 @@ abstract final class RecordSessionContract {
           session.start(owner);
           await harness.settle();
 
-          expect(phases, [
-            isA<RecordPhase$Starting>(),
+          expect(phases.skipWhile((phase) => phase is RecordPhase$Starting), [
             isA<RecordPhase$Refused>().having(
               (phase) => phase.ownerKey,
               'ownerKey',
@@ -703,6 +791,23 @@ abstract final class RecordSessionContract {
             ..setFlash(on: true);
           await harness.settle();
           expect(session.phase.value, before);
+        });
+
+        test('is described while it starts, where the session knows it, and '
+            'does nothing yet', () async {
+          session.phase.addListener(() {
+            if (session.phase.value case RecordPhase$Starting(camera: _?)) {
+              session
+                ..switchCamera()
+                ..setFlash(on: true);
+            }
+          });
+          await startHeld();
+          final early = phases.whereType<RecordPhase$Starting>().last.camera;
+          final RecordPhase$RecordingHeld(:recording) = phaseAs();
+          if (recording.kind == RecordKind.voice) return expect(early, isNull);
+          expect(early, harness.knowsCamera ? isNotNull : isNull);
+          if (early != null) expect(recording.camera, early);
         });
 
         test('changes in the same recording, one change at a time', () async {

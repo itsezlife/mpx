@@ -40,6 +40,7 @@ final class FakeRecordSession implements RecordSession {
       hasFlash: true,
       lightsScreen: true,
     ),
+    this.knowsCamera = true,
     this.holdsSwitch = false,
     this.longest = const {},
     this.speech,
@@ -79,6 +80,9 @@ final class FakeRecordSession implements RecordSession {
   /// not, and the other way round.
   final RecordCamera camera;
 
+  /// Whether [camera] is described while a round starts.
+  final bool knowsCamera;
+
   /// Whether a change of the camera waits for [endSwitch].
   bool holdsSwitch;
 
@@ -94,6 +98,10 @@ final class FakeRecordSession implements RecordSession {
 
   /// Which uses of [speech] there are.
   final RecordSpeechPolicy speechPolicy;
+
+  /// Whether the next start asks the person and waits for [answer]; used up by
+  /// it.
+  bool asksNext = false;
 
   /// The reason the next start or resume is refused with; used up by it.
   RecordRefusal? refuseNext;
@@ -118,6 +126,7 @@ final class FakeRecordSession implements RecordSession {
   /// Whether what starts is a dictation.
   bool _dictates = false;
   Completer<void>? _opening;
+  Completer<bool>? _asking;
   // Bumped by whatever makes an answer still awaited worthless.
   int _turn = 0;
   int _files = 0;
@@ -152,6 +161,9 @@ final class FakeRecordSession implements RecordSession {
 
   /// Lets a start held by [holdsStart] go on.
   void open() => _opening?.complete();
+
+  /// Answers the question of [asksNext].
+  void answer({required bool allowed}) => _asking?.complete(allowed);
 
   /// Lets [time] pass in a recording or a dictation, as loud as [level], 0 to
   /// 1.
@@ -314,11 +326,25 @@ final class FakeRecordSession implements RecordSession {
     final allowed = await (dictates
         ? Future.value(true)
         : rules.mayStart(ownerKey, kind));
+    if (_disposed || turn != _turn) return;
+    var hasAccess = true;
+    if (allowed && asksNext) {
+      asksNext = false;
+      _step(RecordStartStep.asking);
+      hasAccess = await (_asking = Completer<bool>()).future;
+      if (_disposed || turn != _turn) return;
+    }
+    final opens = allowed && hasAccess;
+    if (opens) _step(RecordStartStep.opening);
     if (holdsStart) await (_opening = Completer<void>()).future;
     if (_disposed || turn != _turn) return;
-    final reason = allowed ? refuseNext : const RecordRefusal.notAllowed();
+    final reason = switch ((allowed, hasAccess)) {
+      (false, _) => const RecordRefusal.notAllowed(),
+      (_, false) => const RecordRefusal.permission(),
+      _ => refuseNext,
+    };
     if (reason != null) {
-      if (allowed) refuseNext = null;
+      if (opens) refuseNext = null;
       _go(
         RecordPhase.refused(ownerKey: ownerKey, kind: kind, reason: reason),
         RecordCue.refused,
@@ -354,6 +380,13 @@ final class FakeRecordSession implements RecordSession {
           : RecordPhase.recordingHeld(recording),
       _raised ? RecordCue.raised : RecordCue.started,
     );
+  }
+
+  void _step(RecordStartStep step) {
+    if (_phase.value case final RecordPhase$Starting starting) {
+      final describes = knowsCamera && starting.kind == RecordKind.round;
+      _go(starting.copyWith(step: step, camera: describes ? camera : null));
+    }
   }
 
   @override

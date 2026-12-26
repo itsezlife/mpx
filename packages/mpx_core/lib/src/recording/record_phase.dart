@@ -244,6 +244,21 @@ final class LiveDictation {
       'LiveDictation($ownerKey, $text, $elapsed, level: $level)';
 }
 
+/// How far a recording that starts has come. A start goes through them in this
+/// order and may skip one.
+enum RecordStartStep {
+  /// The host's rules and the access are looked at. Where a platform does not
+  /// say whether it asks the person, its question may be up here too.
+  checking,
+
+  /// The system asks the person for the microphone or the camera and waits for
+  /// the answer. A skin draws nothing under the question.
+  asking,
+
+  /// Access is there; the sound and the device are opened.
+  opening,
+}
+
 /// Where the one record session of an app is.
 @immutable
 sealed class RecordPhase {
@@ -256,6 +271,8 @@ sealed class RecordPhase {
   const factory RecordPhase.starting({
     required Object ownerKey,
     required RecordKind kind,
+    RecordStartStep step,
+    RecordCamera? camera,
   }) = RecordPhase$Starting;
 
   /// Recording for as long as it is held.
@@ -341,7 +358,12 @@ final class RecordPhase$Idle extends RecordPhase {
 /// See [RecordPhase.starting].
 final class RecordPhase$Starting extends RecordPhase {
   /// Creates the phase.
-  const RecordPhase$Starting({required this.ownerKey, required this.kind});
+  const RecordPhase$Starting({
+    required this.ownerKey,
+    required this.kind,
+    this.step = RecordStartStep.checking,
+    this.camera,
+  });
 
   @override
   final Object ownerKey;
@@ -349,17 +371,41 @@ final class RecordPhase$Starting extends RecordPhase {
   @override
   final RecordKind kind;
 
+  /// How far it has come.
+  final RecordStartStep step;
+
+  /// What the camera of a round video will be able to do, for a skin that
+  /// shows its buttons already; they do nothing before it records. Null for a
+  /// voice, and until it is known: a platform that cannot tell before the
+  /// camera is open says it with the recording.
+  final RecordCamera? camera;
+
+  /// A copy with the given values replaced.
+  RecordPhase$Starting copyWith({
+    RecordStartStep? step,
+    RecordCamera? camera,
+  }) => RecordPhase$Starting(
+    ownerKey: ownerKey,
+    kind: kind,
+    step: step ?? this.step,
+    camera: camera ?? this.camera,
+  );
+
   @override
   bool operator ==(Object other) =>
       other is RecordPhase$Starting &&
       other.ownerKey == ownerKey &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.step == step &&
+      other.camera == camera;
 
   @override
-  int get hashCode => Object.hash(RecordPhase$Starting, ownerKey, kind);
+  int get hashCode =>
+      Object.hash(RecordPhase$Starting, ownerKey, kind, step, camera);
 
   @override
-  String toString() => 'RecordPhase.starting($ownerKey, ${kind.name})';
+  String toString() =>
+      'RecordPhase.starting($ownerKey, ${kind.name}, ${step.name})';
 }
 
 /// See [RecordPhase.recordingHeld].
