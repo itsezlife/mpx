@@ -92,6 +92,7 @@ export 'src/gallery/gallery_page_transition.dart';
 export 'src/gallery/gallery_pager.dart';
 export 'src/gallery/gallery_pager_physics.dart';
 export 'src/gallery/gallery_tap_recognizer.dart' show GalleryTapRules;
+export 'src/haptics/mpx_haptics.dart';
 export 'src/library/edge_auto_scroll.dart';
 export 'src/library/edited_keys.dart';
 export 'src/library/edited_mark.dart';

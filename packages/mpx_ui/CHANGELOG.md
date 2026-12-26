@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `MpxHapticsScope`: a host gets the moments at which the picker is felt
+  (`MpxHapticMoment`: a swipe selects, an item is refused, lifted, dropped) and
+  plays them its own way. Without one the system's haptics play as before.
 - A back (the system's, or Escape) closes the viewer's open menu or video
   settings alone, and the next one the viewer; it closed both at once. A menu
   the host presents (`ViewerChrome.presentMenu`) is closed the same way.

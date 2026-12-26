@@ -26,6 +26,7 @@ import 'files/file_row_test.dart' as file_row_test;
 import 'files/file_size_labels_test.dart' as file_size_labels_test;
 import 'gallery/gallery_pager_test.dart' as gallery_pager_test;
 import 'gallery/gallery_physics_test.dart' as gallery_physics_test;
+import 'haptics/mpx_haptics_test.dart' as mpx_haptics_test;
 import 'library/edge_auto_scroll_test.dart' as edge_auto_scroll_test;
 import 'library/library_access_session_test.dart'
     as library_access_session_test;
@@ -158,4 +159,5 @@ void main() {
   group('viewer_text_diff_test', viewer_text_diff_test.main);
   group('viewer_video_test', viewer_video_test.main);
   group('web_compile_test', web_compile_test.main);
+  group('mpx_haptics_test', mpx_haptics_test.main);
 }

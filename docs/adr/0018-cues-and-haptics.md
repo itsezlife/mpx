@@ -81,7 +81,9 @@ A host's cue vocabulary (named moments, a moment-to-sound table, its
 switches and throttles) stays the host's. It binds its sink to the sample
 player and the haptic player, registering a file or an asset per sound.
 `mpx_ui` gets a hook of the same kind for its six direct haptic calls, so a
-host points mpx's own UI at the same layer.
+host points mpx's own UI at the same layer: `MpxHapticsScope`, over four
+moments (a swipe selects, an item is refused, lifted, dropped). The default
+plays the system's haptics as before.
 
 ## Why
 

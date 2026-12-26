@@ -4,12 +4,12 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_editor/mpx_editor.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_ui/src/haptics/mpx_haptics.dart';
 import 'package:mpx_ui/src/library/edited_mark.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
@@ -378,9 +378,13 @@ abstract final class PickerViewer {
     final editPolicy = context
         .getInheritedWidgetOfExactType<EditPolicyScope>()
         ?.policy;
-    Widget scoped(Widget page) => editor == null || editPolicy == null
-        ? page
-        : EditPolicyScope(policy: editPolicy, child: page);
+    final haptics = MpxHapticsScope.of(context);
+    Widget scoped(Widget page) => MpxHapticsScope(
+      onMoment: haptics,
+      child: editor == null || editPolicy == null
+          ? page
+          : EditPolicyScope(policy: editPolicy, child: page),
+    );
     return Navigator.of(context)
         .push<void>(
           PageRouteBuilder<void>(
@@ -1377,6 +1381,14 @@ class _SelectedStripState extends State<_SelectedStrip> {
 
   PickerStripController get _strip => widget.controller;
 
+  late MpxHapticsHook _haptics;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _haptics = MpxHapticsScope.of(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1403,7 +1415,7 @@ class _SelectedStripState extends State<_SelectedStrip> {
 
   void _lift(MediaKey key) {
     if (!_strip.reorders) return;
-    unawaited(HapticFeedback.mediumImpact());
+    _haptics(MpxHapticMoment.lift);
     _strip.lift(key);
   }
 
@@ -1420,7 +1432,7 @@ class _SelectedStripState extends State<_SelectedStrip> {
 
   void _drop() {
     if (_strip.lifted == null) return;
-    unawaited(HapticFeedback.selectionClick());
+    _haptics(MpxHapticMoment.drop);
     _strip.drop();
   }
 

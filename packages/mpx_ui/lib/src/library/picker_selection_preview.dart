@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/haptics/mpx_haptics.dart';
 import 'package:mpx_ui/src/library/library_check.dart';
 import 'package:mpx_ui/src/library/library_grid_cell.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
@@ -120,6 +120,14 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
   Timer? _edgeScroll;
   Offset? _pointerGlobal;
 
+  late MpxHapticsHook _haptics;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _haptics = MpxHapticsScope.of(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -197,7 +205,7 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
 
   void _lift(MediaKey key, Offset global, Offset inCell) {
     if (widget.onReorder == null) return;
-    unawaited(HapticFeedback.mediumImpact());
+    _haptics(MpxHapticMoment.lift);
     setState(() {
       _lifted = key;
       _pointer = _local(global);
@@ -254,7 +262,7 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
     _edgeScroll = null;
     _pointerGlobal = null;
     if (_lifted == null) return;
-    unawaited(HapticFeedback.selectionClick());
+    _haptics(MpxHapticMoment.drop);
     setState(() => _lifted = null);
   }
 
