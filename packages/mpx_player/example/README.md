@@ -83,6 +83,22 @@ flutter test --plain-name "written to files" \
   test/pcm_path_test.dart
 ```
 
+## The engines of sound alone
+
+`integration_test/sound_engines_test.dart` runs the engine contract over them and
+plays, seeks, loops and changes the speed on the real output;
+`integration_test/shared_player_test.dart` runs the shared player over all of
+them. The bundled songs are 56 dB below full: nothing is heard.
+
+```shell
+flutter test integration_test/sound_engines_test.dart -d <simulator or macos>
+flutter test integration_test/shared_player_test.dart -d <simulator or macos>
+# Heard: an MP3, M4A or FLAC of over 40 s on the platform's own player. Not on
+# macOS, where the app may not read the file.
+flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
+  integration_test/sound_engines_test.dart -d <simulator>
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

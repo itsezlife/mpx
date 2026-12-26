@@ -15,14 +15,18 @@ typedef struct {
   // Fills `out` with the next `frames` stereo frames, the first of which
   // leaves the device at `leaves`, by mpx_pcm_now. On the device's thread.
   void (*take)(void* user, float* out, int32_t frames, int64_t leaves);
-  // The device is gone, and with it the output. On any thread.
-  void (*lost)(void* user, const mpx_pcm_output* output);
+  // The device of the output `id` is gone, and the output with it. On any
+  // thread, which must not come back to the output from here.
+  void (*lost)(void* user, int64_t id);
 } mpx_pcm_taker;
 
 // Opens the device `id`, a Mac's own name for it, or the one the system uses
 // for null; on iOS always that one. Null when it is not there.
 mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
                                     const mpx_pcm_taker* taker);
+
+// What `lost` names it by: no other output ever has the same.
+int64_t mpx_pcm_output_id(const mpx_pcm_output* output);
 
 // Starts it, if it does not run. 0 when it cannot.
 int32_t mpx_pcm_output_start(mpx_pcm_output* output);
@@ -33,7 +37,13 @@ int32_t mpx_pcm_output_is_running(mpx_pcm_output* output);
 // Returns once `take` runs no more.
 void mpx_pcm_output_stop(mpx_pcm_output* output);
 
-// Stops it and frees it. Neither function of the taker is called after.
+// Leaves it as the system leaves one whose sound service was lost: it takes
+// nothing, does not start again and says nothing. For tests, the silent one
+// alone.
+void mpx_pcm_output_break(mpx_pcm_output* output);
+
+// Stops it and frees it. Neither function of the taker runs or is called once
+// this returned.
 void mpx_pcm_output_close(mpx_pcm_output* output);
 
 #endif  // MPX_PCM_OUTPUT_H_

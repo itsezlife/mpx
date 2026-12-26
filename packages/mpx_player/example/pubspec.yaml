@@ -76,13 +76,19 @@ flutter:
     # sources. Also in mpx_capture's example.
     - assets/late_empty_edit.mp4
     - assets/late_no_edit_list.mp4
+    # 12 s of two tones 56 dB below full, not heard from a loudspeaker, as
+    # music comes: Ogg/Opus, MP3, M4A (AAC) and FLAC; ffmpeg's aevalsrc.
+    - assets/song.ogg
+    - assets/song.mp3
+    - assets/song.m4a
+    - assets/song.flac
     # 5 s of a drawn sound as an Ogg/Opus voice; mpx_opus' own golden file.
     - assets/take.ogg
     # 12 s each, mono, made of ffmpeg's aevalsrc: a gliding tone that swells
     # (Opus, 24 kbit/s), and a chord as MP3 and as AAC.
     - assets/voice.ogg
-    - assets/song.mp3
-    - assets/song.m4a
+    - assets/chord.mp3
+    - assets/chord.m4a
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

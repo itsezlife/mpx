@@ -39,7 +39,7 @@
     }
 
     private func settle() {
-      let next = chosen.flatMap { Self.isThere($0) ? $0 : nil }
+      let next = chosen.flatMap(Self.uid)
       if next == used { return }
       used = next
       use(next)
@@ -49,6 +49,23 @@
       guard let watch else { return }
       self.watch = nil
       AudioObjectRemovePropertyListenerBlock(Self.system, &Self.devices, .main, watch)
+    }
+
+    /// The system's id of the device named `id` while it is there. The device layer
+    /// of the core names a device by the bytes of that id in hex.
+    private static func uid(of id: String) -> String? {
+      if isThere(id) { return id }
+      guard let named = text(ofHex: id), isThere(named) else { return nil }
+      return named
+    }
+
+    private static func text(ofHex hex: String) -> String? {
+      let digits = hex.compactMap(\.hexDigitValue)
+      guard digits.count == hex.count, digits.count % 2 == 0 else { return nil }
+      let bytes = stride(from: 0, to: digits.count, by: 2).map {
+        UInt8(digits[$0] << 4 | digits[$0 + 1])
+      }
+      return String(bytes: bytes, encoding: .utf8)
     }
 
     private static func isThere(_ id: String) -> Bool {

@@ -192,7 +192,8 @@ static void let_go(mpx_pcm_player* player) {
 
 // --- Taking ---
 
-static void apply_volume(mpx_pcm_player* player, float* out, int32_t frames) {
+static void apply_volume(mpx_pcm_player* player, float* out, int32_t frames,
+                         int is_silent) {
   const uint64_t asked = atomic_exchange(&player->asked_volume, NO_VOLUME);
   if (asked != NO_VOLUME) {
     const uint32_t bits = (uint32_t)(asked >> 32);
@@ -200,6 +201,11 @@ static void apply_volume(mpx_pcm_player* player, float* out, int32_t frames) {
     player->volume_left = (int32_t)(asked & 0x7fffffff);
     player->volume_step =
         (player->volume_to - player->volume) / (float)player->volume_left;
+    // With nothing to click, the shortest way is none.
+    if (is_silent && player->volume_left <= FADE) {
+      player->volume = player->volume_to;
+      player->volume_left = 0;
+    }
   }
   for (int32_t i = 0; i < frames; i++) {
     out[i * 2] *= player->volume;
@@ -226,6 +232,8 @@ static void take(mpx_pcm_player* player, float* out, int32_t frames,
   const int32_t plays = atomic_load(&player->plays);
   uint64_t taken = atomic_load(&player->taken);
   if (is_over || written - taken >= ENOUGH) player->is_ready = 1;
+  const int is_silent =
+      player->rise == 0 && player->tail_taken >= player->tail_length;
   int32_t first = -1;
   int32_t last = -1;
   for (int32_t i = 0; i < frames && player->tail_taken < player->tail_length;
@@ -269,7 +277,7 @@ static void take(mpx_pcm_player* player, float* out, int32_t frames,
     }
     taken++;
   }
-  apply_volume(player, out, frames);
+  apply_volume(player, out, frames, is_silent);
   atomic_store_explicit(&player->taken, taken, memory_order_release);
   if (first >= 0) {
     // What was handed over ends within the block where it falls silent.
@@ -432,7 +440,8 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   }
   atomic_store(&player->taken, skipped);
   atomic_store(&player->is_over, is_over);
-  atomic_store(&player->has_ended, 0);
+  // An end that is not told yet has stopped it all the same.
+  const int32_t has_ended = atomic_exchange(&player->has_ended, 0);
   player->is_ready = 0;
   player->rise = 0;
   player->base = (double)position;
@@ -443,6 +452,7 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   // Another seek may have come since; it is served next.
   if (asked >= 0) atomic_compare_exchange_strong(&player->asked, &asked, -1);
   let_go(player);
+  if (has_ended) report(player, MPX_PCM_EVENT_ENDED);
   atomic_store(&player->ready_in, mpx_pcm_now() - began);
 }
 
@@ -469,11 +479,13 @@ static void close_output(mpx_pcm_player* player) {
   atomic_store(&player->is_output_running, 0);
 }
 
-static void on_lost(void* user, const mpx_pcm_output* output) {
+static void on_lost(void* user, int64_t output) {
   mpx_pcm_player* player = (mpx_pcm_player*)user;
   dispatch_async(player->outputs, ^{
     // Another one may be open by now.
-    if (player->output == NULL || player->output != output) return;
+    if (player->output == NULL || mpx_pcm_output_id(player->output) != output) {
+      return;
+    }
     close_output(player);
     free(player->device);
     player->device = NULL;
@@ -507,12 +519,15 @@ static void settle_output(mpx_pcm_player* player) {
   }
   const mpx_pcm_taker taker = {player, on_take, on_lost};
   for (;;) {
-    if (player->output == NULL) {
+    const int is_old = player->output != NULL;
+    if (!is_old) {
       player->output =
           mpx_pcm_output_open(player->setup.kind, player->device, &taker);
     }
     if (player->output != NULL && mpx_pcm_output_start(player->output)) break;
     close_output(player);
+    // One from before the system's sound service was lost never starts again.
+    if (is_old) continue;
     if (player->device == NULL) {
       give_up(player);
       return;
@@ -719,6 +734,17 @@ void mpx_pcm_player_device(mpx_pcm_player* player, const char* device) {
   });
 }
 
+void mpx_pcm_player_reopen(mpx_pcm_player* player) {
+  if (player->setup.kind == MPX_PCM_OUTPUT_NONE) return;
+  pthread_mutex_lock(&player->mutex);
+  player->output_asked_at = mpx_pcm_now();
+  pthread_mutex_unlock(&player->mutex);
+  dispatch_async(player->outputs, ^{
+    close_output(player);
+    settle_output(player);
+  });
+}
+
 void mpx_pcm_player_stall(mpx_pcm_player* player, int32_t milliseconds) {
   dispatch_async(player->outputs, ^{
     const struct timespec pause = {milliseconds / 1000,
@@ -731,12 +757,27 @@ void mpx_pcm_player_lose(mpx_pcm_player* player) {
   dispatch_async(player->outputs, ^{
     if (player->output == NULL) return;
     mpx_pcm_output_stop(player->output);
-    on_lost(player, player->output);
+    on_lost(player, mpx_pcm_output_id(player->output));
+  });
+}
+
+void mpx_pcm_player_break(mpx_pcm_player* player) {
+  dispatch_async(player->outputs, ^{
+    if (player->output != NULL) mpx_pcm_output_break(player->output);
   });
 }
 
 int32_t mpx_pcm_player_plays(const mpx_pcm_player* player) {
   return atomic_load(&player->plays);
+}
+
+int32_t mpx_pcm_player_is_at_end(mpx_pcm_player* player) {
+  hold(player);
+  const int32_t is_at_end =
+      !is_asked(player) && atomic_load(&player->is_over) &&
+      atomic_load(&player->taken) == atomic_load(&player->written);
+  let_go(player);
+  return is_at_end;
 }
 
 void mpx_pcm_player_seek(mpx_pcm_player* player, int64_t position) {
@@ -776,6 +817,7 @@ typedef struct {
   int64_t position;
   int32_t channels;
   int32_t reads_in;
+  int64_t breaks_at;
 } drawn_file;
 
 static int64_t drawn_read(void* user, float* samples, int64_t count) {
@@ -785,6 +827,7 @@ static int64_t drawn_read(void* user, float* samples, int64_t count) {
                                    file->reads_in % 1000000 * 1000};
     nanosleep(&pause, NULL);
   }
+  if (file->position >= file->breaks_at) return -1;
   const int64_t left = file->length - file->position;
   if (count > left) count = left;
   memcpy(samples, file->samples + file->position * file->channels,
@@ -805,7 +848,7 @@ static void drawn_close(void* user) {
 
 int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
                           int32_t channels, int32_t reads_in,
-                          mpx_pcm_file* file) {
+                          int64_t breaks_at, mpx_pcm_file* file) {
   const size_t size = (size_t)(frames * channels) * sizeof(float);
   drawn_file* drawn = (drawn_file*)calloc(1, sizeof(drawn_file));
   float* copy = (float*)malloc(size > 0 ? size : 1);
@@ -819,6 +862,7 @@ int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
   drawn->length = frames;
   drawn->channels = channels;
   drawn->reads_in = reads_in;
+  drawn->breaks_at = breaks_at;
   *file = (mpx_pcm_file){drawn,       drawn_read, drawn_seek,
                          drawn_close, channels,   frames};
   return 1;

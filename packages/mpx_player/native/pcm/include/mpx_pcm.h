@@ -18,7 +18,7 @@
 extern "C" {
 #endif
 
-#define MPX_PCM_ABI_VERSION 1
+#define MPX_PCM_ABI_VERSION 2
 #define MPX_PCM_RATE 48000
 
 typedef struct mpx_pcm_player mpx_pcm_player;
@@ -125,8 +125,16 @@ MPX_PCM_EXPORT void mpx_pcm_player_release(mpx_pcm_player* player);
 MPX_PCM_EXPORT void mpx_pcm_player_device(mpx_pcm_player* player,
                                           const char* device);
 
+// Goes on in a new output, once the system's sound service is back after it was
+// lost: the old one is dead then and does not say so.
+MPX_PCM_EXPORT void mpx_pcm_player_reopen(mpx_pcm_player* player);
+
 // Whether it is to sound: not after a pause and not after the end.
 MPX_PCM_EXPORT int32_t mpx_pcm_player_plays(const mpx_pcm_player* player);
+
+// Whether its last sample was handed over and no seek came since: an end it
+// reported is old otherwise.
+MPX_PCM_EXPORT int32_t mpx_pcm_player_is_at_end(mpx_pcm_player* player);
 
 // Goes to a sample of the file, held to it. What sounds falls while the sound
 // from there rises. The last of many calls counts.
@@ -162,10 +170,16 @@ MPX_PCM_EXPORT void mpx_pcm_player_stall(mpx_pcm_player* player,
 // Takes the output away, as if its device were unplugged; for tests.
 MPX_PCM_EXPORT void mpx_pcm_player_lose(mpx_pcm_player* player);
 
+// Has a silent output fall dead without a word, as the system's do when its
+// sound service is lost; for tests.
+MPX_PCM_EXPORT void mpx_pcm_player_break(mpx_pcm_player* player);
+
 // Makes a file of a copy of `frames` drawn samples, each reading of which
-// takes `reads_in` microseconds; for tests. 0 when there is no memory.
+// takes `reads_in` microseconds and which cannot be read from the sample
+// `breaks_at` on; for tests. 0 when there is no memory.
 MPX_PCM_EXPORT int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
                                          int32_t channels, int32_t reads_in,
+                                         int64_t breaks_at,
                                          mpx_pcm_file* file);
 
 #ifdef __cplusplus

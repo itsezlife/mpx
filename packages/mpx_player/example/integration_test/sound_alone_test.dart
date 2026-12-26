@@ -22,8 +22,8 @@ void main() {
 
   final files = {
     if (Platform.isAndroid) 'an Ogg/Opus voice': LocalMedia.voice,
-    'an MP3': LocalMedia.song,
-    'an M4A': LocalMedia.songM4a,
+    'an MP3': LocalMedia.chord,
+    'an M4A': LocalMedia.chordM4a,
   };
 
   late LocalMedia media;

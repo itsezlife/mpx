@@ -3,7 +3,8 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/mpx_player.dart';
 
 /// The players of another backend, all of them too low to hear whatever volume
-/// they are given. Not at 0, where a platform may leave the sound out.
+/// they are given. Not at 0, where a platform may leave the sound out. The limit
+/// of a volume is this one's own here: sound_engines_test.dart asks the players.
 final class MutedBackend implements PlayerBackend {
   const MutedBackend(this._backend);
 
@@ -14,9 +15,10 @@ final class MutedBackend implements PlayerBackend {
     MediaKey key, {
     bool withEffects = false,
     PlayerEngineUse use = const PlayerEngineUse(),
-  }) =>
-      _MutedEngine(_backend.create(key, withEffects: withEffects, use: use))
-        ..setVolume(1);
+  }) => _MutedEngine(
+    _backend.create(key, withEffects: withEffects, use: use),
+    use.loudest,
+  )..setVolume(1);
 
   @override
   AdjustSupport get effects => _backend.effects;
@@ -32,7 +34,8 @@ final class MutedBackend implements PlayerBackend {
 }
 
 final class _MutedEngine implements PlayerEngine {
-  _MutedEngine(this._engine) : _state = ValueNotifier(_engine.state.value) {
+  _MutedEngine(this._engine, this._loudest)
+    : _state = ValueNotifier(_engine.state.value) {
     _engine.state.addListener(_changed);
   }
 
@@ -40,6 +43,7 @@ final class _MutedEngine implements PlayerEngine {
   static const double _share = 0.001;
 
   final PlayerEngine _engine;
+  final double _loudest;
   final ValueNotifier<PlayerState> _state;
   double _volume = 1;
 
@@ -77,8 +81,8 @@ final class _MutedEngine implements PlayerEngine {
 
   @override
   void setVolume(double volume, {Duration over = Duration.zero}) {
-    _volume = volume;
-    _engine.setVolume(volume * _share, over: over);
+    _volume = volume.clamp(0, _loudest).toDouble();
+    _engine.setVolume(_volume * _share, over: over);
     _changed();
   }
 

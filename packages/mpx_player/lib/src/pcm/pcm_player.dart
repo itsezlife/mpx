@@ -68,18 +68,26 @@ final class PcmPlayer implements Finalizable {
   }
 
   /// A file of [samples] a test has drawn, each reading of which takes
-  /// [readsIn].
+  /// [readsIn]. It cannot be read from the sample [breaksAt] on.
   @visibleForTesting
   static NativeSoundFile drawn(
     Float32List samples, {
     int channels = 1,
     Duration readsIn = Duration.zero,
+    int? breaksAt,
   }) => using((arena) {
     final data = arena<Float>(samples.isEmpty ? 1 : samples.length);
     data.asTypedList(samples.length).setAll(0, samples);
     final file = arena<PcmFileStruct>();
     final length = samples.length ~/ channels;
-    if (pcmFileDraw(data, length, channels, readsIn.inMicroseconds, file) ==
+    if (pcmFileDraw(
+          data,
+          length,
+          channels,
+          readsIn.inMicroseconds,
+          breaksAt ?? length + 1,
+          file,
+        ) ==
         0) {
       throw StateError('no memory');
     }
@@ -144,6 +152,10 @@ final class PcmPlayer implements Finalizable {
   /// Whether it is to sound: not after the end, nor once native code has
   /// paused it.
   bool get isPlaying => !_isDisposed && pcmPlayerPlays(_handle) != 0;
+
+  /// Whether it stands at its end: not once it was sought, although its
+  /// [PcmPlayerEvent.ended] may come after that.
+  bool get isAtEnd => !_isDisposed && pcmPlayerIsAtEnd(_handle) != 0;
 
   /// The player for native code: what [pauser] and [reader] are called with.
   int get address => _handle.address;
@@ -224,6 +236,13 @@ final class PcmPlayer implements Finalizable {
     using((arena) => pcmPlayerDevice(_handle, _text(id, arena)));
   }
 
+  /// Goes on in a new output: what has to follow a loss of the system's sound
+  /// service, which leaves the old one dead without a word.
+  void reopenOutput() {
+    if (_isDisposed) return;
+    pcmPlayerReopen(_handle);
+  }
+
   /// Keeps the output from doing anything for [time], as a device that hangs.
   @visibleForTesting
   void stallOutput(Duration time) =>
@@ -232,6 +251,11 @@ final class PcmPlayer implements Finalizable {
   /// Takes the output away, as if its device were unplugged.
   @visibleForTesting
   void loseOutput() => pcmPlayerLose(_handle);
+
+  /// Has a [PcmOutput.silent] fall dead without a word, as the system's do
+  /// when its sound service is lost.
+  @visibleForTesting
+  void breakOutput() => pcmPlayerBreak(_handle);
 
   /// Takes the next [frames] stereo frames, as a device does.
   Float32List pull(int frames) => using((arena) {
@@ -308,7 +332,8 @@ final class PcmOutput {
 
   final int _kind;
 
-  /// The device of a Mac, by the system's own id for it. Null for the system's
+  /// The device of a Mac, by the system's own id for it or by the one of
+  /// `mpx_core`'s sound device layer. Null for the system's
   /// default one, which also replaces one that is not there.
   final String? device;
 

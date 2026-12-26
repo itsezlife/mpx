@@ -86,7 +86,7 @@ default one; whether to pause there is the arbiter's decision.
 
 #### Built as
 
-Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
+Built 2026-12-26 in `mpx_core` and `mpx_player`.
 
 | Point | Built |
 | --- | --- |
@@ -97,6 +97,16 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
 | Refused play | `PlayerState.isRefused`, with the wish to play cleared. Whoever holds the claim answers `SoundAnswer.refused`; the arbiter ends the claim with `activationFailed` and gives back what it displaced |
 | Resolver | `PlayerEngineTable`, an ordered list of rules with a preset per platform; the first rule about an item counts, and one without an engine says "no backend". `PlayerBackends` finds the backend by it |
 | The PCM path's output | `PcmSoundOutput` makes a player known to the arbiter's native side on iOS and macOS, so it is paused by an armed event and released before the session is turned off |
+| The PCM path's engine | `PcmPlayerBackend` (`native.dart`), given the codec (`NativeSoundFiles`), the bytes cache and the arbiter. The core part of the contract has run on macOS and the iOS simulator |
+| Whole files | It reads a file whole before `ready`, voice and music alike, because `NativeSoundFiles` takes bytes. V-21 and V-40 stream voice on the desktop and music everywhere: that needs a reader of ranges in the codec's seam |
+| Pitch above 1× | The PCM path takes no `pitchWhenFaster`: its voice has the pitch it was recorded with |
+| Position at a change of speed | Never goes back; it can go ahead by what the output still holds at that moment (some 20 ms) |
+| After a pause | The position goes on by what was on its way out (some 20 ms), then stands |
+| A reset of the sound service | The backend listens to the arbiter's reset, told once the session is set up again, and every player opens a new output and goes on in it. The old one dies without a word |
+| A lost output | The output's word names it by an id that is used once, looked up under a lock, and closing takes the id away first. A word that comes late finds nothing: neither freed memory nor a newer output at the same address |
+| A device's id | On macOS both engines take the system's id and the device layer's (its bytes in hex) alike |
+| Sound alone on AVPlayer | MP3, M4A and FLAC of 12 s pass the core part of the contract, play, seek both ways, end and loop through the bytes cache's reader, on macOS and the iOS simulator. The system makes up a type for `audio/m4a` and `audio/x-flac` that no player opens, so they are read as `audio/mp4` and `audio/flac` |
+| A reset under AVPlayer | Not handled: the system wants its players made anew, which no engine does yet |
 
 #### The web, as built
 
@@ -376,7 +386,8 @@ receiver, a call's interruption, the silent switch, the background and a reset
 of the system's sound service. On a Mac a change of the default device and
 Bluetooth are not checked: that would have changed the maintainer's own
 settings. Capture through the device layer is not checked on a Mac, which would
-ask for the microphone. The stretch's sound is unheard. On Windows and Linux
+ask for the microphone. The stretch's sound is unheard, and so is a song on
+AVPlayer. On Windows and Linux
 the PCM path is neither built nor measured, and PipeWire through the PulseAudio
 client is unverified. Safari's autoplay rule is read from old posts; playback of an
 element never attached to the document is unverified. The bytes cache's

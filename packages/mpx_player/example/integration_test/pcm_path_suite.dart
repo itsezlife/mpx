@@ -29,9 +29,12 @@ abstract final class PcmPathSuite {
       : await File(_voice).readAsBytes();
 
   /// A muted player of that file.
-  static Future<PcmPlayer> open() async => PcmPlayer.open(
+  static Future<PcmPlayer> open() => openOn(null);
+
+  /// A muted player of that file, in [device].
+  static Future<PcmPlayer> openOn(String? device) async => PcmPlayer.open(
     PcmPathMeasurement.codec.openNative(await _file()),
-    output: const PcmOutput(isMuted: true),
+    output: PcmOutput(device: device, isMuted: true),
   );
 
   /// Declares the tests.
@@ -110,6 +113,46 @@ abstract final class PcmPathSuite {
         '${SoundReport(figures: [figure])}'.split('\n').forEach(debugPrint);
         expect(figure.worst, lessThan(const Duration(seconds: 1)));
       });
+
+      test(
+        'a device is known by the id of the device layer too',
+        skip: !Platform.isMacOS,
+        () async {
+          final device = ExtraOutputDevice.add();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          final player = PcmPlayer.open(
+            PcmPathMeasurement.codec.openNative(await _file()),
+            output: PcmOutput(device: ExtraOutputDevice.layerId, isMuted: true),
+          )..play();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          final events = <PcmPlayerEvent>[];
+          player.events.listen(events.add);
+          device.remove();
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          // Only one that played there hears of it.
+          expect(events, [PcmPlayerEvent.outputLost]);
+          await player.dispose();
+        },
+      );
+
+      test(
+        'a device goes while its player closes',
+        skip: !Platform.isMacOS,
+        timeout: const Timeout(Duration(minutes: 1)),
+        () async {
+          for (var i = 0; i < 60; i++) {
+            final device = ExtraOutputDevice.add();
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            final player = await openOn(ExtraOutputDevice.uid);
+            player.play();
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            device.remove();
+            await Future<void>.delayed(Duration(milliseconds: i % 30));
+            player.setDevice(null);
+            await player.dispose();
+          }
+        },
+      );
 
       test(
         'the device layer plays it too',

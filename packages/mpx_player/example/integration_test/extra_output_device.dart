@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -35,7 +36,24 @@ final class ExtraOutputDevice {
   /// The system's id for it.
   static const String uid = 'dev.mpx.extra-output';
 
+  /// The core's sound device layer's id for it: the bytes of [uid] in hex.
+  static final String layerId = [
+    for (final byte in utf8.encode(uid)) byte.toRadixString(16).padLeft(2, '0'),
+  ].join();
+
   final int _id;
+
+  /// Whether this process plays into the device.
+  bool get isRunning => using((arena) {
+    final address = arena<Uint32>(3);
+    address[0] = _code('goin');
+    address[1] = _code('glob');
+    final running = arena<Uint32>();
+    final length = arena<Uint32>()..value = 4;
+    final status = _read(_id, address, 0, nullptr, length, running.cast());
+    if (status != 0) throw StateError('the device says nothing: $status');
+    return running.value != 0;
+  });
 
   /// Takes the device away.
   void remove() {

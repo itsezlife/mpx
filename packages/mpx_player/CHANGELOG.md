@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `PcmPlayerBackend` (`native.dart`): players of Ogg/Opus files on iOS and macOS,
+  behind the same seam, over the codec the host gives (`mpx_opus`). A file is read
+  whole before it plays.
 - `NowPlayingPublisher` shows what a `SharedPlayer` plays in the system's media
   controls and brings their commands back, by a `NowPlayingPolicy` preset per
   platform. Titles and covers are the host's. No platform has a
@@ -44,8 +47,9 @@
 - `PlayerState.isRefused`: the platform refused the last play.
 - `PlayerEngineTable` and `PlayerBackends` pick what plays an item by its kind and
   MIME type, with a preset per platform.
-- iOS and macOS: sources with an audio MIME type are no longer skipped. Which
-  files play is not tried yet.
+- iOS and macOS: sources with an audio MIME type are no longer skipped. MP3, M4A
+  and FLAC play and seek through the bytes cache; files named `audio/m4a` or
+  `audio/x-flac` too.
 - **Breaking** for other backends: `PlayerEngineContract` is in two parts, `core`
   and `picture`; `run` is both. `PlayerBackend.create`, `PlayerEngine.setVolume` and
   `PlayerEngine.setOutput` changed as above.

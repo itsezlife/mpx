@@ -132,7 +132,8 @@ headers.
 
 ### Platform setup
 
-- Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).
+- Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet), and MP3, M4A
+  and FLAC.
   Android also plays WebM, Matroska and HLS.
   Background audio needs the `audio` background mode in `Info.plist`.
 - Android picture in picture needs
@@ -188,6 +189,11 @@ warm neighbours (`state.lease`).
   AVPlayer on iOS and macOS, each into its own texture, reading bytes
   through `http_bytes_cache`'s native reader; HDR tone-mapped to SDR. Its
   sources (`PlayerSource`) are in `mpx_player.dart`, which web code may import
+- `PcmPlayerBackend` (`native.dart`): Ogg/Opus voices and music on iOS and
+  macOS, whose own player does not read them. The host gives it a codec
+  (`LibopusCodec` of `mpx_opus`), its `RangedBytes` and its arbiter; register it
+  as `PlayerEngineKind.pcm` in `PlayerBackends`. A file is read whole before
+  it plays
 - `WebPlayerBackend`: the page's own media elements, with the video's frames
   drawn by Flutter
 - `PlayerDevice`: the hardware probe and the prepared-player gate

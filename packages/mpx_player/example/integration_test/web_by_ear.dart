@@ -19,8 +19,8 @@ class _ByEarState extends State<_ByEar> {
 
   static const _types = [
     ('voice.ogg', 'audio/ogg'),
-    ('song.mp3', 'audio/mpeg'),
-    ('song.m4a', 'audio/mp4'),
+    ('chord.mp3', 'audio/mpeg'),
+    ('chord.m4a', 'audio/mp4'),
   ];
 
   late final WebPlayerBackend _page = WebPlayerBackend.inBrowser(
@@ -46,8 +46,8 @@ class _ByEarState extends State<_ByEar> {
   late final List<(String, PlayerEngine)> _files = [
     ('voice.ogg, the browser', _engine(_page, 'voice.ogg')),
     ('voice.ogg, the codec', _engine(_page.decoded, 'voice.ogg')),
-    ('song.mp3', _engine(_page, 'song.mp3')),
-    ('song.m4a', _engine(_page, 'song.m4a')),
+    ('chord.mp3', _engine(_page, 'chord.mp3')),
+    ('chord.m4a', _engine(_page, 'chord.m4a')),
   ];
 
   static PlayerEngine _engine(PlayerBackend backend, String name) =>
