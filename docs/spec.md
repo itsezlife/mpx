@@ -503,6 +503,64 @@ The composition root, a plugin.
 | Edit scenario | A const description of what an edit is for: tool set, crop frame, output spec, limits |
 | Tool policy | Which tools an engine can run on a platform and which the platform's preset offers |
 
+### Glossary (the sound arbiter, ADR 0015, proposed)
+
+| Term | Meaning |
+| --- | --- |
+| Sound arbiter | The one owner of the platform's sound state per app (session, focus, routes). Participants ask it; nothing else touches that state |
+| Sound claim | What a participant files to sound or record: its kind, whether it needs the microphone, the output it wishes, whether it must outlive the screen and the foreground. Filing gives a handle to dispose |
+| Claim kind | Video sound, voice item, round item, music, voice recording, round recording, recorded preview, short sound, in-app notification sound, call |
+| Passing claim | A short sound's claim: it never displaces a holder and never changes what a holder set up |
+| Holder | A participant whose claim the arbiter holds |
+| Verdict | The arbiter's answer to a holder: go on, go on at a level, pause, stop, wait, or refused with a typed reason |
+| Arbitration table | The pure table "arriving kind × holding kind × platform" that gives each verdict and what happens when the interrupter leaves; one preset per platform, replaceable by cell |
+| Refusal | A typed "no" to a claim (a call is on, the microphone is taken, activation failed), returned to the caller to show |
+| Platform hands | The native side that applies a decision off the main thread and sends up normalised system events |
+| Resting state | The platform state the arbiter returns to after the last release |
+| Who sounds now | The listenable list of current holders |
+
+### Glossary (audio playback, ADR 0016, proposed)
+
+| Term | Meaning |
+| --- | --- |
+| Audio-only source | A player source without a picture: it is ready with no texture and no video size |
+| PCM path | An engine made of a bundled decoder, a pitch-keeping time-stretch, a gain ramp and an output layer |
+| Shared player | The one headless player per app above the pool, with two slots |
+| Slot | One lane of the shared player (voice with round items; music), with its own queue, position, speed and repeat state |
+| Player item | What a slot plays: a media key with its kind, duration and now-playing details, and an owner key |
+| Owner key | An opaque key a host attaches to an item or a recording to find its origin again |
+| Queue source | The host's seam serving a window of items around a start item, paging both ways, with added and removed events |
+| Queue policy | The pure rule for "next": direction, reach, unlistened only, autoplay, repeat, shuffle, the end of the list |
+| Listened sink | The seam that receives "this item was played" |
+| Position store | The host-backed store for speed memory and position memory |
+| Now-playing publisher | The one publisher that sends a snapshot of the audible slot to the platform's media controls and takes commands back |
+| Now-playing snapshot | Title, performer, cover, duration, position, rate and the commands allowed |
+
+### Glossary (voice recording, ADR 0017, proposed)
+
+| Term | Meaning |
+| --- | --- |
+| Codec seam | The core seam for Ogg/Opus: encode, decode, waveform from PCM and from a file, crop and join |
+| PCM capture hand | What a platform gives the voice recorder: permission, the device list and choice, 48 kHz mono blocks, "device lost" |
+| Voice recorder | The seam that turns the capture hand's blocks into a voice file with a level and a live waveform; pause and resume append to one file |
+| Record session | The one headless state machine per app for a recording: intents in, a sealed phase out, with the take's time, level and waveform. Its contract is in the core; the capture package implements it |
+| Record session contract | What a record control reads, in pure Dart in the core: the intents, the sealed phase, the cue events, the recorded take with its store and send seams, and the camera picture as a texture handle. A UI package depends on it and never on the capture package |
+| Recording host | A host that adds the capture package and gives its session out as the contract's type. A host that gives no session has no record control and links no camera or microphone code |
+| Record gesture policy | The pure table that turns raw pointer and key events, the input class and the session's phase into intents and into progress toward cancel and toward lock. Pure Dart, in the core beside the contract |
+| Recorded take | A paused or finished recording as a value: file, duration, waveform, trim, kind, view once |
+| Take store | The host seam that keeps a recorded take under an owner key and gives it back |
+| Growing output | The shape a send seam knows for a file that is still being written: "written up to byte N", then "finished". No recorder writes one yet |
+| Processor slot | A place between the microphone and the encoder for a host's audio processor |
+
+### Glossary (cues and haptics, ADR 0018, proposed)
+
+| Term | Meaning |
+| --- | --- |
+| Sample player | The native player of short samples, from an asset or a file, under passing claims; no playback rate; a failure never reaches the caller |
+| Asked-for sample | A sample marked "the user asked to hear it": it ignores the ringer and quiet-mode defaults |
+| Haptic kind | One of a closed set of eleven figures: selection, light, medium, heavy, soft, rigid, success, warning, error, notification, long press |
+| Haptic player | The native player of haptic kinds, with a prepare hint |
+
 ### Diagnostics (ADR 0013)
 
 `mpx_core`'s process-wide `MpxDiagnostics.current` (`silent`, `developer`,
