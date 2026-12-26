@@ -93,8 +93,8 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         val chain = if (settings.effects) EffectChain(settings.tone?.toVideoTone()) else null
         val id = nextId++
         // On the main thread: a player that is gone by then tells nothing.
-        val tap = if (!settings.tapsSound) null else SoundTap { samples ->
-            main.post { if (players.containsKey(id)) flutter.onSound(id, samples) {} }
+        val tap = if (!settings.tapsSound) null else SoundTap { samples, delayMs ->
+            main.postDelayed({ if (players.containsKey(id)) flutter.onSound(id, samples) {} }, delayMs)
         }
         players[id] =
             MpxPlayerTrace.section("create", id) {
