@@ -425,6 +425,17 @@ void main() {
       expect(bench.voice, holds<_Loading>(whole));
       expect(bench.transfers.downloads, hasLength(2));
     });
+
+    row('nothing here downloads: failed, missing, at once', (bench) {
+      bench.transfers.canDownload = false;
+      bench.player.play(whole);
+      bench.settle();
+      expect((bench.voice as _Failed).problem, PlaybackProblem.missing);
+      bench.player.voice.play();
+      bench.settle();
+      expect((bench.voice as _Failed).problem, PlaybackProblem.missing);
+      expect(bench.transfers.downloads, hasLength(2));
+    });
   });
 
   group('S-09 the download is cancelled', () {
@@ -1046,6 +1057,22 @@ void main() {
     bench.player.play(a);
     bench.settle();
     expect(bench.backend.created, isEmpty);
+  });
+
+  row('after dispose nothing it told of can be listened to', (bench) {
+    final player = bench.player..dispose();
+    for (final told in <Listenable>[
+      player.foremost,
+      player.refusal,
+      player.volume,
+      for (final slot in [player.voice, player.music]) ...[
+        slot.state,
+        slot.picture,
+        slot.queue,
+      ],
+    ]) {
+      expect(() => told.addListener(() {}), throwsFlutterError);
+    }
   });
 
   group('S-36 the next item is still to come', () {

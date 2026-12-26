@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- An item that must be here whole fails as `PlaybackProblem.missing` where the
+  given transfers start no download. It stayed loading for ever.
+- `PolicySharedPlayer.dispose` disposes what it told with: nothing of the player
+  can be listened to after it.
 - `WindowsNowPlayingSurface` and `LinuxNowPlayingSurface`: the system's media
   controls and media keys of Windows and of Linux desktops (MPRIS), for a
   `NowPlayingPublisher`. Tested on both, not yet seen in an app. The preset of

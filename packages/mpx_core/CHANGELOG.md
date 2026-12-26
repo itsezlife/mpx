@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `TrackedTransfers.download` says how a caller knows that nothing was started;
+  `FakeTrackedTransfers.canDownload` stands in for transfers that only upload.
 - `MediaKind.audio`: sound without a picture. No decoder can be registered for it.
 - `SoundAnswer.refused`: a holder whose player the platform does not let sound. Its
   claim ends as `SoundRefusal.activationFailed`.

@@ -191,6 +191,12 @@ final class PolicySharedPlayer implements SharedPlayer {
     for (final tail in [..._tails]) {
       tail.end();
     }
+    for (final slot in _slots) {
+      slot._dispose();
+    }
+    _foremost.dispose();
+    _refusal.dispose();
+    _volume.dispose();
   }
 }
 

@@ -17,6 +17,11 @@ final class FakeTrackedTransfers implements TrackedTransfers {
   final Map<MediaKey, String> _files = {};
   final Map<MediaKey, Uint8List> _bytes = {};
 
+  /// Whether [download] starts anything. False stands in for transfers that
+  /// only upload: the call is recorded, and the key goes on reading
+  /// [AssetTransfer.none].
+  bool canDownload = true;
+
   /// Every [download] call, oldest first.
   final List<({MediaKey key, TransferOrigin origin})> downloads = [];
 
@@ -72,6 +77,7 @@ final class FakeTrackedTransfers implements TrackedTransfers {
   @override
   void download(MediaKey key, {TransferOrigin origin = TransferOrigin.user}) {
     downloads.add((key: key, origin: origin));
+    if (!canDownload) return;
     final notifier = _of(key);
     switch (notifier.value) {
       case AssetTransfer$None() ||
