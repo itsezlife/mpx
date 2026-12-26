@@ -320,7 +320,8 @@ final class PcmOutput {
 
   final int _kind;
 
-  /// The device of a Mac, by the system's own id for it. Null for the system's
+  /// The device of a Mac, by the system's own id for it or by the one of
+  /// `mpx_core`'s sound device layer. Null for the system's
   /// default one, which also replaces one that is not there.
   final String? device;
 

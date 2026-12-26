@@ -2,6 +2,7 @@
 
 #include <AudioToolbox/AudioToolbox.h>
 #include <TargetConditionals.h>
+#include <ctype.h>
 #include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
 #include <pthread.h>
@@ -169,7 +170,7 @@ static OSStatus on_alive(AudioObjectID device, UInt32 count,
   return noErr;
 }
 
-static AudioDeviceID find_device(const char* id) {
+static AudioDeviceID find_device_named(const char* id) {
   CFStringRef uid =
       CFStringCreateWithCString(NULL, id, kCFStringEncodingUTF8);
   if (uid == NULL) return kAudioObjectUnknown;
@@ -183,6 +184,28 @@ static AudioDeviceID find_device(const char* id) {
     device = kAudioObjectUnknown;
   }
   CFRelease(uid);
+  return device;
+}
+
+// The core's sound device layer names a device by the bytes of the system's own
+// id in hex. A host with that layer has only its names.
+static AudioDeviceID find_device(const char* id) {
+  const AudioDeviceID named = find_device_named(id);
+  const size_t size = strlen(id) / 2;
+  if (named != kAudioObjectUnknown || size == 0 || strlen(id) % 2 != 0) {
+    return named;
+  }
+  char* own = (char*)calloc(size + 1, 1);
+  if (own == NULL) return kAudioObjectUnknown;
+  AudioDeviceID device = kAudioObjectUnknown;
+  int32_t is_hex = 1;
+  for (size_t i = 0; i < size * 2 && is_hex; i++) {
+    const int digit = digittoint(id[i]);
+    is_hex = isxdigit(id[i]) != 0;
+    own[i / 2] = (char)((unsigned char)own[i / 2] << 4 | digit);
+  }
+  if (is_hex) device = find_device_named(own);
+  free(own);
   return device;
 }
 
