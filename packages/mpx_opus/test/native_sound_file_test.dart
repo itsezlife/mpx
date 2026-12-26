@@ -10,13 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_opus/mpx_opus.dart';
 
-typedef _ReadNative = Int64 Function(Pointer<Void>, Pointer<Float>, Int64);
-typedef _Read = int Function(Pointer<Void>, Pointer<Float>, int);
-typedef _SeekNative = Int32 Function(Pointer<Void>, Int64);
-typedef _Seek = int Function(Pointer<Void>, int);
-typedef _CloseNative = Void Function(Pointer<Void>);
-typedef _Close = void Function(Pointer<Void>);
-
 void main() {
   final codec = LibopusCodec();
   final take = File('test/files/written/take.ogg').readAsBytesSync();
@@ -28,15 +21,22 @@ void main() {
     expect(file.length, decoder.length);
 
     final user = Pointer<Void>.fromAddress(file.user);
-    final read = Pointer<NativeFunction<_ReadNative>>.fromAddress(
-      file.read,
-    ).asFunction<_Read>();
-    final seek = Pointer<NativeFunction<_SeekNative>>.fromAddress(
-      file.seek,
-    ).asFunction<_Seek>();
-    final close = Pointer<NativeFunction<_CloseNative>>.fromAddress(
-      file.close,
-    ).asFunction<_Close>();
+    final read =
+        Pointer<
+              NativeFunction<
+                Int64 Function(Pointer<Void>, Pointer<Float>, Int64)
+              >
+            >.fromAddress(file.read)
+            .asFunction<int Function(Pointer<Void>, Pointer<Float>, int)>();
+    final seek =
+        Pointer<
+              NativeFunction<Int32 Function(Pointer<Void>, Int64)>
+            >.fromAddress(file.seek)
+            .asFunction<int Function(Pointer<Void>, int)>();
+    final close =
+        Pointer<NativeFunction<Void Function(Pointer<Void>)>>.fromAddress(
+          file.close,
+        ).asFunction<void Function(Pointer<Void>)>();
     using((arena) {
       final out = arena<Float>(4800 * file.channels);
       Float32List next() {
