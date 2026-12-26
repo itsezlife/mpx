@@ -39,12 +39,21 @@ jobs:
           - mpx_video_decoder
           - mpx_opus
           - mpx_cues
+          - mpx_cues/example
+          - mpx_svg
           - mpx_player
+          # Its one suite off the browser measures a Mac's sound and is skipped
+          # here: the entry holds its code to the analyzer and the format.
+          - mpx_player/example
           - mpx_ui
           - mpx_editor
           - mpx_segmentation
           - mpx_capture
+          - mpx_capture/example
+          - mpx_transfer
+          - mpx_library
           - mpx
+          - mpx/example
     defaults:
       run:
         working-directory: packages/${{ matrix.package }}
@@ -62,15 +71,25 @@ jobs:
         working-directory: .
         run: flutter pub get --enforce-lockfile
 
-      # Pure-Dart packages run under `dart test`; the rest under Flutter.
+      # An artifact's name takes no slash.
+      - name: Name the artifacts
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: echo "ARTIFACTS=${PACKAGE//\//-}" >> "$GITHUB_ENV"
+
+      # Pure-Dart packages run under `dart test`; the rest under Flutter. An
+      # example without the one entrypoint runs its whole test folder, of which
+      # a browser's suites leave themselves out.
       - name: Test
         env:
           UPDATE_GOLDENS: ${{ inputs.update_goldens && '--update-goldens' || '' }}
         run: |
+          suite=test/unit_test.dart
+          if [ ! -f "$suite" ]; then suite=test; fi
           if grep -q "sdk: flutter" pubspec.yaml; then
-            flutter test --concurrency 40 $UPDATE_GOLDENS test/unit_test.dart
+            flutter test --concurrency 40 $UPDATE_GOLDENS "$suite"
           else
-            dart test test/unit_test.dart
+            dart test "$suite"
           fi
 
       # A golden that failed leaves its master, test and diff images in a
@@ -79,7 +98,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: golden-failures-${{ matrix.package }}
+          name: golden-failures-${{ env.ARTIFACTS }}
           path: packages/${{ matrix.package }}/test/**/failures/
           if-no-files-found: ignore
 
@@ -87,7 +106,7 @@ jobs:
         if: inputs.update_goldens
         uses: actions/upload-artifact@v4
         with:
-          name: goldens-${{ matrix.package }}
+          name: goldens-${{ env.ARTIFACTS }}
           path: packages/${{ matrix.package }}/test/**/goldens/*.png
           if-no-files-found: ignore
 
