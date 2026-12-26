@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- An item whose file cannot be asked for fails as `PlaybackProblem.missing`. It
+  stayed loading for ever.
+- What is fetched ahead is the item that is next now, also when the queue changed
+  while the one before was looked at.
+- `PcmPlayerBackend`: a file that became another while it was opened fails at
+  once. `PcmPlayerBackend(table:)` is the host's `PlayerEngineTable`, which it now
+  asks for every kind of file.
+- A paused voice raised to the ear again plays, where the sound policy says so
+  (iOS).
+- New `PlayerOp` values report what was only a state before: `fileNotAsked`,
+  `pageNotRead`, `fileNotOpened`, `panelNotShown`.
+- A frame reader of the web backend answers null once it is released.
+- `FakePlaybackQueue`, `PlaybackQueueContract` and `FakeNativeSoundFiles` in
+  `testing.dart`.
 - An item that must be here whole fails as `PlaybackProblem.missing` where the
   given transfers start no download. It stayed loading for ever.
 - `PolicySharedPlayer.dispose` disposes what it told with: nothing of the player

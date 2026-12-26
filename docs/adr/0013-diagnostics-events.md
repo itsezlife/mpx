@@ -39,7 +39,8 @@ a kill, when the developer console is not attached.
 
 Categories and the package whose op enum holds them: `journal`,
 `scheduler`, `transport`, `envelope`, `reuse` and `publish` in
-`mpx_transfer`; `preparation` in `mpx_capture`; `save`, `open` and `files` in `mpx_library`
+`mpx_transfer`; `preparation` and `record` (`RecordOp`, the record session and its microphone)
+in `mpx_capture`; `save`, `open` and `files` in `mpx_library`
 (the media saver and the file opener, ADR 0011; the file sources, ADR 0014, file
 browser); `browser` in `mpx_ui` (the file browser's search and system pick, ADR
 0014, file browser); `segmentation` in `mpx_segmentation`; `edit` in `mpx_editor`

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `FakeSampleOutput` and `SampleOutputContract` in `testing.dart`.
 - `SamplePlayer`: short sounds from an asset or a file, each a passing claim
   with the app's `SoundArbiter`. `PolicySamplePlayer` follows a replaceable
   `SamplePolicy` (voices at once, what the ringer and the quiet mode silence)

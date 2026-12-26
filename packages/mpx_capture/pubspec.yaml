@@ -1,7 +1,7 @@
 name: mpx_capture
 description: >
-  Optional media capture for mpx: compression before send and round video
-  recording.
+  Optional media capture for mpx: compression before send, round videos and
+  voice recording.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_capture

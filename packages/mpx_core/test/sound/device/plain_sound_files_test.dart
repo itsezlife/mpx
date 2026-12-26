@@ -1,55 +1,13 @@
 @TestOn('vm')
 library;
 
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
-
-/// Reads an opened file through its addresses, as a player does.
-final class _Called {
-  _Called(this.file) {
-    addTearDown(
-      () => Pointer<NativeFunction<Void Function(Pointer<Void>)>>.fromAddress(
-        file.close,
-      ).asFunction<void Function(Pointer<Void>)>()(_user),
-    );
-  }
-
-  final NativeSoundFile file;
-
-  Pointer<Void> get _user => Pointer.fromAddress(file.user);
-
-  Float32List read(int count) => using((arena) {
-    final out = arena<Float>(count * file.channels);
-    final got =
-        Pointer<
-              NativeFunction<
-                Int64 Function(Pointer<Void>, Pointer<Float>, Int64)
-              >
-            >.fromAddress(file.read)
-            .asFunction<int Function(Pointer<Void>, Pointer<Float>, int)>()(
-          _user,
-          out,
-          count,
-        );
-    if (got < 0) throw StateError('cannot be read');
-    return Float32List.fromList(out.asTypedList(got * file.channels));
-  });
-
-  Float32List readAll() => Float32List.fromList([
-    for (var next = read(960); next.isNotEmpty; next = read(960)) ...next,
-  ]);
-
-  int seek(int position) =>
-      Pointer<NativeFunction<Int32 Function(Pointer<Void>, Int64)>>.fromAddress(
-        file.seek,
-      ).asFunction<int Function(Pointer<Void>, int)>()(_user, position);
-}
+import 'package:mpx_core/testing.dart';
 
 /// A WAV of [values], 16 bits each.
 Uint8List _wav(List<double> values, {int channels = 1, int rate = 48000}) {
@@ -83,10 +41,26 @@ Uint8List _wav(List<double> values, {int channels = 1, int rate = 48000}) {
 /// hosts the tests run on: see hook/build.dart.
 void main() {
   const files = PlainSoundFiles();
+
+  /// [bytes] opened, until the test is over.
+  CalledSoundFile open(Uint8List bytes) {
+    final file = CalledSoundFile(files.openNative(bytes));
+    addTearDown(file.close);
+    return file;
+  }
+
   final sound = [for (var i = 0; i < 9600; i++) math.sin(i * i / 40000) * .5];
 
+  NativeSoundFilesContract.run(
+    () => NativeSoundFilesHarness(
+      files: files,
+      sound: _wav(sound),
+      broken: Uint8List(100),
+    ),
+  );
+
   test('a WAV is read as it is, from any place, to its end', () {
-    final file = _Called(files.openNative(_wav(sound)));
+    final file = open(_wav(sound));
     expect(file.file.channels, 1);
     expect(file.file.length, sound.length);
     final all = file.readAll();
@@ -112,7 +86,7 @@ void main() {
       ('tone.mp3', 2, inInclusiveRange(4700, 7500)),
       ('tone.flac', 1, closeTo(4800, 50)),
     ]) {
-      final file = _Called(files.openNative(kept(name)));
+      final file = open(kept(name));
       expect(file.file.channels, channels);
       expect(file.file.length, length);
       final all = file.readAll();
@@ -120,7 +94,7 @@ void main() {
       expect(all.reduce(math.max), greaterThan(.07));
       expect(file.seek(0), 0);
       // The filter between two rates starts anew at each place.
-      final again = file.read(960);
+      final again = file.read(960)!;
       for (var i = 10 * channels; i < again.length; i++) {
         expect(again[i], closeTo(all[i], .001));
       }
@@ -129,10 +103,8 @@ void main() {
 
   test('a sound of another rate and of more channels comes out at 48 kHz with '
       'two', () {
-    final file = _Called(
-      files.openNative(
-        _wav(List.filled(6 * 4410, .25), channels: 6, rate: 44100),
-      ),
+    final file = open(
+      _wav(List.filled(6 * 4410, .25), channels: 6, rate: 44100),
     );
     expect(file.file.channels, 2);
     expect(file.file.length, closeTo(4800, 2));
@@ -146,9 +118,7 @@ void main() {
     for (final whole in [kept('tone.mp3'), kept('tone.flac'), _wav(sound)]) {
       for (var end = 0; end < whole.length; end += 97) {
         try {
-          final file = _Called(
-            files.openNative(Uint8List.sublistView(whole, 0, end)),
-          );
+          final file = open(Uint8List.sublistView(whole, 0, end));
           expect(
             file.readAll().length,
             lessThanOrEqualTo(file.file.length * file.file.channels),
@@ -165,18 +135,13 @@ void main() {
   test('a seek in a sound of another rate leaves nothing of the old '
       'place', () {
     // Quiet, then a level no filter blurs.
-    final file = _Called(
-      files.openNative(
-        _wav([
-          ...List.filled(22050, 0),
-          ...List.filled(22050, .5),
-        ], rate: 44100),
-      ),
+    final file = open(
+      _wav([...List.filled(22050, 0), ...List.filled(22050, .5)], rate: 44100),
     );
     expect(file.read(960), everyElement(0));
     expect(file.seek(36000), 0);
-    expect(file.read(960).skip(100), everyElement(closeTo(.5, .01)));
+    expect(file.read(960)!.skip(100), everyElement(closeTo(.5, .01)));
     expect(file.seek(1000), 0);
-    expect(file.read(960).skip(100), everyElement(closeTo(0, .001)));
+    expect(file.read(960)!.skip(100), everyElement(closeTo(0, .001)));
   });
 }

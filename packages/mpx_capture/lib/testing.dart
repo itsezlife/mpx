@@ -9,6 +9,7 @@ export 'src/testing/camera_session_contract.dart';
 export 'src/testing/fake_camera.dart';
 export 'src/testing/fake_camera_session.dart';
 export 'src/testing/fake_pcm_capture_hand.dart';
+export 'src/testing/fake_pcm_processor.dart';
 export 'src/testing/fake_preparation_codec.dart';
 export 'src/testing/fake_round_video_recorder.dart';
 export 'src/testing/fake_transcoder.dart';

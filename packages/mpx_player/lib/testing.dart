@@ -4,6 +4,7 @@
 /// never imports them.
 library;
 
+export 'src/testing/fake_native_sound_files.dart';
 export 'src/testing/fake_now_playing_surface.dart';
 export 'src/testing/fake_platform_still_backend.dart';
 export 'src/testing/fake_playback_cover_resolver.dart';

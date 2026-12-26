@@ -44,6 +44,7 @@ import 'now_playing/web_now_playing_surface_test.dart'
     as web_now_playing_surface_test;
 import 'now_playing/windows_now_playing_surface_test.dart'
     as windows_now_playing_surface_test;
+import 'pcm/fake_native_sound_files_test.dart' as fake_native_sound_files_test;
 import 'pcm/pcm_hook_test.dart' as pcm_hook_test;
 import 'pcm/pcm_layer_engine_test.dart' as pcm_layer_engine_test;
 import 'pcm/pcm_output_test.dart' as pcm_output_test;
@@ -128,6 +129,7 @@ void main() {
     'windows_now_playing_surface_test',
     windows_now_playing_surface_test.main,
   );
+  group('fake_native_sound_files_test', fake_native_sound_files_test.main);
   group('pcm_hook_test', pcm_hook_test.main);
   group('pcm_layer_engine_test', pcm_layer_engine_test.main);
   group('pcm_output_test', pcm_output_test.main);

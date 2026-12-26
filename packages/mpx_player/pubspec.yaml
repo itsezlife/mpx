@@ -1,7 +1,7 @@
 name: mpx_player
 description: >
-  A hardware video player for mpx on Media3 and AVPlayer: a player pool with
-  leases, one audio owner, picture in picture and feed playback modes.
+  A player for mpx on the systems' own decoders: pooled video with leases, and
+  one shared player for voices, round videos and music.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_player

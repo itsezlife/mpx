@@ -78,7 +78,8 @@ There are no workspace lints; review holds these:
 - No package re-exports another package's API, `mpx` included.
 - Fakes and contract suites only from each package's `lib/testing.dart`; every
   new seam gets a fake, and a contract suite when it has more than one
-  implementer.
+  implementer. The native side of a channel is no seam: what stands in for it
+  stays in the tests of the package that owns the channel.
 - Media is keyed by `MediaKey`, never by URL.
 - `mpx_editor` is layered by folder: an engine folder (`crop`, `adjust`,
   `paint`, `entities`, `cutout`, `video`) imports no sibling and no widgets

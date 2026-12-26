@@ -6,9 +6,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_opus/mpx_opus.dart';
-
-import 'arriving_file.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
@@ -17,8 +16,8 @@ void main() {
   late Uint8List song;
   late Float32List whole;
 
-  ArrivingFile arriving(Uint8List file) {
-    final arriving = ArrivingFile(file);
+  ArrivingSoundBytes arriving(Uint8List file) {
+    final arriving = ArrivingSoundBytes(file);
     addTearDown(arriving.dispose);
     return arriving;
   }
@@ -46,14 +45,14 @@ void main() {
     file.add(await encoder.finish());
     song = file.takeBytes();
     expect(song.length, greaterThan(180 * 1024));
-    final all = CalledFile(codec.openNative(song));
+    final all = CalledSoundFile(codec.openNative(song));
     whole = all.readAll();
     all.close();
   });
 
   test('a file that is all there is read as one held whole', () {
     final bytes = arriving(song)..land(0);
-    final file = CalledFile(codec.openStreamed(bytes.bytes)!);
+    final file = CalledSoundFile(codec.openStreamed(bytes.bytes)!);
     expect(file.file.length, whole.length);
     expect(file.file.channels, 1);
     expect(file.readAll(), whole);
@@ -79,14 +78,14 @@ void main() {
     expect(bytes.missed.first, 0);
     expect(bytes.isClosed, isFalse);
     expect(file.length, whole.length);
-    CalledFile(file).close();
+    CalledSoundFile(file).close();
   });
 
   /// [bytes] opened once what that reads came, a page at a time.
-  CalledFile opened(ArrivingFile bytes) {
+  CalledSoundFile opened(ArrivingSoundBytes bytes) {
     while (true) {
       final file = codec.openStreamed(bytes.bytes);
-      if (file != null) return CalledFile(file);
+      if (file != null) return CalledSoundFile(file);
       final at = bytes.missed.last;
       bytes.land(at, at + 4096);
     }
@@ -155,7 +154,7 @@ void main() {
         greaterThanOrEqualTo(math.min(4800, whole.length - to)),
       );
       // As one that holds the whole file gives them after the same seek.
-      final held = CalledFile(codec.openNative(song))..read(960);
+      final held = CalledSoundFile(codec.openNative(song))..read(960);
       expect(held.seek(to), 0);
       final expected = <double>[];
       while (expected.length < next.length) {
@@ -176,7 +175,7 @@ void main() {
     bytes.land(bytes.missed.last, bytes.missed.last + 4096);
     file.seek(_second * 20);
     expect(file.seek(_second), 0);
-    final held = CalledFile(codec.openNative(song))..seek(_second);
+    final held = CalledSoundFile(codec.openNative(song))..seek(_second);
     expect(file.read(9600), held.read(9600));
     held.close();
     file.close();

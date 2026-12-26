@@ -75,28 +75,6 @@ final class _Rig {
   void dispose() => directory.deleteSync(recursive: true);
 }
 
-final class _Halver implements PcmProcessor {
-  Float32List _held = Float32List(0);
-
-  @override
-  Float32List process(Float32List block) {
-    final ready = _held;
-    _held = Float32List.fromList([for (final sample in block) sample / 2]);
-    return ready;
-  }
-
-  @override
-  Float32List finish() => _held;
-}
-
-final class _Broken implements PcmProcessor {
-  @override
-  Float32List process(Float32List block) => throw StateError('broken');
-
-  @override
-  Float32List finish() => throw StateError('never asked');
-}
-
 void main() {
   late _Rig rig;
 
@@ -319,7 +297,7 @@ void main() {
 
   group('the processor slot', () {
     test('what it gives is recorded, to the last sample', () async {
-      setRig(_Rig(createProcessor: _Halver.new));
+      setRig(_Rig(createProcessor: () => FakePcmProcessor(gain: 0.5)));
       final recording = await rig.start();
       rig.hand
         ..give(Float32List.fromList([0.5, 1]))
@@ -330,7 +308,12 @@ void main() {
     });
 
     test('one that breaks down is dropped', () async {
-      setRig(_Rig(createProcessor: _Broken.new));
+      setRig(
+        _Rig(
+          createProcessor: () =>
+              FakePcmProcessor()..failNext = StateError('broken'),
+        ),
+      );
       final recording = await rig.start();
       rig.hand.give(Float32List.fromList([0.5, 1]));
       await rig.settle();
@@ -339,7 +322,12 @@ void main() {
 
     test('and that is reported', () async {
       final events = RecordingDiagnostics.install();
-      setRig(_Rig(createProcessor: _Broken.new));
+      setRig(
+        _Rig(
+          createProcessor: () =>
+              FakePcmProcessor()..failNext = StateError('broken'),
+        ),
+      );
       final recording = await rig.start();
       rig.hand.give(Float32List.fromList([0.5, 1]));
       await rig.settle();

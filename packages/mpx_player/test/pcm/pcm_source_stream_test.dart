@@ -9,9 +9,9 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/src/pcm/pcm_player.dart';
 import 'package:mpx_player/src/pcm/pcm_source_stream.dart';
+import 'package:mpx_player/testing.dart';
 
 import 'arriving_server.dart';
-import 'bare_files.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
@@ -48,7 +48,7 @@ void main() {
     server.let(0, 4096);
     final stream = await open();
     var isOpen = false;
-    final opening = stream.openFile(const BareFiles()).then((file) {
+    final opening = stream.openFile(FakeNativeSoundFiles()).then((file) {
       isOpen = true;
       return file;
     });
@@ -64,7 +64,9 @@ void main() {
 
   /// [stream]'s player, with what it was told.
   Future<(PcmPlayer, List<Object>)> played(PcmSourceStream stream) async {
-    final player = PcmPlayer.pulled(await stream.openFile(const BareFiles()));
+    final player = PcmPlayer.pulled(
+      await stream.openFile(FakeNativeSoundFiles()),
+    );
     final told = <Object>[];
     player.events.listen(told.add);
     stream.feed(player, onChanged: () {}, onFailed: told.add);
@@ -171,7 +173,7 @@ void main() {
   test('an opening whose bytes do not come fails', () async {
     server.let(0, 4096);
     final stream = await open();
-    final opening = stream.openFile(const BareFiles());
+    final opening = stream.openFile(FakeNativeSoundFiles());
     final failed = expectLater(opening, throwsStateError);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     server.breakOff();
@@ -189,8 +191,11 @@ void main() {
     addTearDown(cancelled.close);
     final closed = await open();
     final ends = [
-      expectLater(cancelled.openFile(const BareFiles()), throwsA(anything)),
-      expectLater(closed.openFile(const BareFiles()), throwsA(anything)),
+      expectLater(
+        cancelled.openFile(FakeNativeSoundFiles()),
+        throwsA(anything),
+      ),
+      expectLater(closed.openFile(FakeNativeSoundFiles()), throwsA(anything)),
     ];
     await Future<void>.delayed(const Duration(milliseconds: 50));
     own.cancel();
@@ -218,7 +223,7 @@ void main() {
       ..let(0, bytesOf(.5))
       ..let(file.length - 4096);
     final stream = await open();
-    final opened = await stream.openFile(const BareFiles());
+    final opened = await stream.openFile(FakeNativeSoundFiles());
     final player = PcmPlayer.pulled(opened);
     addTearDown(player.dispose);
     final other = await server.ranged.open(server.source);
@@ -266,7 +271,9 @@ void main() {
       watchSource: (_) => reader = scope.openOutsideReader(key),
     );
     addTearDown(stream.close);
-    final player = PcmPlayer.pulled(await stream.openFile(const BareFiles()));
+    final player = PcmPlayer.pulled(
+      await stream.openFile(FakeNativeSoundFiles()),
+    );
     addTearDown(player.dispose);
     var changes = 0;
     stream.feed(player, onChanged: () => changes++, onFailed: (_) {});

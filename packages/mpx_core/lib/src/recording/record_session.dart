@@ -216,6 +216,8 @@ abstract interface class RecordSession {
   /// keeps none, and the answer is [RecordLeave.mayLeave].
   RecordLeave leave(Object ownerKey, {bool mayAsk = true});
 
-  /// Ends everything; a recording under way is thrown away. Idempotent.
+  /// Ends everything; a recording under way is thrown away. One its user had
+  /// ended already, or had sent and the host has not answered for, is kept in the
+  /// store where the platform keeps takes. Idempotent.
   Future<void> dispose();
 }

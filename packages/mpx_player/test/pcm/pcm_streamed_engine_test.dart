@@ -15,7 +15,6 @@ import 'package:mpx_player/testing.dart';
 
 import '../native/simulated_host.dart';
 import 'arriving_server.dart';
-import 'bare_files.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
@@ -44,7 +43,7 @@ void main() {
     layer = PcmPlayer.hasOutput ? null : SoundDeviceLayer.open(isSilent: true);
     if (layer case final layer?) addTearDown(layer.dispose);
     backend = PcmPlayerBackend.over(
-      files: const BareFiles(),
+      files: FakeNativeSoundFiles(),
       read: (_, _) => throw StateError('read whole'),
       stream: (source, cancel) =>
           PcmSourceStream.open(server.readers, source, cancel),
@@ -221,7 +220,7 @@ void main() {
   test('a file on the device is read whole', () async {
     var isRead = false;
     final local = PcmPlayerBackend.over(
-      files: const BareFiles(),
+      files: FakeNativeSoundFiles(),
       read: (source, _) async {
         isRead = true;
         return file;

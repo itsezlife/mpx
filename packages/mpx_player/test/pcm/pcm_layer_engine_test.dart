@@ -16,7 +16,6 @@ import 'package:mpx_player/src/pcm/pcm_player_backend.dart';
 import 'package:mpx_player/testing.dart';
 
 import '../native/simulated_host.dart';
-import 'bare_files.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
@@ -44,7 +43,7 @@ void main() {
 
   PcmPlayerBackend backendOver(SoundDeviceLayer over) {
     final backend = PcmPlayerBackend.over(
-      files: const BareFiles(),
+      files: FakeNativeSoundFiles(),
       plainFiles: const PlainSoundFiles(),
       layer: over,
       read: (source, _) async {

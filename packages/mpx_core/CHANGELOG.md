@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- `AndroidSoundHands` tells of a phone call, ringing or answered, as an
+  interruption: playback pauses and stays paused, a recording ends in its
+  preview. No permission is asked.
+- **Breaking**: `SoundClaim` and `SoundDecision.hold` lose `outlivesScreen` and
+  `outlivesForeground`, which nothing read. Leave them out.
+- **Breaking**: `RecordGesturePolicy.copyWith` takes `narrowTouch` and
+  `narrowMouse` as functions, so that null can be set.
+- `SoundRoutePolicy.playsAtEar`: a paused voice raised to the ear plays. On for
+  iOS.
+- A platform call of the sound hands that throws, or that does not answer in ten
+  seconds, is a failed answer and a `SoundOp` event; the next decision goes on.
+- A listener of the arbiter that throws no longer keeps the others from hearing.
+- `SampleTime`: samples to time and back, always to the nearest sample.
+- `NativeSoundFilesContract`, `ArrivingSoundBytes` and `CalledSoundFile` in
+  `testing.dart`; `FakeTrackedTransfers.hold`, `letGo` and `leaseError`;
+  `FakeRecordTextSink.sendError`.
 - `TrackedTransfers.download` says how a caller knows that nothing was started;
   `FakeTrackedTransfers.canDownload` stands in for transfers that only upload.
 - `MediaKind.audio`: sound without a picture. No decoder can be registered for it.
@@ -29,7 +45,8 @@
   `PlatformSoundHands.forPlatform` gives the platform's side.
 - `DesktopSoundHands` and `SoundDeviceLayer`: Windows and Linux have one output
   that mixes everything the app plays, a choice of output and input device, and
-  go on in the default device when theirs is unplugged. Not heard yet. macOS
+  go on in the default device when theirs is unplugged. Run on silent devices
+  only so far. macOS
   gets the layer with the user define `sound_device_layer: true`.
   A device that hangs while it opens counts as none after three seconds
   (`SoundDeviceLayer.open(limit:)`).
@@ -44,8 +61,7 @@
 - `AndroidSoundHands`: Android. One audio focus request serves whatever sounds,
   set as `AndroidSoundSetup` says for each decision, replaceable with `setupOf`.
   They report a loss of the focus, a pulled headset and the phone at the ear,
-  and make no call on the main thread. No permission is asked. Not tried on a
-  phone yet.
+  and make no call on the main thread. No permission is asked.
 - `SoundReflexHands`: hands that can be told ahead which outputs to pause as an
   event begins, before Dart hears of it. The arbiter arms them from its table,
   for each handle that names its output (`SoundHandle.outputId`).

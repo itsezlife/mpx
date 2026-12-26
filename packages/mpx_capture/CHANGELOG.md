@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A take that is being sent when the session is disposed is kept in the host's
+  store where the policy keeps takes, and forgotten there once it was sent after
+  all. It was lost, or left a file behind.
+- `VoiceRecordPolicy` has `waveformLength`, `waveformHeadroom` and
+  `waveformFloor`.
+- **Breaking**: `VoiceRecordPolicy.copyWith(startDelayAfterSound:)` and
+  `RecordSessionPolicy.copyWith(longest:)` take functions, so that null can be
+  set.
+- `RecordOp`, category `record`: why a recording did not start, was lost, was not
+  sent or not kept.
+- `WebCaptureHand` leaves no uncaught error when the browser will not close its
+  audio context.
+- `FakePcmProcessor` in `testing.dart`.
 - On iOS, in an app with a sound arbiter, the camera and the round recorder no
   longer change the app's audio session by themselves: whoever records sound
   with them files a `SoundClaim` first. `RoundTakeRecorder` does.
