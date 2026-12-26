@@ -166,6 +166,7 @@ export 'src/sound/device/desktop_sound_hands.dart';
 export 'src/sound/device/plain_sound_files.dart';
 export 'src/sound/device/sound_device_layer.dart';
 export 'src/sound/ear/ear_sensors.dart';
+export 'src/sound/ear/platform_ear_sensors.dart';
 export 'src/sound/ear/policy_raise_detector.dart';
 export 'src/sound/ear/raise_detector.dart';
 export 'src/sound/ear/raise_motion.dart';

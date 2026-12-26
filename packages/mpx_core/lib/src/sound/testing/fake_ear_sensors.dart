@@ -70,6 +70,13 @@ final class FakeEarSensors implements EarSensors {
     _tell(EarSample.gravity(now, x, y, z));
   }
 
+  /// Pushes the phone this way.
+  void push(double x, double y, double z) {
+    pass(const Duration(milliseconds: 15));
+    if (sensed.motionEvery == null || !has.motion) return;
+    _tell(EarSample.movement(now, x, y, z));
+  }
+
   /// Holds the phone as at the ear, which counts as raised.
   void holdUpright() => hold(2.5, 9, 1);
 
