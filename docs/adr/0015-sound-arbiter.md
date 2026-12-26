@@ -385,6 +385,55 @@ another app's sound, headsets and Bluetooth, the loudspeaker override, the
 earpiece and its sensor, the silent switch, the background, a real reset, a
 camera's microphone under a claim.
 
+### Built as: the hand on Android
+
+`AndroidSoundHands`, over a native hand in `mpx_core/android` (`MpxSoundHand`,
+Kotlin, without Android's types; `MpxAndroidSound` makes the platform's calls).
+Built from the platform's documentation: **provisional until it ran on a
+phone.**
+
+**What to set is decided in Dart**, as on iOS: `AndroidSoundSetup.of`,
+replaceable with `setupOf`. A rest gives everything back.
+
+| Decision | Focus | Usage | Device to talk through |
+| --- | --- | --- | --- |
+| Beside other apps | none is asked | media | the system's |
+| Others quieter; pause; stop | transient may duck; transient; gain | media | the system's |
+| Playback in the earpiece | by the stance | voice communication | the earpiece |
+| A recording | by the stance | media | a headset with a microphone, when the input is the headset's |
+| A call | by the stance | voice communication | the headset, else the earpiece or the loudspeaker |
+
+- **One focus request** with one listener serves whatever sounds; a new
+  decision replaces it. What stands and is still held is not asked for again.
+- **Two threads.** Every call of the platform is made on the first. The focus,
+  the noisy broadcast, the devices and the sensor are told on the second, where
+  an armed pause runs, so neither the UI nor a slow call holds it up. Before
+  Android 8 the focus is told on the main thread; the old call takes no other.
+- **Events**: loss is "lost for good", a transient loss "lost briefly", may duck
+  "duck request", each lasting one until the gain; `ACTION_AUDIO_BECOMING_NOISY`
+  is "output gone" and is heard with or without the focus. The app is told to
+  duck rather than turned down by the system (`setWillPauseWhenDucked`), so the
+  table decides. A sound given again ends a loss, as no gain follows then.
+- **Refused** is a request not granted at once; a delayed one is not accepted.
+- **What the sound is taken for** goes to each output that asks for it
+  (`MpxSoundOutputs.add`), since on Android the player's own usage decides
+  where it is heard.
+- **The earpiece** is reached by the usage and, from Android 12, by the
+  communication device; the app's audio mode is not touched. Before Android 12
+  the usage alone has to do. A Bluetooth headset's microphone is linked there
+  only in an app that declares `MODIFY_AUDIO_SETTINGS`, which asks the user
+  nothing; the package does not declare it.
+- **The sensor** counts once it told two different values: some are stuck.
+- **Not told**: another app's sound and a lost sound service, for which Android
+  has no public notice that leaves out the app itself. A phone call is a brief
+  loss; without the focus it is not told at all.
+
+Checked on the JVM (the hand over a made-up platform) and in Dart. **Not run on
+a phone**: the contract suite, a real loss, a pulled headset, Bluetooth, the
+earpiece, the sensor, the round trip's time. `sound_hands_test.dart` in
+`mpx_player`'s example is ready for the first, the earpiece's device and an
+armed pause through a stall.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a
@@ -518,8 +567,8 @@ Safari or Firefox refuses.
 
 - Whether the pause on a system event moves to the native side, for the case
   of a stalled UI isolate ([Measured](#measured)).
-- Which earpiece path the Android hand takes: the measurement on a phone
-  tells.
+- Whether the Android hand's earpiece path (usage and communication device) is
+  the right one: the measurement on a phone tells.
 - How an engine in another package reaches the desktop's output. The layer takes
   a pull function's address (`SoundDeviceLayer.attach`), called on the device's
   thread; whether an engine also needs a clock or its own table is for the

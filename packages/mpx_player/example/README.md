@@ -12,7 +12,7 @@ flutter run -d macos
 flutter test integration_test -d macos
 ```
 
-## The sound arbiter's hands on iOS and macOS
+## The sound arbiter's hands
 
 `integration_test/sound_hands_test.dart` holds `AppleSoundHands` to its
 contract on the real channel and, on iOS, on the app's real audio session. The
@@ -22,6 +22,15 @@ or the silent switch.
 
 ```shell
 flutter test integration_test/sound_hands_test.dart -d <simulator or macos>
+```
+
+On an Android phone the same file holds `AndroidSoundHands` to the contract, on
+the real audio focus: a second request of the app takes it away. A pulled
+headset, Bluetooth and the sensor are left to try by hand. The run removes the
+example app and its data from the phone when it is done.
+
+```shell
+flutter test integration_test/sound_hands_test.dart -d <phone>
 ```
 
 ## Measuring the sound arbiter

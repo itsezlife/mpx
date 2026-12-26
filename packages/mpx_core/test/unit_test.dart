@@ -120,6 +120,10 @@ import 'recording/record_trim_rules_test.dart' as record_trim_rules_test;
 import 'recording/record_values_test.dart' as record_values_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
+import 'sound/android/android_sound_hands_test.dart'
+    as android_sound_hands_test;
+import 'sound/android/android_sound_setup_test.dart'
+    as android_sound_setup_test;
 import 'sound/apple/apple_sound_hand_checks_test.dart'
     as apple_sound_hand_checks_test;
 import 'sound/apple/apple_sound_hands_test.dart' as apple_sound_hands_test;
@@ -290,6 +294,8 @@ void main() {
   group('fake_video_surface_test', fake_video_surface_test.main);
   group('late_picture_test', late_picture_test.main);
   group('video_tone_test', video_tone_test.main);
+  group('android_sound_hands_test', android_sound_hands_test.main);
+  group('android_sound_setup_test', android_sound_setup_test.main);
   group('apple_sound_hand_checks_test', apple_sound_hand_checks_test.main);
   group('apple_sound_hands_test', apple_sound_hands_test.main);
   group('apple_sound_setup_test', apple_sound_setup_test.main);

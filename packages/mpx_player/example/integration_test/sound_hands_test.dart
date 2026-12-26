@@ -11,14 +11,17 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/native.dart';
 
-/// The arbiter's hands on iOS and macOS, on the real channel and, on iOS, the
-/// app's real audio session. Events are made up: posted as the system posts
-/// them, by the probe of this example. Nothing is heard.
+/// The arbiter's hands on iOS, macOS and Android, on the real channel, the
+/// app's real audio session and the real audio focus. On iOS and macOS events
+/// are made up: posted as the system posts them, by the probe of this example.
+/// On Android a second focus request of the app takes the focus from the
+/// hands'. Nothing is heard.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   const probe = MethodChannel('dev.mpx.sound_probe');
   final isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+  final isAndroid = defaultTargetPlatform == TargetPlatform.android;
   final isApple = isIOS || defaultTargetPlatform == TargetPlatform.macOS;
 
   Future<void> post(
@@ -92,6 +95,103 @@ void main() {
       }
       calls.sort();
       debugPrint('SOUND arming: ${calls[100]} us, p95 ${calls[190]} us');
+    });
+  });
+
+  group('AndroidSoundHands', skip: !isAndroid, () {
+    // The system tells of the focus in its own time.
+    Future<void> happen(SoundSystemEvent event, {bool began = true}) async {
+      await post(event, began: began);
+      await sleep(200);
+    }
+
+    // Only the system can tell of a pulled headset, and nothing here can have
+    // it refuse the focus.
+    SoundHandsContract.run(
+      () => SoundHandsHarness(
+        hands: AndroidSoundHands(),
+        events: const {
+          SoundSystemEvent.lostForGood,
+          SoundSystemEvent.lostBriefly,
+          SoundSystemEvent.duckRequest,
+        },
+        armedEvent: SoundSystemEvent.lostBriefly,
+        begin: happen,
+        end: (event) => happen(event, began: false),
+        output: () async => SoundTestOutput(
+          id: (await probe.invokeMethod<int>('output'))!,
+          isPaused: () async =>
+              (await probe.invokeMethod<bool>('outputPaused'))!,
+        ),
+        dispose: () async {
+          for (final event in const [
+            SoundSystemEvent.lostForGood,
+            SoundSystemEvent.lostBriefly,
+            SoundSystemEvent.duckRequest,
+          ]) {
+            await post(event, began: false);
+          }
+        },
+      ),
+    );
+
+    test('they are the hands of the platform', () async {
+      final hands = PlatformSoundHands.forPlatform();
+      expect(hands, isA<AndroidSoundHands>());
+      await hands!.dispose();
+    });
+
+    test('an armed output pauses while the main thread stands still', () async {
+      final hands = AndroidSoundHands();
+      addTearDown(hands.dispose);
+      final id = (await probe.invokeMethod<int>('output'))!;
+      await hands.apply(
+        const SoundDecision.hold(
+          kinds: [SoundKind.music],
+          stance: SoundStance.take,
+        ),
+      );
+      expect(await probe.invokeMethod<int>('stalledTrip'), isNull);
+      await hands.arm({
+        SoundSystemEvent.lostBriefly: {id},
+      });
+      final trips = [
+        for (var i = 0; i < 20; i++)
+          (await probe.invokeMethod<int>('stalledTrip'))!,
+      ]..sort();
+      debugPrint(
+        'SOUND armed, main thread blocked for 300 ms: paused after '
+        '${trips[10]} us, at worst ${trips.last} us',
+      );
+      expect(trips.last, lessThan(100000));
+    });
+
+    test('a voice at the ear is a conversation in the earpiece', () async {
+      final arbiter = PolicySoundArbiter(
+        policy: SoundPolicies.android,
+        hands: AndroidSoundHands(),
+      );
+      addTearDown(arbiter.dispose);
+      await probe.invokeMethod<int>('output');
+      final voice = arbiter.file(
+        const SoundClaim(
+          SoundKind.voiceMessage,
+          output: SoundOutput.earpiece(),
+        ),
+      );
+      await sleep(500);
+      expect(voice.verdict, const SoundVerdict.goOn());
+      expect(
+        await probe.invokeMethod<String>('outputUsage'),
+        'voiceCommunication',
+      );
+      // Null before Android 12, which has no such device.
+      final device = await probe.invokeMethod<int>('talksThrough');
+      const earpiece = 1;
+      expect(device, anyOf(isNull, earpiece));
+      voice.dispose();
+      await sleep(500);
+      expect(await probe.invokeMethod<String>('outputUsage'), 'media');
     });
   });
 
