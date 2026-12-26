@@ -321,6 +321,7 @@ class NativePlayerSettings {
     required this.effects,
     required this.hasPicture,
     required this.playsInBackground,
+    required this.tapsSound,
     this.pitchWhenFaster,
     this.tone,
   });
@@ -358,6 +359,10 @@ class NativePlayerSettings {
   /// Whether it keeps playing while the app is in the background.
   bool playsInBackground;
 
+  /// Whether its sound can be tapped (`setSoundTap`). Without it nothing is
+  /// put into the sound's way.
+  bool tapsSound;
+
   /// What the pitch is multiplied by above normal speed, where the platform's
   /// player can; null for what the platform does.
   double? pitchWhenFaster;
@@ -379,6 +384,7 @@ class NativePlayerSettings {
       effects,
       hasPicture,
       playsInBackground,
+      tapsSound,
       pitchWhenFaster,
       tone,
     ];
@@ -402,8 +408,9 @@ class NativePlayerSettings {
       effects: result[8]! as bool,
       hasPicture: result[9]! as bool,
       playsInBackground: result[10]! as bool,
-      pitchWhenFaster: result[11] as double?,
-      tone: result[12] as NativeTone?,
+      tapsSound: result[11]! as bool,
+      pitchWhenFaster: result[12] as double?,
+      tone: result[13] as NativeTone?,
     );
   }
 
@@ -427,6 +434,7 @@ class NativePlayerSettings {
         _deepEquals(effects, other.effects) &&
         _deepEquals(hasPicture, other.hasPicture) &&
         _deepEquals(playsInBackground, other.playsInBackground) &&
+        _deepEquals(tapsSound, other.tapsSound) &&
         _deepEquals(pitchWhenFaster, other.pitchWhenFaster) &&
         _deepEquals(tone, other.tone);
   }
@@ -437,7 +445,7 @@ class NativePlayerSettings {
 
   @override
   String toString() {
-    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, hasPicture: $hasPicture, playsInBackground: $playsInBackground, pitchWhenFaster: $pitchWhenFaster, tone: $tone)';
+    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, hasPicture: $hasPicture, playsInBackground: $playsInBackground, tapsSound: $tapsSound, pitchWhenFaster: $pitchWhenFaster, tone: $tone)';
   }
 }
 
@@ -1295,6 +1303,29 @@ class PlayerHostApi {
     );
   }
 
+  /// Tells `onSound` of the last [samples] of [playerId]'s sound every
+  /// [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+  /// player made with `tapsSound`.
+  Future<void> setSoundTap(int playerId, int samples, int everyMs) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.setSoundTap$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[playerId, samples, everyMs],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   /// Changes what [playerId]'s effect chain draws from its next frame on; null
   /// for untouched frames. It may come for every move of a slider. A player
   /// made without `effects` ignores it. While paused the frame shown may stay.
@@ -1641,6 +1672,10 @@ abstract class PlayerFlutterApi {
 
   void onSnapshot(NativePlayerSnapshot snapshot);
 
+  /// What [playerId] plays about now, before its volume: 16 bits a sample,
+  /// little end first, all channels in one.
+  void onSound(int playerId, Uint8List samples);
+
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to
   /// the app.
@@ -1682,6 +1717,32 @@ abstract class PlayerFlutterApi {
               args[0]! as NativePlayerSnapshot;
           try {
             api.onSnapshot(arg_snapshot);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSound$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_playerId = args[0]! as int;
+          final Uint8List arg_samples = args[1]! as Uint8List;
+          try {
+            api.onSound(arg_playerId, arg_samples);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

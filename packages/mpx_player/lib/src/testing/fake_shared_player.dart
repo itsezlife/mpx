@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
+import 'package:mpx_player/src/shared/playback_level.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
@@ -169,6 +170,10 @@ final class FakePlaybackSlot implements PlaybackSlot {
   /// The picture shown; a test sets it.
   @override
   final ValueNotifier<PlayerState?> picture = ValueNotifier(null);
+
+  /// The level shown; a test sets it.
+  @override
+  final ValueNotifier<PlaybackLevel?> level = ValueNotifier(null);
 
   /// The queue shown; a test may set it.
   @override

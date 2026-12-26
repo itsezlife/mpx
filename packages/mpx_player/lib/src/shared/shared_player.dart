@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
+import 'package:mpx_player/src/shared/playback_level.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
@@ -96,6 +97,16 @@ abstract interface class PlaybackSlot {
   /// What shows its item's picture (`PlayerPicture`); null while the item has
   /// none.
   ValueListenable<PlayerState?> get picture;
+
+  /// How loud its item is now, by [SharedPlayerPolicy.level]; null while
+  /// nothing plays, the item's kind has no level or its engine tells none
+  /// (AVPlayer, a browser).
+  ///
+  /// The sound is read only while somebody listens here, and the value stands
+  /// at null otherwise. It is of what the file holds, whatever the volume, and
+  /// a little ahead of what is heard. It changes with every reading: listen
+  /// from what paints, not from what builds.
+  ValueListenable<PlaybackLevel?> get level;
 
   /// The queue its item plays from, for a list of what is next; null while it
   /// has none.

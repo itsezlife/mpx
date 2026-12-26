@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define MPX_PCM_ABI_VERSION 3
+#define MPX_PCM_ABI_VERSION 4
 #define MPX_PCM_RATE 48000
 
 // What a file answers when it needs bytes that are not there yet, and bytes
@@ -172,6 +172,12 @@ MPX_PCM_EXPORT void mpx_pcm_player_speed(mpx_pcm_player* player, float speed);
 // over a moment too short to be heard, so that nothing clicks.
 MPX_PCM_EXPORT void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
                                           int32_t frames);
+
+// The last `frames` that were taken, both channels in one, as the file has them:
+// before the volume. Gives how many there are, 0 while it does not play. For a
+// meter: it holds nobody up, and right after a seek some may be of before.
+MPX_PCM_EXPORT int32_t mpx_pcm_player_recent(mpx_pcm_player* player, float* out,
+                                             int32_t frames);
 
 // More of the file is there: a player that waits for it tries again. It does
 // not try by itself.

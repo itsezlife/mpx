@@ -100,6 +100,7 @@ class NativePlayerSettings {
     required this.effects,
     required this.hasPicture,
     required this.playsInBackground,
+    required this.tapsSound,
     this.pitchWhenFaster,
     this.tone,
   });
@@ -131,6 +132,10 @@ class NativePlayerSettings {
 
   /// Whether it keeps playing while the app is in the background.
   bool playsInBackground;
+
+  /// Whether its sound can be tapped (`setSoundTap`). Without it nothing is
+  /// put into the sound's way.
+  bool tapsSound;
 
   /// What the pitch is multiplied by above normal speed, where the platform's
   /// player can; null for what the platform does.
@@ -284,6 +289,11 @@ abstract class PlayerHostApi {
   /// alone: elsewhere the route is the app's.
   void setOutputDevice(int playerId, String? deviceId);
 
+  /// Tells `onSound` of the last [samples] of [playerId]'s sound every
+  /// [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+  /// player made with `tapsSound`.
+  void setSoundTap(int playerId, int samples, int everyMs);
+
   /// Changes what [playerId]'s effect chain draws from its next frame on; null
   /// for untouched frames. It may come for every move of a slider. A player
   /// made without `effects` ignores it. While paused the frame shown may stay.
@@ -412,6 +422,10 @@ abstract class PlayerFrameHostApi {
 @FlutterApi()
 abstract class PlayerFlutterApi {
   void onSnapshot(NativePlayerSnapshot snapshot);
+
+  /// What [playerId] plays about now, before its volume: 16 bits a sample,
+  /// little end first, all channels in one.
+  void onSound(int playerId, Uint8List samples);
 
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to

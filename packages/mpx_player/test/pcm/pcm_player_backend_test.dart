@@ -98,6 +98,15 @@ void main() {
     ),
   );
 
+  PlayerEngineContract.tap(
+    () => PlayerEngineHarness(
+      backend: backend,
+      playable: voice,
+      unplayable: garbage,
+      settle: () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    ),
+  );
+
   Future<void> until(
     PlayerEngine engine,
     bool Function(PlayerState state) done,

@@ -936,6 +936,23 @@ void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
   atomic_store(&player->asked_volume, ((uint64_t)bits << 32) | (uint32_t)frames);
 }
 
+int32_t mpx_pcm_player_recent(mpx_pcm_player* player, float* out,
+                              int32_t frames) {
+  if (!atomic_load(&player->plays)) return 0;
+  // What was taken stays until the player's thread comes round to it.
+  const uint64_t most = RING - AHEAD - STEP;
+  const uint64_t taken =
+      atomic_load_explicit(&player->taken, memory_order_acquire);
+  uint64_t count = frames > 0 ? (uint64_t)frames : 0;
+  if (count > most) count = most;
+  if (count > taken) count = taken;
+  for (uint64_t i = 0; i < count; i++) {
+    const float* from = &player->ring[((taken - count + i) % RING) * CHANNELS];
+    out[i] = (from[0] + from[1]) / 2;
+  }
+  return (int32_t)count;
+}
+
 // --- Taps ---
 
 // As many as the device layer has sources.

@@ -392,6 +392,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
   var hasPicture: Bool
   /// Whether it keeps playing while the app is in the background.
   var playsInBackground: Bool
+  /// Whether its sound can be tapped (`setSoundTap`). Without it nothing is
+  /// put into the sound's way.
+  var tapsSound: Bool
   /// What the pitch is multiplied by above normal speed, where the platform's
   /// player can; null for what the platform does.
   var pitchWhenFaster: Double? = nil
@@ -413,8 +416,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     let effects = pigeonVar_list[8] as! Bool
     let hasPicture = pigeonVar_list[9] as! Bool
     let playsInBackground = pigeonVar_list[10] as! Bool
-    let pitchWhenFaster: Double? = nilOrValue(pigeonVar_list[11])
-    let tone: NativeTone? = nilOrValue(pigeonVar_list[12])
+    let tapsSound = pigeonVar_list[11] as! Bool
+    let pitchWhenFaster: Double? = nilOrValue(pigeonVar_list[12])
+    let tone: NativeTone? = nilOrValue(pigeonVar_list[13])
 
     return NativePlayerSettings(
       startAtUs: startAtUs,
@@ -428,6 +432,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       effects: effects,
       hasPicture: hasPicture,
       playsInBackground: playsInBackground,
+      tapsSound: tapsSound,
       pitchWhenFaster: pitchWhenFaster,
       tone: tone
     )
@@ -445,6 +450,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       effects,
       hasPicture,
       playsInBackground,
+      tapsSound,
       pitchWhenFaster,
       tone,
     ]
@@ -453,7 +459,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.hasPicture, rhs.hasPicture) && PlayerMessagesPigeonInternal.deepEquals(lhs.playsInBackground, rhs.playsInBackground) && PlayerMessagesPigeonInternal.deepEquals(lhs.pitchWhenFaster, rhs.pitchWhenFaster) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.hasPicture, rhs.hasPicture) && PlayerMessagesPigeonInternal.deepEquals(lhs.playsInBackground, rhs.playsInBackground) && PlayerMessagesPigeonInternal.deepEquals(lhs.tapsSound, rhs.tapsSound) && PlayerMessagesPigeonInternal.deepEquals(lhs.pitchWhenFaster, rhs.pitchWhenFaster) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -469,12 +475,13 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: effects, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: hasPicture, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: playsInBackground, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: tapsSound, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: pitchWhenFaster, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: tone, hasher: &hasher)
   }
 
   public var description: String {
-    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), hasPicture: \(String(describing: hasPicture)), playsInBackground: \(String(describing: playsInBackground)), pitchWhenFaster: \(String(describing: pitchWhenFaster)), tone: \(String(describing: tone)))"
+    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), hasPicture: \(String(describing: hasPicture)), playsInBackground: \(String(describing: playsInBackground)), tapsSound: \(String(describing: tapsSound)), pitchWhenFaster: \(String(describing: pitchWhenFaster)), tone: \(String(describing: tone)))"
   }
 }
 
@@ -1079,6 +1086,10 @@ protocol PlayerHostApi {
   /// it; null, or one that is not there, for the system's own choice. macOS
   /// alone: elsewhere the route is the app's.
   func setOutputDevice(playerId: Int64, deviceId: String?) throws
+  /// Tells `onSound` of the last [samples] of [playerId]'s sound every
+  /// [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+  /// player made with `tapsSound`.
+  func setSoundTap(playerId: Int64, samples: Int64, everyMs: Int64) throws
   /// Changes what [playerId]'s effect chain draws from its next frame on; null
   /// for untouched frames. It may come for every move of a slider. A player
   /// made without `effects` ignores it. While paused the frame shown may stay.
@@ -1252,6 +1263,26 @@ class PlayerHostApiSetup {
       }
     } else {
       setOutputDeviceChannel.setMessageHandler(nil)
+    }
+    /// Tells `onSound` of the last [samples] of [playerId]'s sound every
+    /// [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+    /// player made with `tapsSound`.
+    let setSoundTapChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.setSoundTap\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setSoundTapChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let samplesArg = args[1] as! Int64
+        let everyMsArg = args[2] as! Int64
+        do {
+          try api.setSoundTap(playerId: playerIdArg, samples: samplesArg, everyMs: everyMsArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setSoundTapChannel.setMessageHandler(nil)
     }
     /// Changes what [playerId]'s effect chain draws from its next frame on; null
     /// for untouched frames. It may come for every move of a slider. A player
@@ -1536,6 +1567,9 @@ class PlayerFrameHostApiSetup {
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol PlayerFlutterApiProtocol {
   func onSnapshot(snapshot snapshotArg: NativePlayerSnapshot, completion: @escaping (Result<Void, PigeonError>) -> Void)
+  /// What [playerId] plays about now, before its volume: 16 bits a sample,
+  /// little end first, all channels in one.
+  func onSound(playerId playerIdArg: Int64, samples samplesArg: FlutterStandardTypedData, completion: @escaping (Result<Void, PigeonError>) -> Void)
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to
   /// the app.
@@ -1562,6 +1596,26 @@ class PlayerFlutterApi: PlayerFlutterApiProtocol {
     let channelName: String = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSnapshot\(messageChannelSuffix)"
     let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
     channel.sendMessage([snapshotArg] as [Any?]) { response in
+      guard let listResponse = response as? [Any?] else {
+        completion(.failure(createConnectionError(withChannelName: channelName)))
+        return
+      }
+      if listResponse.count > 1 {
+        let code: String = listResponse[0] as! String
+        let message: String? = nilOrValue(listResponse[1])
+        let details: String? = nilOrValue(listResponse[2])
+        completion(.failure(PigeonError(code: code, message: message, details: details)))
+      } else {
+        completion(.success(()))
+      }
+    }
+  }
+  /// What [playerId] plays about now, before its volume: 16 bits a sample,
+  /// little end first, all channels in one.
+  func onSound(playerId playerIdArg: Int64, samples samplesArg: FlutterStandardTypedData, completion: @escaping (Result<Void, PigeonError>) -> Void) {
+    let channelName: String = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSound\(messageChannelSuffix)"
+    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+    channel.sendMessage([playerIdArg, samplesArg] as [Any?]) { response in
       guard let listResponse = response as? [Any?] else {
         completion(.failure(createConnectionError(withChannelName: channelName)))
         return

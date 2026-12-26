@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/mpx_player.dart';
@@ -24,6 +26,18 @@ void main() {
 
     group('for sound alone', () {
       PlayerEngineContract.core(() => harness(PlayerEngineUse.sound));
+    });
+
+    PlayerEngineContract.tap(() {
+      final made = harness(PlayerEngineUse.sound);
+      return PlayerEngineHarness(
+        backend: made.backend,
+        playable: made.playable,
+        unplayable: made.unplayable,
+        settle: made.settle,
+        sounds: (engine) =>
+            (engine as FakePlayerEngine).sound(Float32List(4096)),
+      );
     });
 
     test('a volume over a time is one command', () {

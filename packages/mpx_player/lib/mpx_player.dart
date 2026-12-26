@@ -59,6 +59,7 @@ export 'src/record/player_record_preview_engine.dart';
 export 'src/shared/playback_cover_resolver.dart';
 export 'src/shared/playback_heard.dart';
 export 'src/shared/playback_item.dart';
+export 'src/shared/playback_level.dart';
 export 'src/shared/playback_listened_sink.dart';
 export 'src/shared/playback_memory_policy.dart';
 export 'src/shared/playback_queue.dart';

@@ -60,6 +60,7 @@ import 'pool/pool_sound_test.dart' as pool_sound_test;
 import 'record/player_record_preview_engine_test.dart'
     as player_record_preview_engine_test;
 import 'shared/playback_heard_test.dart' as playback_heard_test;
+import 'shared/playback_level_test.dart' as playback_level_test;
 import 'shared/playback_listened_sink_test.dart' as playback_listened_sink_test;
 import 'shared/playback_queue_policy_test.dart' as playback_queue_policy_test;
 import 'shared/playback_queue_source_contract_test.dart'
@@ -72,6 +73,7 @@ import 'shared/playback_volume_keys_test.dart' as playback_volume_keys_test;
 import 'shared/shared_player_arbiter_test.dart' as shared_player_arbiter_test;
 import 'shared/shared_player_contract_test.dart' as shared_player_contract_test;
 import 'shared/shared_player_heard_test.dart' as shared_player_heard_test;
+import 'shared/shared_player_level_test.dart' as shared_player_level_test;
 import 'shared/shared_player_listened_test.dart' as shared_player_listened_test;
 import 'shared/shared_player_memory_test.dart' as shared_player_memory_test;
 import 'shared/shared_player_policy_test.dart' as shared_player_policy_test;
@@ -150,6 +152,7 @@ void main() {
   group('playback_store_contract_test', playback_store_contract_test.main);
   group('playback_scan_test', playback_scan_test.main);
   group('shared_player_queue_test', shared_player_queue_test.main);
+  group('shared_player_level_test', shared_player_level_test.main);
   group('shared_player_listened_test', shared_player_listened_test.main);
   group('playback_queue_policy_test', playback_queue_policy_test.main);
   group(
@@ -157,6 +160,7 @@ void main() {
     playback_queue_source_contract_test.main,
   );
   group('playback_source_queue_test', playback_source_queue_test.main);
+  group('playback_level_test', playback_level_test.main);
   group('playback_volume_keys_test', playback_volume_keys_test.main);
   group('shared_player_arbiter_test', shared_player_arbiter_test.main);
   group('shared_player_contract_test', shared_player_contract_test.main);

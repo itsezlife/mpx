@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_player/src/shared/playback_level.dart';
 import 'package:mpx_player/src/shared/playback_memory_policy.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
 
@@ -77,6 +78,7 @@ final class SharedPlayerPolicy {
     this.speeds = const PlaybackSpeeds(),
     this.positions = const {},
     this.reports = const PlaybackReportRule(),
+    this.level,
   });
 
   /// The preset of [platform].
@@ -147,6 +149,7 @@ final class SharedPlayerPolicy {
     ),
     silence: PlaybackSilenceNotice.systemPanel(every: Duration(seconds: 5)),
     volumeKey: PlaybackVolumeKeyRule.$Android,
+    level: PlaybackSpectrumRule(),
     atQueueEnd: {PlaybackSlotKind.music: PlaybackQueueEnd.staysAtStart},
     fetchesNext: _nextAtOnce,
     stopsWithItsDownload: true,
@@ -175,6 +178,7 @@ final class SharedPlayerPolicy {
     ),
     silence: PlaybackSilenceNotice.notice(lasts: Duration(seconds: 4)),
     volumeKey: PlaybackVolumeKeyRule.$IOS,
+    level: PlaybackPeakRule(),
     atQueueEnd: {PlaybackSlotKind.music: PlaybackQueueEnd.staysAtStart},
     fetchesNext: _nextOnceWhole,
     speeds: PlaybackSpeeds(
@@ -274,6 +278,10 @@ final class SharedPlayerPolicy {
   /// When what was heard is reported.
   final PlaybackReportRule reports;
 
+  /// How the level of what plays is read (`PlaybackSlot.level`); null where
+  /// none is told.
+  final PlaybackLevelRule? level;
+
   /// What [kind] does once its owner is left; it goes on when not set.
   PlaybackLeaving whenOwnerLeavesOf(SoundKind kind) =>
       whenOwnerLeaves[kind] ?? PlaybackLeaving.goesOn;
@@ -286,8 +294,8 @@ final class SharedPlayerPolicy {
   PlaybackFetchAhead fetchesNextOf(SoundKind kind) =>
       fetchesNext[kind] ?? PlaybackFetchAhead.never;
 
-  /// A copy with the given parts replaced. [volumeKey] is a function, since
-  /// null is a value of it.
+  /// A copy with the given parts replaced. [volumeKey] and [level] are
+  /// functions, since null is a value of them.
   SharedPlayerPolicy copyWith({
     Set<SoundKind>? needsWhole,
     double? pitchWhenFaster,
@@ -304,6 +312,7 @@ final class SharedPlayerPolicy {
     PlaybackSpeeds? speeds,
     Map<SoundKind, PlaybackPositionRule>? positions,
     PlaybackReportRule? reports,
+    ValueGetter<PlaybackLevelRule?>? level,
   }) => SharedPlayerPolicy(
     needsWhole: needsWhole ?? this.needsWhole,
     pitchWhenFaster: pitchWhenFaster ?? this.pitchWhenFaster,
@@ -320,5 +329,6 @@ final class SharedPlayerPolicy {
     speeds: speeds ?? this.speeds,
     positions: positions ?? this.positions,
     reports: reports ?? this.reports,
+    level: level == null ? this.level : level(),
   );
 }

@@ -151,7 +151,7 @@ final class FakePlayerFrameReader implements PlayerFrameReader {
 }
 
 /// An engine of [FakePlayerBackend].
-final class FakePlayerEngine implements PlayerEngine {
+final class FakePlayerEngine implements SoundTapEngine {
   FakePlayerEngine._(
     this._backend,
     this.key, {
@@ -174,6 +174,18 @@ final class FakePlayerEngine implements PlayerEngine {
   /// Over which time the volume was last asked for.
   Duration get volumeOver => _volumeOver;
   Duration _volumeOver = Duration.zero;
+
+  /// What taps its sound; null for nothing.
+  PlayerSoundTap? get tap => _tap;
+  PlayerSoundTap? _tap;
+
+  /// Plays [sound]: whoever taps it hears of it, if it plays.
+  void sound(Float32List sound) {
+    final tap = _tap;
+    if (_disposed || tap == null || !_state.value.playing) return;
+    final skipped = sound.length > tap.samples ? sound.length - tap.samples : 0;
+    tap.onSound(Float32List.sublistView(sound, skipped));
+  }
 
   /// Whether it was created with an effect chain.
   final bool hasEffects;
@@ -397,6 +409,11 @@ final class FakePlayerEngine implements PlayerEngine {
   @override
   void setOutput(SoundOutput output) {
     if (!_disposed) _output = output;
+  }
+
+  @override
+  void tapSound(PlayerSoundTap? tap) {
+    if (!_disposed && use.tapsSound) _tap = tap;
   }
 
   @override

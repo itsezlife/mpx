@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -111,6 +112,19 @@ void main() {
         );
       });
     });
+  });
+
+  PlayerEngineContract.tap(() {
+    final host = SimulatedHost();
+    backend = backendOver(host);
+    addTearDown(backend.dispose);
+    return PlayerEngineHarness(
+      backend: backend,
+      playable: clip,
+      unplayable: broken,
+      settle: settle,
+      sounds: (_) => host.sound(),
+    );
   });
 
   group('NativePlayerBackend', () {
@@ -326,6 +340,39 @@ void main() {
 
       expect(host.calls, ['setVolume $id 0.05 500']);
       expect(engine.state.value.volume, 0.05);
+    });
+
+    test('the samples of its sound, from 16 bits', () async {
+      final heard = <Float32List>[];
+      final engine =
+          await ready(
+                backend.create(
+                  clip,
+                  use: const PlayerEngineUse(
+                    hasPicture: false,
+                    tapsSound: true,
+                  ),
+                )..prepare(),
+              )
+              as SoundTapEngine;
+      engine
+        ..tapSound(
+          PlayerSoundTap(
+            every: const Duration(milliseconds: 64),
+            samples: 1024,
+            onSound: heard.add,
+          ),
+        )
+        ..play();
+      final player = host.live.single;
+      expect(host.calls, contains('setSoundTap ${player.id} 1024 64'));
+      host.receiver.onSound(
+        player.id,
+        Uint8List.fromList([0x00, 0x40, 0x00, 0x80, 0xff, 0x7f]),
+      );
+      expect(heard.single, [.5, -1, closeTo(1, .0001)]);
+      engine.tapSound(null);
+      expect(host.calls.last, 'setSoundTap ${player.id} 0 0');
     });
 
     test('the sound goes to the device it is sent to, also one named '

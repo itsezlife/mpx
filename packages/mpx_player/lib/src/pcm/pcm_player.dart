@@ -267,6 +267,18 @@ final class PcmPlayer implements Finalizable {
     );
   }
 
+  /// The last [frames] that went out, both channels in one, as the file has
+  /// them: before the volume. Fewer right after a start or a seek, none while
+  /// it does not play.
+  Float32List recent(int frames) {
+    if (_isDisposed) return Float32List(0);
+    return using((arena) {
+      final out = arena<Float>(frames);
+      final count = pcmPlayerRecent(_handle, out, frames);
+      return Float32List.fromList(out.asTypedList(count));
+    });
+  }
+
   /// Pauses and returns once the output stands, or after [PcmOutput.limit].
   void release() {
     if (_isDisposed) return;

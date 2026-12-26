@@ -195,8 +195,15 @@ final class PcmPlayerBackend implements PlayerBackend {
   }
 }
 
-final class _PcmPlayerEngine implements PlayerEngine {
-  _PcmPlayerEngine(this._backend, this.key, this.use);
+final class _PcmPlayerEngine implements SoundTapEngine {
+  _PcmPlayerEngine(this._backend, this.key, this.use) {
+    _state.addListener(() {
+      final isPlaying = _state.value.playing;
+      if (isPlaying == _wasPlaying) return;
+      _wasPlaying = isPlaying;
+      if (_tap != null) _listen();
+    });
+  }
 
   final PcmPlayerBackend _backend;
   final MediaKey key;
@@ -213,6 +220,9 @@ final class _PcmPlayerEngine implements PlayerEngine {
   // Where it stands while there is no player.
   Duration? _at;
   String? _device;
+  PlayerSoundTap? _tap;
+  Timer? _tapping;
+  bool _wasPlaying = false;
   bool _isDisposed = false;
 
   PlayerPhase get _phase => _state.value.phase;
@@ -465,12 +475,33 @@ final class _PcmPlayerEngine implements PlayerEngine {
   }
 
   @override
+  void tapSound(PlayerSoundTap? tap) {
+    if (_isDisposed || !use.tapsSound) return;
+    _tap = tap;
+    _listen();
+  }
+
+  // Reads the sound while there is some to read. Whoever changes the state
+  // calls it by that.
+  void _listen() {
+    final tap = _tap;
+    _tapping?.cancel();
+    _tapping = null;
+    if (tap == null || _isDisposed || !_state.value.playing) return;
+    _tapping = Timer.periodic(tap.every, (_) {
+      final sound = _player?.recent(tap.samples);
+      if (sound != null && sound.isNotEmpty) tap.onSound(sound);
+    });
+  }
+
+  @override
   void setAdjust(AdjustPart? adjust) {}
 
   @override
   void dispose() {
     if (_isDisposed) return;
     _isDisposed = true;
+    _tapping?.cancel();
     _cancel.cancel();
     _close();
     _backend._engines.remove(this);

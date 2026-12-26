@@ -110,6 +110,22 @@ final class SimulatedHost implements PlayerHostApi {
   }
 
   @override
+  Future<void> setSoundTap(int playerId, int samples, int everyMs) async {
+    calls.add('setSoundTap $playerId $samples $everyMs');
+    players[playerId]?.tapped = samples;
+  }
+
+  /// Every player that plays sounds for a moment.
+  void sound() {
+    for (final player in live.toList()) {
+      if (!player.settings.tapsSound || !player.playing || player.tapped == 0) {
+        continue;
+      }
+      receiver.onSound(player.id, Uint8List(player.tapped * 2));
+    }
+  }
+
+  @override
   Future<void> setTone(int playerId, NativeTone? tone) async {
     calls.add('setTone $playerId');
     players[playerId]?.tone = tone;
@@ -190,6 +206,9 @@ final class SimulatedPlayer {
   bool looping;
   double volume;
   String? outputDevice;
+
+  /// How many samples of its sound are told; 0 for none.
+  int tapped = 0;
 
   /// What its effect chain draws.
   NativeTone? tone;

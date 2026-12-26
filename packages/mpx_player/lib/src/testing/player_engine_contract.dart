@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
@@ -18,6 +20,7 @@ final class PlayerEngineHarness {
     required this.settle,
     this.use = const PlayerEngineUse(),
     this.refusePlay,
+    this.sounds,
     this.attempts = 200,
   });
 
@@ -37,6 +40,9 @@ final class PlayerEngineHarness {
   /// Makes the platform refuse the next play, or null where none ever does.
   final void Function()? refusePlay;
 
+  /// Has an engine that plays sound for a moment; null where [settle] does.
+  final void Function(PlayerEngine engine)? sounds;
+
   /// Lets the engine's pending work run.
   final Future<void> Function() settle;
 
@@ -55,6 +61,96 @@ abstract final class PlayerEngineContract {
   static void run(PlayerEngineHarness Function() create) {
     core(create);
     picture(create);
+  }
+
+  /// Runs what holds for a [SoundTapEngine], which [create]'s backend makes.
+  static void tap(PlayerEngineHarness Function() create) {
+    group('SoundTapEngine contract', () {
+      final rig = _Rig(create);
+      late List<Float32List> heard;
+
+      setUp(() => heard = []);
+
+      PlayerSoundTap tap() => PlayerSoundTap(
+        every: const Duration(milliseconds: 10),
+        samples: 256,
+        onSound: heard.add,
+      );
+
+      Future<void> sounds(PlayerEngine engine) async {
+        for (var i = 0; i < 20; i++) {
+          rig.harness.sounds?.call(engine);
+          await rig.harness.settle();
+        }
+      }
+
+      Future<SoundTapEngine> prepared({bool tapsSound = true}) async =>
+          await rig.prepared(
+                use: PlayerEngineUse(hasPicture: false, tapsSound: tapsSound),
+              )
+              as SoundTapEngine;
+
+      test('hears what plays, and nothing once it is paused', () async {
+        final engine = await prepared()
+          ..tapSound(tap());
+        await sounds(engine);
+        expect(heard, isEmpty);
+        engine.play();
+        await sounds(engine);
+        expect(heard, isNotEmpty);
+        expect(heard.last.length, inInclusiveRange(1, 256));
+        engine.pause();
+        await rig.harness.settle();
+        heard.clear();
+        await sounds(engine);
+        expect(heard, isEmpty);
+      });
+
+      test('may be tapped before it is ready', () async {
+        final engine =
+            rig.engineFor(
+                    rig.harness.playable,
+                    use: const PlayerEngineUse(
+                      hasPicture: false,
+                      tapsSound: true,
+                    ),
+                  )
+                  as SoundTapEngine
+              ..tapSound(tap())
+              ..prepare()
+              ..play();
+        await rig.until(engine, (state) => state.phase == PlayerPhase.ready);
+        await sounds(engine);
+        expect(heard, isNotEmpty);
+      });
+
+      test('hears nothing once it is not tapped, or disposed', () async {
+        final engine = await prepared()
+          ..tapSound(tap())
+          ..play();
+        await sounds(engine);
+        engine.tapSound(null);
+        await rig.harness.settle();
+        heard.clear();
+        await sounds(engine);
+        expect(heard, isEmpty);
+        engine
+          ..tapSound(tap())
+          ..dispose();
+        await rig.harness.settle();
+        heard.clear();
+        await rig.harness.settle();
+        expect(heard, isEmpty);
+      });
+
+      test('hears nothing when it was not made for it', () async {
+        final engine = await prepared(tapsSound: false)
+          ..tapSound(tap())
+          ..play();
+        await sounds(engine);
+        expect(heard, isEmpty);
+      });
+    });
   }
 
   /// Runs what holds for every engine, with a picture and without.

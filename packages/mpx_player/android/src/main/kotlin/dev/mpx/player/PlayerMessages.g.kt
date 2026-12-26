@@ -426,6 +426,11 @@ data class NativePlayerSettings (
   /** Whether it keeps playing while the app is in the background. */
   val playsInBackground: Boolean,
   /**
+   * Whether its sound can be tapped (`setSoundTap`). Without it nothing is
+   * put into the sound's way.
+   */
+  val tapsSound: Boolean,
+  /**
    * What the pitch is multiplied by above normal speed, where the platform's
    * player can; null for what the platform does.
    */
@@ -450,9 +455,10 @@ data class NativePlayerSettings (
       val effects = pigeonVar_list[8] as Boolean
       val hasPicture = pigeonVar_list[9] as Boolean
       val playsInBackground = pigeonVar_list[10] as Boolean
-      val pitchWhenFaster = pigeonVar_list[11] as Double?
-      val tone = pigeonVar_list[12] as NativeTone?
-      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, hasPicture, playsInBackground, pitchWhenFaster, tone)
+      val tapsSound = pigeonVar_list[11] as Boolean
+      val pitchWhenFaster = pigeonVar_list[12] as Double?
+      val tone = pigeonVar_list[13] as NativeTone?
+      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, hasPicture, playsInBackground, tapsSound, pitchWhenFaster, tone)
     }
   }
   fun toList(): List<Any?> {
@@ -468,6 +474,7 @@ data class NativePlayerSettings (
       effects,
       hasPicture,
       playsInBackground,
+      tapsSound,
       pitchWhenFaster,
       tone,
     )
@@ -480,7 +487,7 @@ data class NativePlayerSettings (
       return true
     }
     val other = other as NativePlayerSettings
-    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.hasPicture, other.hasPicture) && PlayerMessagesPigeonUtils.deepEquals(this.playsInBackground, other.playsInBackground) && PlayerMessagesPigeonUtils.deepEquals(this.pitchWhenFaster, other.pitchWhenFaster) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
+    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.hasPicture, other.hasPicture) && PlayerMessagesPigeonUtils.deepEquals(this.playsInBackground, other.playsInBackground) && PlayerMessagesPigeonUtils.deepEquals(this.tapsSound, other.tapsSound) && PlayerMessagesPigeonUtils.deepEquals(this.pitchWhenFaster, other.pitchWhenFaster) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
   }
 
   override fun hashCode(): Int {
@@ -496,12 +503,13 @@ data class NativePlayerSettings (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.effects)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.hasPicture)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.playsInBackground)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.tapsSound)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.pitchWhenFaster)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.tone)
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, hasPicture=$hasPicture, playsInBackground=$playsInBackground, pitchWhenFaster=$pitchWhenFaster, tone=$tone)"
+    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, hasPicture=$hasPicture, playsInBackground=$playsInBackground, tapsSound=$tapsSound, pitchWhenFaster=$pitchWhenFaster, tone=$tone)"
   }
 }
 
@@ -1142,6 +1150,12 @@ interface PlayerHostApi {
    */
   fun setOutputDevice(playerId: Long, deviceId: String?)
   /**
+   * Tells `onSound` of the last [samples] of [playerId]'s sound every
+   * [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+   * player made with `tapsSound`.
+   */
+  fun setSoundTap(playerId: Long, samples: Long, everyMs: Long)
+  /**
    * Changes what [playerId]'s effect chain draws from its next frame on; null
    * for untouched frames. It may come for every move of a slider. A player
    * made without `effects` ignores it. While paused the frame shown may stay.
@@ -1331,6 +1345,26 @@ interface PlayerHostApi {
             val deviceIdArg = args[1] as String?
             val wrapped: List<Any?> = try {
               api.setOutputDevice(playerIdArg, deviceIdArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.setSoundTap$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val playerIdArg = args[0] as Long
+            val samplesArg = args[1] as Long
+            val everyMsArg = args[2] as Long
+            val wrapped: List<Any?> = try {
+              api.setSoundTap(playerIdArg, samplesArg, everyMsArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)
@@ -1670,6 +1704,27 @@ class PlayerFlutterApi(private val binaryMessenger: BinaryMessenger, private val
     val channelName = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSnapshot$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(snapshotArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(PlayerMessagesPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  /**
+   * What [playerId] plays about now, before its volume: 16 bits a sample,
+   * little end first, all channels in one.
+   */
+  fun onSound(playerIdArg: Long, samplesArg: ByteArray, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSound$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(playerIdArg, samplesArg)) {
       if (it is List<*>) {
         if (it.size > 1) {
           callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))

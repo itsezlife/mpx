@@ -11,9 +11,9 @@ final class FakePlaybackVolumeKeys implements PlaybackVolumeKeys {
   bool get isHeard => _listeners.isNotEmpty;
 
   /// Presses a key once; whether a listener used the press.
-  bool press() => [..._listeners.reversed].any(
-    (listener) => _listeners.contains(listener) && listener(),
-  );
+  bool press() => [
+    ..._listeners.reversed,
+  ].any((listener) => _listeners.contains(listener) && listener());
 
   @override
   void addListener(PlaybackVolumeKeyListener listener) =>

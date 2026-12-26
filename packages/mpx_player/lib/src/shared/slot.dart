@@ -37,6 +37,10 @@ final class _Slot implements PlaybackSlot {
   ValueListenable<PlayerState?> get picture => _picture;
 
   @override
+  ValueListenable<PlaybackLevel?> get level => _level;
+  late final _SlotLevel _level = _SlotLevel(this);
+
+  @override
   Duration get position => _now?.position ?? Duration.zero;
 
   SharedPlayerPolicy get _policy => _player.policy;
@@ -348,6 +352,7 @@ final class _Slot implements PlaybackSlot {
   void _dispose() {
     _state.dispose();
     _picture.dispose();
+    _level.dispose();
     _shownQueue.dispose();
   }
 
@@ -365,6 +370,10 @@ final class _Slot implements PlaybackSlot {
           order: _order,
         );
     _picture.value = now?.picture;
+    if (next is! PlaybackSlotState$Playing ||
+        next.item.key != before.item?.key) {
+      _level.value = null;
+    }
     if (next == before) return;
     if (next is PlaybackSlotState$Playing) _player._refusal.value = null;
     _state.value = next;
@@ -384,6 +393,33 @@ final class _Slot implements PlaybackSlot {
     if (!identical(now, _now)) return;
     now.watch();
     unawaited(_fetchNext(now));
+  }
+}
+
+/// The level of a slot, read while somebody listens.
+final class _SlotLevel extends ValueNotifier<PlaybackLevel?> {
+  _SlotLevel(this._slot) : super(null);
+
+  final _Slot _slot;
+  bool _isRead = false;
+
+  @override
+  void addListener(VoidCallback listener) {
+    super.addListener(listener);
+    _follow();
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    super.removeListener(listener);
+    _follow();
+  }
+
+  void _follow() {
+    if (hasListeners == _isRead) return;
+    _isRead = hasListeners;
+    if (!_isRead) value = null;
+    _slot._now?.tapSound();
   }
 }
 
@@ -1057,6 +1093,32 @@ final class _Playback {
     _fadeIn = Duration.zero;
   }
 
+  PlaybackLevelRule? get _levelRule {
+    final rule = _player.policy.level;
+    return rule != null && rule.kinds.contains(item.kind) ? rule : null;
+  }
+
+  /// Reads the level of its sound, if somebody listens to it.
+  void tapSound() {
+    final rule = _levelRule;
+    final engine = _engine;
+    if (rule == null || engine is! SoundTapEngine) return;
+    engine.tapSound(
+      slot._level._isRead
+          ? PlayerSoundTap(
+              every: rule.every,
+              samples: rule.samples,
+              onSound: (sound) {
+                // One that fades out behind the next is not the slot's.
+                if (!identical(slot._now, this)) return;
+                if (slot._state.value is! PlaybackSlotState$Playing) return;
+                slot._level.value = rule.levelOf(sound);
+              },
+            )
+          : null,
+    );
+  }
+
   PlayerEngine _makeEngine() {
     final policy = _player.policy;
     final engine = _engine = backend.create(
@@ -1066,11 +1128,13 @@ final class _Playback {
         playsInBackground: policy.inBackground.contains(item.kind),
         pitchWhenFaster: policy.pitchWhenFaster,
         loudest: _loudest,
+        tapsSound: _levelRule != null,
       ),
     );
     if (!_wasHeard) _fadeIn = _fades.start;
     _speedSet = null;
     _wasOn = false;
+    tapSound();
     setSpeed();
     engine
       ..setVolume(_loudness)

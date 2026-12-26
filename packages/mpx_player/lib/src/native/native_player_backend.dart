@@ -485,6 +485,11 @@ final class _Receiver implements PlayerFlutterApi {
   }
 
   @override
+  void onSound(int playerId, Uint8List samples) {
+    if (!_backend._disposed) _backend._engines[playerId]?._heard(samples);
+  }
+
+  @override
   Future<NativeStreamPart> openStreamPart(
     int streamId,
     String url,
@@ -544,7 +549,7 @@ final class _NativePictureInPicture implements PictureInPicture {
 
 // --- Engine -----------------------------------------------------------------
 
-final class _NativePlayerEngine implements PlayerEngine {
+final class _NativePlayerEngine implements SoundTapEngine {
   _NativePlayerEngine(
     this._backend,
     this.key,
@@ -575,6 +580,7 @@ final class _NativePlayerEngine implements PlayerEngine {
   bool _looping = false;
   double _volume = 1;
   String? _outputDevice;
+  PlayerSoundTap? _tap;
   VideoTone? _tone;
 
   // What the platform last reported.
@@ -812,6 +818,7 @@ final class _NativePlayerEngine implements PlayerEngine {
         effects: hasEffects,
         hasPicture: use.hasPicture,
         playsInBackground: _playsInBackground,
+        tapsSound: use.tapsSound,
         pitchWhenFaster: use.pitchWhenFaster,
         tone: _sentTone,
       );
@@ -859,6 +866,7 @@ final class _NativePlayerEngine implements PlayerEngine {
     if (_outputDevice case final device?) {
       unawaited(send(host.setOutputDevice(id, device)));
     }
+    if (_tap != null) _sendTap(id);
     if (!identical(_tone, tone)) unawaited(send(host.setTone(id, _sentTone)));
     if (_playing != sent.playing) {
       unawaited(send(_playing ? host.play(id) : host.pause(id)));
@@ -1150,6 +1158,36 @@ final class _NativePlayerEngine implements PlayerEngine {
     if (id != null) {
       unawaited(_backend._send(_backend._host.setOutputDevice(id, device)));
     }
+  }
+
+  @override
+  void tapSound(PlayerSoundTap? tap) {
+    if (_disposed || !use.tapsSound) return;
+    _tap = tap;
+    if (_id case final id?) _sendTap(id);
+  }
+
+  void _sendTap(int id) => unawaited(
+    _backend._send(
+      _backend._host.setSoundTap(
+        id,
+        _tap?.samples ?? 0,
+        _tap?.every.inMilliseconds ?? 0,
+      ),
+    ),
+  );
+
+  void _heard(Uint8List samples) {
+    final tap = _tap;
+    // One told before a pause, or before the tap was closed, comes late.
+    if (_disposed || tap == null || !_playing) return;
+    final bytes = ByteData.sublistView(samples);
+    tap.onSound(
+      Float32List.fromList([
+        for (var at = 0; at + 1 < samples.length; at += 2)
+          bytes.getInt16(at, Endian.little) / 32768,
+      ]),
+    );
   }
 
   @override

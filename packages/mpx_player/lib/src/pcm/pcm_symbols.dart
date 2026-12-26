@@ -87,7 +87,7 @@ abstract final class PcmOutputNumber {
 typedef PcmPostNative = Int8 Function(Int64, Pointer<Dart_CObject>);
 
 /// `MPX_PCM_ABI_VERSION`: what these bindings are written for.
-const int pcmAbiVersion = 3;
+const int pcmAbiVersion = 4;
 
 /// `MPX_PCM_EVENT_*`.
 abstract final class PcmEventNumber {
@@ -138,6 +138,15 @@ external void pcmPlayerSeek(Pointer<PcmPlayerHandle> player, int position);
   symbol: 'mpx_pcm_player_speed',
 )
 external void pcmPlayerSpeed(Pointer<PcmPlayerHandle> player, double speed);
+
+@Native<Int32 Function(Pointer<PcmPlayerHandle>, Pointer<Float>, Int32)>(
+  symbol: 'mpx_pcm_player_recent',
+)
+external int pcmPlayerRecent(
+  Pointer<PcmPlayerHandle> player,
+  Pointer<Float> out,
+  int frames,
+);
 
 @Native<Void Function(Pointer<PcmPlayerHandle>, Float, Int32)>(
   symbol: 'mpx_pcm_player_volume',

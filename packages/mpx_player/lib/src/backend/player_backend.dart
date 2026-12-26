@@ -14,6 +14,7 @@ final class PlayerEngineUse {
     this.playsInBackground,
     this.pitchWhenFaster,
     this.loudest = 1,
+    this.tapsSound = false,
   }) : assert(loudest >= 1, 'An engine can always play a file as it is.');
 
   /// Sound alone, which goes on while the app is in the background.
@@ -38,23 +39,33 @@ final class PlayerEngineUse {
   /// over 1 plays at 1.
   final double loudest;
 
+  /// Whether its sound may be tapped ([SoundTapEngine]); where that takes a
+  /// part in the sound's way, one made without has none.
+  final bool tapsSound;
+
   @override
   bool operator ==(Object other) =>
       other is PlayerEngineUse &&
       other.hasPicture == hasPicture &&
       other.playsInBackground == playsInBackground &&
       other.pitchWhenFaster == pitchWhenFaster &&
-      other.loudest == loudest;
+      other.loudest == loudest &&
+      other.tapsSound == tapsSound;
 
   @override
-  int get hashCode =>
-      Object.hash(hasPicture, playsInBackground, pitchWhenFaster, loudest);
+  int get hashCode => Object.hash(
+    hasPicture,
+    playsInBackground,
+    pitchWhenFaster,
+    loudest,
+    tapsSound,
+  );
 
   @override
   String toString() =>
       'PlayerEngineUse(hasPicture: $hasPicture, '
       'playsInBackground: $playsInBackground, '
-      'pitchWhenFaster: $pitchWhenFaster, loudest: $loudest)';
+      'pitchWhenFaster: $pitchWhenFaster, loudest: $loudest, tapsSound: $tapsSound)';
 }
 
 /// Makes the engines of one platform: Media3 on Android, AVPlayer on Apple, a
@@ -194,4 +205,35 @@ abstract interface class PlayerEngine {
 
   /// Releases the decoder, the buffer and the texture. Idempotent.
   void dispose();
+}
+
+/// What is told of the sound an engine plays, while it plays.
+@immutable
+final class PlayerSoundTap {
+  /// Creates a tap.
+  const PlayerSoundTap({
+    required this.every,
+    required this.samples,
+    required this.onSound,
+  });
+
+  /// How often [onSound] is called, at most.
+  final Duration every;
+
+  /// How many samples it is given.
+  final int samples;
+
+  /// Hears the last [samples] there are, or fewer: -1 to 1, all channels in
+  /// one, as the file has them, whatever the volume.
+  final void Function(Float32List sound) onSound;
+}
+
+/// A [PlayerEngine] whose sound can be tapped: Media3's on Android and the PCM
+/// path's. AVPlayer and a browser give none. No permission is asked for it: it
+/// is read inside the player, not from the device's output.
+abstract interface class SoundTapEngine implements PlayerEngine {
+  /// Taps the sound with [tap] in place of the one before, or with null no
+  /// more. Nothing is told while the engine does not play, after its disposal,
+  /// or by one made without [PlayerEngineUse.tapsSound].
+  void tapSound(PlayerSoundTap? tap);
 }

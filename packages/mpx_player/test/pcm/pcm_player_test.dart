@@ -408,6 +408,48 @@ void main() {
     });
   });
 
+  group('P-51 the last that went out', () {
+    test('as the file has it, whatever the volume', () async {
+      final sound = Float32List.fromList([
+        for (var i = 0; i < _second; i++) (i % 1000) / 1000,
+      ]);
+      final player = open(sound)..play();
+      expect(player.recent(100), isEmpty);
+      player.setVolume(0);
+      await pull(player, 4800);
+      final recent = player.recent(1200);
+      expect(recent, hasLength(1200));
+      for (var i = 0; i < 1200; i++) {
+        expect(recent[i], closeTo(sound[3600 + i], .0001));
+      }
+    });
+
+    test('both channels in one', () async {
+      final sound = Float32List(_second * 2);
+      for (var i = 0; i < _second; i++) {
+        sound[i * 2] = .6;
+        sound[i * 2 + 1] = .2;
+      }
+      final player = open(sound, channels: 2)..play();
+      await pull(player, 960);
+      final recent = player.recent(10);
+      expect(recent, hasLength(10));
+      expect(recent, everyElement(closeTo(.4, .0001)));
+    });
+
+    test('fewer after a seek, none once it is paused', () async {
+      final player = open(Float32List(_second)..fillRange(0, _second, .5))
+        ..play();
+      await pull(player, 9600);
+      player.seek(100);
+      await _settle();
+      player.pull(480);
+      expect(player.recent(1200).length, inInclusiveRange(1, 480));
+      player.pause();
+      expect(player.recent(1200), isEmpty);
+    });
+  });
+
   group('a file still on its way', () {
     final sound = _voice(_second * 4);
     late NativeSoundFile file;
