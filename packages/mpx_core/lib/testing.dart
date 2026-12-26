@@ -55,6 +55,8 @@ export 'src/sound/testing/fake_sound_tabs.dart';
 export 'src/sound/testing/sound_arbiter_contract.dart';
 export 'src/sound/testing/sound_device_layer_contract.dart';
 export 'src/sound/testing/sound_hands_contract.dart';
+export 'src/sound/testing/sound_measurement.dart';
+export 'src/sound/testing/sound_probe.dart';
 export 'src/texture/testing/fake_frame_texture_host.dart';
 export 'src/texture/testing/fake_texture_frame_writer.dart';
 export 'src/texture/testing/frame_texture_host_contract.dart';
