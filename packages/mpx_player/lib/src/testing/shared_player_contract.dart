@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
@@ -141,15 +142,19 @@ abstract final class SharedPlayerContract {
     });
 
     test(
-      'speed and repeat are the slot\'s, for this item and the next',
+      'speed, repeat and order are the slot\'s, for this item and the next',
       () async {
         player.voice
           ..setSpeed(1.5)
-          ..setRepeat(PlaybackRepeat.all);
+          ..setRepeat(PlaybackRepeat.all)
+          ..setOrder(PlaybackOrder.reversed);
+        expect(voice().order, PlaybackOrder.reversed);
         await start(a);
         await start(b);
         expect(voice().speed, 1.5);
         expect(voice().repeat, PlaybackRepeat.all);
+        expect(voice().order, PlaybackOrder.reversed);
+        expect(music().order, PlaybackOrder.normal);
         expect(music().speed, 1);
         player.voice.scan(4);
         expect(voice().speed, 1.5);
@@ -170,6 +175,47 @@ abstract final class SharedPlayerContract {
       expect(voice().item, c);
       player.voice.previous();
       expect(voice().item, b);
+    });
+
+    test('a speed is rounded, and the last other than 1 known', () {
+      expect(player.voice.otherSpeed, player.policy.speeds.other);
+      player.voice.setSpeed(1.4999);
+      expect(voice().speed, 1.5);
+      player.voice.setSpeed(1);
+      expect(voice().speed, 1);
+      expect(player.voice.otherSpeed, 1.5);
+      expect(player.music.otherSpeed, player.policy.speeds.other);
+    });
+
+    test('shows the queue it plays from, and tells it where it is', () async {
+      expect(player.voice.queue.value, isNull);
+      final queue = _FollowedQueue([a, b, c]);
+      player.voice.setOrder(PlaybackOrder.reversed);
+      await start(a, queue: queue);
+      expect(player.voice.queue.value, queue);
+      player.voice.next();
+      await pumpEventQueue();
+      expect(queue.followed, [
+        (a, PlaybackOrder.reversed),
+        (b, PlaybackOrder.reversed),
+      ]);
+      player.voice.close();
+      expect(player.voice.queue.value, isNull);
+    });
+
+    test('waits at the end for what its queue still fetches', () async {
+      final queue = _FollowedQueue([a])..isAwaited = true;
+      await start(a, queue: queue);
+      subject.end(player.voice);
+      await pumpEventQueue();
+      expect(voice(), isA<PlaybackSlotState$Loading>());
+      expect(voice().item, a);
+      queue
+        ..isAwaited = false
+        ..items = [a, b];
+      await pumpEventQueue();
+      expect(voice().item, b);
+      expect(voice().isOn, isTrue);
     });
 
     test('is empty after its queue', () async {
@@ -280,4 +326,35 @@ abstract final class SharedPlayerContract {
       expect(voice(), isA<PlaybackSlotState$Empty>());
     });
   }
+}
+
+final class _FollowedQueue extends ChangeNotifier implements PlaybackQueue {
+  _FollowedQueue(List<PlaybackItem> items) : _list = PlaybackList(items);
+
+  final PlaybackList _list;
+  final List<(PlaybackItem, PlaybackOrder)> followed = [];
+  bool isAwaited = false;
+
+  set items(List<PlaybackItem> items) {
+    _list.items = items;
+    notifyListeners();
+  }
+
+  @override
+  bool contains(PlaybackItemKey key) => _list.contains(key);
+
+  @override
+  PlaybackItem? neighbour(PlaybackItemKey from, PlaybackMove move) =>
+      _list.neighbour(from, move);
+
+  @override
+  bool awaits(PlaybackItemKey from, PlaybackMove move) =>
+      isAwaited && move.step != PlaybackStep.previous;
+
+  @override
+  void follow(
+    PlaybackItem item, {
+    PlaybackOrder order = PlaybackOrder.normal,
+    PlaybackRepeat repeat = PlaybackRepeat.off,
+  }) => followed.add((item, order));
 }

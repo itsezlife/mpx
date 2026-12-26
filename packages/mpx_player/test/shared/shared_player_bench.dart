@@ -14,7 +14,9 @@ final class SharedPlayerBench {
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     SoundArbiter? arbiter,
     bool hasPictures = true,
-  }) {
+    Duration duration = length,
+    this.store,
+  }) : backend = FakePlayerBackend(duration: duration) {
     player = PolicySharedPlayer(
       backends: PlayerBackends(
         table: hasPictures
@@ -29,6 +31,10 @@ final class SharedPlayerBench {
       policy: policy,
       routes: routes,
       transfers: transfers,
+      listened: listened,
+      heard: heard,
+      store: store,
+      mayFetchAhead: (_) => mayFetchAhead,
       isInForeground: () => isInForeground,
     );
   }
@@ -40,6 +46,8 @@ final class SharedPlayerBench {
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     SoundArbiter Function()? arbiter,
     bool hasPictures = true,
+    Duration duration = length,
+    PlaybackStore? store,
   }) => fakeAsync((async) {
     final bench = SharedPlayerBench(
       async,
@@ -47,6 +55,8 @@ final class SharedPlayerBench {
       routes: routes,
       arbiter: arbiter?.call(),
       hasPictures: hasPictures,
+      duration: duration,
+      store: store,
     );
     body(bench);
     bench.player.dispose();
@@ -57,10 +67,19 @@ final class SharedPlayerBench {
 
   final FakeAsync async;
   final SharedPlayerPolicy policy;
-  final FakePlayerBackend backend = FakePlayerBackend();
+  final PlaybackStore? store;
+  final FakePlayerBackend backend;
   final FakeSoundArbiter sound = FakeSoundArbiter(pausesOthers: false);
   final FakeTrackedTransfers transfers = FakeTrackedTransfers();
+  final FakePlaybackListenedSink listened = FakePlaybackListenedSink();
+  final FakePlaybackHeardSink heard = FakePlaybackHeardSink();
   bool isInForeground = true;
+  bool mayFetchAhead = true;
+
+  /// The moments told, oldest first.
+  List<(String, PlaybackMoment)> get moments => [
+    for (final (item, moment) in listened.told) (item.key.id, moment),
+  ];
   late final PolicySharedPlayer player;
 
   static const Duration length = Duration(seconds: 60);
@@ -69,7 +88,15 @@ final class SharedPlayerBench {
     String id, {
     String owner = 'chat',
     bool needsWhole = false,
-  }) => _item(id, SoundKind.voiceMessage, 'audio/ogg', owner, needsWhole);
+    bool isListened = false,
+  }) => _item(
+    id,
+    SoundKind.voiceMessage,
+    'audio/ogg',
+    owner,
+    needsWhole,
+    isListened: isListened,
+  );
 
   static PlaybackItem roundItem(String id, {String owner = 'chat'}) =>
       _item(id, SoundKind.roundMessage, 'video/mp4', owner, false);
@@ -82,13 +109,15 @@ final class SharedPlayerBench {
     SoundKind kind,
     String mimeType,
     String owner,
-    bool needsWhole,
-  ) => PlaybackItem(
+    bool needsWhole, {
+    bool isListened = false,
+  }) => PlaybackItem(
     key: PlaybackItemKey(owner, id),
     kind: kind,
     media: MediaKey.remote(id),
     mimeType: mimeType,
     needsWhole: needsWhole,
+    isListened: isListened,
   );
 
   PlaybackSlotState get voice => player.voice.state.value;

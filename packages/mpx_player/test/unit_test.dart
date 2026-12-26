@@ -24,6 +24,12 @@ import 'frames/player_frame_reader_test.dart' as player_frame_reader_test;
 import 'native/native_frame_reader_test.dart' as native_frame_reader_test;
 import 'native/native_player_backend_test.dart' as native_player_backend_test;
 import 'native/platform_still_decoder_test.dart' as platform_still_decoder_test;
+import 'now_playing/now_playing_player_test.dart' as now_playing_player_test;
+import 'now_playing/now_playing_policy_test.dart' as now_playing_policy_test;
+import 'now_playing/now_playing_publisher_test.dart'
+    as now_playing_publisher_test;
+import 'now_playing/now_playing_surface_contract_test.dart'
+    as now_playing_surface_contract_test;
 import 'pcm/pcm_hook_test.dart' as pcm_hook_test;
 import 'pcm/pcm_output_test.dart' as pcm_output_test;
 import 'pcm/pcm_player_test.dart' as pcm_player_test;
@@ -35,9 +41,22 @@ import 'pool/player_pool_test.dart' as player_pool_test;
 import 'pool/pool_sound_test.dart' as pool_sound_test;
 import 'record/player_record_preview_engine_test.dart'
     as player_record_preview_engine_test;
+import 'shared/playback_heard_test.dart' as playback_heard_test;
+import 'shared/playback_listened_sink_test.dart' as playback_listened_sink_test;
+import 'shared/playback_queue_policy_test.dart' as playback_queue_policy_test;
+import 'shared/playback_queue_source_contract_test.dart'
+    as playback_queue_source_contract_test;
+import 'shared/playback_scan_test.dart' as playback_scan_test;
+import 'shared/playback_source_queue_test.dart' as playback_source_queue_test;
+import 'shared/playback_store_contract_test.dart'
+    as playback_store_contract_test;
 import 'shared/shared_player_arbiter_test.dart' as shared_player_arbiter_test;
 import 'shared/shared_player_contract_test.dart' as shared_player_contract_test;
+import 'shared/shared_player_heard_test.dart' as shared_player_heard_test;
+import 'shared/shared_player_listened_test.dart' as shared_player_listened_test;
+import 'shared/shared_player_memory_test.dart' as shared_player_memory_test;
 import 'shared/shared_player_policy_test.dart' as shared_player_policy_test;
+import 'shared/shared_player_queue_test.dart' as shared_player_queue_test;
 import 'shared/shared_player_table_test.dart' as shared_player_table_test;
 import 'web/web_player_backend_test.dart' as web_player_backend_test;
 import 'web_compile_test.dart' as web_compile_test;
@@ -64,6 +83,13 @@ void main() {
   group('native_frame_reader_test', native_frame_reader_test.main);
   group('native_player_backend_test', native_player_backend_test.main);
   group('platform_still_decoder_test', platform_still_decoder_test.main);
+  group('now_playing_player_test', now_playing_player_test.main);
+  group('now_playing_policy_test', now_playing_policy_test.main);
+  group('now_playing_publisher_test', now_playing_publisher_test.main);
+  group(
+    'now_playing_surface_contract_test',
+    now_playing_surface_contract_test.main,
+  );
   group('pcm_hook_test', pcm_hook_test.main);
   group('pcm_output_test', pcm_output_test.main);
   group('pcm_player_test', pcm_player_test.main);
@@ -77,6 +103,20 @@ void main() {
     'player_record_preview_engine_test',
     player_record_preview_engine_test.main,
   );
+  group('playback_heard_test', playback_heard_test.main);
+  group('shared_player_heard_test', shared_player_heard_test.main);
+  group('playback_listened_sink_test', playback_listened_sink_test.main);
+  group('shared_player_memory_test', shared_player_memory_test.main);
+  group('playback_store_contract_test', playback_store_contract_test.main);
+  group('playback_scan_test', playback_scan_test.main);
+  group('shared_player_queue_test', shared_player_queue_test.main);
+  group('shared_player_listened_test', shared_player_listened_test.main);
+  group('playback_queue_policy_test', playback_queue_policy_test.main);
+  group(
+    'playback_queue_source_contract_test',
+    playback_queue_source_contract_test.main,
+  );
+  group('playback_source_queue_test', playback_source_queue_test.main);
   group('shared_player_arbiter_test', shared_player_arbiter_test.main);
   group('shared_player_contract_test', shared_player_contract_test.main);
   group('shared_player_policy_test', shared_player_policy_test.main);

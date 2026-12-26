@@ -70,7 +70,47 @@ player.play(voice, queue: PlaybackList(voices));
 
 Tests of views use `FakeSharedPlayer`.
 
-In a browser the backend is `WebPlayerBackend`, one for the page:
+#### The system's media controls
+
+A `NowPlayingPublisher` shows the slot of `player.foremost` on a
+`NowPlayingSurface`, the system's controls of one platform. The package has no
+surface of its own yet.
+
+```dart
+final publisher = NowPlayingPublisher(
+  player: player,
+  surface: surface,
+  // Title, performer and cover; it notifies when the cover comes later.
+  detailsOf: (item) => library.detailsOf(item.key),
+  onOpen: (item) => router.show(item.key),
+);
+publisher.setLocked(locked: true); // when the app has a lock of its own
+```
+
+What is shown and offered is `NowPlayingPolicy.of(platform)`; replace a part with
+`copyWith`. A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+
+A `PlaybackList` plays the items it is given. A longer list comes from a
+`PlaybackQueueSource` the app implements over its data:
+
+```dart
+player.play(
+  voice,
+  queue: PlaybackSourceQueue(source, policy: PlaybackQueuePolicy.of(platform)),
+);
+```
+
+`slot.setOrder` and `slot.setRepeat` hold for the queues to come; the app sets
+them again at its next start.
+
+What the player remembers and reports goes through seams of the app, each
+optional: a `PlaybackStore` (speeds, and where long items were left), a
+`PlaybackListenedSink` (an item was played) and a `PlaybackHeardSink` (which
+parts of it were heard).
+
+#### In a browser
+
+The backend is `WebPlayerBackend`, one for the page:
 
 ```dart
 final page = WebPlayerBackend.inBrowser(sourcesOf: sourcesOf, codec: codec)!;

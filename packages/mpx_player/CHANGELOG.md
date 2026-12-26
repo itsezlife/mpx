@@ -2,10 +2,29 @@
 
 ## Unreleased
 
+- `NowPlayingPublisher` shows what a `SharedPlayer` plays in the system's media
+  controls and brings their commands back, by a `NowPlayingPolicy` preset per
+  platform. Titles and covers are the host's. No platform has a
+  `NowPlayingSurface` yet; `FakeNowPlayingSurface` and
+  `NowPlayingSurfaceContract` are for tests.
 - `SharedPlayer`: the one player of an app's voices, round videos and music, with a
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
   runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
   `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- `PlaybackSourceQueue`: a queue that takes its items from a `PlaybackQueueSource`
+  of the host, a page at a time, for as long as something plays. Order, shuffle,
+  repeat, "unlistened only" and how far it reaches are a `PlaybackQueuePolicy`
+  with a preset per platform.
+- A `PlaybackListenedSink` hears that an item was asked for, sounded and moved on.
+- The next item can be fetched ahead: `SharedPlayerPolicy.fetchesNext`.
+- `PlaybackScan`: "next" or "previous", held, runs through the item.
+- Speeds and places are remembered through a `PlaybackStore` of the host: a speed
+  per slot, which a song takes only from a certain length on, and where a long
+  item was left. The values are `SharedPlayerPolicy.speeds` and `positions`.
+- A `PlaybackHeardSink` gets the ranges heard of each play.
+- `PlaybackCoverResolver`: the seam for a cover from elsewhere.
+- **Breaking** for other implementers: `PlaybackQueue` has `awaits` and `follow`,
+  `PlaybackSlot` has `queue`, `setOrder` and `otherSpeed`.
 - The web plays: `WebPlayerBackend.inBrowser` has one `<audio>` element for voices
   and music and one `<video>` element for what has a picture. A file that needs
   request headers is fetched whole first; `WebPlayerBackend.decoded` plays
