@@ -19,15 +19,15 @@ void main() {
     });
   });
 
-  for (final asksOnLeave in [false, true]) {
-    group('FakeRecordSession, asks on leave: $asksOnLeave', () {
+  for (final onLeave in RecordLeave.values) {
+    group('FakeRecordSession, leaving: ${onLeave.name}', () {
       RecordSessionContract.run((host) {
         final session = FakeRecordSession(
           store: host.store,
           sender: host.sender,
           rules: host.rules,
           minimum: const Duration(milliseconds: 500),
-          asksOnLeave: asksOnLeave,
+          onLeave: onLeave,
         );
         return RecordSessionHarness(
           session: session,

@@ -51,6 +51,10 @@ enum RecordLeave {
 
   /// The recording would be lost: ask, then [RecordSession.cancel] or stay.
   asksToDiscard,
+
+  /// The recording would stop and be kept: ask, then leave without `mayAsk`,
+  /// or stay.
+  asksToPause,
 }
 
 /// The one recording of an app, without a widget: intents in, a phase out.
@@ -63,10 +67,18 @@ enum RecordLeave {
 ///
 /// - There is one recording at a time: [start] answers false while another
 ///   is under way, and changes nothing.
+/// - A recording that is sent or stopped while it still starts was too short:
+///   it is dropped, and the phase is idle at once.
 /// - An intent the phase does not take is ignored. While the phase is
 ///   finishing every intent is, so a take is handed over once.
-/// - A refusal is the phase refused, then idle in the same turn.
-/// - Pausing and going on append to one take; going on is always locked.
+/// - A refusal is the phase refused, then idle in the same turn. When going on
+///   is refused nothing is lost: refused is followed by what it was before.
+/// - Pausing and going on append to one take; going on is always locked, and
+///   at once. A pause or a stop while the microphone is still opening takes it
+///   back.
+/// - A stop is paused until its take is there; what is asked meanwhile holds.
+/// - A session may write the take of its preview to the store before the owner
+///   leaves. It is gone from there once the take is.
 /// - View once is off at each fresh [start] and kept from then on. It is
 ///   taken only where the phase offers it.
 /// - The take a sender or a store gets has the session's trim and view once.
@@ -126,8 +138,13 @@ abstract interface class RecordSession {
   Future<void> restore(Object ownerKey);
 
   /// [ownerKey] is about to leave the screen. By the platform's rule its
-  /// recording is kept as a take in the store, or the answer is to ask.
-  RecordLeave leave(Object ownerKey);
+  /// recording is kept as a take in the store, or the answer is to ask and
+  /// nothing changes.
+  ///
+  /// Without [mayAsk] the owner leaves whatever the answer, as when its screen
+  /// is gone already: the recording is kept, or thrown away where the platform
+  /// keeps none, and the answer is [RecordLeave.mayLeave].
+  RecordLeave leave(Object ownerKey, {bool mayAsk = true});
 
   /// Ends everything; a recording under way is thrown away. Idempotent.
   Future<void> dispose();

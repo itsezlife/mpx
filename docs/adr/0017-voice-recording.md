@@ -49,6 +49,12 @@ input class; both mobile clients upload a round video while it records.
   to send on the web. It holds the reference's thresholds (V-08, V-09), the
   second press guard and the tap hint. It is tested as a table without
   widgets; a host with its own control gets the same rules.
+- As built: a value (`RecordGesturePolicy`) with one pure function, state and
+  event in, state and intents out. It owns no timer: the state says when it
+  wants to hear of time. The web's preset is one click form for every width
+  and input class; a narrow window can have rules of its own. A release while
+  the session still starts is sent like any other, and the session drops it
+  as too short.
 - The session's guards (minimum length, busy while starting or finishing, a
   stop during a finishing send, permission answered mid-press) are rows of
   its own state × trigger × platform table.
@@ -88,9 +94,9 @@ the rest of the package does; it has no channel and no permission.
 | `RecordRules` | "May start", "may send" (yes, no, or stop and wait for a decision), "offers view once" |
 | `RecordCue` | What happened, with no sound's name |
 
-- **Refused is passed through.** The session goes on to idle in the same
-  turn, so a failed start ends in idle (B-93) and no build draws a refusal.
-  A control hears it as a listener or as a cue.
+- **Refused is passed through.** The session goes on in the same turn, to
+  idle after a start, so a failed start ends in idle (B-93) and no build draws
+  a refusal. A control hears it as a listener or as a cue.
 - **Paused and preview differ**: a paused recording is still open; a preview
   is a take that can be heard and cut. Both can be recorded on, locked.
 - **A sender gets a cut file.** The trim is a range only while the take is in
@@ -109,7 +115,7 @@ recorded picture of a round's preview has the same type.
 | Answer | From | Why |
 | --- | --- | --- |
 | A player bar shows the preview (V-16) | `RecordSession.skin` | A platform's rule; a control and a bar must agree |
-| Which hints there are and how often (V-55) | `RecordSession.skin` | A platform's rule. The host counts how often each was shown, and words them |
+| Which hints there are and how often (V-55) | `RecordSession.skin`, a preset per platform in `RecordSkinPolicies` | A platform's rule. The host counts how often each was shown, and words them |
 | View once is offered (V-17) | The host, through `RecordRules`; a skin reads it from the phase | It depends on whom the owner key stands for |
 
 ### One session, the host keeps the take
@@ -138,6 +144,67 @@ recorded picture of a round's preview has the same type.
 | Permission | The microphone has its own request, apart from the camera |
 | Claims | Its own claims with the arbiter (voice recording, round recording), beside the camera's claim |
 | Processing | The capture pipeline keeps a place for a processor; noise suppression is not built |
+
+### Built as: the voice recorder
+
+In `mpx_capture`, `src/voice`.
+
+| Part | Is |
+| --- | --- |
+| `PcmCaptureHand` | The microphone's access and its request, the device list, `open(input)` giving a feed of 48 kHz mono blocks. A device that is gone is replaced by the default one; a lost one ends the feed with `deviceLost` |
+| `VoiceRecorder` | Access, devices, `start` giving a `VoiceRecording`: `started`, `state`, `waveform`, `output`, and pause, resume, stop, cancel |
+| `CodecVoiceRecorder` | The one implementation, in Dart, over the hand, the codec seam and the arbiter |
+| `VoiceRecordPolicy` | Encoder (V-13), the delay before the microphone opens, the silent head and the fades (V-14), the level's scale; a preset per platform |
+| `PcmProcessor` | The slot between the microphone and the encoder. One that throws is dropped |
+
+- **A recording is there at once**, unlike the round recorder's, which comes
+  once frames flow: a press can end before the microphone opens, and the
+  recording under it has to be cancelled, or the next press is refused as
+  "microphone taken". It has its own output: a `CaptureJob`'s has the size of
+  a picture.
+- **The claim lives as long as the microphone is open.** A pause closes the
+  microphone and gives the claim up; a resume files it again and may be
+  refused, which leaves the recording paused. A verdict that takes the sound
+  is a pause with a reason; it is answered once the device is free.
+- **Which microphone (V-19)** is the sound policy's `inputOf`, not a second
+  rule here.
+- **Recording on after a take** writes a new file: the kept packets of the
+  old one, joined with the new ones at the end. The old file is left alone.
+- **The waveform** is computed from what is encoded. A finished file is not
+  read again for it; measured through the real codec, a few of the
+  100 peaks were one step off.
+- **Pages are one second** on every platform, as the codec package settled.
+
+### Built as: the record session
+
+`CaptureRecordSession` in `mpx_capture`, `src/record`, with every platform
+answer in one value, `RecordSessionPolicy`. What building it settled, in the
+contract:
+
+- **Leaving has two forms.** `leave(owner)` may answer "ask to discard" or "ask
+  to pause" (iOS) and then changes nothing. `leave(owner, mayAsk: false)` is
+  for a screen that is gone already: the take is kept, or thrown away where the
+  platform keeps none.
+- **A refused resume loses nothing**: refused is followed by the pause or the
+  preview it came from, not by idle.
+- **A stop while it starts is a take that was too short** (B-62): idle at once.
+- **A stop is paused until the file is finished**, so send, cancel and resume
+  asked in between are taken, not lost.
+- **Resuming is locked at once**; a pause before the microphone is open takes
+  it back.
+
+And in the implementation:
+
+- Where takes are kept, the store has the take from the moment there is a
+  preview, not only on leaving: an app killed in the background loses nothing.
+- What goes on from a take is never too short, and if it breaks down that take
+  is still there.
+- The app's lifecycle comes in through `PlaybackLifecycleSource`. The sound of
+  a raised start is a hook of the host's that the recorder waits for once it
+  has the sound; the cue `raised` follows it, when recording begins.
+- The longest take on a desktop: held is sent, locked ends into the preview.
+- A trimmed take is cut into a new file by `VoiceRecorder.cut`, packets copied.
+- A round video is refused (`failed`) until its recorder is bound.
 
 ### Preview
 

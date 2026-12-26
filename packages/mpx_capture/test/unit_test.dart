@@ -30,6 +30,9 @@ import 'prepare/fake_preparation_codec_contract_test.dart'
 import 'prepare/media_preparer_test.dart' as media_preparer_test;
 import 'prepare/preparation_policy_test.dart' as preparation_policy_test;
 import 'preset/compression_preset_test.dart' as compression_preset_test;
+import 'record/capture_record_session_test.dart' as capture_record_session_test;
+import 'record/capture_record_session_voice_test.dart'
+    as capture_record_session_voice_test;
 import 'round/fake_round_video_recorder_contract_test.dart'
     as fake_round_video_recorder_contract_test;
 import 'round/round_video_preview_test.dart' as round_video_preview_test;
@@ -44,6 +47,11 @@ import 'transcode/transcode_plan_encoder_test.dart'
     as transcode_plan_encoder_test;
 import 'transcode/transcode_plan_test.dart' as transcode_plan_test;
 import 'transcode/transcoder_release_test.dart' as transcoder_release_test;
+import 'voice/codec_voice_recorder_test.dart' as codec_voice_recorder_test;
+import 'voice/fake_pcm_capture_hand_contract_test.dart'
+    as fake_pcm_capture_hand_contract_test;
+import 'voice/fake_voice_recorder_contract_test.dart'
+    as fake_voice_recorder_contract_test;
 
 void main() {
   group('capture_cache_test', capture_cache_test.main);
@@ -78,6 +86,11 @@ void main() {
     fake_preparation_codec_contract_test.main,
   );
   group('media_preparer_test', media_preparer_test.main);
+  group('capture_record_session_test', capture_record_session_test.main);
+  group(
+    'capture_record_session_voice_test',
+    capture_record_session_voice_test.main,
+  );
   group(
     'fake_round_video_recorder_contract_test',
     fake_round_video_recorder_contract_test.main,
@@ -91,4 +104,13 @@ void main() {
   group('transcode_plan_encoder_test', transcode_plan_encoder_test.main);
   group('transcode_plan_test', transcode_plan_test.main);
   group('transcoder_release_test', transcoder_release_test.main);
+  group('codec_voice_recorder_test', codec_voice_recorder_test.main);
+  group(
+    'fake_pcm_capture_hand_contract_test',
+    fake_pcm_capture_hand_contract_test.main,
+  );
+  group(
+    'fake_voice_recorder_contract_test',
+    fake_voice_recorder_contract_test.main,
+  );
 }

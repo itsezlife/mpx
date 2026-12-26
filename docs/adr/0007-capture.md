@@ -269,8 +269,8 @@ Nothing is built. The V-nn values are those of the audio map's feature table
 (chat_scroll_view `.scratch/audio/table.md`).
 
 - **Voice recorder.** A seam beside the round recorder with its shape:
-  permission, start with a config, a recording with pause, resume and stop,
-  a job. Under it a platform gives a PCM capture hand (48 kHz mono blocks,
+  permission, start, a recording with pause, resume, stop and cancel (built
+  with an output of its own in place of a job, ADR 0017). Under it a platform gives a PCM capture hand (48 kHz mono blocks,
   the device list and choice, device lost); the codec behind the core's
   seam encodes Ogg/Opus in 20 ms frames (ADR 0017).
 - **Microphone.** Its own permission request, apart from the camera, and
