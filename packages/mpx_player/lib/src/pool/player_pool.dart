@@ -729,6 +729,7 @@ final class _Player {
       ..setVolume(_engineVolume)
       ..prepare(startAt: _resumeAt);
     _engine = engine;
+    _isRefused = false;
     if (wish.playing) {
       _playWaits = !_mayPlay;
       if (!_playWaits) engine.play();
@@ -772,8 +773,14 @@ final class _Player {
     }
     if (next.phase == PlayerPhase.ready) _busyRetried = false;
     state.value = next;
+    final isNewRefusal = next.isRefused && !_isRefused;
+    _isRefused = next.isRefused;
+    if (isNewRefusal) _claim?.answer(SoundAnswer.refused);
     pool._soundChanged(this);
   }
+
+  // Whether the engine's last play was refused, and the claim told so.
+  bool _isRefused = false;
 
   // Whether this player already started again after its decoder was busy:
   // once, until it is ready.

@@ -16,7 +16,8 @@ import com.google.common.util.concurrent.ListenableFuture
  * session on its ExoPlayer inside a foreground media service, with the
  * system's media notification.
  *
- * Opt-in on two sides. Dart passes `backgroundAudio: true`, and the host
+ * Opt-in on two sides. Dart makes the player for the background
+ * (`backgroundAudio: true`, or its `PlayerEngineUse`), and the host
  * declares the service in its own manifest (the plugin's manifest does not,
  * so apps without background audio get no foreground-service permission):
  *
@@ -82,18 +83,12 @@ class MpxPlaybackService : MediaSessionService() {
 }
 
 /**
- * Connects the sound owner's player to [MpxPlaybackService] while background
- * audio is on and the host declared the service; Media3 moves the service
+ * Connects a player that goes on in the background to [MpxPlaybackService]
+ * while it sounds, when the host declared the service; Media3 moves the service
  * into the foreground while the session's player plays and out when it stops.
  */
 @UnstableApi
 internal class MpxBackgroundAudio(private val context: Context) {
-    var enabled = false
-        set(value) {
-            field = value
-            if (!value) disconnect()
-        }
-
     private var controller: ListenableFuture<MediaController>? = null
     private var player: Player? = null
 
@@ -105,10 +100,12 @@ internal class MpxBackgroundAudio(private val context: Context) {
         }
     }
 
-    /** [audible] is the player with sound now, or null. */
+    /**
+     * [audible] is the player with sound now that goes on in the background, or
+     * null.
+     */
     fun update(audible: Player?) {
-        if (!enabled || !declared) return
-        if (audible == null || audible === player) return
+        if (audible == null || audible === player || !declared) return
         player = audible
         MpxPlaybackService.show(audible)
         if (controller == null) {
@@ -126,7 +123,8 @@ internal class MpxBackgroundAudio(private val context: Context) {
         disconnect()
     }
 
-    private fun disconnect() {
+    /** Lets the service go. */
+    fun disconnect() {
         player?.let { MpxPlaybackService.forget(it) }
         player = null
         controller?.let { MediaController.releaseFuture(it) }

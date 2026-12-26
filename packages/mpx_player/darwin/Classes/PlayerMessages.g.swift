@@ -387,6 +387,14 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
   /// first frame and until it is disposed. Without one nothing of it may be
   /// set up: such a player costs what it did before chains.
   var effects: Bool
+  /// Whether it shows a picture. Without one no texture is made and no size,
+  /// frame or texture is ever reported; a video track is left undecoded.
+  var hasPicture: Bool
+  /// Whether it keeps playing while the app is in the background.
+  var playsInBackground: Bool
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  var pitchWhenFaster: Double? = nil
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].
   var tone: NativeTone? = nil
@@ -403,7 +411,10 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     let preparedBufferMs = pigeonVar_list[6] as! Int64
     let preparedBufferBytes = pigeonVar_list[7] as! Int64
     let effects = pigeonVar_list[8] as! Bool
-    let tone: NativeTone? = nilOrValue(pigeonVar_list[9])
+    let hasPicture = pigeonVar_list[9] as! Bool
+    let playsInBackground = pigeonVar_list[10] as! Bool
+    let pitchWhenFaster: Double? = nilOrValue(pigeonVar_list[11])
+    let tone: NativeTone? = nilOrValue(pigeonVar_list[12])
 
     return NativePlayerSettings(
       startAtUs: startAtUs,
@@ -415,6 +426,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       preparedBufferMs: preparedBufferMs,
       preparedBufferBytes: preparedBufferBytes,
       effects: effects,
+      hasPicture: hasPicture,
+      playsInBackground: playsInBackground,
+      pitchWhenFaster: pitchWhenFaster,
       tone: tone
     )
   }
@@ -429,6 +443,9 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
       preparedBufferMs,
       preparedBufferBytes,
       effects,
+      hasPicture,
+      playsInBackground,
+      pitchWhenFaster,
       tone,
     ]
   }
@@ -436,7 +453,7 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.startAtUs, rhs.startAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.playing, rhs.playing) && PlayerMessagesPigeonInternal.deepEquals(lhs.speed, rhs.speed) && PlayerMessagesPigeonInternal.deepEquals(lhs.looping, rhs.looping) && PlayerMessagesPigeonInternal.deepEquals(lhs.volume, rhs.volume) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferMs, rhs.preparedBufferMs) && PlayerMessagesPigeonInternal.deepEquals(lhs.preparedBufferBytes, rhs.preparedBufferBytes) && PlayerMessagesPigeonInternal.deepEquals(lhs.effects, rhs.effects) && PlayerMessagesPigeonInternal.deepEquals(lhs.hasPicture, rhs.hasPicture) && PlayerMessagesPigeonInternal.deepEquals(lhs.playsInBackground, rhs.playsInBackground) && PlayerMessagesPigeonInternal.deepEquals(lhs.pitchWhenFaster, rhs.pitchWhenFaster) && PlayerMessagesPigeonInternal.deepEquals(lhs.tone, rhs.tone)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -450,11 +467,14 @@ struct NativePlayerSettings: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: preparedBufferMs, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: preparedBufferBytes, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: effects, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: hasPicture, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: playsInBackground, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: pitchWhenFaster, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: tone, hasher: &hasher)
   }
 
   public var description: String {
-    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), tone: \(String(describing: tone)))"
+    return "NativePlayerSettings(startAtUs: \(String(describing: startAtUs)), seekId: \(String(describing: seekId)), playing: \(String(describing: playing)), speed: \(String(describing: speed)), looping: \(String(describing: looping)), volume: \(String(describing: volume)), preparedBufferMs: \(String(describing: preparedBufferMs)), preparedBufferBytes: \(String(describing: preparedBufferBytes)), effects: \(String(describing: effects)), hasPicture: \(String(describing: hasPicture)), playsInBackground: \(String(describing: playsInBackground)), pitchWhenFaster: \(String(describing: pitchWhenFaster)), tone: \(String(describing: tone)))"
   }
 }
 
@@ -1052,7 +1072,13 @@ protocol PlayerHostApi {
   func seekTo(playerId: Int64, positionUs: Int64, seekId: Int64) throws
   func setSpeed(playerId: Int64, speed: Double) throws
   func setLooping(playerId: Int64, looping: Bool) throws
-  func setVolume(playerId: Int64, volume: Double) throws
+  /// Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+  /// clock; 0 for at once. A later call takes over from the level reached.
+  func setVolume(playerId: Int64, volume: Double, overMs: Int64) throws
+  /// Sends the sound to the output device [deviceId], by the system's id for
+  /// it; null, or one that is not there, for the system's own choice. macOS
+  /// alone: elsewhere the route is the app's.
+  func setOutputDevice(playerId: Int64, deviceId: String?) throws
   /// Changes what [playerId]'s effect chain draws from its next frame on; null
   /// for untouched frames. It may come for every move of a slider. A player
   /// made without `effects` ignores it. While paused the frame shown may stay.
@@ -1064,9 +1090,12 @@ protocol PlayerHostApi {
   /// layer; Android: the activity).
   func startPictureInPicture(playerId: Int64) throws
   func stopPictureInPicture() throws
-  /// Whether the sound owner keeps playing while the app is in the
-  /// background.
-  func setBackgroundAudio(enabled: Bool) throws
+  /// Makes known to the sound arbiter's native side a player that lives in
+  /// native code of its own, and returns its output's id (`MpxSoundOutputs`).
+  /// [pause] and [release] are the addresses of `void (*)(void*)`, called with
+  /// [player]; neither is called once `removeSoundOutput` answered. Apple alone.
+  func addSoundOutput(pause: Int64, release: Int64, player: Int64) throws -> Int64
+  func removeSoundOutput(output: Int64) throws
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -1186,14 +1215,17 @@ class PlayerHostApiSetup {
     } else {
       setLoopingChannel.setMessageHandler(nil)
     }
+    /// Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+    /// clock; 0 for at once. A later call takes over from the level reached.
     let setVolumeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.setVolume\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       setVolumeChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let playerIdArg = args[0] as! Int64
         let volumeArg = args[1] as! Double
+        let overMsArg = args[2] as! Int64
         do {
-          try api.setVolume(playerId: playerIdArg, volume: volumeArg)
+          try api.setVolume(playerId: playerIdArg, volume: volumeArg, overMs: overMsArg)
           reply(wrapResult(nil))
         } catch {
           reply(wrapError(error))
@@ -1201,6 +1233,25 @@ class PlayerHostApiSetup {
       }
     } else {
       setVolumeChannel.setMessageHandler(nil)
+    }
+    /// Sends the sound to the output device [deviceId], by the system's id for
+    /// it; null, or one that is not there, for the system's own choice. macOS
+    /// alone: elsewhere the route is the app's.
+    let setOutputDeviceChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.setOutputDevice\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setOutputDeviceChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let deviceIdArg: String? = nilOrValue(args[1])
+        do {
+          try api.setOutputDevice(playerId: playerIdArg, deviceId: deviceIdArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setOutputDeviceChannel.setMessageHandler(nil)
     }
     /// Changes what [playerId]'s effect chain draws from its next frame on; null
     /// for untouched frames. It may come for every move of a slider. A player
@@ -1292,22 +1343,41 @@ class PlayerHostApiSetup {
     } else {
       stopPictureInPictureChannel.setMessageHandler(nil)
     }
-    /// Whether the sound owner keeps playing while the app is in the
-    /// background.
-    let setBackgroundAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.setBackgroundAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    /// Makes known to the sound arbiter's native side a player that lives in
+    /// native code of its own, and returns its output's id (`MpxSoundOutputs`).
+    /// [pause] and [release] are the addresses of `void (*)(void*)`, called with
+    /// [player]; neither is called once `removeSoundOutput` answered. Apple alone.
+    let addSoundOutputChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.addSoundOutput\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
-      setBackgroundAudioChannel.setMessageHandler { message, reply in
+      addSoundOutputChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let enabledArg = args[0] as! Bool
+        let pauseArg = args[0] as! Int64
+        let releaseArg = args[1] as! Int64
+        let playerArg = args[2] as! Int64
         do {
-          try api.setBackgroundAudio(enabled: enabledArg)
+          let result = try api.addSoundOutput(pause: pauseArg, release: releaseArg, player: playerArg)
+          reply(wrapResult(result))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      addSoundOutputChannel.setMessageHandler(nil)
+    }
+    let removeSoundOutputChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.removeSoundOutput\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      removeSoundOutputChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let outputArg = args[0] as! Int64
+        do {
+          try api.removeSoundOutput(output: outputArg)
           reply(wrapResult(nil))
         } catch {
           reply(wrapError(error))
         }
       }
     } else {
-      setBackgroundAudioChannel.setMessageHandler(nil)
+      removeSoundOutputChannel.setMessageHandler(nil)
     }
   }
 }

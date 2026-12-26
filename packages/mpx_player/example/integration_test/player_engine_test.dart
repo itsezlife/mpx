@@ -7,9 +7,12 @@ import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 import 'package:mpx_player_example/local_media.dart';
 
+import 'extra_output_device.dart';
+
 /// The PlayerEngine contract on the platform's own player, reading the clip
 /// through the bytes cache's native reader from a loopback origin. The clip is
-/// heard; with `--dart-define=MUTED=true` it plays too low to hear.
+/// heard; with `--dart-define=MUTED=true` it plays too low to hear,
+/// but for an instant in the test of a volume reached over a time.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -25,14 +28,21 @@ void main() {
   tearDownAll(() => media.close());
 
   group('NativePlayerBackend', () {
-    PlayerEngineContract.run(
-      () => PlayerEngineHarness(
-        backend: backend,
-        playable: LocalMedia.clip,
-        unplayable: LocalMedia.garbage,
-        settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      ),
+    PlayerEngineHarness harness([
+      PlayerEngineUse use = const PlayerEngineUse(),
+    ]) => PlayerEngineHarness(
+      backend: backend,
+      playable: LocalMedia.clip,
+      unplayable: LocalMedia.garbage,
+      use: use,
+      settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
+
+    PlayerEngineContract.run(harness);
+
+    group('for sound alone', () {
+      PlayerEngineContract.core(() => harness(PlayerEngineUse.sound));
+    });
 
     PictureInPictureContract.run(() => media.backend.pictureInPicture);
 
@@ -60,6 +70,30 @@ void main() {
       await until(engine, () => engine.position > const Duration(seconds: 1));
       return engine;
     }
+
+    testWidgets(
+      'plays on when the device it was sent to is taken away',
+      (_) async {
+        final device = ExtraOutputDevice.add();
+        // The system tells of a new device a little later.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final engine = await ready();
+        engine
+          ..setOutput(const SoundOutput.device(ExtraOutputDevice.uid))
+          ..play();
+        await until(engine, () => engine.position > const Duration(seconds: 1));
+
+        device.remove();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final at = engine.position;
+        await until(
+          engine,
+          () => engine.position > at + const Duration(seconds: 1),
+        );
+        expect(engine.state.value.phase, PlayerPhase.ready);
+      },
+      skip: !Platform.isMacOS,
+    );
 
     testWidgets('plays: the playhead moves and frames arrive', (_) async {
       final engine = await ready();
@@ -184,8 +218,13 @@ final class _Muted implements PlayerBackend {
   final PlayerBackend _backend;
 
   @override
-  PlayerEngine create(MediaKey key, {bool withEffects = false}) =>
-      _backend.create(key, withEffects: withEffects)..setVolume(0.001);
+  PlayerEngine create(
+    MediaKey key, {
+    bool withEffects = false,
+    PlayerEngineUse use = const PlayerEngineUse(),
+  }) =>
+      _backend.create(key, withEffects: withEffects, use: use)
+        ..setVolume(0.001);
 
   @override
   AdjustSupport get effects => _backend.effects;

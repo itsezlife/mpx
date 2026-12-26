@@ -51,7 +51,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         stills = null
         reset()
         frames = null
-        background.enabled = false
+        background.disconnect()
     }
 
     // --- Activity ----------------------------------------------------------
@@ -91,13 +91,15 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     id = id,
                     source = source,
                     settings = settings,
-                    producer = textures.createSurfaceProducer(),
+                    producer = if (settings.hasPicture) textures.createSurfaceProducer() else null,
                     chain = chain,
                     renderers = MpxRenderersFactory(context, chain),
                     parts = parts,
                     report = { snapshot ->
                         flutter.onSnapshot(snapshot) {}
-                        background.update(players.values.firstOrNull { it.isAudible }?.player)
+                        background.update(
+                            players.values.firstOrNull { it.isAudible && it.playsInBackground }?.player,
+                        )
                     },
                     failedCodecOf = device::failedCodecOf,
                 )
@@ -125,9 +127,12 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         players[playerId]?.setLooping(looping)
     }
 
-    override fun setVolume(playerId: Long, volume: Double) {
-        players[playerId]?.setVolume(volume)
+    override fun setVolume(playerId: Long, volume: Double, overMs: Long) {
+        players[playerId]?.setVolume(volume, overMs)
     }
+
+    // Android routes the app's sound as a whole.
+    override fun setOutputDevice(playerId: Long, deviceId: String?) = Unit
 
     override fun setTone(playerId: Long, tone: NativeTone?) {
         players[playerId]?.setTone(tone?.toVideoTone())
@@ -149,7 +154,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
 
     override fun probe(): NativeDeviceProbe = device.probe()
 
-    // --- Picture in picture and background audio ----------------------------
+    // --- Picture in picture --------------------------------------------------
 
     override fun isPictureInPictureSupported(): Boolean = pictureInPicture.isSupported
 
@@ -160,8 +165,10 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
 
     override fun stopPictureInPicture() = pictureInPicture.stop()
 
-    override fun setBackgroundAudio(enabled: Boolean) {
-        background.enabled = enabled
-        if (enabled) background.update(players.values.firstOrNull { it.isAudible }?.player)
-    }
+    // --- Outputs of other players -------------------------------------------
+
+    override fun addSoundOutput(pause: Long, release: Long, player: Long): Long =
+        throw UnsupportedOperationException("every player here is ExoPlayer")
+
+    override fun removeSoundOutput(output: Long) = Unit
 }

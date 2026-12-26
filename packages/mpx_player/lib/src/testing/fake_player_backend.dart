@@ -48,6 +48,9 @@ final class FakePlayerBackend implements PlayerBackend {
   /// How long every engine's media lasts.
   final Duration duration;
 
+  /// Whether the platform refuses the next play; used up by it.
+  bool refusesNextPlay = false;
+
   /// Keys whose engines fail to prepare.
   final Set<MediaKey> unplayable;
 
@@ -94,11 +97,17 @@ final class FakePlayerBackend implements PlayerBackend {
   }
 
   @override
-  FakePlayerEngine create(MediaKey key, {bool withEffects = false}) {
+  FakePlayerEngine create(
+    MediaKey key, {
+    bool withEffects = false,
+    PlayerEngineUse use = const PlayerEngineUse(),
+  }) {
     final engine = FakePlayerEngine._(
       this,
       key,
-      hasEffects: withEffects && effects != AdjustSupport.none,
+      use: use,
+      hasEffects:
+          withEffects && use.hasPicture && effects != AdjustSupport.none,
     );
     _created.add(engine);
     return engine;
@@ -143,12 +152,28 @@ final class FakePlayerFrameReader implements PlayerFrameReader {
 
 /// An engine of [FakePlayerBackend].
 final class FakePlayerEngine implements PlayerEngine {
-  FakePlayerEngine._(this._backend, this.key, {required this.hasEffects});
+  FakePlayerEngine._(
+    this._backend,
+    this.key, {
+    required this.use,
+    required this.hasEffects,
+  });
 
   final FakePlayerBackend _backend;
 
   /// The media this engine plays.
   final MediaKey key;
+
+  /// What it was made for.
+  final PlayerEngineUse use;
+
+  /// Where its sound was sent last.
+  SoundOutput get output => _output;
+  SoundOutput _output = const SoundOutput.system();
+
+  /// Over which time the volume was last asked for.
+  Duration get volumeOver => _volumeOver;
+  Duration _volumeOver = Duration.zero;
 
   /// Whether it was created with an effect chain.
   final bool hasEffects;
@@ -221,11 +246,11 @@ final class FakePlayerEngine implements PlayerEngine {
     _emit(
       _state.value.copyWith(
         phase: PlayerPhase.ready,
-        textureId: _backend._nextTexture++,
-        videoSize: _backend.videoSize,
+        textureId: use.hasPicture ? _backend._nextTexture++ : null,
+        videoSize: use.hasPicture ? _backend.videoSize : null,
         duration: _backend.duration,
         buffered: [PlayerTimeRange(_position, _clamp(_position + _ahead))],
-        firstFrameRendered: _backend.autoFirstFrame,
+        firstFrameRendered: use.hasPicture && _backend.autoFirstFrame,
       ),
     );
     _land();
@@ -233,7 +258,7 @@ final class FakePlayerEngine implements PlayerEngine {
 
   /// Shows the first frame in the texture of a ready engine.
   void renderFirstFrame() {
-    if (_disposed || !_state.value.holdsEngine) return;
+    if (_disposed || !use.hasPicture || !_state.value.holdsEngine) return;
     _emit(_state.value.copyWith(firstFrameRendered: true));
     _land();
   }
@@ -308,13 +333,21 @@ final class FakePlayerEngine implements PlayerEngine {
   void play() {
     if (_disposed) return;
     _isPausedAhead = false;
-    final current = _state.value;
+    final isRefused = _backend.refusesNextPlay;
+    _backend.refusesNextPlay = false;
+    if (isRefused) scheduleMicrotask(_refuse);
+    final current = _state.value.copyWith(isRefused: false);
     if (current.phase == PlayerPhase.ended) {
       _position = Duration.zero;
       _emit(current.copyWith(phase: PlayerPhase.ready, playing: true));
       return;
     }
     _emit(current.copyWith(playing: true));
+  }
+
+  void _refuse() {
+    if (_disposed || !_state.value.playing) return;
+    _emit(_state.value.copyWith(playing: false, isRefused: true));
   }
 
   @override
@@ -353,9 +386,15 @@ final class FakePlayerEngine implements PlayerEngine {
   }
 
   @override
-  void setVolume(double volume) {
+  void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_disposed) return;
+    _volumeOver = over;
     _emit(_state.value.copyWith(volume: volume.clamp(0, 1)));
+  }
+
+  @override
+  void setOutput(SoundOutput output) {
+    if (!_disposed) _output = output;
   }
 
   @override

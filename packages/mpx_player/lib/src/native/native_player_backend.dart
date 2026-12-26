@@ -75,8 +75,9 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// `PlayerPool` sees to it, or [arbiter] for a pool without one.
 ///
 /// Also brings the platform's picture in picture ([pictureInPicture]) and the
-/// hardware probe ([device]). Without [backgroundAudio] every player pauses when the
-/// app goes to the background, unless it is in picture in picture.
+/// hardware probe ([device]). Without [backgroundAudio] a player pauses when the
+/// app goes to the background, unless it is in picture in picture or its
+/// `PlayerEngineUse` says otherwise.
 ///
 /// A player that has not played yet (a prepared neighbour in a viewer or a
 /// pager) buffers only [preparedBuffer] ahead, enough for its first frame
@@ -163,7 +164,6 @@ final class NativePlayerBackend implements PlayerBackend {
     // A hot restart leaves the previous isolate's players running natively;
     // they go before anything new is created.
     _ready = _send(host.reset()).then((_) async {
-      await _send(host.setBackgroundAudio(backgroundAudio));
       _pictureInPicture._supported =
           await _call(host.isPictureInPictureSupported) ?? false;
     });
@@ -260,12 +260,18 @@ final class NativePlayerBackend implements PlayerBackend {
   };
 
   @override
-  PlayerEngine create(MediaKey key, {bool withEffects = false}) {
+  PlayerEngine create(
+    MediaKey key, {
+    bool withEffects = false,
+    PlayerEngineUse use = const PlayerEngineUse(),
+  }) {
     final engine = _NativePlayerEngine(
       this,
       key,
       'e${_nextTraceId++}',
-      hasEffects: withEffects && effects != AdjustSupport.none,
+      use: use,
+      hasEffects:
+          withEffects && use.hasPicture && effects != AdjustSupport.none,
     );
     PlayerTrace.mark('engine', engine._trace, PlayerTrace.keyId(key));
     return engine;
@@ -413,13 +419,13 @@ final class NativePlayerBackend implements PlayerBackend {
     if (stream != null) unawaited(_send(stream.closePart(partId)));
   }
 
-  // Pauses every player when the app leaves the screen, unless the host
-  // keeps sound in the background or a player went into picture in
-  // picture (which hides the app on the way).
+  // Pauses every player that does not go on in the background when the app
+  // leaves the screen, unless one went into picture in picture (which hides
+  // the app on the way).
   void _onHide() {
-    if (_backgroundAudio || _pictureInPicture.active.value != null) return;
+    if (_pictureInPicture.active.value != null) return;
     for (final engine in _engines.values.toList()) {
-      if (engine._playing) engine.pause();
+      if (engine._playing && !engine._playsInBackground) engine.pause();
     }
   }
 
@@ -522,11 +528,13 @@ final class _NativePlayerEngine implements PlayerEngine {
     this._backend,
     this.key,
     this._trace, {
+    required this.use,
     required this.hasEffects,
   });
 
   final NativePlayerBackend _backend;
   final MediaKey key;
+  final PlayerEngineUse use;
   // Whether its platform player is created with an effect chain.
   final bool hasEffects;
   // The engine's id in the timeline marks (PlayerTrace).
@@ -545,6 +553,7 @@ final class _NativePlayerEngine implements PlayerEngine {
   double _speed = 1;
   bool _looping = false;
   double _volume = 1;
+  String? _outputDevice;
   VideoTone? _tone;
 
   // What the platform last reported.
@@ -587,6 +596,9 @@ final class _NativePlayerEngine implements PlayerEngine {
   Duration? _seekTarget;
   Duration? _held;
   int _seekId = 0;
+
+  bool get _playsInBackground =>
+      use.playsInBackground ?? _backend._backgroundAudio;
 
   @override
   ValueListenable<PlayerState> get state => _state;
@@ -777,6 +789,9 @@ final class _NativePlayerEngine implements PlayerEngine {
         preparedBufferMs: backend.preparedBuffer.ahead.inMilliseconds,
         preparedBufferBytes: backend.preparedBuffer.bytes,
         effects: hasEffects,
+        hasPicture: use.hasPicture,
+        playsInBackground: _playsInBackground,
+        pitchWhenFaster: use.pitchWhenFaster,
         tone: _sentTone,
       );
       PlayerTrace.mark('create-sent', _trace);
@@ -817,7 +832,12 @@ final class _NativePlayerEngine implements PlayerEngine {
     if (_looping != sent.looping) {
       unawaited(send(host.setLooping(id, _looping)));
     }
-    if (_volume != sent.volume) unawaited(send(host.setVolume(id, _volume)));
+    if (_volume != sent.volume) {
+      unawaited(send(host.setVolume(id, _volume, 0)));
+    }
+    if (_outputDevice case final device?) {
+      unawaited(send(host.setOutputDevice(id, device)));
+    }
     if (!identical(_tone, tone)) unawaited(send(host.setTone(id, _sentTone)));
     if (_playing != sent.playing) {
       unawaited(send(_playing ? host.play(id) : host.pause(id)));
@@ -1077,13 +1097,32 @@ final class _NativePlayerEngine implements PlayerEngine {
   }
 
   @override
-  void setVolume(double volume) {
+  void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_disposed) return;
     _volume = volume.clamp(0, 1).toDouble();
     _emit();
     final id = _id;
     if (id != null) {
-      unawaited(_backend._send(_backend._host.setVolume(id, _volume)));
+      unawaited(
+        _backend._send(
+          _backend._host.setVolume(id, _volume, over.inMilliseconds),
+        ),
+      );
+    }
+  }
+
+  @override
+  void setOutput(SoundOutput output) {
+    if (_disposed) return;
+    final device = switch (output) {
+      SoundOutput$Device(:final id) => id,
+      _ => null,
+    };
+    if (device == _outputDevice) return;
+    _outputDevice = device;
+    final id = _id;
+    if (id != null) {
+      unawaited(_backend._send(_backend._host.setOutputDevice(id, device)));
     }
   }
 

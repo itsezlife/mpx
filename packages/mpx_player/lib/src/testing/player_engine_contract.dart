@@ -16,6 +16,8 @@ final class PlayerEngineHarness {
     required this.playable,
     required this.unplayable,
     required this.settle,
+    this.use = const PlayerEngineUse(),
+    this.refusePlay,
     this.attempts = 200,
   });
 
@@ -28,6 +30,13 @@ final class PlayerEngineHarness {
   /// Media that cannot play.
   final MediaKey unplayable;
 
+  /// What the engines are made for. The picture part makes its own for a
+  /// picture.
+  final PlayerEngineUse use;
+
+  /// Makes the platform refuse the next play, or null where none ever does.
+  final void Function()? refusePlay;
+
   /// Lets the engine's pending work run.
   final Future<void> Function() settle;
 
@@ -38,59 +47,32 @@ final class PlayerEngineHarness {
   static const Duration minimumDuration = Duration(seconds: 10);
 }
 
-/// The contract every [PlayerEngine] meets; see its documentation.
+/// The contract a [PlayerEngine] meets; see its documentation. Every engine
+/// passes the [core]; one that shows a picture passes the [picture] part too.
 abstract final class PlayerEngineContract {
-  /// Runs it as a test group. [create] builds a fresh harness for each test.
+  /// Runs both parts, each as a test group. [create] builds a fresh harness
+  /// for each test.
   static void run(PlayerEngineHarness Function() create) {
+    core(create);
+    picture(create);
+  }
+
+  /// Runs what holds for every engine, with a picture and without.
+  static void core(PlayerEngineHarness Function() create) {
     group('PlayerEngine contract', () {
-      late PlayerEngineHarness harness;
-      final engines = <PlayerEngine>[];
+      final rig = _Rig(create);
 
-      setUp(() => harness = create());
-      tearDown(() {
-        for (final engine in engines) {
-          engine.dispose();
-        }
-        engines.clear();
-      });
-
-      PlayerEngine engineFor(MediaKey key) {
-        final engine = harness.backend.create(key);
-        engines.add(engine);
-        return engine;
-      }
-
-      Future<void> until(
-        PlayerEngine engine,
-        bool Function(PlayerState state) done,
-      ) async {
-        for (var i = 0; i < harness.attempts; i++) {
-          if (done(engine.state.value)) return;
-          await harness.settle();
-        }
-        fail('Engine never reached the state; last: ${engine.state.value}');
-      }
-
-      Future<PlayerEngine> prepared({Duration startAt = Duration.zero}) async {
-        final engine = engineFor(harness.playable)..prepare(startAt: startAt);
-        await until(engine, (state) => state.phase == PlayerPhase.ready);
-        return engine;
-      }
-
-      test('starts idle, holding no texture', () {
-        final engine = engineFor(harness.playable);
+      test('starts idle', () {
+        final engine = rig.engineFor(rig.harness.playable);
 
         expect(engine.state.value.phase, PlayerPhase.idle);
-        expect(engine.state.value.textureId, isNull);
         expect(engine.position, Duration.zero);
       });
 
-      test('prepares to ready with a texture, a size and a duration', () async {
-        final engine = await prepared();
+      test('prepares to ready with a duration', () async {
+        final engine = await rig.prepared();
         final state = engine.state.value;
 
-        expect(state.textureId, isNotNull);
-        expect(state.videoSize, isNotNull);
         expect(
           state.duration,
           greaterThanOrEqualTo(PlayerEngineHarness.minimumDuration),
@@ -98,54 +80,69 @@ abstract final class PlayerEngineContract {
         expect(state.playing, isFalse);
       });
 
+      test('made for sound alone it has no texture and no size', () async {
+        final engine = await rig.prepared(
+          use: const PlayerEngineUse(hasPicture: false),
+        );
+        engine.play();
+        await rig.until(engine, (state) => state.playing);
+        await rig.harness.settle();
+
+        final state = engine.state.value;
+        expect(state.textureId, isNull);
+        expect(state.videoSize, isNull);
+        expect(state.firstFrameRendered, isFalse);
+        expect(state.phase, isNot(PlayerPhase.failed));
+      });
+
       test('its sound has an output of its own once it is ready', () async {
-        final engine = await prepared();
-        final other = await prepared();
+        final engine = await rig.prepared();
+        final other = await rig.prepared();
         expect(engine.soundOutput, isNotNull);
         expect(other.soundOutput, isNotNull);
         expect(other.soundOutput, isNot(engine.soundOutput));
       });
 
       test('passes through preparing', () {
-        final engine = engineFor(harness.playable)..prepare();
+        final engine = rig.engineFor(rig.harness.playable)..prepare();
 
         expect(engine.state.value.phase, PlayerPhase.preparing);
       });
 
       test('starts where it is asked to', () async {
-        final engine = await prepared(startAt: const Duration(seconds: 3));
+        final engine = await rig.prepared(startAt: const Duration(seconds: 3));
 
         expect(engine.position, const Duration(seconds: 3));
       });
 
       test('play and pause set and clear the wish to play', () async {
-        final engine = await prepared();
+        final engine = await rig.prepared();
 
         engine.play();
-        await until(engine, (state) => state.playing);
+        await rig.until(engine, (state) => state.playing);
         engine.pause();
-        await until(engine, (state) => !state.playing);
+        await rig.until(engine, (state) => !state.playing);
       });
 
       test('seeks, clamped to the media', () async {
-        final engine = await prepared();
+        final engine = await rig.prepared();
 
         engine.seekTo(const Duration(seconds: 4));
-        await harness.settle();
+        await rig.harness.settle();
         expect(engine.position, const Duration(seconds: 4));
 
         engine.seekTo(const Duration(days: 1));
-        await harness.settle();
+        await rig.harness.settle();
         expect(engine.position, engine.state.value.duration);
       });
 
       test('of quick seeks the last counts, and none comes after it', () async {
-        final engine = await prepared();
+        final engine = await rig.prepared();
         for (var tenth = 1; tenth <= 40; tenth++) {
           engine.seekTo(Duration(milliseconds: tenth * 100));
         }
         for (var i = 0; i < 5; i++) {
-          await harness.settle();
+          await rig.harness.settle();
           expect(engine.position, const Duration(seconds: 4));
         }
 
@@ -153,7 +150,7 @@ abstract final class PlayerEngineContract {
           ..seekTo(const Duration(seconds: 1))
           ..seekTo(const Duration(seconds: 2))
           ..play();
-        await until(engine, (state) => state.playing);
+        await rig.until(engine, (state) => state.playing);
         expect(
           engine.position,
           greaterThanOrEqualTo(const Duration(seconds: 2)),
@@ -161,66 +158,79 @@ abstract final class PlayerEngineContract {
       });
 
       test('a seek while preparing applies once ready', () async {
-        final engine = engineFor(harness.playable)
+        final engine = rig.engineFor(rig.harness.playable)
           ..prepare()
           ..seekTo(const Duration(seconds: 2));
-        await until(engine, (state) => state.phase == PlayerPhase.ready);
+        await rig.until(engine, (state) => state.phase == PlayerPhase.ready);
 
         expect(engine.position, const Duration(seconds: 2));
       });
 
       test('reports speed, looping and volume', () async {
-        final engine = await prepared();
+        final engine = await rig.prepared();
 
         engine
           ..setSpeed(1.5)
           ..setLooping(looping: true)
           ..setVolume(0.25);
-        await until(
+        await rig.until(
           engine,
           (state) =>
               state.speed == 1.5 && state.looping && state.volume == 0.25,
         );
       });
 
-      test('media that cannot play fails with an error', () async {
-        final engine = engineFor(harness.unplayable)..prepare();
-        await until(engine, (state) => state.phase == PlayerPhase.failed);
+      test('a volume reached over a time is told at once', () async {
+        final engine = await rig.prepared();
+        engine
+          ..play()
+          ..setVolume(0.05, over: const Duration(milliseconds: 100));
 
-        expect(engine.state.value.error, isNotNull);
-        expect(engine.state.value.textureId, isNull);
+        expect(engine.state.value.volume, 0.05);
+        engine.setVolume(1);
+        expect(engine.state.value.volume, 1);
       });
 
-      test(
-        'takes colour changes at any time, with a chain and without',
-        () async {
-          final adjust = AdjustPart(values: const {AdjustTool.exposure: 0.5});
-          for (final withEffects in [false, true]) {
-            final engine = harness.backend.create(
-              harness.playable,
-              withEffects: withEffects,
-            );
-            engines.add(engine);
-            engine
-              ..setAdjust(adjust)
-              ..prepare();
-            await until(engine, (state) => state.phase == PlayerPhase.ready);
-            engine
-              ..play()
-              ..setAdjust(null)
-              ..setAdjust(adjust)
-              ..seekTo(const Duration(seconds: 2));
-            await until(engine, (state) => state.firstFrameRendered);
-            expect(engine.state.value.phase, isNot(PlayerPhase.failed));
-            engine
-              ..dispose()
-              ..setAdjust(null);
-          }
-        },
-      );
+      test('plays on whatever output it is sent to', () async {
+        final engine = rig.engineFor(rig.harness.playable)
+          ..setOutput(const SoundOutput.device('gone'))
+          ..prepare();
+        await rig.until(engine, (state) => state.phase == PlayerPhase.ready);
+        engine
+          ..play()
+          ..setOutput(const SoundOutput.system())
+          ..setOutput(const SoundOutput.device('gone'));
+        await rig.until(engine, (state) => state.playing);
+        await rig.harness.settle();
+
+        expect(engine.state.value.phase, isNot(PlayerPhase.failed));
+      });
+
+      test('a play the platform refuses is told, and the next one is a new '
+          'try', () async {
+        final refusePlay = rig.harness.refusePlay;
+        if (refusePlay == null) return;
+        final engine = await rig.prepared();
+        refusePlay();
+        engine.play();
+        await rig.until(engine, (state) => state.isRefused);
+        expect(engine.state.value.playing, isFalse);
+        expect(engine.state.value.phase, PlayerPhase.ready);
+
+        engine.play();
+        await rig.until(engine, (state) => state.playing);
+        expect(engine.state.value.isRefused, isFalse);
+      });
+
+      test('media that cannot play fails with an error', () async {
+        final engine = rig.engineFor(rig.harness.unplayable)..prepare();
+        await rig.until(engine, (state) => state.phase == PlayerPhase.failed);
+
+        expect(engine.state.value.error, isNotNull);
+      });
 
       test('is silent after dispose, and dispose is idempotent', () async {
-        final engine = await prepared();
+        final engine = await rig.prepared();
         var heard = 0;
         engine.state.addListener(() => heard++);
 
@@ -229,10 +239,114 @@ abstract final class PlayerEngineContract {
           ..dispose()
           ..play()
           ..seekTo(const Duration(seconds: 1));
-        await harness.settle();
+        await rig.harness.settle();
 
         expect(heard, 0);
       });
     });
+  }
+
+  /// Runs what holds for an engine with a picture.
+  static void picture(PlayerEngineHarness Function() create) {
+    group('PlayerEngine picture contract', () {
+      final rig = _Rig(create, use: const PlayerEngineUse());
+
+      test('holds no texture before it is prepared', () {
+        final engine = rig.engineFor(rig.harness.playable);
+
+        expect(engine.state.value.textureId, isNull);
+      });
+
+      test('has a texture and a size once it is ready', () async {
+        final engine = await rig.prepared();
+        final state = engine.state.value;
+
+        expect(state.textureId, isNotNull);
+        expect(state.videoSize, isNotNull);
+      });
+
+      test('has no texture once it failed', () async {
+        final engine = rig.engineFor(rig.harness.unplayable)..prepare();
+        await rig.until(engine, (state) => state.phase == PlayerPhase.failed);
+
+        expect(engine.state.value.textureId, isNull);
+      });
+
+      test(
+        'takes colour changes at any time, with a chain and without',
+        () async {
+          final adjust = AdjustPart(values: const {AdjustTool.exposure: 0.5});
+          for (final withEffects in [false, true]) {
+            final engine = rig.harness.backend.create(
+              rig.harness.playable,
+              withEffects: withEffects,
+            );
+            rig.engines.add(engine);
+            engine
+              ..setAdjust(adjust)
+              ..prepare();
+            await rig.until(
+              engine,
+              (state) => state.phase == PlayerPhase.ready,
+            );
+            engine
+              ..play()
+              ..setAdjust(null)
+              ..setAdjust(adjust)
+              ..seekTo(const Duration(seconds: 2));
+            await rig.until(engine, (state) => state.firstFrameRendered);
+            expect(engine.state.value.phase, isNot(PlayerPhase.failed));
+            engine
+              ..dispose()
+              ..setAdjust(null);
+          }
+        },
+      );
+    });
+  }
+}
+
+/// A harness per test and the engines made of it.
+final class _Rig {
+  _Rig(PlayerEngineHarness Function() create, {PlayerEngineUse? use})
+    : _use = use {
+    setUp(() => harness = create());
+    tearDown(() {
+      for (final engine in engines) {
+        engine.dispose();
+      }
+      engines.clear();
+    });
+  }
+
+  final PlayerEngineUse? _use;
+  late PlayerEngineHarness harness;
+  final List<PlayerEngine> engines = [];
+
+  PlayerEngine engineFor(MediaKey key, {PlayerEngineUse? use}) {
+    final engine = harness.backend.create(key, use: use ?? _use ?? harness.use);
+    engines.add(engine);
+    return engine;
+  }
+
+  Future<void> until(
+    PlayerEngine engine,
+    bool Function(PlayerState state) done,
+  ) async {
+    for (var i = 0; i < harness.attempts; i++) {
+      if (done(engine.state.value)) return;
+      await harness.settle();
+    }
+    fail('Engine never reached the state; last: ${engine.state.value}');
+  }
+
+  Future<PlayerEngine> prepared({
+    Duration startAt = Duration.zero,
+    PlayerEngineUse? use,
+  }) async {
+    final engine = engineFor(harness.playable, use: use)
+      ..prepare(startAt: startAt);
+    await until(engine, (state) => state.phase == PlayerPhase.ready);
+    return engine;
   }
 }

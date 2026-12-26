@@ -188,4 +188,10 @@ enum SoundAnswer {
   /// verdict came, or its user paused it. It is not made to sound again by
   /// itself.
   silent,
+
+  /// The holder may go on, and the platform does not let its player sound (a
+  /// browser that waits for a touch). The claim is over: its verdict becomes
+  /// [SoundVerdict.refused] with [SoundRefusal.activationFailed], and whoever
+  /// it displaced has the sound back.
+  refused,
 }

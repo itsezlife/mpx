@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- `SharedPlayer`: the one player of an app's voices, round videos and music, with a
+  voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
+  runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
+  `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- `PlayerPicture` shows the picture of a player state without a lease.
+- `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.
+- An engine can be made for sound alone: `PlayerBackend.create(use:
+  PlayerEngineUse.sound)`. It has no texture and no size, and goes on in the
+  background; any engine can be told whether it does.
+- `PlayerEngine.setVolume(over:)` goes to a volume evenly over a time, made by the
+  platform. `PlayerRecordPreviewEngine` fades with it.
+- `PlayerEngine.setOutput` sends the sound to a device on macOS. When the device
+  goes away it plays on in the default one.
+- `PlayerState.isRefused`: the platform refused the last play.
+- `PlayerEngineTable` and `PlayerBackends` pick what plays an item by its kind and
+  MIME type, with a preset per platform.
+- iOS and macOS: sources with an audio MIME type are no longer skipped. Which
+  files play is not tried yet.
+- **Breaking** for other backends: `PlayerEngineContract` is in two parts, `core`
+  and `picture`; `run` is both. `PlayerBackend.create`, `PlayerEngine.setVolume` and
+  `PlayerEngine.setOutput` changed as above.
 - `PlayerRecordPreviewEngine` plays the take of a record session's preview, with
   a player of its own beside the pool.
 - **Breaking**: the pool's players sound as a `SoundArbiter` says, given with

@@ -22,13 +22,16 @@ void main() {
       );
     });
 
-    test('refuses the unknown kind', () {
+    test('refuses a kind without a picture', () {
       final registry = DecoderRegistry();
 
-      expect(
-        () => registry.register(MediaKind.unknown, FakeDecoder()),
-        throwsArgumentError,
-      );
+      for (final kind in [MediaKind.unknown, MediaKind.audio]) {
+        expect(
+          () => registry.register(kind, FakeDecoder()),
+          throwsArgumentError,
+          reason: kind.name,
+        );
+      }
     });
   });
 }

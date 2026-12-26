@@ -10,8 +10,6 @@ import 'package:mpx_player/src/player/player_state.dart';
 /// Every take gets an engine of its own beside the `PlayerPool`: it is in no
 /// queue, takes no place of the pool's budget and asks for no audio focus,
 /// since the session files its sound with the `SoundArbiter`.
-///
-/// A volume is set at once, whatever the way asked for.
 final class PlayerRecordPreviewEngine implements RecordPreviewEngine {
   /// Creates an engine over [backend], which plays the file of a take under
   /// [keyOf] it: a `PlayerSource.local` of its path. While it plays the
@@ -127,7 +125,7 @@ final class _Track implements RecordPreviewTrack {
 
   @override
   void setVolume(double volume, {Duration fade = Duration.zero}) {
-    if (!_isClosed) _engine.setVolume(volume);
+    if (!_isClosed) _engine.setVolume(volume, over: fade);
   }
 
   @override

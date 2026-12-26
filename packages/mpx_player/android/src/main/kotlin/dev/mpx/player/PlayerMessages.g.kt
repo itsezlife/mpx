@@ -419,6 +419,18 @@ data class NativePlayerSettings (
    */
   val effects: Boolean,
   /**
+   * Whether it shows a picture. Without one no texture is made and no size,
+   * frame or texture is ever reported; a video track is left undecoded.
+   */
+  val hasPicture: Boolean,
+  /** Whether it keeps playing while the app is in the background. */
+  val playsInBackground: Boolean,
+  /**
+   * What the pitch is multiplied by above normal speed, where the platform's
+   * player can; null for what the platform does.
+   */
+  val pitchWhenFaster: Double? = null,
+  /**
    * What the chain draws from the first frame on; null for untouched frames,
    * and always null without [effects].
    */
@@ -436,8 +448,11 @@ data class NativePlayerSettings (
       val preparedBufferMs = pigeonVar_list[6] as Long
       val preparedBufferBytes = pigeonVar_list[7] as Long
       val effects = pigeonVar_list[8] as Boolean
-      val tone = pigeonVar_list[9] as NativeTone?
-      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, tone)
+      val hasPicture = pigeonVar_list[9] as Boolean
+      val playsInBackground = pigeonVar_list[10] as Boolean
+      val pitchWhenFaster = pigeonVar_list[11] as Double?
+      val tone = pigeonVar_list[12] as NativeTone?
+      return NativePlayerSettings(startAtUs, seekId, playing, speed, looping, volume, preparedBufferMs, preparedBufferBytes, effects, hasPicture, playsInBackground, pitchWhenFaster, tone)
     }
   }
   fun toList(): List<Any?> {
@@ -451,6 +466,9 @@ data class NativePlayerSettings (
       preparedBufferMs,
       preparedBufferBytes,
       effects,
+      hasPicture,
+      playsInBackground,
+      pitchWhenFaster,
       tone,
     )
   }
@@ -462,7 +480,7 @@ data class NativePlayerSettings (
       return true
     }
     val other = other as NativePlayerSettings
-    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
+    return PlayerMessagesPigeonUtils.deepEquals(this.startAtUs, other.startAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.playing, other.playing) && PlayerMessagesPigeonUtils.deepEquals(this.speed, other.speed) && PlayerMessagesPigeonUtils.deepEquals(this.looping, other.looping) && PlayerMessagesPigeonUtils.deepEquals(this.volume, other.volume) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferMs, other.preparedBufferMs) && PlayerMessagesPigeonUtils.deepEquals(this.preparedBufferBytes, other.preparedBufferBytes) && PlayerMessagesPigeonUtils.deepEquals(this.effects, other.effects) && PlayerMessagesPigeonUtils.deepEquals(this.hasPicture, other.hasPicture) && PlayerMessagesPigeonUtils.deepEquals(this.playsInBackground, other.playsInBackground) && PlayerMessagesPigeonUtils.deepEquals(this.pitchWhenFaster, other.pitchWhenFaster) && PlayerMessagesPigeonUtils.deepEquals(this.tone, other.tone)
   }
 
   override fun hashCode(): Int {
@@ -476,11 +494,14 @@ data class NativePlayerSettings (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.preparedBufferMs)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.preparedBufferBytes)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.effects)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.hasPicture)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.playsInBackground)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.pitchWhenFaster)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.tone)
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, tone=$tone)"
+    return "NativePlayerSettings(startAtUs=$startAtUs, seekId=$seekId, playing=$playing, speed=$speed, looping=$looping, volume=$volume, preparedBufferMs=$preparedBufferMs, preparedBufferBytes=$preparedBufferBytes, effects=$effects, hasPicture=$hasPicture, playsInBackground=$playsInBackground, pitchWhenFaster=$pitchWhenFaster, tone=$tone)"
   }
 }
 
@@ -1109,7 +1130,17 @@ interface PlayerHostApi {
   fun seekTo(playerId: Long, positionUs: Long, seekId: Long)
   fun setSpeed(playerId: Long, speed: Double)
   fun setLooping(playerId: Long, looping: Boolean)
-  fun setVolume(playerId: Long, volume: Double)
+  /**
+   * Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+   * clock; 0 for at once. A later call takes over from the level reached.
+   */
+  fun setVolume(playerId: Long, volume: Double, overMs: Long)
+  /**
+   * Sends the sound to the output device [deviceId], by the system's id for
+   * it; null, or one that is not there, for the system's own choice. macOS
+   * alone: elsewhere the route is the app's.
+   */
+  fun setOutputDevice(playerId: Long, deviceId: String?)
   /**
    * Changes what [playerId]'s effect chain draws from its next frame on; null
    * for untouched frames. It may come for every move of a slider. A player
@@ -1126,10 +1157,13 @@ interface PlayerHostApi {
   fun startPictureInPicture(playerId: Long)
   fun stopPictureInPicture()
   /**
-   * Whether the sound owner keeps playing while the app is in the
-   * background.
+   * Makes known to the sound arbiter's native side a player that lives in
+   * native code of its own, and returns its output's id (`MpxSoundOutputs`).
+   * [pause] and [release] are the addresses of `void (*)(void*)`, called with
+   * [player]; neither is called once `removeSoundOutput` answered. Apple alone.
    */
-  fun setBackgroundAudio(enabled: Boolean)
+  fun addSoundOutput(pause: Long, release: Long, player: Long): Long
+  fun removeSoundOutput(output: Long)
 
   companion object {
     /** The codec used by PlayerHostApi. */
@@ -1275,8 +1309,28 @@ interface PlayerHostApi {
             val args = message as List<Any?>
             val playerIdArg = args[0] as Long
             val volumeArg = args[1] as Double
+            val overMsArg = args[2] as Long
             val wrapped: List<Any?> = try {
-              api.setVolume(playerIdArg, volumeArg)
+              api.setVolume(playerIdArg, volumeArg, overMsArg)
+              listOf(null)
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.setOutputDevice$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val playerIdArg = args[0] as Long
+            val deviceIdArg = args[1] as String?
+            val wrapped: List<Any?> = try {
+              api.setOutputDevice(playerIdArg, deviceIdArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)
@@ -1389,13 +1443,32 @@ interface PlayerHostApi {
         }
       }
       run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.setBackgroundAudio$separatedMessageChannelSuffix", codec)
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.addSoundOutput$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val enabledArg = args[0] as Boolean
+            val pauseArg = args[0] as Long
+            val releaseArg = args[1] as Long
+            val playerArg = args[2] as Long
             val wrapped: List<Any?> = try {
-              api.setBackgroundAudio(enabledArg)
+              listOf(api.addSoundOutput(pauseArg, releaseArg, playerArg))
+            } catch (exception: Throwable) {
+              PlayerMessagesPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.removeSoundOutput$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val outputArg = args[0] as Long
+            val wrapped: List<Any?> = try {
+              api.removeSoundOutput(outputArg)
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)

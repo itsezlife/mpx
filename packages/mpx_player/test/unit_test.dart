@@ -6,11 +6,13 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'apple/volume_checks_test.dart' as volume_checks_test;
 import 'audio/audio_owner_test.dart' as audio_owner_test;
 import 'audio/no_platform_sound_test.dart' as no_platform_sound_test;
 import 'audio/video_sound_test.dart' as video_sound_test;
 import 'backend/fake_player_engine_contract_test.dart'
     as fake_player_engine_contract_test;
+import 'backend/player_engine_table_test.dart' as player_engine_table_test;
 import 'budget/player_device_test.dart' as player_device_test;
 import 'feed/feed_controller_test.dart' as feed_controller_test;
 import 'feed/feed_list_policy_test.dart' as feed_list_policy_test;
@@ -25,6 +27,7 @@ import 'native/platform_still_decoder_test.dart' as platform_still_decoder_test;
 import 'pcm/pcm_hook_test.dart' as pcm_hook_test;
 import 'pcm/pcm_output_test.dart' as pcm_output_test;
 import 'pcm/pcm_player_test.dart' as pcm_player_test;
+import 'pcm/pcm_sound_output_test.dart' as pcm_sound_output_test;
 import 'pool/effect_chain_test.dart' as effect_chain_test;
 import 'pool/handoff_test.dart' as handoff_test;
 import 'pool/picture_in_picture_test.dart' as picture_in_picture_test;
@@ -32,9 +35,14 @@ import 'pool/player_pool_test.dart' as player_pool_test;
 import 'pool/pool_sound_test.dart' as pool_sound_test;
 import 'record/player_record_preview_engine_test.dart'
     as player_record_preview_engine_test;
+import 'shared/shared_player_arbiter_test.dart' as shared_player_arbiter_test;
+import 'shared/shared_player_contract_test.dart' as shared_player_contract_test;
+import 'shared/shared_player_policy_test.dart' as shared_player_policy_test;
+import 'shared/shared_player_table_test.dart' as shared_player_table_test;
 import 'widget/player_view_test.dart' as player_view_test;
 
 void main() {
+  group('volume_checks_test', volume_checks_test.main);
   group('audio_owner_test', audio_owner_test.main);
   group('no_platform_sound_test', no_platform_sound_test.main);
   group('video_sound_test', video_sound_test.main);
@@ -42,6 +50,7 @@ void main() {
     'fake_player_engine_contract_test',
     fake_player_engine_contract_test.main,
   );
+  group('player_engine_table_test', player_engine_table_test.main);
   group('player_device_test', player_device_test.main);
   group('feed_controller_test', feed_controller_test.main);
   group('feed_list_policy_test', feed_list_policy_test.main);
@@ -56,6 +65,7 @@ void main() {
   group('pcm_hook_test', pcm_hook_test.main);
   group('pcm_output_test', pcm_output_test.main);
   group('pcm_player_test', pcm_player_test.main);
+  group('pcm_sound_output_test', pcm_sound_output_test.main);
   group('effect_chain_test', effect_chain_test.main);
   group('handoff_test', handoff_test.main);
   group('picture_in_picture_test', picture_in_picture_test.main);
@@ -65,5 +75,9 @@ void main() {
     'player_record_preview_engine_test',
     player_record_preview_engine_test.main,
   );
+  group('shared_player_arbiter_test', shared_player_arbiter_test.main);
+  group('shared_player_contract_test', shared_player_contract_test.main);
+  group('shared_player_policy_test', shared_player_policy_test.main);
+  group('shared_player_table_test', shared_player_table_test.main);
   group('player_view_test', player_view_test.main);
 }

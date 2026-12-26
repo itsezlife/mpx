@@ -67,6 +67,7 @@ final class PlayerState {
   const PlayerState({
     this.phase = PlayerPhase.idle,
     this.playing = false,
+    this.isRefused = false,
     this.duration,
     this.buffered = const [],
     this.videoSize,
@@ -92,6 +93,10 @@ final class PlayerState {
   /// it prepares or buffers. A player that is [playing] in [PlayerPhase.ready]
   /// advances its playhead.
   final bool playing;
+
+  /// Whether the platform refused the last play. The player is not [playing]
+  /// then and is otherwise whole: playing it again is a new try.
+  final bool isRefused;
 
   /// How long the media lasts, once the engine knows; null before, and for a
   /// live stream.
@@ -161,6 +166,7 @@ final class PlayerState {
   PlayerState copyWith({
     PlayerPhase? phase,
     bool? playing,
+    bool? isRefused,
     Duration? duration,
     List<PlayerTimeRange>? buffered,
     Size? videoSize,
@@ -177,6 +183,7 @@ final class PlayerState {
     return PlayerState(
       phase: next,
       playing: playing ?? this.playing,
+      isRefused: isRefused ?? this.isRefused,
       duration: duration ?? this.duration,
       buffered: buffered ?? this.buffered,
       videoSize: videoSize ?? this.videoSize,
@@ -211,6 +218,7 @@ final class PlayerState {
       other is PlayerState &&
       other.phase == phase &&
       other.playing == playing &&
+      other.isRefused == isRefused &&
       other.duration == duration &&
       listEquals(other.buffered, buffered) &&
       other.videoSize == videoSize &&
@@ -227,6 +235,7 @@ final class PlayerState {
   int get hashCode => Object.hash(
     phase,
     playing,
+    isRefused,
     duration,
     Object.hashAll(buffered),
     videoSize,
@@ -242,7 +251,8 @@ final class PlayerState {
 
   @override
   String toString() =>
-      'PlayerState(${phase.name}, playing: $playing, duration: $duration, '
+      'PlayerState(${phase.name}, playing: $playing, '
+      'isRefused: $isRefused, duration: $duration, '
       'buffered: $buffered, videoSize: $videoSize, '
       'quarterTurns: $quarterTurns, textureId: $textureId, '
       'firstFrameRendered: $firstFrameRendered, standingAt: $standingAt, '

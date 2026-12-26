@@ -4,6 +4,53 @@ import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 
+/// What an engine is made for, fixed for its life.
+@immutable
+final class PlayerEngineUse {
+  /// Creates a use; the default is a video, with the background rule of its
+  /// backend.
+  const PlayerEngineUse({
+    this.hasPicture = true,
+    this.playsInBackground,
+    this.pitchWhenFaster,
+  });
+
+  /// Sound alone, which goes on while the app is in the background.
+  static const PlayerEngineUse sound = PlayerEngineUse(
+    hasPicture: false,
+    playsInBackground: true,
+  );
+
+  /// Whether it shows a picture. Without one the engine makes no texture and
+  /// never has a size, whatever the media holds.
+  final bool hasPicture;
+
+  /// Whether it goes on while the app is in the background; null for what its
+  /// backend does.
+  final bool? playsInBackground;
+
+  /// What the pitch is multiplied by above normal speed, 1 or less, on a
+  /// platform whose player can; null for what its backend does.
+  final double? pitchWhenFaster;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlayerEngineUse &&
+      other.hasPicture == hasPicture &&
+      other.playsInBackground == playsInBackground &&
+      other.pitchWhenFaster == pitchWhenFaster;
+
+  @override
+  int get hashCode =>
+      Object.hash(hasPicture, playsInBackground, pitchWhenFaster);
+
+  @override
+  String toString() =>
+      'PlayerEngineUse(hasPicture: $hasPicture, '
+      'playsInBackground: $playsInBackground, '
+      'pitchWhenFaster: $pitchWhenFaster)';
+}
+
 /// Makes the engines of one platform: Media3 on Android, AVPlayer on Apple, a
 /// fake in tests.
 ///
@@ -21,7 +68,14 @@ abstract interface class PlayerBackend {
   /// in place before the first frame and for the engine's whole life: platforms
   /// cannot put one into a running player. Without it the engine draws and
   /// costs what one of a platform without chains does.
-  PlayerEngine create(MediaKey key, {bool withEffects = false});
+  ///
+  /// [use] says whether it shows a picture and whether it goes on in the
+  /// background. A use without a picture has no effects.
+  PlayerEngine create(
+    MediaKey key, {
+    bool withEffects = false,
+    PlayerEngineUse use = const PlayerEngineUse(),
+  });
 
   /// What the effect chain of its engines draws; [AdjustSupport.none] where
   /// the platform has no chain, and then no engine is asked for one.
@@ -44,7 +98,8 @@ abstract interface class PlayerBackend {
   PictureInPicture get pictureInPicture;
 }
 
-/// One native player: a decoder, a buffer and a texture its frames land in.
+/// One native player: a decoder, a buffer and, for media with a picture, a
+/// texture its frames land in.
 ///
 /// Commands return at once and their effect shows in [state]. A command the
 /// engine cannot take yet (a seek while preparing) is kept and applied when it
@@ -75,13 +130,17 @@ abstract interface class PlayerEngine {
   /// loop's wrap move it at once.
   Duration get position;
 
-  /// Opens the media, fills the first buffer and creates the texture, starting
-  /// at [startAt]. Phases: idle, preparing, then ready (or failed). Preparing
+  /// Opens the media, fills the first buffer and creates the texture, if it
+  /// has a picture, starting at [startAt]. Phases: idle, preparing, then ready (or failed). Preparing
   /// a prepared engine does nothing.
   void prepare({Duration startAt = Duration.zero});
 
   /// Plays once it can; sets [PlayerState.playing]. Playing at the end of a
   /// pass that does not loop starts again from the beginning.
+  ///
+  /// Where the platform may refuse to sound (a browser before the first touch),
+  /// it answers a little later: [PlayerState.playing] is cleared and
+  /// [PlayerState.isRefused] set, until the next [play].
   void play();
 
   /// Stops advancing; clears [PlayerState.playing].
@@ -97,14 +156,27 @@ abstract interface class PlayerEngine {
   /// place.
   void seekTo(Duration position);
 
-  /// Sets the playback rate; positive.
+  /// Sets the playback rate; positive. The voice keeps its pitch: it does not
+  /// rise with the speed. A platform may lower it by a constant share above
+  /// normal speed.
   void setSpeed(double speed);
 
   /// Sets whether a pass that ends starts again.
   void setLooping({required bool looping});
 
-  /// Sets the audio volume, 0 to 1.
-  void setVolume(double volume);
+  /// Sets the audio volume, 0 to 1, reached evenly over [over] of time.
+  ///
+  /// The platform makes the way by itself: it goes on while this isolate is
+  /// busy. [PlayerState.volume] is the aim from the start. A later call takes
+  /// over from the level reached. The way is the same length at any speed, and
+  /// a pause does not stop it.
+  void setVolume(double volume, {Duration over = Duration.zero});
+
+  /// Sends the sound to [output]. Only a platform where a player chooses its
+  /// device follows a [SoundOutput.device]; elsewhere the route is the app's.
+  /// A device that is not there, or goes away, leaves the engine playing on
+  /// the platform's own choice.
+  void setOutput(SoundOutput output);
 
   /// Draws the coming frames with [adjust], or untouched when null. Only an
   /// engine created with an effect chain does; any other ignores it.

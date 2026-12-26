@@ -8,12 +8,17 @@ import org.junit.Test
 class SilencedAudioSinkTest {
     private val calls = ArrayList<String>()
     private val real =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AudioSink::class.java)) { _, method, _ ->
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(AudioSink::class.java)) { _, method, arguments ->
             calls += method.name
+            if (method.name == "setVolume") volumes += arguments[0] as Float
             null
         } as AudioSink
+    private val volumes = ArrayList<Float>()
+    private var now = 0L
     private val posted = ArrayList<Runnable>()
-    private val sink = SilencedAudioSink(real).also { sink -> sink.onPlayback = { posted += it } }
+    private val sink = SilencedAudioSink(real) { now }.also { sink ->
+        sink.onPlayback = { task, _ -> posted += task }
+    }
 
     private fun run() = posted.toList().also { posted.clear() }.forEach(Runnable::run)
 
@@ -47,6 +52,40 @@ class SilencedAudioSinkTest {
         sink.unsilence()
         run()
         assertEquals(listOf("play"), calls)
+    }
+
+    @Test
+    fun aVolumeGoesItsWayOnThePlaybackThreadAlone() {
+        sink.setVolume(1f)
+        sink.goToVolume(0f, overMs = 100)
+        assertEquals(listOf(1f), volumes)
+        run()
+        now = 50
+        run()
+        now = 100
+        run()
+        run()
+        assertEquals(listOf(1f, 1f, 0.5f, 0f), volumes)
+        assertEquals(emptyList<Runnable>(), posted)
+    }
+
+    @Test
+    fun aLaterVolumeEndsTheWayOfTheOneBefore() {
+        sink.goToVolume(0f, overMs = 100)
+        run()
+        now = 50
+        sink.goToVolume(1f, overMs = 0)
+        run()
+        run()
+        assertEquals(listOf(1f, 0.5f, 1f), volumes)
+    }
+
+    @Test
+    fun thePlayersOwnVolumeIsAShareOfIt() {
+        sink.goToVolume(0.5f, overMs = 0)
+        run()
+        sink.setVolume(0.5f)
+        assertEquals(listOf(0.5f, 0.25f), volumes)
     }
 
     @Test

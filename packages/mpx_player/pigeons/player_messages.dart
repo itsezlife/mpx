@@ -98,6 +98,9 @@ class NativePlayerSettings {
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
     required this.effects,
+    required this.hasPicture,
+    required this.playsInBackground,
+    this.pitchWhenFaster,
     this.tone,
   });
 
@@ -121,6 +124,17 @@ class NativePlayerSettings {
   /// first frame and until it is disposed. Without one nothing of it may be
   /// set up: such a player costs what it did before chains.
   bool effects;
+
+  /// Whether it shows a picture. Without one no texture is made and no size,
+  /// frame or texture is ever reported; a video track is left undecoded.
+  bool hasPicture;
+
+  /// Whether it keeps playing while the app is in the background.
+  bool playsInBackground;
+
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  double? pitchWhenFaster;
 
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].
@@ -260,7 +274,15 @@ abstract class PlayerHostApi {
   void seekTo(int playerId, int positionUs, int seekId);
   void setSpeed(int playerId, double speed);
   void setLooping(int playerId, bool looping);
-  void setVolume(int playerId, double volume);
+
+  /// Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+  /// clock; 0 for at once. A later call takes over from the level reached.
+  void setVolume(int playerId, double volume, int overMs);
+
+  /// Sends the sound to the output device [deviceId], by the system's id for
+  /// it; null, or one that is not there, for the system's own choice. macOS
+  /// alone: elsewhere the route is the app's.
+  void setOutputDevice(int playerId, String? deviceId);
 
   /// Changes what [playerId]'s effect chain draws from its next frame on; null
   /// for untouched frames. It may come for every move of a slider. A player
@@ -277,9 +299,12 @@ abstract class PlayerHostApi {
   void startPictureInPicture(int playerId);
   void stopPictureInPicture();
 
-  /// Whether the sound owner keeps playing while the app is in the
-  /// background.
-  void setBackgroundAudio(bool enabled);
+  /// Makes known to the sound arbiter's native side a player that lives in
+  /// native code of its own, and returns its output's id (`MpxSoundOutputs`).
+  /// [pause] and [release] are the addresses of `void (*)(void*)`, called with
+  /// [player]; neither is called once `removeSoundOutput` answered. Apple alone.
+  int addSoundOutput(int pause, int release, int player);
+  void removeSoundOutput(int output);
 }
 
 /// What a platform still extractor reads and draws: the ranged resource

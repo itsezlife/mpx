@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `AutoDownloadLimits`: a sound file is held to the video limits.
 - `DeviceMemory.read` reads what the platform says about memory once, over
   `dev.mpx.device_memory`: Android's memory class, total memory and low-RAM
   flag, the physical memory on iOS and macOS, nothing elsewhere

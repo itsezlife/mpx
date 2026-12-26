@@ -99,7 +99,7 @@ final class AutoDownloadLimits {
   /// Photos and other still images, vector images included.
   final AutoDownloadLimit still;
 
-  /// Video-coded media.
+  /// Video-coded media, and sound files.
   final AutoDownloadLimit video;
 
   /// GIFs: animated images (GIF, animated WebP), and GIFs sent as a silent
@@ -113,7 +113,8 @@ final class AutoDownloadLimits {
     MediaKind.video when descriptor.silentLoop => animatedImage.decide(
       descriptor.byteSize,
     ),
-    MediaKind.video => video.decide(descriptor.byteSize),
+    // A sound file may be as large as a video, and streams like one.
+    MediaKind.video || MediaKind.audio => video.decide(descriptor.byteSize),
     MediaKind.animatedImage => animatedImage.decide(descriptor.byteSize),
     // A vector image downloads like a photo: what it costs is its file.
     MediaKind.still ||

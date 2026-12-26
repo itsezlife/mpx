@@ -85,6 +85,29 @@ void main() {
     );
   });
 
+  test('a sound file is weighed as a video', () {
+    const limits = AutoDownloadLimits(
+      still: AutoDownloadLimit.off(),
+      video: AutoDownloadLimit.upTo(1 * _mb),
+      animatedImage: AutoDownloadLimit.off(),
+    );
+    final policy = policyOf(
+      const AutoDownloadPresets(
+        fallback: AutoDownloadNetworkLimits.all(limits),
+      ),
+      NetworkClass.unmetered,
+    );
+
+    expect(
+      policy.decide(_media(MediaKind.audio, 512 * 1024), null),
+      AutoDownload.now,
+    );
+    expect(
+      policy.decide(_media(MediaKind.audio, 2 * _mb), null),
+      AutoDownload.manual,
+    );
+  });
+
   group(r'$Android', () {
     final presets = AutoDownloadPresets.$Android;
 

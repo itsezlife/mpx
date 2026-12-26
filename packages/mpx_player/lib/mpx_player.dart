@@ -16,12 +16,16 @@
 /// what plays, what is in view and what preloads. A `FeedController` runs
 /// it inside any host scrollable whose cells are `FeedSlot`s.
 ///
+/// A `SharedPlayer` plays an app's voices, round videos and music, in two slots
+/// that no view owns, under the app's sound arbiter.
+///
 /// Single-threaded on the UI isolate; no static state.
 library;
 
 export 'src/audio/video_sound.dart';
 export 'src/backend/picture_in_picture.dart';
 export 'src/backend/player_backend.dart';
+export 'src/backend/player_engine_table.dart';
 export 'src/budget/player_device.dart';
 export 'src/feed/feed_controller.dart';
 export 'src/feed/feed_item.dart';
@@ -37,5 +41,12 @@ export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';
 export 'src/pool/player_pool.dart';
 export 'src/record/player_record_preview_engine.dart';
+export 'src/shared/playback_item.dart';
+export 'src/shared/playback_queue.dart';
+export 'src/shared/playback_slot_state.dart';
+export 'src/shared/playback_volume.dart';
+export 'src/shared/policy_shared_player.dart';
+export 'src/shared/shared_player.dart';
+export 'src/shared/shared_player_policy.dart';
 export 'src/source/player_source.dart';
 export 'src/widget/player_view.dart';

@@ -47,6 +47,29 @@ URL under the stream's key. Apple players skip it for the next source.
 
 Tests use `FakePlayerBackend` from `testing.dart` instead.
 
+### Voices, round videos and music
+
+An app has one `SharedPlayer`, above its screens. What plays goes on when the
+view that started it is gone.
+
+```dart
+final sounds = SoundPolicies.of(platform);
+final player = PolicySharedPlayer(
+  backends: PlayerBackends(
+    table: PlayerEngineTable.of(defaultTargetPlatform),
+    backends: {PlayerEngineKind.system: backend},
+  ),
+  arbiter: arbiter, // the app's one, also given to its PlayerPool
+  policy: SharedPlayerPolicy.of(platform),
+  routes: sounds.routes,
+  transfers: transfers,
+);
+player.play(voice, queue: PlaybackList(voices));
+// A row: player.watch(voice.key). A bar: player.foremost.
+```
+
+Tests of views use `FakeSharedPlayer`.
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).

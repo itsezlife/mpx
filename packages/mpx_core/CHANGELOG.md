@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `MediaKind.audio`: sound without a picture. No decoder can be registered for it.
+- `SoundAnswer.refused`: a holder whose player the platform does not let sound. Its
+  claim ends as `SoundRefusal.activationFailed`.
 - `NativeSoundFiles`: a codec opens a sound file for native code to read, without
   Dart in between.
 - `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records

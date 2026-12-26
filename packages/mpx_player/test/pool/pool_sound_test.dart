@@ -47,6 +47,26 @@ void main() {
     );
   });
 
+  test('a play the platform refuses is a refused claim, and the next play a '
+      'new one', () async {
+    backend.refusesNextPlay = true;
+    final lease = pool.lease(a)..play();
+    await settle();
+    await settle();
+
+    expect(refused, [(a, SoundRefusal.activationFailed)]);
+    expect(lease.state.value.playing, isFalse);
+    expect(lease.state.value.isRefused, isTrue);
+    expect(arbiter.holders, isEmpty);
+
+    lease.play();
+    await settle();
+    expect(refused, hasLength(1));
+    expect(lease.state.value.playing, isTrue);
+    expect(lease.state.value.isRefused, isFalse);
+    expect(arbiter.holders, hasLength(1));
+  });
+
   test('without an arbiter it has the one of its backend', () async {
     final other = PlayerPool(backend: backend);
     addTearDown(other.dispose);

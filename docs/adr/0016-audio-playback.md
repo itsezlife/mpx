@@ -77,12 +77,26 @@ default one; whether to pause there is the arbiter's decision.
 | Change | Detail |
 | --- | --- |
 | Readiness without a picture | An audio-only item reaches `ready` with no texture and no video size. The engine contract suite splits into a core part and a picture part |
-| Pitch kept | Stated in the contract for the speed range the policies use. What a platform does to pitch above 1× stays a policy value (V-28: the Android reference's 0.98 is copied as its default) |
+| Pitch kept | "The voice keeps its pitch: it does not rise with the speed. A platform may lower it by a constant share above normal speed." The second sentence admits V-28: the Android reference plays at 0.98 of the pitch above 1×, copied as that platform's default |
 | Volume ramp | "Go to this volume over this time", for fades and ducks |
 | Output device | Given by the arbiter; an engine never chooses one and survives the device going away |
 | A refused play | A typed outcome, which the arbiter turns into its "activation failed" refusal |
 | Focus | Off in every engine; the arbiter's (ADR 0015) |
 | Media kind | `mpx_core`'s media kind gains an audio kind. The player's item is built from the descriptor plus the audio facts the now-playing publisher needs (title, performer, cover) |
+
+#### Built as
+
+Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
+
+| Point | Built |
+| --- | --- |
+| Without a picture | `PlayerBackend.create(use:)` takes a `PlayerEngineUse`, fixed for the engine's life: whether it has a picture, and whether it goes on in the background (null: what the backend does). Without a picture the platform makes no texture and decodes no video track, whatever the file holds |
+| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3's core part for sound alone has not run on a device |
+| Ramp | `PlayerEngine.setVolume(over:)`, one platform call. The steps are made on Media3's playback thread and on a queue of its own on Apple, not on the main thread, which is also the UI isolate's |
+| Output | `PlayerEngine.setOutput(SoundOutput)`. Only macOS follows a device. AVPlayer fails some seconds after its device is gone, so it is sent back to the system's choice as soon as that happens, and to the device again when it returns |
+| Refused play | `PlayerState.isRefused`, with the wish to play cleared. Whoever holds the claim answers `SoundAnswer.refused`; the arbiter ends the claim with `activationFailed` and gives back what it displaced |
+| Resolver | `PlayerEngineTable`, an ordered list of rules with a preset per platform; the first rule about an item counts, and one without an engine says "no backend". `PlayerBackends` finds the backend by it |
+| The PCM path's output | `PcmSoundOutput` makes a player known to the arbiter's native side on iOS and macOS, so it is paused by an armed event and released before the session is turned off |
 
 ### The shared player
 
@@ -94,6 +108,33 @@ default one; whether to pause there is the arbiter's decision.
 | Views | A row, a bar, a full player and the system controls read a slot's state by item key and send commands: play, pause, seek, speed, next, previous, close |
 | Lifetime | Playback outlives the view, the screen and, by policy, the foreground. What leaving the owning screen does is a policy value per platform |
 | Test | One state machine; one state × trigger × platform table (play, pause, seek, next, focus lost, route gone, owner closed, item deleted, download failed, an item the platform cannot play) |
+
+#### Built as
+
+Built 2026-12-26: `SharedPlayer` and `PlaybackSlot` (the contract),
+`PolicySharedPlayer` (the one machine), `SharedPlayerPolicy` (a preset per
+platform). `FakeSharedPlayer` and `SharedPlayerContract` are in `testing.dart`;
+the contract runs over the fake and over the machine under all four presets. The
+state × trigger × platform table has a case per row in
+`test/shared/shared_player_table_test.dart`, and what the slots do to each other
+one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
+
+| Point | Built |
+| --- | --- |
+| No platform in the machine | A difference is a value of the policy or a verdict of the arbiter. Closing a voice so ends only the voice, and the arbiter says whether the music plays, stands or is gone |
+| Item | `PlaybackItem`: a key (owner and id), the kind, the media key, the MIME type. No title and no cover: the publisher takes those from the host by the key |
+| Claim | Handed from an item to the next of its kind, so nothing sounds between two voices of a queue. Another kind files its own before the old one is given up |
+| An item that must be whole | Files its claim once it is, so music plays on through a download |
+| A start refused | Told by `SharedPlayer.refusal`, each time anew. The item leaves the slot, or never entered it; one that was heard before stays, paused |
+| A failure | A state of the slot, with a problem; the claim is given up, and playing it is a new try |
+| Position | Read while painting (`PlaybackSlot.position`). A state carries where it was as the state came, so a publisher needs no ticks |
+| Engines | The slots make their own through `PlayerBackends`; they are not the pool's and do not count in its budget |
+| Picture | `PlaybackSlot.picture`, shown by `PlayerPicture`, which `PlayerView` is built of |
+| Queue | `PlaybackQueue` answers one question, the neighbour for a step. `PlaybackList` is the simple one |
+| Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
+| Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
+| Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
+| Zero volume (V-33) | A value of the policy. Nothing here reads the system's volume |
 
 ### The queue
 
@@ -261,8 +302,7 @@ web has no ranged resources.
   with the video backend there.
 - Whether Android's speed path changes. It stays on Media3 unless the pass by
   ear shows a difference; nothing was measured on Android.
-- `PlayerPool.onSoundOwnerLeftScreen`'s fate once leaving the screen is a
-  slot policy.
+- Who reads the system's volume for the notice at zero volume.
 
 ## Provenance
 
