@@ -60,8 +60,8 @@ abstract interface class OggOpusCodec {
   ///
   /// The packets are copied, never encoded again, so a join can fall only
   /// between packets: each may add up to two packets of sound that a file's
-  /// own ends hide. Files with different numbers of channels fail with
-  /// [OggOpusFailed.mismatched].
+  /// own ends hide. Files one stream cannot hold, with different numbers of
+  /// channels or another gain, fail with [OggOpusFailed.mismatched].
   Future<Uint8List> join(List<Uint8List> files);
 }
 

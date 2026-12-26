@@ -26,6 +26,9 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # The recorder's tests over the real codec.
+  mpx_opus:
+    path: ../../mpx_opus
   # Reads single frames of what was exported.
   mpx_player:
     path: ../../mpx_player

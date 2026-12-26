@@ -11,7 +11,8 @@ resolution: workspace
 
 environment:
   sdk: ^3.11.0
-  flutter: '>=3.38.0'
+  # An asset for the web alone is new in 3.41.
+  flutter: '>=3.41.0'
 
 dependencies:
   # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
@@ -26,7 +27,18 @@ dependencies:
   mpx_core:
     path: ../mpx_core
   native_toolchain_c: ^0.19.2
+  # The page's end of the worker, compiled only for the web.
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+flutter:
+  assets:
+    # Under lib/assets. The .wasm is built by .github/workflows/opus_web.yml,
+    # from native/, and committed from its artifact.
+    - path: packages/mpx_opus/assets/mpx_opus_worker.js
+      platforms: [web]
+    - path: packages/mpx_opus/assets/mpx_opus.wasm
+      platforms: [web]

@@ -252,8 +252,53 @@ final RecordSession session = CaptureRecordSession(
 | Out of sight | ends into the preview | ends into the preview | goes on | goes on |
 | After the permission prompt | press again | records if still held | records | records |
 
+| Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
+| Longest round | 59.5 s, then sent | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
+
 The session deletes the files it has no use for; one that was sent is the
-host's. It records voices: a round video is refused for now.
+host's.
+
+It records round videos where it is given a recorder for them:
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  round: RoundTakeRecorder(
+    recorder: const PlatformRoundVideoRecorder(),
+    arbiter: arbiter,
+    transcoder: transcoder, // cuts a trimmed round; null: no trim
+    pictures: pictures,     // your player's texture for the preview, or null
+  ),
+);
+```
+
+The camera's texture is in the phase (`LiveRecording.picture`), so a control
+paints it without this package. A finished round cannot be recorded on
+(`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
+video is refused: offer voices only.
+
+It dictates, and writes a voice down as it is recorded, where the host has a
+recogniser. Both are on for Android only (`RecordSessionPolicy.speech`):
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  speech: RecordSpeech(
+    recogniser: recogniser, // a stream of sound in, a stream of text out
+    sink: sink,             // the text into the field, or sent
+    accessFor: accessFor,   // not at all, beside a voice, instead of one
+  ),
+  dictation: DictationRecorder(
+    hand: hand,
+    arbiter: arbiter,
+    readClaim: () => soundPolicy.arbitration.dictation,
+    policy: VoiceRecordPolicy.android,
+  ),
+);
+```
+
+A control asks `session.dictationFor(owner)` and hands the answer to the
+gesture policy; `none` means there is nothing to show.
 
 ### Into the cache
 

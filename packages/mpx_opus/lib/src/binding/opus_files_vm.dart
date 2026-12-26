@@ -6,11 +6,13 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_opus/src/binding/opus_failure.dart';
 import 'package:mpx_opus/src/binding/opus_files.dart';
 import 'package:mpx_opus/src/binding/opus_symbols.dart';
+import 'package:mpx_opus/src/libopus_web_files.dart';
 
 /// The native library, or null where the app has none that fits.
-OpusFiles? $opusFiles() {
+OpusFiles? $opusFiles(LibopusWebFiles _) {
   try {
     return opusLibraryAbiVersion() == opusAbiVersion
         ? const OpusFiles$VM()
@@ -28,36 +30,116 @@ final class OpusFiles$VM implements OpusFiles {
   const OpusFiles$VM();
 
   @override
-  OggOpusEncoder startEncoder(OggOpusSettings settings) => using((arena) {
-    final error = arena<Int32>();
-    final encoder = opusEncoderCreate(
-      settings.bitrate,
-      settings.tuning == OggOpusTuning.voice ? 1 : 0,
-      settings.pageDuration.inMicroseconds *
-          OggOpusCodec.sampleRate ~/
-          Duration.microsecondsPerSecond,
-      math.Random().nextInt(1 << 32),
-      error,
-    );
-    if (encoder == nullptr) throw _failure(error.value);
-    return _Encoder(encoder);
-  });
+  Future<OggOpusEncoder> startEncoder(OggOpusSettings settings) async =>
+      using((arena) {
+        final error = arena<Int32>();
+        final encoder = opusEncoderCreate(
+          settings.bitrate,
+          settings.tuning == OggOpusTuning.voice ? 1 : 0,
+          settings.pageDuration.inMicroseconds *
+              OggOpusCodec.sampleRate ~/
+              Duration.microsecondsPerSecond,
+          OpusSerial.next(),
+          error,
+        );
+        if (encoder == nullptr) throw OpusFailure.of(error.value);
+        return _Encoder(encoder);
+      });
 
   @override
-  OggOpusDecoder openDecoder(Uint8List file) => using((arena) {
-    final error = arena<Int32>();
-    final bytes = arena<Uint8>(math.max(file.length, 1));
-    bytes.asTypedList(file.length).setAll(0, file);
-    final decoder = opusDecoderOpen(bytes, file.length, error);
-    if (decoder == nullptr) throw _failure(error.value);
-    return _Decoder(decoder);
-  });
+  Future<OggOpusDecoder> openDecoder(Uint8List file) async =>
+      _Decoder(_open(file));
+
+  // The three below go through a whole file, so they do it on an isolate of
+  // their own.
+
+  @override
+  Future<AudioWaveform> waveformOf(Uint8List file, {required int length}) =>
+      Isolate.run(() => _waveformOf(file, length));
+
+  @override
+  Future<Uint8List> crop(
+    Uint8List file, {
+    required int start,
+    required int end,
+  }) => Isolate.run(
+    () => _edit(
+      (editor, arena) => opusEditorAppendRange(
+        editor,
+        _copy(file, arena),
+        file.length,
+        start,
+        end,
+      ),
+    ),
+  );
+
+  @override
+  Future<Uint8List> join(List<Uint8List> files) => Isolate.run(
+    () => _edit((editor, arena) {
+      for (final file in files) {
+        final error = opusEditorAppend(editor, _copy(file, arena), file.length);
+        if (error != 0) return error;
+      }
+      return 0;
+    }),
+  );
 }
 
-OggOpusFailed _failure(int error) => OggOpusFailed(
-  error == opusUnreadable ? OggOpusFailed.unreadable : OggOpusFailed.codec,
-  cause: error,
-);
+Pointer<Uint8> _copy(Uint8List file, Arena arena) {
+  final bytes = arena<Uint8>(math.max(file.length, 1));
+  bytes.asTypedList(file.length).setAll(0, file);
+  return bytes;
+}
+
+Pointer<OpusDecoderHandle> _open(Uint8List file) => using((arena) {
+  final error = arena<Int32>();
+  final decoder = opusDecoderOpen(_copy(file, arena), file.length, error);
+  if (decoder == nullptr) throw OpusFailure.of(error.value);
+  return decoder;
+});
+
+AudioWaveform _waveformOf(Uint8List file, int length) {
+  final decoder = _open(file);
+  try {
+    return using((arena) {
+      const step = OggOpusCodec.sampleRate;
+      final channels = opusDecoderChannels(decoder);
+      final samples = arena<Float>(step * channels);
+      final builder = AudioWaveformBuilder(length: length);
+      while (true) {
+        final read = opusDecoderRead(decoder, samples, step);
+        if (read < 0) throw OpusFailure.of(read);
+        if (read == 0) return builder.waveform;
+        builder.add(samples.asTypedList(read * channels));
+      }
+    });
+  } finally {
+    opusDecoderDestroy(decoder.cast());
+  }
+}
+
+/// The file made of what [add] puts into an editor; [add] gives an error's
+/// number or 0.
+Uint8List _edit(
+  int Function(Pointer<OpusEditorHandle> editor, Arena arena) add,
+) {
+  final editor = opusEditorCreate();
+  if (editor == nullptr) throw OpusFailure.of(OpusFailure.memory);
+  try {
+    return using((arena) {
+      var error = add(editor, arena);
+      if (error == 0) error = opusEditorFinish(editor, OpusSerial.next());
+      if (error != 0) throw OpusFailure.of(error);
+      final length = opusEditorPending(editor);
+      final bytes = arena<Uint8>(length);
+      opusEditorTake(editor, bytes);
+      return Uint8List.fromList(bytes.asTypedList(length));
+    });
+  } finally {
+    opusEditorDestroy(editor);
+  }
+}
 
 /// Work on more samples than this leaves the calling isolate: a tenth of a
 /// second, more than a capture block or a player's step.
@@ -135,7 +217,7 @@ final class _Encoder extends _Served implements OggOpusEncoder {
 
   /// The bytes that [error]'s call made.
   Uint8List _taken(int error) {
-    if (error != 0) throw _failure(error);
+    if (error != 0) throw OpusFailure.of(error);
     final length = opusEncoderPending(_handle);
     if (length == 0) return Uint8List(0);
     return using((arena) {
@@ -205,7 +287,7 @@ final class _Decoder extends _Served implements OggOpusDecoder {
       final samples = malloc<Float>(take * channels);
       try {
         final read = await _run(_read, _address.address, samples.address, take);
-        if (read < 0) throw _failure(read);
+        if (read < 0) throw OpusFailure.of(read);
         return Float32List.fromList(samples.asTypedList(read * channels));
       } finally {
         malloc.free(samples);
@@ -220,7 +302,7 @@ final class _Decoder extends _Served implements OggOpusDecoder {
     final to = position.clamp(0, length);
     final sought = _serve(() {
       final error = opusDecoderSeek(_address.cast(), to);
-      if (error != 0) throw _failure(error);
+      if (error != 0) throw OpusFailure.of(error);
     });
     _position = to;
     return sought;

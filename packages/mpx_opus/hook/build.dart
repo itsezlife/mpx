@@ -29,7 +29,8 @@ void main(List<String> args) async {
     ]..sort((a, b) => a.path.compareTo(b.path));
     output.dependencies
       ..addAll(sources)
-      ..add(input.packageRoot.resolve('native/mpx_opus.map'));
+      ..add(input.packageRoot.resolve('native/mpx_opus.map'))
+      ..add(input.packageRoot.resolve('native/src/mpx_opus_pages.h'));
 
     // The compiler reads the many files from a list: on Windows a command that
     // names them all is longer than the shell takes.
@@ -47,7 +48,9 @@ void main(List<String> args) async {
       assetName: 'src/binding/opus_symbols.dart',
       sources: [
         'native/src/mpx_opus_decoder.c',
+        'native/src/mpx_opus_editor.c',
         'native/src/mpx_opus_encoder.c',
+        'native/src/mpx_opus_pages.c',
       ],
       includes: [
         'native/config',
@@ -56,6 +59,8 @@ void main(List<String> args) async {
           '$_thirdParty/opus/$part',
         '$_thirdParty/ogg/include',
         '$_thirdParty/opusfile/include',
+        // The editor reads the library's own state of a file.
+        '$_thirdParty/opusfile/src',
       ],
       defines: {'HAVE_CONFIG_H': null},
       libraries: [if (os == OS.linux || os == OS.android) 'm'],

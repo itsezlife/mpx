@@ -274,7 +274,7 @@ packages. The tables above change as each part is created: `mpx_opus` and
 | Package | Kind | Owns |
 | --- | --- | --- |
 | `mpx_cues` (the seams, the desktop and the web built; no phone or macOS side yet) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
-| `mpx_opus` (built, issue 22; native only so far) | Build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
+| `mpx_opus` (built) | Build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
 
 ```
 mpx_cues  -> mpx_core

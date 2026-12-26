@@ -25,8 +25,8 @@ Each package has one test entrypoint, `test/unit_test.dart`. It imports every
 `*_test.dart` and calls each `main` inside a group of its own, in one process.
 A new test file is added there; a test restores any global state it changes.
 `mpx_core` has a second one for what needs a browser, `test/web_test.dart`
-(`flutter test --platform chrome test/web_test.dart`), and so has `mpx_cues`,
-whose Chrome has to let a page sound untouched: run it with
+(`flutter test --platform chrome test/web_test.dart`), and so have `mpx_opus`
+and `mpx_cues`, whose Chrome has to let a page sound untouched: run it with
 `CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
 
 ## Packages
@@ -37,7 +37,7 @@ whose Chrome has to let a page sound untouched: run it with
 | `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder; the sound arbiter and the desktop's sound device layer (miniaudio vendored in `native/device/third_party`, refreshed by `native/device/tool/vendor.sh`, never edited; a build hook compiles it for Windows and Linux, here also for macOS) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_lottie` | Vector animation decoder + native library (build hook) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_video_decoder` | Software video decoder for silent loops + native library | [0003](docs/adr/0003-media-core-and-decoders.md) |
-| `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook | [0017](docs/adr/0017-voice-recording.md) |
+| `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook; the web's `lib/assets/mpx_opus.wasm` is the artifact of the *Opus for the web* workflow, never a local build | [0017](docs/adr/0017-voice-recording.md) |
 | `packages/mpx_cues` | Optional: short samples and haptics; the sample player asks the core's `SoundArbiter` for each play and works through `SampleHands` (Windows and Linux into the core's device layer, the web on one `AudioContext`); no asset, no switch, no session call | [0018](docs/adr/0018-cues-and-haptics.md) |
 | `packages/mpx_svg` | SVG decoder: sanitizer and limits for untrusted SVG, compile off the UI isolate, raster at the spec | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md) |

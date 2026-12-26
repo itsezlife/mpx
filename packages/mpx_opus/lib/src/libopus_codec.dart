@@ -3,19 +3,26 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_opus/src/binding/opus_files.dart';
+import 'package:mpx_opus/src/libopus_web_files.dart';
 
-/// The [OggOpusCodec] over libopus, in a native library the package's build
-/// hook makes. It keeps nothing: one serves the whole app, and more do no harm.
+/// The [OggOpusCodec] over libopus: a native library the package's build hook
+/// makes, and on the web the same library as WASM. It keeps nothing: one serves the whole app, and more do no harm.
 ///
 /// It writes one page a second unless its settings say otherwise, and decodes
 /// or encodes more than a moment of sound on another isolate.
 ///
-/// Writing and reading only for now: [waveformOf], [crop] and [join] fail with
-/// [OggOpusFailed.unsupported]. On the web, and where the library was not
-/// built, [isAvailable] is false.
+/// [waveformOf], [crop] and [join] work on another isolate, whatever the size.
+/// A crop holds up to 100 ms more than is heard: what a decoder needs before
+/// the cut, and the rest of the packet at its end.
+///
+/// On the web a worker does all of the work. It starts at the first call and
+/// stays with the page; when the browser cannot load it, a call fails with
+/// [OggOpusFailed.codec] and the next one tries again. [isAvailable] is false
+/// where the library was not built and in a browser without WASM.
 final class LibopusCodec implements OggOpusCodec {
-  /// Creates the codec.
-  LibopusCodec() : _files = $opusFiles();
+  /// Creates the codec. [web] says where a web page gets it from.
+  LibopusCodec({LibopusWebFiles web = const LibopusWebFiles()})
+    : _files = $opusFiles(web);
 
   /// The codec as it is where there is no library, for tests of what a host
   /// does then.
@@ -42,20 +49,21 @@ final class LibopusCodec implements OggOpusCodec {
   Future<AudioWaveform> waveformOf(
     Uint8List file, {
     int length = AudioWaveform.standardLength,
-  }) => _notYet();
+  }) async => _library.waveformOf(file, length: length);
 
   @override
   Future<Uint8List> crop(
     Uint8List file, {
     required int start,
     required int end,
-  }) => _notYet();
+  }) async => _library.crop(file, start: start, end: end);
 
   @override
-  Future<Uint8List> join(List<Uint8List> files) => _notYet();
-
-  Future<Never> _notYet() async {
-    _library;
-    throw const OggOpusFailed(OggOpusFailed.unsupported);
+  Future<Uint8List> join(List<Uint8List> files) async {
+    final library = _library;
+    if (files.isEmpty) {
+      throw ArgumentError.value(files, 'files', 'Nothing to join.');
+    }
+    return library.join(files);
   }
 }

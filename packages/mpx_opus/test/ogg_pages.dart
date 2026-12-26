@@ -61,6 +61,50 @@ final class OggPage {
     return pages;
   }
 
+  /// The file these [pages] make, for what no writer here makes.
+  static Uint8List write(Iterable<OggPage> pages) {
+    final file = BytesBuilder();
+    for (final page in pages) {
+      final segments = [
+        for (final packet in page.packets) ...[
+          ...List.filled(packet.length ~/ 255, 255),
+          packet.length % 255,
+        ],
+      ];
+      final bytes = Uint8List.fromList([
+        ...'OggS'.codeUnits,
+        0,
+        page.flags,
+        ...Uint8List(20),
+        segments.length,
+        ...segments,
+        for (final packet in page.packets) ...packet,
+      ]);
+      final data = ByteData.sublistView(bytes)
+        ..setInt64(6, page.granule, Endian.little)
+        ..setUint32(14, page.serial, Endian.little)
+        ..setUint32(18, page.sequence, Endian.little);
+      data.setUint32(22, _checksum(bytes, 0, bytes.length), Endian.little);
+      file.add(bytes);
+    }
+    return file.takeBytes();
+  }
+
+  /// This page with other values.
+  OggPage copyWith({
+    int? flags,
+    int? granule,
+    int? serial,
+    int? sequence,
+    List<Uint8List>? packets,
+  }) => OggPage(
+    flags: flags ?? this.flags,
+    granule: granule ?? this.granule,
+    serial: serial ?? this.serial,
+    sequence: sequence ?? this.sequence,
+    packets: packets ?? this.packets,
+  );
+
   // The page's CRC-32 (polynomial 04c11db7), its own four bytes as zeros.
   static int _checksum(Uint8List file, int start, int end) {
     var crc = 0;

@@ -2,6 +2,7 @@ import 'package:mpx_core/src/recording/record_gesture_event.dart';
 import 'package:mpx_core/src/recording/record_gesture_policy.dart';
 import 'package:mpx_core/src/recording/record_intent.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
+import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 
 /// Drives a [RecordGesturePolicy] as a control would, without a session: a
@@ -33,6 +34,14 @@ final class RecordGestureRig {
       duration: Duration(seconds: 3),
     ),
   );
+  static const LiveDictation dictation = LiveDictation(ownerKey: 'owner');
+  static const RecordPhase dictating = RecordPhase.dictatingHeld(dictation);
+  static const RecordPhase dictatingLocked = RecordPhase.dictatingLocked(
+    dictation,
+  );
+  static const RecordPhase dictationPaused = RecordPhase.dictationPaused(
+    dictation,
+  );
   static const RecordPhase finishing = RecordPhase.finishing(
     ownerKey: 'owner',
     kind: RecordKind.voice,
@@ -44,6 +53,7 @@ final class RecordGestureRig {
 
   RecordPhase phase = idle;
   bool canSwitchKind = true;
+  RecordDictationOffer offer = RecordDictationOffer.none;
   int now = 1000;
   RecordGestureState state = RecordGestureState.none;
   List<RecordIntent> intents = [];
@@ -59,6 +69,7 @@ final class RecordGestureRig {
       RecordGestureContext(
         phase: phase,
         canSwitchKind: canSwitchKind,
+        dictation: offer,
         // 35 % of it is more than 140.
         rowWidth: 420,
         lockHeight: 80,
@@ -147,6 +158,10 @@ final class RecordGestureRig {
     RecordIntent$Start() => 'start',
     RecordIntent$Lock() => 'lock',
     RecordIntent$Resume() => 'resume',
+    RecordIntent$Pause() => 'pause',
+    RecordIntent$Dictate() => 'dictate',
+    RecordIntent$KeepText() => 'keep',
+    RecordIntent$SendText() => 'text',
     RecordIntent$StopToPreview() => 'preview',
     RecordIntent$Send() => 'send',
     RecordIntent$Cancel() => 'cancel',

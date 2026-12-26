@@ -1,0 +1,88 @@
+import 'package:flutter/foundation.dart';
+import 'package:mpx_capture/src/record/record_at_longest.dart';
+import 'package:mpx_capture/src/round/round_video_recorder.dart';
+import 'package:mpx_core/mpx_core.dart';
+
+/// How long a round video of a record session may be and how it is encoded,
+/// as one replaceable value.
+@immutable
+final class RoundRecordPolicy {
+  /// Creates a policy.
+  const RoundRecordPolicy({
+    required this.shortest,
+    required this.longest,
+    this.atLongest = RecordAtLongest.preview,
+    this.config = const RoundVideoConfig(),
+    this.offersGrowingOutput = false,
+  });
+
+  /// The preset of [platform].
+  factory RoundRecordPolicy.of(SoundPlatform platform) => switch (platform) {
+    SoundPlatform.android => android,
+    SoundPlatform.ios => ios,
+    SoundPlatform.desktop => desktop,
+    SoundPlatform.web => web,
+  };
+
+  /// Android: one that is as long as it may be is sent.
+  static const RoundRecordPolicy android = RoundRecordPolicy(
+    shortest: Duration(milliseconds: 800),
+    longest: Duration(milliseconds: 59500),
+    atLongest: RecordAtLongest.send,
+    config: RoundVideoConfig(side: 480, videoBitrate: 1200000),
+  );
+
+  /// iOS.
+  static const RoundRecordPolicy ios = RoundRecordPolicy(
+    shortest: Duration(seconds: 1),
+    longest: Duration(milliseconds: 59500),
+    config: RoundVideoConfig(side: 400),
+  );
+
+  /// The desktop.
+  static const RoundRecordPolicy desktop = RoundRecordPolicy(
+    shortest: Duration(milliseconds: 200),
+    longest: Duration(minutes: 1),
+    config: RoundVideoConfig(side: 400, videoBitrate: 2000000),
+  );
+
+  /// The web.
+  static const RoundRecordPolicy web = RoundRecordPolicy(
+    shortest: Duration(milliseconds: 500),
+    longest: Duration(minutes: 1),
+    config: RoundVideoConfig(side: 400, videoBitrate: 1200000),
+  );
+
+  /// A round shorter than this is dropped where it ends.
+  final Duration shortest;
+
+  /// How long a round may be. The recorder ends it by itself at the
+  /// [config]'s `maxDuration`, whatever this says.
+  final Duration longest;
+
+  /// What happens at [longest].
+  final RecordAtLongest atLongest;
+
+  /// The encoding, and the camera to start with.
+  final RoundVideoConfig config;
+
+  /// Whether the file is to be offered to the sender while it grows. Off in
+  /// every preset, and without effect: no recorder writes a round that can be
+  /// read before it is whole.
+  final bool offersGrowingOutput;
+
+  /// A copy with the given values replaced.
+  RoundRecordPolicy copyWith({
+    Duration? shortest,
+    Duration? longest,
+    RecordAtLongest? atLongest,
+    RoundVideoConfig? config,
+    bool? offersGrowingOutput,
+  }) => RoundRecordPolicy(
+    shortest: shortest ?? this.shortest,
+    longest: longest ?? this.longest,
+    atLongest: atLongest ?? this.atLongest,
+    config: config ?? this.config,
+    offersGrowingOutput: offersGrowingOutput ?? this.offersGrowingOutput,
+  );
+}

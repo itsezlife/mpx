@@ -42,23 +42,4 @@ void main() {
     await encoder.add(Float32List(960));
     expect(await encoder.finish(), isNotEmpty);
   });
-
-  test('what works on whole files says it is not there yet', () async {
-    for (final call in <Future<Object?> Function()>[
-      () => codec.waveformOf(Uint8List(0)),
-      () => codec.crop(Uint8List(0), start: 0, end: 1),
-      () => codec.join([Uint8List(0)]),
-    ]) {
-      await expectLater(
-        call(),
-        throwsA(
-          isA<OggOpusFailed>().having(
-            (error) => error.code,
-            'code',
-            OggOpusFailed.unsupported,
-          ),
-        ),
-      );
-    }
-  });
 }

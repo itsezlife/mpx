@@ -57,6 +57,13 @@ abstract final class RecordGesturePolicies {
       releaseCancels: 0.55,
       stolenLocksUnder: 0.3,
       fromFirstMove: true,
+      dictates: RecordDictationAim(
+        commitsAt: 64,
+        within: 20,
+        from: 16,
+        keepsWithin: 30,
+        keepsFrom: 10,
+      ),
     ),
   );
 

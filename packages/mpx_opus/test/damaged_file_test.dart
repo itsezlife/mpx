@@ -75,6 +75,19 @@ void main() {
         await decoder.seek(decoder.length ~/ 2);
         await decoder.read(4000);
         await decoder.close();
+        // What a crop gives is a whole file again, as long as was asked.
+        final start = decoder.length ~/ 3;
+        final end = decoder.length * 3 ~/ 4;
+        if (round.isEven || start == end) continue;
+        final cut = await codec.openDecoder(
+          await codec.crop(
+            Uint8List.sublistView(damaged, 0, length),
+            start: start,
+            end: end,
+          ),
+        );
+        expect(cut.length, end - start);
+        await cut.close();
       } on OggOpusFailed catch (_) {
         // Refused, which is as good.
       }

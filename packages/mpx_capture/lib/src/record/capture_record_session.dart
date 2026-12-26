@@ -3,7 +3,14 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
+import 'package:mpx_capture/src/record/record_at_longest.dart';
 import 'package:mpx_capture/src/record/record_session_policy.dart';
+import 'package:mpx_capture/src/record/take_source.dart';
+import 'package:mpx_capture/src/record/voice_take_source.dart';
+import 'package:mpx_capture/src/round/round_preview_pictures.dart';
+import 'package:mpx_capture/src/round/round_take_recorder.dart';
+import 'package:mpx_capture/src/speech/dictation_recorder.dart';
+import 'package:mpx_capture/src/speech/speech_text.dart';
 import 'package:mpx_capture/src/voice/pcm_capture_hand.dart';
 import 'package:mpx_capture/src/voice/voice_recorder.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -11,10 +18,14 @@ import 'package:mpx_core/mpx_core.dart';
 /// The [RecordSession] over the recorders of this package. A host creates one
 /// per app and hands it out as the contract's type.
 ///
-/// It records voices. A round video is refused for now.
+/// It records voices, and round videos where it is given a
+/// [RoundTakeRecorder]. A finished round cannot be recorded on.
 final class CaptureRecordSession implements RecordSession {
   /// Creates a session in idle.
   ///
+  /// Without [round] a round video is refused; a host then offers one kind.
+  /// Without [speech] no voice is written down, and without [dictation] too
+  /// nothing is dictated.
   /// [createPath] names the file of each recording, a new one every time; the
   /// session deletes the files it has no use for, and a file that was sent is
   /// the host's. [lifecycle] says when the app is out of sight. [startSound]
@@ -26,10 +37,16 @@ final class CaptureRecordSession implements RecordSession {
     required RecordSender sender,
     required RecordSessionPolicy policy,
     required String Function(RecordKind kind) createPath,
+    RoundTakeRecorder? round,
+    RecordSpeech? speech,
+    DictationRecorder? dictation,
     RecordRules rules = const RecordRules(),
     PlaybackLifecycleSource? lifecycle,
     Future<void> Function()? startSound,
   }) : _voice = voice,
+       _round = round,
+       _speech = speech,
+       _dictation = dictation,
        _store = store,
        _sender = sender,
        _policy = policy,
@@ -41,6 +58,9 @@ final class CaptureRecordSession implements RecordSession {
   }
 
   final VoiceRecorder _voice;
+  final RoundTakeRecorder? _round;
+  final RecordSpeech? _speech;
+  final DictationRecorder? _dictation;
   final RecordTakeStore _store;
   final RecordSender _sender;
   final RecordSessionPolicy _policy;
@@ -66,6 +86,24 @@ final class CaptureRecordSession implements RecordSession {
   /// preview and before the recorder was asked.
   _Live? _live;
 
+  /// The latest recording, which may still hold its devices.
+  _Live? _last;
+
+  /// The text of the take in the preview, while words may still come.
+  SpeechText? _previewText;
+
+  /// The dictation that starts or is under way, until its end.
+  _Dictating? _dictating;
+
+  /// The microphone of the latest dictation, which may still be open.
+  DictationSource? _lastDictation;
+
+  /// The texts of owners that left, on their way to the host.
+  Future<void> _leaving = Future<void>.value();
+
+  /// The picture of the round in the preview, and whose it is.
+  ({String path, RoundPreviewPicture picture})? _shown;
+
   /// The work with the store and with files, in order.
   Future<void> _keeping = Future<void>.value();
   bool _disposed = false;
@@ -81,13 +119,69 @@ final class CaptureRecordSession implements RecordSession {
 
   void _go(RecordPhase phase, [RecordCue? cue]) {
     if (_disposed) return;
-    _phase.value = phase;
+    final before = _shown?.picture;
+    final next = _withPicture(phase);
+    final after = _shown?.picture;
+    _phase.value = next;
+    // Once nobody paints it any more.
+    if (before != after) before?.close();
     if (cue != null && !_disposed) _cues.add(cue);
   }
 
+  /// [phase] with the recorded picture, which is open for as long as its take
+  /// is in the preview.
+  RecordPhase _withPicture(RecordPhase phase) {
+    // It is passed through, and may lead back to the same preview.
+    if (phase is RecordPhase$Refused) return phase;
+    if (phase is! RecordPhase$Preview || phase.kind != RecordKind.round) {
+      _shown = null;
+      return phase;
+    }
+    final RecordPhase$Preview(:take) = phase;
+    if (_shown?.path != take.path) _shown = _show(take);
+    return _preview(
+      phase.ownerKey,
+      take,
+      offersViewOnce: phase.offersViewOnce,
+      picture: _shown?.picture.picture.value,
+    );
+  }
+
+  ({String path, RoundPreviewPicture picture})? _show(RecordedTake take) {
+    final picture = _round?.show(take);
+    if (picture == null) return null;
+    final shown = (path: take.path, picture: picture);
+    picture.picture.addListener(() {
+      if (_shown?.picture != picture) return;
+      if (_phase.value case final RecordPhase$Preview preview) _go(preview);
+    });
+    return shown;
+  }
+
+  RecordPhase$Preview _preview(
+    Object ownerKey,
+    RecordedTake take, {
+    required bool offersViewOnce,
+    RecordPicture? picture,
+  }) => RecordPhase$Preview(
+    ownerKey: ownerKey,
+    take: take,
+    offersViewOnce: offersViewOnce,
+    canRecordOn: _canRecordOn(take.kind),
+    picture: picture,
+  );
+
+  /// The recorder of round videos writes a whole file and cannot go on after
+  /// it.
+  static bool _canRecordOn(RecordKind kind) => kind == RecordKind.voice;
+
   void _idle(RecordKind kind, [RecordCue? cue]) {
     _turn++;
+    _live?.dropText();
     _live = null;
+    _dictating = null;
+    _previewText?.drop();
+    _previewText = null;
     _go(RecordPhase.idle(kind: kind), cue);
   }
 
@@ -97,6 +191,7 @@ final class CaptureRecordSession implements RecordSession {
   void _refuse(Object ownerKey, RecordRefusal reason, RecordPhase then) {
     _turn++;
     _live = null;
+    _dictating = null;
     _go(
       RecordPhase.refused(ownerKey: ownerKey, kind: then.kind, reason: reason),
       RecordCue.refused,
@@ -134,7 +229,7 @@ final class CaptureRecordSession implements RecordSession {
       refusal = await _mayStart(ownerKey, kind);
       if (_isStale(turn)) return;
       if (refusal == null) {
-        switch (await _access(turn)) {
+        switch (await _access(turn, kind)) {
           case _Access.granted:
             break;
           case _Access.startAgain:
@@ -146,17 +241,33 @@ final class CaptureRecordSession implements RecordSession {
         if (_isStale(turn)) return;
       }
       if (refusal == null) {
-        final live = _live = _record(kind, raised: raised);
-        await live.recording.started;
+        if (_last case final last?
+            when last.kind == RecordKind.round || kind == RecordKind.round) {
+          // Two recorders do not wait for each other's microphone.
+          await last.source.freed;
+          if (_isStale(turn)) return;
+        }
+        final live = _live = _record(
+          kind,
+          raised: raised,
+          transcript: kind == RecordKind.voice && _transcribes(ownerKey)
+              ? _write(ownerKey)
+              : null,
+        );
+        await live.source.started;
         if (_isStale(turn)) return;
         final recording = LiveRecording(
           ownerKey: ownerKey,
           kind: kind,
           offersViewOnce: _rules.offersViewOnce(ownerKey, kind),
+          picture: live.source.picture,
         );
+        if (_locks) live.transcript?.goLive();
         _go(
           _locks
-              ? RecordPhase.recordingLocked(recording)
+              ? RecordPhase.recordingLocked(
+                  recording.copyWith(transcript: live.transcript?.text),
+                )
               : RecordPhase.recordingHeld(recording),
           raised ? RecordCue.raised : RecordCue.started,
         );
@@ -176,80 +287,130 @@ final class CaptureRecordSession implements RecordSession {
     }
     return switch (kind) {
       RecordKind.voice => null,
-      RecordKind.round => const RecordRefusal.failed(),
+      RecordKind.round => _round == null ? const RecordRefusal.failed() : null,
     };
   }
 
-  Future<_Access> _access(int turn) async {
+  Future<_Access> _access(int turn, RecordKind kind) async {
+    // A round asks for the camera too, which only asking tells of.
+    Future<bool> ask() => switch (kind) {
+      RecordKind.voice => _voice.requestPermission(),
+      RecordKind.round => _round!.requestPermission(),
+    };
     switch (await _voice.access()) {
       case MicrophonePermission.granted:
-        return _Access.granted;
+        if (kind == RecordKind.voice) return _Access.granted;
+        if (_isStale(turn)) return _Access.startAgain;
+        return await ask() ? _Access.granted : _Access.denied;
       case MicrophonePermission.denied:
         return _Access.denied;
       case MicrophonePermission.undecided:
         if (_isStale(turn)) return _Access.startAgain;
-        if (!await _voice.requestPermission()) return _Access.denied;
+        if (!await ask()) return _Access.denied;
         return _policy.startsAfterPrompt ? _Access.granted : _Access.startAgain;
     }
   }
 
-  _Live _record(RecordKind kind, {bool raised = false, RecordedTake? onto}) =>
-      _Live(
-        _voice.start(
-          outputPath: _createPath(kind),
-          onto: onto,
-          // One started at the ear ends when the phone leaves it.
-          claim: raised
-              ? const SoundClaim(
-                  SoundKind.voiceRecording,
-                  output: SoundOutput.earpiece(),
-                )
-              : const SoundClaim(SoundKind.voiceRecording),
-          opensAfter: raised && _policy.startSoundWhenRaised
-              ? _startSound
-              : null,
+  _Live _record(
+    RecordKind kind, {
+    bool raised = false,
+    RecordedTake? onto,
+    SpeechText? transcript,
+  }) {
+    final outputPath = _createPath(kind);
+    final startSound = raised && _policy.startSoundWhenRaised
+        ? _startSound
+        : null;
+    final dictation = _lastDictation?.freed;
+    final opensAfter = dictation == null
+        ? startSound
+        : () async {
+            await dictation;
+            await startSound?.call();
+          };
+    return _last = _Live(
+      switch (kind) {
+        RecordKind.voice => VoiceTakeSource(
+          _voice.start(
+            outputPath: outputPath,
+            onto: onto,
+            // One started at the ear ends when the phone leaves it.
+            claim: raised
+                ? const SoundClaim(
+                    SoundKind.voiceRecording,
+                    output: SoundOutput.earpiece(),
+                  )
+                : const SoundClaim(SoundKind.voiceRecording),
+            opensAfter: opensAfter,
+            onSound: transcript?.hear,
+          ),
         ),
-        kind: kind,
-        onto: onto,
-      );
+        RecordKind.round => _round!.start(
+          outputPath: outputPath,
+          config: _policy.round.config,
+          opensAfter: opensAfter,
+        ),
+      },
+      kind: kind,
+      onto: onto,
+      transcript: transcript,
+      before: onto == null ? null : _previewText,
+    );
+  }
 
   // --- While it records ---
 
   /// Follows the recorder from now on; the phase records.
   void _follow(_Live live) {
     live.hasStarted = true;
-    final state = live.recording.state;
+    final changes = live.source.changes;
     void changed() {
       if (_disposed || live.ending != null || !identical(live, _live)) {
-        return state.removeListener(changed);
+        return changes.removeListener(changed);
       }
-      _onRecorder(live, state.value);
+      _onRecorder(live);
     }
 
-    state.addListener(changed);
+    changes.addListener(changed);
     changed();
   }
 
-  void _onRecorder(_Live live, VoiceRecordingState state) {
-    switch (state.phase) {
-      case VoiceRecordingPhase.recording:
-        _tell(live, state);
-      case VoiceRecordingPhase.paused:
-        if (state.pause != VoicePause.asked) _end();
-      case VoiceRecordingPhase.done:
-        // It broke down.
+  void _onRecorder(_Live live) {
+    switch (live.source.stand) {
+      case TakeStand.recording:
+        _tell(live);
+      case TakeStand.stopped:
+        _end();
+      case TakeStand.lost:
         _loseLive(live, _phase.value.ownerKey!);
-      case VoiceRecordingPhase.starting:
-      case VoiceRecordingPhase.finishing:
+      case TakeStand.still:
         break;
     }
   }
 
-  void _tell(_Live live, VoiceRecordingState state) {
+  ({Duration shortest, Duration? longest, RecordAtLongest atLongest}) _limits(
+    RecordKind kind,
+  ) => switch (kind) {
+    RecordKind.voice => (
+      shortest: _policy.shortest,
+      longest: _policy.longest,
+      atLongest: _policy.atLongest,
+    ),
+    RecordKind.round => (
+      shortest: _policy.round.shortest,
+      longest: _policy.round.longest,
+      atLongest: _policy.round.atLongest,
+    ),
+  };
+
+  void _tell(_Live live) {
+    final source = live.source;
+    final elapsed = source.elapsed;
     LiveRecording now(LiveRecording recording) => recording.copyWith(
-      elapsed: state.elapsed,
-      level: state.level,
-      waveform: live.recording.waveform.peaks,
+      elapsed: elapsed,
+      level: source.level,
+      waveform: source.waveform,
+      picture: source.picture,
     );
     final isHeld = _phase.value is RecordPhase$RecordingHeld;
     switch (_phase.value) {
@@ -260,12 +421,11 @@ final class CaptureRecordSession implements RecordSession {
       case RecordPhase():
         return;
     }
-    final longest = _policy.longest;
+    final (:longest, :atLongest, shortest: _) = _limits(live.kind);
     // A listener may have ended it.
-    if (longest == null || state.elapsed < longest || live.ending != null) {
-      return;
-    }
-    switch (_policy.atLongest) {
+    if (longest == null || elapsed < longest || live.ending != null) return;
+    switch (atLongest) {
+      case RecordAtLongest.send:
       case RecordAtLongest.sendHeld when isHeld:
         send();
         // The host said no, and it cannot go on.
@@ -282,7 +442,11 @@ final class CaptureRecordSession implements RecordSession {
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
+        if (_dictated != null) return _leaveDictation();
         _phase.value is RecordPhase$Starting ? cancel() : _end();
+        // The text of a take stays as it is.
+        _live?.dropText();
+        _previewText?.drop();
       case AppLifecycleState.resumed:
       case AppLifecycleState.inactive:
       case null:
@@ -296,7 +460,15 @@ final class CaptureRecordSession implements RecordSession {
       case RecordPhase$Starting():
         _locks = true;
       case RecordPhase$RecordingHeld(:final recording):
-        _go(RecordPhase.recordingLocked(recording), RecordCue.locked);
+        final transcript = _live?.transcript?..goLive();
+        _go(
+          RecordPhase.recordingLocked(
+            recording.copyWith(transcript: transcript?.text),
+          ),
+          RecordCue.locked,
+        );
+      case RecordPhase$DictatingHeld(:final dictation):
+        _go(RecordPhase.dictatingLocked(dictation), RecordCue.locked);
       case RecordPhase():
         break;
     }
@@ -304,6 +476,7 @@ final class CaptureRecordSession implements RecordSession {
 
   @override
   void pause() {
+    if (_dictating != null) return _pauseDictation();
     final live = _live;
     if (live == null) return;
     if (_phase.value
@@ -312,7 +485,7 @@ final class CaptureRecordSession implements RecordSession {
       // One that goes on from a take has nothing of its own yet.
       if (live.ending != null || !live.hasStarted) return _end();
       _turn++;
-      unawaited(live.recording.pause());
+      unawaited(live.source.pause());
       _go(RecordPhase.paused(recording.copyWith(level: 0)), RecordCue.paused);
     }
   }
@@ -322,6 +495,8 @@ final class CaptureRecordSession implements RecordSession {
     switch (_phase.value) {
       case RecordPhase$Paused(:final recording):
         final live = _live!;
+        // It is ending into a preview that nothing goes on from.
+        if (live.ending != null && !_canRecordOn(live.kind)) return;
         final turn = ++_turn;
         final before = _phase.value;
         _go(RecordPhase.recordingLocked(recording));
@@ -330,8 +505,10 @@ final class CaptureRecordSession implements RecordSession {
               ? _goOn(turn, live, before)
               : _goOnFromEnding(turn, live, recording),
         );
-      case final RecordPhase$Preview preview:
+      case final RecordPhase$Preview preview when preview.canRecordOn:
         _recordOn(preview);
+      case RecordPhase$DictationPaused():
+        _resumeDictation();
       case RecordPhase():
         break;
     }
@@ -339,7 +516,7 @@ final class CaptureRecordSession implements RecordSession {
 
   Future<void> _goOn(int turn, _Live live, RecordPhase before) async {
     try {
-      await live.recording.resume();
+      await live.source.resume();
     } on Object catch (error) {
       if (_isStale(turn)) return;
       _refuse(before.ownerKey!, _reasonOf(error), before);
@@ -348,7 +525,7 @@ final class CaptureRecordSession implements RecordSession {
     }
     if (_isStale(turn)) return;
     _go(_phase.value, RecordCue.resumed);
-    _onRecorder(live, live.recording.state.value);
+    _onRecorder(live);
   }
 
   /// Goes on from a stop whose take is not there yet.
@@ -359,15 +536,28 @@ final class CaptureRecordSession implements RecordSession {
   ) async {
     final take = await _takeOf(turn, live, recording.ownerKey);
     if (take == null) return;
+    final preview = _previewOf(recording, take, live);
     _live = null;
-    _keep(recording.ownerKey, take, live.onto);
-    _recordOn(_previewOf(recording, take));
+    _keep(recording.ownerKey, preview.take, live.onto);
+    _recordOn(preview);
   }
 
   void _recordOn(RecordPhase$Preview preview) {
     final turn = ++_turn;
     final RecordPhase$Preview(:ownerKey, :take) = preview;
-    final live = _live = _record(take.kind, onto: take);
+    final written = take.keptTranscript;
+    // Without what was said before, the text would lack its beginning.
+    final transcript = written == null || !_transcribes(ownerKey)
+        ? null
+        : (_write(
+            ownerKey,
+            before: written,
+            at: take.keptDuration,
+            following: _previewText,
+            kept: take.trim,
+          )..goLive());
+    final live = _live = _record(take.kind, onto: take, transcript: transcript);
+    _previewText = null;
     _go(
       RecordPhase.recordingLocked(
         LiveRecording(
@@ -377,14 +567,18 @@ final class CaptureRecordSession implements RecordSession {
           waveform: take.waveform,
           offersViewOnce: preview.offersViewOnce,
           viewOnce: take.viewOnce,
+          transcript: transcript?.text,
         ),
       ),
     );
     unawaited(() async {
       try {
-        await live.recording.started;
+        await live.source.started;
       } on Object catch (error) {
-        if (!_isStale(turn)) _refuse(ownerKey, _reasonOf(error), preview);
+        if (_isStale(turn)) return;
+        live.transcript?.drop();
+        _previewText = live.before;
+        _refuse(ownerKey, _reasonOf(error), _refreshed(preview));
         return;
       }
       if (_isStale(turn)) return;
@@ -414,8 +608,8 @@ final class CaptureRecordSession implements RecordSession {
       if (take == null) return;
       // View once may have changed since.
       final last = _recording ?? recording;
+      final preview = _previewOf(last, take, live);
       _live = null;
-      final preview = _previewOf(last, take);
       _keep(preview.ownerKey, preview.take, live.onto);
       _go(preview, RecordCue.stopped);
     }());
@@ -437,22 +631,44 @@ final class CaptureRecordSession implements RecordSession {
   /// [live] failed: what is left is the take it went on from, if any.
   void _loseLive(_Live live, Object ownerKey) {
     _drop(live);
+    _previewText = live.before;
     _refuse(ownerKey, const RecordRefusal.failed(), switch (live.onto) {
-      final onto? => RecordPhase.preview(
-        ownerKey: ownerKey,
-        take: onto,
-        offersViewOnce: _rules.offersViewOnce(ownerKey, live.kind),
+      final onto? => _refreshed(
+        _preview(
+          ownerKey,
+          onto,
+          offersViewOnce: _rules.offersViewOnce(ownerKey, live.kind),
+        ),
       ),
       null => RecordPhase.idle(kind: live.kind),
     });
   }
 
-  RecordPhase$Preview _previewOf(LiveRecording recording, RecordedTake take) =>
-      RecordPhase$Preview(
-        ownerKey: recording.ownerKey,
-        take: take.withViewOnce(viewOnce: recording.viewOnce),
-        offersViewOnce: recording.offersViewOnce,
-      );
+  /// The preview of [take], which [live] ended into, with what was said in it.
+  RecordPhase$Preview _previewOf(
+    LiveRecording recording,
+    RecordedTake take,
+    _Live live,
+  ) {
+    _previewText = live.textOf(take);
+    live.endText(take);
+    return _preview(
+      recording.ownerKey,
+      live.written(take).withViewOnce(viewOnce: recording.viewOnce),
+      offersViewOnce: recording.offersViewOnce,
+    );
+  }
+
+  /// [preview] with the words that came meanwhile.
+  RecordPhase$Preview _refreshed(RecordPhase$Preview preview) =>
+      switch (_previewText) {
+        final text? => _preview(
+          preview.ownerKey,
+          preview.take.withTranscript(text.text),
+          offersViewOnce: preview.offersViewOnce,
+        ),
+        null => preview,
+      };
 
   @override
   void send() {
@@ -486,17 +702,23 @@ final class CaptureRecordSession implements RecordSession {
     } else {
       final take = await taking;
       if (take == null) return;
+      preview = _previewOf(recording!, take, live!);
       _live = null;
-      preview = _previewOf(recording!, take);
     }
     final whole = preview.take;
-    final sent = await _handOver(turn, ownerKey, whole, decision);
+    final sent = await _handOver(
+      turn,
+      ownerKey,
+      whole.withTranscript(null),
+      decision,
+    );
     if (_isStale(turn)) return;
     if (sent == null) {
-      _keep(ownerKey, whole, live?.onto);
-      return _go(preview);
+      final back = _refreshed(preview);
+      _keep(ownerKey, back.take, live?.onto);
+      return _go(back);
     }
-    _forget(ownerKey, [
+    _forget(ownerKey, whole.kind, [
       if (whole.path != sent.path) whole.path,
       if (live?.onto case final onto? when onto.path != whole.path) onto.path,
     ]);
@@ -522,14 +744,20 @@ final class CaptureRecordSession implements RecordSession {
       // Not taken, whatever the reason: the take is in its preview again.
     }
     if (cut != null && cut.path != take.path) {
-      unawaited(_voice.delete(cut.path));
+      unawaited(_delete(cut.kind, cut.path));
     }
     return null;
   }
 
   Future<RecordedTake> _cut(RecordedTake take) async {
-    final output = await _voice.cut(take, outputPath: _createPath(take.kind));
-    return _Live.takeFrom(output, take.kind, viewOnce: take.viewOnce);
+    final outputPath = _createPath(take.kind);
+    return switch (take.kind) {
+      RecordKind.voice => VoiceTakeSource.takeOf(
+        await _voice.cut(take, outputPath: outputPath),
+        viewOnce: take.viewOnce,
+      ),
+      RecordKind.round => await _round!.cut(take, outputPath: outputPath),
+    };
   }
 
   @override
@@ -543,13 +771,18 @@ final class CaptureRecordSession implements RecordSession {
       case RecordPhase$Starting() ||
           RecordPhase$RecordingHeld() ||
           RecordPhase$RecordingLocked() ||
-          RecordPhase$Paused():
+          RecordPhase$Paused() ||
+          RecordPhase$DictatingHeld() ||
+          RecordPhase$DictatingLocked() ||
+          RecordPhase$DictationPaused():
+        if (_dictating != null) return _dropDictation(RecordCue.cancelled);
         final live = _live;
         _drop(live);
-        _forget(before.ownerKey!, [?live?.onto?.path]);
+        live?.before?.drop();
+        _forget(before.ownerKey!, before.kind, [?live?.onto?.path]);
         _idle(before.kind, RecordCue.cancelled);
       case RecordPhase$Preview(:final take):
-        _forget(before.ownerKey, [take.path]);
+        _forget(before.ownerKey, take.kind, [take.path]);
         _idle(before.kind, RecordCue.previewDeleted);
     }
   }
@@ -557,11 +790,14 @@ final class CaptureRecordSession implements RecordSession {
   /// Throws away what [live] records. Not the take it went on from.
   void _drop(_Live? live) {
     if (live == null) return;
-    unawaited(live.recording.cancel());
+    // What it says of its end is no news.
+    if (identical(live, _live)) _live = null;
+    live.transcript?.drop();
+    unawaited(live.source.cancel());
     // One that was finished already left a file.
     unawaited(
       live.ending?.then<void>((take) {
-        if (take.path != live.onto?.path) return _voice.delete(take.path);
+        if (take.path != live.onto?.path) return _delete(take.kind, take.path);
       }, onError: (Object _) {}),
     );
   }
@@ -576,6 +812,10 @@ final class CaptureRecordSession implements RecordSession {
   bool _dropsStarting() {
     final before = _phase.value;
     if (before is! RecordPhase$Starting) return false;
+    if (_dictating != null) {
+      _dropDictation(RecordCue.tooShort);
+      return true;
+    }
     _drop(_live);
     _idle(before.kind, RecordCue.tooShort);
     return true;
@@ -584,13 +824,328 @@ final class CaptureRecordSession implements RecordSession {
   bool _dropsShort(LiveRecording recording) {
     final live = _live;
     // What goes on from a take was long enough once.
-    if (recording.elapsed >= _policy.shortest || live?.onto != null) {
+    if (recording.elapsed >= _limits(recording.kind).shortest ||
+        live?.onto != null) {
       return false;
     }
     _drop(live);
-    _forget(recording.ownerKey, const []);
+    _forget(recording.ownerKey, recording.kind, const []);
     _idle(recording.kind, RecordCue.tooShort);
     return true;
+  }
+
+  // --- Speech ---
+
+  bool _transcribes(Object ownerKey) =>
+      _speech?.transcribesFor(ownerKey, _policy.speech) ?? false;
+
+  /// A text for [ownerKey] that the phase shows as it grows.
+  SpeechText _write(
+    Object ownerKey, {
+    SpokenText before = const SpokenText(),
+    Duration at = Duration.zero,
+    SpeechText? following,
+    RecordTrim? kept,
+  }) {
+    final text = SpeechText(
+      _speech!.recogniser,
+      ownerKey,
+      before: before,
+      at: at,
+      following: following,
+      kept: kept,
+    );
+    return text..addListener(() => _onText(text));
+  }
+
+  void _onText(SpeechText text) {
+    if (identical(text, _dictating?.text)) return _onDictation(_dictating!);
+    switch (_phase.value) {
+      case RecordPhase$RecordingLocked(:final recording)
+          when identical(text, _live?.transcript):
+        _go(
+          RecordPhase.recordingLocked(
+            recording.copyWith(transcript: text.text),
+          ),
+        );
+      case RecordPhase$Paused(:final recording)
+          when text.isLive && identical(text, _live?.transcript):
+        _go(RecordPhase.paused(recording.copyWith(transcript: text.text)));
+      case final RecordPhase$Preview preview when identical(text, _previewText):
+        _change(preview, preview.take.withTranscript(text.text));
+      case RecordPhase():
+        break;
+    }
+  }
+
+  LiveDictation? get _dictated => switch (_phase.value) {
+    RecordPhase$DictatingHeld(:final dictation) ||
+    RecordPhase$DictatingLocked(:final dictation) ||
+    RecordPhase$DictationPaused(:final dictation) => dictation,
+    RecordPhase() => null,
+  };
+
+  @override
+  RecordDictationOffer dictationFor(Object ownerKey) => switch (_speech) {
+    final speech? when _dictation != null => speech.offerFor(
+      ownerKey,
+      _policy.speech,
+    ),
+    _ => RecordDictationOffer.none,
+  };
+
+  @override
+  bool dictate(Object ownerKey) {
+    final before = _phase.value;
+    if (_disposed ||
+        _dictating != null ||
+        before.kind != RecordKind.voice ||
+        dictationFor(ownerKey) == RecordDictationOffer.none) {
+      return false;
+    }
+    switch (before) {
+      case RecordPhase$Idle():
+        _locks = false;
+        final dictating = _dictating = _listen(ownerKey);
+        final turn = ++_turn;
+        _go(RecordPhase.starting(ownerKey: ownerKey, kind: before.kind));
+        unawaited(_startDictation(turn, dictating));
+        return true;
+      case RecordPhase$Starting() || RecordPhase$RecordingHeld()
+          when before.ownerKey == ownerKey:
+        _drop(_live);
+        final dictating = _dictating = _listen(ownerKey);
+        final turn = ++_turn;
+        _go(
+          RecordPhase.dictatingLocked(LiveDictation(ownerKey: ownerKey)),
+          RecordCue.started,
+        );
+        unawaited(_startDictation(turn, dictating));
+        return true;
+      case RecordPhase():
+        return false;
+    }
+  }
+
+  _Dictating _listen(Object ownerKey) {
+    final dictating = _Dictating(ownerKey, _write(ownerKey)..goLive());
+    dictating.source = _dictation!.create((block) => dictating.text.hear(block))
+      ..addListener(() => _onDictation(dictating));
+    return dictating;
+  }
+
+  Future<void> _startDictation(int turn, _Dictating dictating) async {
+    final _Dictating(:ownerKey, :source) = dictating;
+    final RecordRefusal refusal;
+    try {
+      switch (await _access(turn, RecordKind.voice)) {
+        case _Access.granted:
+          if (_isStale(turn)) return;
+          await _openFor(source);
+          if (_isStale(turn)) return;
+          if (_phase.value is RecordPhase$Starting) {
+            final dictation = LiveDictation(ownerKey: ownerKey);
+            _go(
+              _locks
+                  ? RecordPhase.dictatingLocked(dictation)
+                  : RecordPhase.dictatingHeld(dictation),
+              RecordCue.started,
+            );
+          }
+          return _onDictation(dictating);
+        case _Access.startAgain:
+          if (!_isStale(turn)) _dropDictation();
+          return;
+        case _Access.denied:
+          refusal = const RecordRefusal.permission();
+      }
+    } on Object catch (error) {
+      if (!_isStale(turn)) {
+        dictating.drop();
+        _refuse(ownerKey, _reasonOf(error), const RecordPhase.idle());
+      }
+      return;
+    }
+    if (_isStale(turn)) return;
+    dictating.drop();
+    _refuse(ownerKey, refusal, const RecordPhase.idle());
+  }
+
+  /// Opens the microphone of [source] once those before it are free.
+  Future<void> _openFor(DictationSource source) {
+    final before = [
+      if (_lastDictation case final last? when last != source) last.freed,
+      ?_last?.source.freed,
+    ];
+    _lastDictation = source;
+    return source.open(after: Future.wait(before));
+  }
+
+  /// Follows the microphone and the recogniser of [dictating].
+  void _onDictation(_Dictating dictating) {
+    final dictation = _dictated;
+    if (_disposed || dictation == null || !identical(dictating, _dictating)) {
+      return;
+    }
+    final _Dictating(:source, :text, :ownerKey) = dictating;
+    final now = dictation.copyWith(
+      text: text.text,
+      elapsed: source.elapsed,
+      level: source.level,
+    );
+    if (text.hasFailed) {
+      dictating.drop();
+      _keepText(ownerKey, text);
+      return _refuse(
+        ownerKey,
+        const RecordRefusal.failed(),
+        const RecordPhase.idle(),
+      );
+    }
+    switch (_phase.value) {
+      case RecordPhase$DictatingHeld() || RecordPhase$DictatingLocked()
+          when source.isLost:
+        _turn++;
+        _go(RecordPhase.dictationPaused(now), RecordCue.paused);
+      case RecordPhase$DictatingHeld():
+        _go(RecordPhase.dictatingHeld(now));
+      case RecordPhase$DictatingLocked():
+        _go(RecordPhase.dictatingLocked(now));
+      case RecordPhase():
+        _go(RecordPhase.dictationPaused(now.copyWith(level: 0)));
+    }
+  }
+
+  void _pauseDictation() {
+    final dictation = _dictated;
+    if (dictation == null || _phase.value is RecordPhase$DictationPaused) {
+      return;
+    }
+    _turn++;
+    unawaited(_dictating!.source.close());
+    _go(
+      RecordPhase.dictationPaused(dictation.copyWith(level: 0)),
+      RecordCue.paused,
+    );
+  }
+
+  void _resumeDictation() {
+    final dictating = _dictating!;
+    final turn = ++_turn;
+    _go(RecordPhase.dictatingLocked(_dictated!));
+    unawaited(() async {
+      try {
+        await _openFor(dictating.source);
+      } on Object catch (error) {
+        if (_isStale(turn)) return;
+        final still = RecordPhase.dictationPaused(_dictated!);
+        _refuse(dictating.ownerKey, _reasonOf(error), still);
+        _dictating = dictating;
+        return;
+      }
+      if (_isStale(turn)) return;
+      _go(_phase.value, RecordCue.resumed);
+      _onDictation(dictating);
+    }());
+  }
+
+  /// Throws the dictation away.
+  void _dropDictation([RecordCue? cue]) {
+    _dictating?.drop();
+    _idle(RecordKind.voice, cue);
+  }
+
+  @override
+  void keepText() => _endDictation(sends: false);
+
+  @override
+  void sendText() {
+    if (_phase.value case final RecordPhase$Preview preview) {
+      unawaited(_sendTextOf(preview));
+    } else {
+      _endDictation(sends: true);
+    }
+  }
+
+  void _endDictation({required bool sends}) {
+    final dictating = _dictating;
+    if (dictating == null || _dropsStarting() || _dictated == null) return;
+    unawaited(_finishDictation(dictating, sends: sends));
+  }
+
+  Future<void> _finishDictation(
+    _Dictating dictating, {
+    required bool sends,
+  }) async {
+    final _Dictating(:ownerKey, :source) = dictating;
+    final turn = ++_turn;
+    final closing = source.close();
+    _go(RecordPhase.finishing(ownerKey: ownerKey, kind: RecordKind.voice));
+    await closing;
+    await dictating.text.finish(within: _policy.speech.lastWordsWithin);
+    if (_isStale(turn)) return;
+    final text = dictating.text.text;
+    if (text.isEmpty) return _idle(RecordKind.voice, RecordCue.tooShort);
+    if (!sends) {
+      _keepText(ownerKey, dictating.text);
+      return _idle(RecordKind.voice, RecordCue.stopped);
+    }
+    final isSent = await _sendText(ownerKey, text);
+    if (_isStale(turn)) return;
+    if (isSent) return _idle(RecordKind.voice, RecordCue.sent);
+    // It can go on: the recogniser is asked anew for what comes.
+    dictating.text = _write(ownerKey, before: text, at: source.elapsed)
+      ..goLive();
+    _go(
+      RecordPhase.dictationPaused(
+        LiveDictation(ownerKey: ownerKey, text: text, elapsed: source.elapsed),
+      ),
+    );
+  }
+
+  void _keepText(Object ownerKey, SpeechText text) {
+    if (!text.text.isEmpty) _speech!.sink.keep(ownerKey, text.text.text);
+  }
+
+  Future<bool> _sendText(Object ownerKey, SpokenText text) async {
+    try {
+      return await _speech!.sink.send(ownerKey, text.text);
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The owner is away: the text goes to its field, and the session is free.
+  void _leaveDictation() {
+    final _Dictating(:ownerKey, :source, :text) = _dictating!;
+    _leaving = Future.wait([
+      _leaving,
+      () async {
+        await source.close();
+        await text.finish(within: _policy.speech.lastWordsWithin);
+        _keepText(ownerKey, text);
+      }(),
+    ]).then((_) {}, onError: (Object _) {});
+    _idle(RecordKind.voice);
+  }
+
+  /// Sends what was said in the take of [preview], and drops the take.
+  Future<void> _sendTextOf(RecordPhase$Preview preview) async {
+    final RecordPhase$Preview(:ownerKey, :take) = preview;
+    if (_speech == null || (take.keptTranscript?.isEmpty ?? true)) return;
+    final turn = ++_turn;
+    _go(RecordPhase.finishing(ownerKey: ownerKey, kind: take.kind));
+    await _previewText?.finish(within: _policy.speech.lastWordsWithin);
+    if (_isStale(turn)) return;
+    final last = _refreshed(preview);
+    final isSent = await _sendText(ownerKey, last.take.keptTranscript!);
+    if (_isStale(turn)) return;
+    if (!isSent) {
+      _keep(ownerKey, last.take, null);
+      return _go(last);
+    }
+    _forget(ownerKey, take.kind, [take.path]);
+    _idle(take.kind, RecordCue.sent);
   }
 
   // --- Idle and preview ---
@@ -605,7 +1160,8 @@ final class CaptureRecordSession implements RecordSession {
 
   @override
   void trim(RecordTrim? range) {
-    if (_phase.value case final RecordPhase$Preview preview) {
+    if (_phase.value case final RecordPhase$Preview preview
+        when preview.kind == RecordKind.voice || (_round?.cuts ?? false)) {
       _change(preview, preview.take.withTrim(range));
     }
   }
@@ -631,12 +1187,7 @@ final class CaptureRecordSession implements RecordSession {
     if (take == preview.take || _disposed) return;
     _keep(preview.ownerKey, take, null);
     _go(
-      RecordPhase.preview(
-        ownerKey: preview.ownerKey,
-        take: take,
-        offersViewOnce: preview.offersViewOnce,
-        picture: preview.picture,
-      ),
+      _preview(preview.ownerKey, take, offersViewOnce: preview.offersViewOnce),
     );
   }
 
@@ -652,9 +1203,9 @@ final class CaptureRecordSession implements RecordSession {
     if (_isStale(turn)) return;
     if (take == null) return _idle(kind ?? _phase.value.kind);
     _go(
-      RecordPhase.preview(
-        ownerKey: ownerKey,
-        take: take,
+      _preview(
+        ownerKey,
+        take,
         offersViewOnce: _rules.offersViewOnce(ownerKey, take.kind),
       ),
     );
@@ -679,6 +1230,11 @@ final class CaptureRecordSession implements RecordSession {
         answer = _policy.leavingLocked;
       case RecordPhase$Paused() || RecordPhase$Preview():
         answer = _policy.leavingStill;
+      case RecordPhase$DictatingHeld() ||
+          RecordPhase$DictatingLocked() ||
+          RecordPhase$DictationPaused():
+        _leaveDictation();
+        return RecordLeave.mayLeave;
     }
     if (mayAsk && answer != RecordLeave.mayLeave) return answer;
     if (!_policy.keepsTakes) {
@@ -690,7 +1246,9 @@ final class CaptureRecordSession implements RecordSession {
       final live = _live!;
       final taking = live.end();
       _afterKeeping(() async {
-        final take = _previewOf(recording, await taking).take;
+        final take = live
+            .written(await taking)
+            .withViewOnce(viewOnce: recording.viewOnce);
         await _store.write(ownerKey, take);
         await _deleteOld(live.onto, take);
       });
@@ -718,16 +1276,26 @@ final class CaptureRecordSession implements RecordSession {
       });
 
   Future<void> _deleteOld(RecordedTake? old, RecordedTake take) async {
-    if (old != null && old.path != take.path) await _voice.delete(old.path);
+    if (old != null && old.path != take.path) {
+      await _delete(old.kind, old.path);
+    }
   }
 
-  /// Forgets the take of [ownerKey], and deletes the files at [paths].
-  void _forget(Object ownerKey, List<String> paths) => _afterKeeping(() async {
-    await _store.delete(ownerKey);
-    for (final path in paths) {
-      await _voice.delete(path);
-    }
-  });
+  /// Forgets the take of [ownerKey], and deletes the files of [kind] at
+  /// [paths].
+  void _forget(Object ownerKey, RecordKind kind, List<String> paths) =>
+      _afterKeeping(() async {
+        await _store.delete(ownerKey);
+        for (final path in paths) {
+          await _delete(kind, path);
+        }
+      });
+
+  Future<void> _delete(RecordKind kind, String path) async => switch (kind) {
+    RecordKind.voice => await _voice.delete(path),
+    // One that was kept for a session without its recorder stays.
+    RecordKind.round => await _round?.delete(path),
+  };
 
   @override
   Future<void> dispose() async {
@@ -738,12 +1306,21 @@ final class CaptureRecordSession implements RecordSession {
     final live = _live;
     _live = null;
     _drop(live);
+    live?.before?.drop();
+    _previewText?.drop();
+    final dictating = _dictating;
+    _dictating = null;
+    dictating?.drop();
     if (_phase.value case RecordPhase$Preview(
       :final take,
     ) when !_policy.keepsTakes) {
-      _afterKeeping(() => _voice.delete(take.path));
+      _afterKeeping(() => _delete(take.kind, take.path));
     }
-    await live?.recording.cancel();
+    _shown?.picture.close();
+    _shown = null;
+    await live?.source.cancel();
+    await _lastDictation?.freed;
+    await _leaving;
     await _keeping;
     await _cues.close();
   }
@@ -751,15 +1328,72 @@ final class CaptureRecordSession implements RecordSession {
 
 enum _Access { granted, denied, startAgain }
 
+/// A dictation under way.
+final class _Dictating {
+  _Dictating(this.ownerKey, this.text);
+
+  final Object ownerKey;
+  late final DictationSource source;
+
+  /// What is said in it.
+  SpeechText text;
+
+  void drop() {
+    text.drop();
+    unawaited(source.close());
+  }
+}
+
 /// A recording and what the session made of it.
 final class _Live {
-  _Live(this.recording, {required this.kind, this.onto});
+  _Live(
+    this.source, {
+    required this.kind,
+    this.onto,
+    this.transcript,
+    this.before,
+  });
 
-  final VoiceRecording recording;
+  final TakeSource source;
   final RecordKind kind;
 
   /// The take it goes on from.
   final RecordedTake? onto;
+
+  /// What is said in it, that of [onto] included; null when it is not written
+  /// down.
+  final SpeechText? transcript;
+
+  /// The text of [onto], while words may still come.
+  final SpeechText? before;
+
+  /// Where the text of [take], which this ended into, still grows. One that
+  /// was not locked was never written down.
+  SpeechText? textOf(RecordedTake take) {
+    if (take.path == onto?.path) return before;
+    return (transcript?.isLive ?? false) ? transcript : null;
+  }
+
+  /// [take], which this ended into, with what was said in it.
+  RecordedTake written(RecordedTake take) => switch (textOf(take)) {
+    final text? => take.withTranscript(text.text),
+    null => take,
+  };
+
+  /// No more sound comes for the text of [take].
+  void endText(RecordedTake take) {
+    final transcript = this.transcript;
+    if (transcript == null) return;
+    identical(textOf(take), transcript)
+        ? transcript.endSound()
+        : transcript.drop();
+  }
+
+  /// Lets the recogniser go.
+  void dropText() {
+    transcript?.drop();
+    before?.drop();
+  }
 
   /// Whether the session records with it, not only waits for it.
   bool hasStarted = false;
@@ -773,21 +1407,9 @@ final class _Live {
 
   Future<RecordedTake> _end() async {
     if (onto case final onto? when !hasStarted) {
-      await recording.cancel();
+      await source.cancel();
       return onto;
     }
-    return takeFrom(await recording.stop(), kind);
+    return source.stop();
   }
-
-  static RecordedTake takeFrom(
-    VoiceOutput output,
-    RecordKind kind, {
-    bool viewOnce = false,
-  }) => RecordedTake(
-    path: output.path,
-    kind: kind,
-    duration: output.duration,
-    waveform: output.waveform.peaks,
-    viewOnce: viewOnce,
-  );
 }

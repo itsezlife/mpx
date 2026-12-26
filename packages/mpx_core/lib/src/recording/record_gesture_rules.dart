@@ -124,6 +124,7 @@ sealed class RecordSlideRules {
     bool keepsLargerAxis,
     bool fromFirstMove,
     bool countsWhileWaiting,
+    RecordDictationAim? dictates,
   }) = RecordSlideRules$ByDistance;
 
   /// By where the pointer is: letting go outside the control cancels, and
@@ -149,6 +150,7 @@ final class RecordSlideRules$ByDistance extends RecordSlideRules {
     this.keepsLargerAxis = false,
     this.fromFirstMove = false,
     this.countsWhileWaiting = false,
+    this.dictates,
   }) : lockFullAt = lockFullAt ?? lockAt;
 
   /// How far left cancels at once.
@@ -191,6 +193,10 @@ final class RecordSlideRules$ByDistance extends RecordSlideRules {
   /// press up, up starts locked.
   final bool countsWhileWaiting;
 
+  /// The slide that turns a held voice into a dictation, where one is offered;
+  /// null when there is none.
+  final RecordDictationAim? dictates;
+
   /// How far left cancels in a row [rowWidth] wide.
   double cancelWay(double rowWidth) => switch (cancelShare) {
     final share? => math.min(share * rowWidth, cancelAt),
@@ -211,7 +217,8 @@ final class RecordSlideRules$ByDistance extends RecordSlideRules {
       other.stolenLocksUnder == stolenLocksUnder &&
       other.keepsLargerAxis == keepsLargerAxis &&
       other.fromFirstMove == fromFirstMove &&
-      other.countsWhileWaiting == countsWhileWaiting;
+      other.countsWhileWaiting == countsWhileWaiting &&
+      other.dictates == dictates;
 
   @override
   int get hashCode => Object.hash(
@@ -227,7 +234,52 @@ final class RecordSlideRules$ByDistance extends RecordSlideRules {
     keepsLargerAxis,
     fromFirstMove,
     countsWhileWaiting,
+    dictates,
   );
+}
+
+/// The slide up and to the left that turns a held voice into a dictation. The
+/// way is measured from the press. While it is aimed at, the ways to cancel
+/// and to lock stand still.
+@immutable
+final class RecordDictationAim {
+  /// Creates an aim.
+  const RecordDictationAim({
+    required this.commitsAt,
+    required this.within,
+    required this.from,
+    double? keepsWithin,
+    double? keepsFrom,
+  }) : keepsWithin = keepsWithin ?? within,
+       keepsFrom = keepsFrom ?? from;
+
+  /// How far along the diagonal it dictates at once.
+  final double commitsAt;
+
+  /// How many degrees off the diagonal still aim.
+  final double within;
+
+  /// How far a slide has to be before it aims.
+  final double from;
+
+  /// [within] once it aims.
+  final double keepsWithin;
+
+  /// [from] once it aims.
+  final double keepsFrom;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RecordDictationAim &&
+      other.commitsAt == commitsAt &&
+      other.within == within &&
+      other.from == from &&
+      other.keepsWithin == keepsWithin &&
+      other.keepsFrom == keepsFrom;
+
+  @override
+  int get hashCode =>
+      Object.hash(commitsAt, within, from, keepsWithin, keepsFrom);
 }
 
 /// See [RecordSlideRules.byPlace].

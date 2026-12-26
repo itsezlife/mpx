@@ -6,3 +6,4 @@
 library;
 
 export 'src/libopus_codec.dart';
+export 'src/libopus_web_files.dart';

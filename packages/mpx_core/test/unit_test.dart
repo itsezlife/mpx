@@ -108,9 +108,12 @@ import 'preparation/video_output_test.dart' as video_output_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
 import 'recording/record_contracts_test.dart' as record_contracts_test;
+import 'recording/record_dictation_gesture_test.dart'
+    as record_dictation_gesture_test;
 import 'recording/record_gesture_policy_test.dart'
     as record_gesture_policy_test;
 import 'recording/record_gesture_table_test.dart' as record_gesture_table_test;
+import 'recording/record_speech_test.dart' as record_speech_test;
 import 'recording/record_values_test.dart' as record_values_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
@@ -291,8 +294,10 @@ void main() {
   group('sound_policies_test', sound_policies_test.main);
   group('web_sound_hands_test', web_sound_hands_test.main);
   group('record_contracts_test', record_contracts_test.main);
+  group('record_dictation_gesture_test', record_dictation_gesture_test.main);
   group('record_gesture_policy_test', record_gesture_policy_test.main);
   group('record_gesture_table_test', record_gesture_table_test.main);
+  group('record_speech_test', record_speech_test.main);
   group('record_values_test', record_values_test.main);
   group('audio_waveform_test', audio_waveform_test.main);
   group('fake_ogg_opus_codec_test', fake_ogg_opus_codec_test.main);
