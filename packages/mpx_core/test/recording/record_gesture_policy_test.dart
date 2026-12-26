@@ -271,7 +271,7 @@ void main() {
 
   group('RecordIntent', () {
     test('does its part on a session', () async {
-      final session = FakeRecordSession();
+      final session = FakeRecordSession(recordsOn: {...RecordKind.values});
       addTearDown(session.dispose);
       bool apply(RecordIntent intent) =>
           intent.applyTo(session, ownerKey: 'owner');

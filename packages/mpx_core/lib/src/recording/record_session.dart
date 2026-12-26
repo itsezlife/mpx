@@ -76,6 +76,8 @@ enum RecordLeave {
 /// - Pausing and going on append to one take; going on is always locked, and
 ///   at once. A pause or a stop while the microphone is still opening takes it
 ///   back.
+/// - A take of a recorder that cannot go on after it says so in its preview
+///   (`canRecordOn`): there a resume is ignored.
 /// - A stop is paused until its take is there; what is asked meanwhile holds.
 /// - A session may write the take of its preview to the store before the owner
 ///   leaves. It is gone from there once the take is.
@@ -109,7 +111,7 @@ abstract interface class RecordSession {
   /// Pauses a recording.
   void pause();
 
-  /// Goes on from a pause or from the preview, locked.
+  /// Goes on from a pause or from a preview that can be recorded on, locked.
   void resume();
 
   /// Ends a recording into its preview.

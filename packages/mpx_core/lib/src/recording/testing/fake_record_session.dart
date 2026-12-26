@@ -24,6 +24,7 @@ final class FakeRecordSession implements RecordSession {
     this.minimum = Duration.zero,
     this.onLeave = RecordLeave.mayLeave,
     this.holdsStart = false,
+    this.recordsOn = const {RecordKind.voice},
   }) : store = store ?? FakeRecordTakeStore(),
        sender = sender ?? FakeRecordSender();
 
@@ -48,6 +49,9 @@ final class FakeRecordSession implements RecordSession {
 
   /// Whether a start waits in starting for [open].
   bool holdsStart;
+
+  /// The kinds whose finished take can be recorded on.
+  final Set<RecordKind> recordsOn;
 
   /// The reason the next start or resume is refused with; used up by it.
   RecordRefusal? refuseNext;
@@ -101,9 +105,14 @@ final class FakeRecordSession implements RecordSession {
     );
   });
 
-  /// Gives a round recording its camera's picture.
-  void show(RecordPicture picture) =>
-      _change((recording) => recording.copyWith(picture: picture));
+  /// Gives a round recording its camera's picture, or a preview the recorded
+  /// one.
+  void show(RecordPicture picture) {
+    if (_phase.value case final RecordPhase$Preview preview) {
+      return _go(_with(preview, preview.take, picture: picture));
+    }
+    _change((recording) => recording.copyWith(picture: picture));
+  }
 
   /// Ends a recording from outside, as a lost microphone does: into its
   /// preview.
@@ -195,6 +204,7 @@ final class FakeRecordSession implements RecordSession {
   @override
   void resume() {
     final before = _phase.value;
+    if (before case RecordPhase$Preview(canRecordOn: false)) return;
     if (before case RecordPhase$Paused() || RecordPhase$Preview()) {
       if (refuseNext case final reason?) {
         refuseNext = null;
@@ -355,6 +365,7 @@ final class FakeRecordSession implements RecordSession {
         ownerKey: ownerKey,
         take: take,
         offersViewOnce: rules.offersViewOnce(ownerKey, take.kind),
+        canRecordOn: recordsOn.contains(take.kind),
       ),
     );
   }
@@ -435,15 +446,20 @@ final class FakeRecordSession implements RecordSession {
         ownerKey: recording.ownerKey,
         take: _takeOf(recording),
         offersViewOnce: recording.offersViewOnce,
+        canRecordOn: recordsOn.contains(recording.kind),
       );
 
-  RecordPhase _with(RecordPhase$Preview preview, RecordedTake take) =>
-      RecordPhase.preview(
-        ownerKey: preview.ownerKey,
-        take: take,
-        offersViewOnce: preview.offersViewOnce,
-        picture: preview.picture,
-      );
+  RecordPhase _with(
+    RecordPhase$Preview preview,
+    RecordedTake take, {
+    RecordPicture? picture,
+  }) => RecordPhase.preview(
+    ownerKey: preview.ownerKey,
+    take: take,
+    offersViewOnce: preview.offersViewOnce,
+    canRecordOn: preview.canRecordOn,
+    picture: picture ?? preview.picture,
+  );
 
   RecordedTake _takeOf(LiveRecording recording) => RecordedTake(
     path: _path,

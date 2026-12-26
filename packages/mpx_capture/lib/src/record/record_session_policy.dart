@@ -1,14 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_capture/src/record/record_at_longest.dart';
+import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_core/mpx_core.dart';
-
-/// What a [RecordSession] does with a recording as long as it may be.
-enum RecordAtLongest {
-  /// It ends into its preview.
-  preview,
-
-  /// It is sent while it is held, and ends into its preview otherwise.
-  sendHeld,
-}
 
 /// The platform's rules of a record session, as one replaceable value.
 ///
@@ -19,6 +12,7 @@ final class RecordSessionPolicy {
   /// Creates a policy.
   const RecordSessionPolicy({
     required this.shortest,
+    required this.round,
     this.longest,
     this.atLongest = RecordAtLongest.preview,
     this.keepsTakes = false,
@@ -42,6 +36,7 @@ final class RecordSessionPolicy {
   /// Android: a recording is never lost, but going back from a locked one asks.
   static const RecordSessionPolicy android = RecordSessionPolicy(
     shortest: Duration(milliseconds: 700),
+    round: RoundRecordPolicy.android,
     keepsTakes: true,
     leavingHeld: RecordLeave.mayLeave,
     leavingStill: RecordLeave.mayLeave,
@@ -53,6 +48,7 @@ final class RecordSessionPolicy {
   /// iOS: a recording is never lost, and leaving one that runs asks to pause.
   static const RecordSessionPolicy ios = RecordSessionPolicy(
     shortest: Duration(milliseconds: 500),
+    round: RoundRecordPolicy.ios,
     keepsTakes: true,
     leavingHeld: RecordLeave.asksToPause,
     leavingLocked: RecordLeave.asksToPause,
@@ -65,6 +61,7 @@ final class RecordSessionPolicy {
   /// The desktop: nothing is kept, so leaving asks.
   static const RecordSessionPolicy desktop = RecordSessionPolicy(
     shortest: Duration(seconds: 1),
+    round: RoundRecordPolicy.desktop,
     longest: Duration(minutes: 100),
     atLongest: RecordAtLongest.sendHeld,
     skin: RecordSkinPolicies.desktop,
@@ -73,13 +70,17 @@ final class RecordSessionPolicy {
   /// The web: nothing is kept, so leaving asks.
   static const RecordSessionPolicy web = RecordSessionPolicy(
     shortest: Duration(milliseconds: 500),
+    round: RoundRecordPolicy.web,
     skin: RecordSkinPolicies.web,
   );
 
-  /// A recording shorter than this is dropped where it ends.
+  /// A voice shorter than this is dropped where it ends.
   final Duration shortest;
 
-  /// How long a recording may be; null for any length.
+  /// The limits and the encoding of a round video.
+  final RoundRecordPolicy round;
+
+  /// How long a voice may be; null for any length.
   final Duration? longest;
 
   /// What happens at [longest].
@@ -115,6 +116,7 @@ final class RecordSessionPolicy {
   /// A copy with the given values replaced.
   RecordSessionPolicy copyWith({
     Duration? shortest,
+    RoundRecordPolicy? round,
     Duration? longest,
     RecordAtLongest? atLongest,
     bool? keepsTakes,
@@ -127,6 +129,7 @@ final class RecordSessionPolicy {
     RecordSkinPolicy? skin,
   }) => RecordSessionPolicy(
     shortest: shortest ?? this.shortest,
+    round: round ?? this.round,
     longest: longest ?? this.longest,
     atLongest: atLongest ?? this.atLongest,
     keepsTakes: keepsTakes ?? this.keepsTakes,

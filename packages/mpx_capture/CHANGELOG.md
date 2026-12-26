@@ -10,8 +10,15 @@
   yet.
 - `CaptureRecordSession`: `mpx_core`'s `RecordSession` over the voice recorder,
   with a `RecordSessionPolicy` per platform (shortest and longest take, leaving,
-  the background, the permission prompt). It records voices; a round video is
-  refused for now.
+  the background, the permission prompt).
+- The session records round videos where it is given a `RoundTakeRecorder`: the
+  round recorder under a claim of the sound arbiter. `RoundRecordPolicy` has the
+  limits and the encoding of each platform. The phase carries the camera's
+  picture, and the recorded one through the host's `RoundPreviewPictures`; a
+  trimmed round is cut by the host's `Transcoder`. A finished round cannot be
+  recorded on.
+- Testing: `FakeRoundVideoRecorder` can be driven by hand (a null `tick`,
+  `record`, `opens`, `failNext`) and has a `textureId`.
 - `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive
   switches over `CaptureException` need a case for it.
 - An excerpt has no sound, which was made for nothing.

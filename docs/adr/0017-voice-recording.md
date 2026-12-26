@@ -204,7 +204,35 @@ And in the implementation:
   has the sound; the cue `raised` follows it, when recording begins.
 - The longest take on a desktop: held is sent, locked ends into the preview.
 - A trimmed take is cut into a new file by `VoiceRecorder.cut`, packets copied.
-- A round video is refused (`failed`) until its recorder is bound.
+- A round video is refused (`failed`) where no recorder for it is bound.
+
+### Built as: a round under the session
+
+`RoundTakeRecorder` in `mpx_capture`, `src/round`, binds the round recorder,
+which is unchanged, to the arbiter. The session drives a voice and a round
+through one internal shape and keeps one table.
+
+- **The claim** (round recording) is filed before the camera opens and given up
+  once it is closed. A paused round keeps it: its microphone stays open. The
+  camera's own claim is the recorder's, as before; a camera taken away loses
+  the round, since the recorder drops the file.
+- **Limits and encoding (V-12)** are `RoundRecordPolicy`, a part of
+  `RecordSessionPolicy`. Its `offersGrowingOutput` is off in every preset and
+  without effect until a writer exists.
+- **A finished round cannot be recorded on.** The recorder writes one whole file
+  and nothing here joins two. The preview says so (`canRecordOn`), a resume is
+  ignored there, and a skin offers none. A paused round goes on in its file. The
+  reference clients go on from a round's preview: that waits for the later
+  writer.
+- **The pictures.** The camera's is in the phase from the first frame until the
+  take is there. The recorded one comes through `RoundPreviewPictures`, a seam
+  of the host's, open for as long as the take is in the preview: this package
+  has no player.
+- **A trimmed round** is cut by the `Transcoder` the host binds; without one a
+  trim of a round is not taken. A cut that moves the start encodes again.
+- **Permission.** The round recorder only says whether it may record, not
+  whether it had to ask. "Press again after the prompt" holds where the
+  microphone was undecided.
 
 ### Preview
 

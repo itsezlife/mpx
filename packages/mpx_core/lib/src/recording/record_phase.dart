@@ -205,6 +205,7 @@ sealed class RecordPhase {
     required Object ownerKey,
     required RecordedTake take,
     bool offersViewOnce,
+    bool canRecordOn,
     RecordPicture? picture,
   }) = RecordPhase$Preview;
 
@@ -357,6 +358,7 @@ final class RecordPhase$Preview extends RecordPhase {
     required this.ownerKey,
     required this.take,
     this.offersViewOnce = false,
+    this.canRecordOn = true,
     this.picture,
   });
 
@@ -368,6 +370,10 @@ final class RecordPhase$Preview extends RecordPhase {
 
   /// Whether the host lets this take be opened only once.
   final bool offersViewOnce;
+
+  /// Whether the recorder can go on after this take. Without it a resume is
+  /// ignored, and a skin offers none.
+  final bool canRecordOn;
 
   /// The recorded picture of a round video, once it gives frames.
   final RecordPicture? picture;
@@ -381,11 +387,18 @@ final class RecordPhase$Preview extends RecordPhase {
       other.ownerKey == ownerKey &&
       other.take == take &&
       other.offersViewOnce == offersViewOnce &&
+      other.canRecordOn == canRecordOn &&
       other.picture == picture;
 
   @override
-  int get hashCode =>
-      Object.hash(RecordPhase$Preview, ownerKey, take, offersViewOnce, picture);
+  int get hashCode => Object.hash(
+    RecordPhase$Preview,
+    ownerKey,
+    take,
+    offersViewOnce,
+    canRecordOn,
+    picture,
+  );
 
   @override
   String toString() => 'RecordPhase.preview($ownerKey, $take)';

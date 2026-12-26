@@ -19,12 +19,17 @@ import 'package:mpx_core/mpx_core.dart';
 /// [camera]: a `FakeCameraSessions` over the same one closes when a
 /// recording starts, and a session opened later fails the recording as taken
 /// over.
+///
+/// With a null [tick] no time passes by itself: a test records with
+/// [FakeRoundVideoRecording.record]. [opens] holds the camera back, [textureId]
+/// gives it a picture and [failNext] makes a start, resume or stop fail.
 final class FakeRoundVideoRecorder implements RoundVideoRecorder {
   /// Creates a fake recorder.
   FakeRoundVideoRecorder({
     this.permitted = true,
     this.cameras = const {CameraFacing.front, CameraFacing.back},
     this.tick = const Duration(milliseconds: 1),
+    this.textureId,
     FakeCamera? camera,
   }) : camera = camera ?? FakeCamera();
 
@@ -37,14 +42,37 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
   /// The cameras the device has.
   final Set<CameraFacing> cameras;
 
-  /// Real time per recorded frame.
-  final Duration tick;
+  /// Real time per recorded frame; null when only a test records.
+  final Duration? tick;
+
+  /// The texture of every recording.
+  final int? textureId;
+
+  /// Completes when the camera of the next starts gives frames; null for at
+  /// once.
+  Future<void>? opens;
+
+  /// The error the next start, resume or stop fails with; used up by it.
+  CaptureException? failNext;
+
+  /// How often access was asked for.
+  int asked = 0;
+
+  void _failIfAsked() {
+    if (failNext case final error?) {
+      failNext = null;
+      throw error;
+    }
+  }
 
   /// Every recording [start] made, in order.
   final List<FakeRoundVideoRecording> recordings = [];
 
   @override
-  Future<bool> requestPermission() async => permitted;
+  Future<bool> requestPermission() async {
+    asked++;
+    return permitted;
+  }
 
   @override
   Future<RoundVideoRecording> start({
@@ -55,7 +83,10 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
       throw const CapturePermissionDenied('camera or microphone not allowed');
     }
     if (cameras.isEmpty) throw const CaptureFailed('no camera');
+    await opens;
+    _failIfAsked();
     final recording = FakeRoundVideoRecording._(
+      this,
       outputPath: outputPath,
       config: config,
       camera: cameras.contains(config.camera) ? config.camera : cameras.first,
@@ -75,12 +106,13 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
 
 /// A recording of [FakeRoundVideoRecorder].
 final class FakeRoundVideoRecording implements RoundVideoRecording {
-  FakeRoundVideoRecording._({
+  FakeRoundVideoRecording._(
+    this._owner, {
     required String outputPath,
     required this.config,
     required CameraFacing camera,
     required Set<CameraFacing> cameras,
-    required Duration tick,
+    required Duration? tick,
   }) : _camera = camera,
        _cameras = cameras,
        _file = File(outputPath).openSync(mode: FileMode.write),
@@ -90,8 +122,10 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
       1,
       config.videoBitrate ~/ 8 ~/ config.frameRate ~/ 1024,
     );
-    _timer = Timer.periodic(tick, (_) => _frame());
+    _timer = tick == null ? null : Timer.periodic(tick, (_) => _frame());
   }
+
+  final FakeRoundVideoRecorder _owner;
 
   @override
   late final CaptureJob job;
@@ -103,18 +137,19 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   final String _path;
   final RandomAccessFile _file;
   late final int _frameBytes;
-  late final Timer _timer;
+  late final Timer? _timer;
   CameraFacing _camera;
   var _paused = false;
   var _frames = 0;
   var _written = 0;
+  var _stopping = false;
   var _closed = false;
 
   /// How many times the camera moved.
   int switches = 0;
 
   @override
-  int? get textureId => null;
+  int? get textureId => _owner.textureId;
 
   @override
   MediaDimensions get previewSize => const MediaDimensions(480, 640);
@@ -135,7 +170,9 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
 
   @override
   Future<void> resume() async {
-    if (!job.isDone) _paused = false;
+    if (job.isDone) return;
+    _owner._failIfAsked();
+    _paused = false;
   }
 
   @override
@@ -150,13 +187,25 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   }
 
   @override
-  Future<CaptureOutput> stop() {
+  Future<CaptureOutput> stop() async {
+    if (!job.isDone) _owner._failIfAsked();
+    _stopping = true;
+    // Never within the report that made its listener stop.
+    await null;
     _finish();
     return job.output;
   }
 
+  /// Records as many whole frames as [time] holds.
+  void record(Duration time) {
+    final frames = time.inMicroseconds * config.frameRate ~/ 1000000;
+    for (var i = 0; i < frames; i++) {
+      _frame();
+    }
+  }
+
   void _frame() {
-    if (_paused || job.isDone) return;
+    if (_paused || _stopping || _closed || job.isDone) return;
     _file.writeFromSync(Uint8List(_frameBytes));
     _written += _frameBytes;
     _frames++;
@@ -212,7 +261,7 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   void _close() {
     if (_closed) return;
     _closed = true;
-    _timer.cancel();
+    _timer?.cancel();
     _file.closeSync();
   }
 }
