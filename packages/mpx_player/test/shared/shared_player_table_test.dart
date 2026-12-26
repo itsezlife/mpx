@@ -1,8 +1,8 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_player/testing.dart';
 
 import 'shared_player_bench.dart';
 
@@ -11,6 +11,36 @@ typedef _Loading = PlaybackSlotState$Loading;
 typedef _Playing = PlaybackSlotState$Playing;
 typedef _Paused = PlaybackSlotState$Paused;
 typedef _Failed = PlaybackSlotState$Failed;
+
+/// A queue a test answers for.
+final class _HandQueue extends ChangeNotifier implements PlaybackQueue {
+  PlaybackItem? next;
+  bool isAwaited = false;
+  final List<(String, PlaybackOrder, PlaybackRepeat)> followed = [];
+
+  void come(PlaybackItem? item) {
+    next = item;
+    isAwaited = false;
+    notifyListeners();
+  }
+
+  @override
+  bool contains(PlaybackItemKey key) => true;
+
+  @override
+  PlaybackItem? neighbour(PlaybackItemKey from, PlaybackMove move) =>
+      from == next?.key ? null : next;
+
+  @override
+  bool awaits(PlaybackItemKey from, PlaybackMove move) => isAwaited;
+
+  @override
+  void follow(
+    PlaybackItem item, {
+    PlaybackOrder order = PlaybackOrder.normal,
+    PlaybackRepeat repeat = PlaybackRepeat.off,
+  }) => followed.add((item.key.id, order, repeat));
+}
 
 /// One case per row of the shared player's table, named by it.
 void main() {
@@ -1015,5 +1045,195 @@ void main() {
     bench.player.play(a);
     bench.settle();
     expect(bench.backend.created, isEmpty);
+  });
+
+  group('S-36 the next item is still to come', () {
+    row('at the end: loading, silent, on the claim it has; then it', (bench) {
+      final queue = _HandQueue()..isAwaited = true;
+      bench.start(a, queue: queue).advance(SharedPlayerBench.length);
+      bench.settle();
+      expect(bench.voice, holds<_Loading>(a));
+      expect((bench.voice as PlaybackSlotState$Holding).hasNext, isTrue);
+      expect(bench.sound.last.answers, [SoundAnswer.silent]);
+      queue.come(b);
+      bench.settle();
+      expect(bench.voice, holds<_Playing>(b));
+      expect(bench.sound.handles, hasLength(1));
+      expect(bench.sound.last.answers.last, SoundAnswer.done);
+    });
+
+    row('at the end, and none comes: as S-16', (bench) {
+      final queue = _HandQueue()..isAwaited = true;
+      bench.start(a, queue: queue).advance(SharedPlayerBench.length);
+      queue.come(null);
+      expect(bench.voice, isA<_Empty>());
+    });
+
+    row('asked for: plays on until it is here', (bench) {
+      final queue = _HandQueue()..isAwaited = true;
+      bench.start(a, queue: queue);
+      bench.player.voice.next();
+      expect(bench.voice, holds<_Playing>(a));
+      queue.come(b);
+      bench.settle();
+      expect(bench.voice, holds<_Playing>(b));
+    });
+
+    row('a pause, a seek, another item: no longer waited for', (bench) {
+      final queue = _HandQueue()..isAwaited = true;
+      bench.start(a, queue: queue);
+      final slot = bench.player.voice;
+      for (final command in [
+        slot.pause,
+        () => slot.seekTo(const Duration(seconds: 1)),
+        () => bench.start(c, queue: queue),
+      ]) {
+        queue
+          ..next = null
+          ..isAwaited = true;
+        slot.next();
+        command();
+        queue.come(b);
+        bench.settle();
+        expect(bench.voice.item, isNot(b));
+      }
+    });
+
+    row('a seek back from the end sounds again', (bench) {
+      final queue = _HandQueue()..isAwaited = true;
+      bench.start(a, queue: queue).advance(SharedPlayerBench.length);
+      bench.player.voice.seekTo(const Duration(seconds: 1));
+      bench.settle();
+      expect(bench.voice, holds<_Playing>(a));
+      expect(bench.sound.last.answers.last, SoundAnswer.done);
+    });
+  });
+
+  row('S-36 a verdict to go on does not start the ended item over', (bench) {
+    final queue = _HandQueue()..isAwaited = true;
+    bench.start(a, queue: queue).advance(SharedPlayerBench.length);
+    bench.sound.last.give(const SoundVerdict.goOnAtLevel(0.5));
+    bench.settle();
+    expect(bench.player.voice.position, SharedPlayerBench.length);
+  });
+
+  group('S-37 the order', () {
+    row('is the slot\'s, for this queue and the next', (bench) {
+      final first = _HandQueue();
+      final second = _HandQueue();
+      bench.player.voice.setOrder(PlaybackOrder.reversed);
+      expect(bench.voice.order, PlaybackOrder.reversed);
+      bench.start(a, queue: first);
+      expect(bench.voice.order, PlaybackOrder.reversed);
+      bench.player.voice
+        ..setOrder(PlaybackOrder.shuffled)
+        ..setRepeat(PlaybackRepeat.all);
+      expect(first.followed, [
+        ('a', PlaybackOrder.reversed, PlaybackRepeat.off),
+        ('a', PlaybackOrder.shuffled, PlaybackRepeat.off),
+        ('a', PlaybackOrder.shuffled, PlaybackRepeat.all),
+      ]);
+      bench.start(b, queue: second);
+      expect(second.followed.single.$2, PlaybackOrder.shuffled);
+      expect(bench.music.order, PlaybackOrder.normal);
+    });
+
+    row('the queue is asked in it, and told of each item', (bench) {
+      final queue = PlaybackSourceQueue(
+        FakePlaybackQueueSource([a, b, c]),
+        policy: PlaybackQueuePolicy.$Desktop,
+      );
+      bench.start(b, queue: queue);
+      bench.player.voice.setOrder(PlaybackOrder.reversed);
+      bench.settle();
+      bench.player.voice.next();
+      bench.settle();
+      expect(bench.voice, holds<_Playing>(a));
+      final state = bench.voice as PlaybackSlotState$Holding;
+      expect((state.hasNext, state.hasPrevious), (false, true));
+    });
+  });
+
+  row('S-38 the queue a view may show', (bench) {
+    final slot = bench.player.voice;
+    expect(slot.queue.value, isNull);
+    final queue = PlaybackList([a, b]);
+    final told = valuesOf(slot.queue);
+    bench.start(a, queue: queue);
+    expect(slot.queue.value, queue);
+    slot
+      ..next()
+      ..close();
+    expect(slot.queue.value, isNull);
+    expect(told, [queue, null]);
+  });
+
+  group('S-39 the next item is fetched ahead', () {
+    SharedPlayerPolicy fetching(PlaybackFetchAhead when) =>
+        SharedPlayerPolicy(fetchesNext: {SoundKind.voiceMessage: when});
+    List<Object> fetched(SharedPlayerBench bench) => [
+      for (final download in bench.transfers.downloads)
+        (download.key, download.origin),
+    ];
+    final ofB = (b.media, TransferOrigin.auto);
+
+    row('never', (bench) {
+      bench.start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+    }, policy: fetching(PlaybackFetchAhead.never));
+
+    row(
+      'at once, by itself and only once',
+      (bench) {
+        bench.start(a, queue: PlaybackList([a, b, c]));
+        expect(fetched(bench), [ofB]);
+        bench.player.voice
+          ..pause()
+          ..play();
+        bench.settle();
+        expect(fetched(bench), [ofB]);
+        bench.player.voice.next();
+        bench.settle();
+        expect(fetched(bench), [ofB, (c.media, TransferOrigin.auto)]);
+      },
+      policy: fetching(PlaybackFetchAhead.atOnce),
+    );
+
+    row(
+      'not when it is here, is the item itself, or was cancelled',
+      (bench) {
+        bench.transfers.setFile(b.media, '/b');
+        bench.start(a, queue: PlaybackList([a, b, c]));
+        expect(fetched(bench), isEmpty);
+        bench.transfers.drive(c.media, const AssetTransfer.awaitingUser(9));
+        bench.player.voice.next();
+        bench.settle();
+        expect(fetched(bench), isEmpty);
+        bench.player.voice.setRepeat(PlaybackRepeat.one);
+        bench.player.voice.next();
+        bench.settle();
+        expect(bench.voice, holds<_Playing>(c));
+        expect(fetched(bench), isEmpty);
+      },
+      policy: fetching(PlaybackFetchAhead.atOnce),
+    );
+
+    row('not when the host says no', (bench) {
+      bench
+        ..mayFetchAhead = false
+        ..start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+    }, policy: fetching(PlaybackFetchAhead.atOnce));
+
+    row('once its own is here whole', (bench) {
+      final engine = bench.start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+      bench.transfers.setFile(a.media, '/a');
+      engine
+        ..stall()
+        ..resume();
+      bench.settle();
+      expect(fetched(bench), [ofB]);
+    }, policy: fetching(PlaybackFetchAhead.onceWhole));
   });
 }

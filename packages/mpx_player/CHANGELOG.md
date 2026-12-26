@@ -6,6 +6,20 @@
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
   runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
   `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- `PlaybackSourceQueue`: a queue that takes its items from a `PlaybackQueueSource`
+  of the host, a page at a time, for as long as something plays. Order, shuffle,
+  repeat, "unlistened only" and how far it reaches are a `PlaybackQueuePolicy`
+  with a preset per platform.
+- A `PlaybackListenedSink` hears that an item was asked for, sounded and moved on.
+- The next item can be fetched ahead: `SharedPlayerPolicy.fetchesNext`.
+- `PlaybackScan`: "next" or "previous", held, runs through the item.
+- Speeds and places are remembered through a `PlaybackStore` of the host: a speed
+  per slot, which a song takes only from a certain length on, and where a long
+  item was left. The values are `SharedPlayerPolicy.speeds` and `positions`.
+- A `PlaybackHeardSink` gets the ranges heard of each play.
+- `PlaybackCoverResolver`: the seam for a cover from elsewhere.
+- **Breaking** for other implementers: `PlaybackQueue` has `awaits` and `follow`,
+  `PlaybackSlot` has `queue`, `setOrder` and `otherSpeed`.
 - `PlayerPicture` shows the picture of a player state without a lease.
 - `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.
 - An engine can be made for sound alone: `PlayerBackend.create(use:

@@ -13,6 +13,18 @@ enum PlaybackRepeat {
   one,
 }
 
+/// The order a slot goes through its queue in.
+enum PlaybackOrder {
+  /// The queue's own.
+  normal,
+
+  /// The other way round.
+  reversed,
+
+  /// One drawn at random.
+  shuffled,
+}
+
 /// Why a slot asks its queue for another item.
 enum PlaybackStep {
   /// The item reached its end.
@@ -31,12 +43,16 @@ final class PlaybackMove {
   /// Creates a question.
   const PlaybackMove(
     this.step, {
+    this.order = PlaybackOrder.normal,
     this.repeat = PlaybackRepeat.off,
     this.position = Duration.zero,
   });
 
   /// Why it asks.
   final PlaybackStep step;
+
+  /// The order it goes in.
+  final PlaybackOrder order;
 
   /// What it repeats.
   final PlaybackRepeat repeat;
@@ -49,7 +65,8 @@ final class PlaybackMove {
 /// it for as long as it plays from it.
 ///
 /// Its listeners are called when an item came or went, which may be the slot's
-/// own: an item the queue no longer [contains] leaves the slot.
+/// own: an item the queue no longer [contains] leaves the slot. They are called
+/// too when what it [awaits] came, or will not.
 abstract interface class PlaybackQueue implements Listenable {
   /// Whether the item named [key] is still there.
   bool contains(PlaybackItemKey key);
@@ -57,9 +74,23 @@ abstract interface class PlaybackQueue implements Listenable {
   /// The item [move] leads to from the one named [from], or null for none. The
   /// same item starts over.
   PlaybackItem? neighbour(PlaybackItemKey from, PlaybackMove move);
+
+  /// Whether [neighbour] has no answer yet and will have one: it is being
+  /// fetched. A slot at the end of its item waits for it.
+  bool awaits(PlaybackItemKey from, PlaybackMove move);
+
+  /// The slot has [item] now, or goes on from it in another [order] or with
+  /// another [repeat]: what comes next can be fetched. Tells its listeners
+  /// nothing before it returns.
+  void follow(
+    PlaybackItem item, {
+    PlaybackOrder order = PlaybackOrder.normal,
+    PlaybackRepeat repeat = PlaybackRepeat.off,
+  });
 }
 
-/// A queue of items the host lists, played in their order.
+/// A queue of items the host lists, played in their order whatever order the
+/// slot is in.
 final class PlaybackList extends ChangeNotifier implements PlaybackQueue {
   /// Creates a queue of [items].
   PlaybackList(Iterable<PlaybackItem> items) : _items = List.of(items);
@@ -90,4 +121,14 @@ final class PlaybackList extends ChangeNotifier implements PlaybackQueue {
         ? _items[to % _items.length]
         : null;
   }
+
+  @override
+  bool awaits(PlaybackItemKey from, PlaybackMove move) => false;
+
+  @override
+  void follow(
+    PlaybackItem item, {
+    PlaybackOrder order = PlaybackOrder.normal,
+    PlaybackRepeat repeat = PlaybackRepeat.off,
+  }) {}
 }

@@ -70,6 +70,24 @@ player.play(voice, queue: PlaybackList(voices));
 
 Tests of views use `FakeSharedPlayer`.
 
+A `PlaybackList` plays the items it is given. A longer list comes from a
+`PlaybackQueueSource` the app implements over its data:
+
+```dart
+player.play(
+  voice,
+  queue: PlaybackSourceQueue(source, policy: PlaybackQueuePolicy.of(platform)),
+);
+```
+
+`slot.setOrder` and `slot.setRepeat` hold for the queues to come; the app sets
+them again at its next start.
+
+What the player remembers and reports goes through seams of the app, each
+optional: a `PlaybackStore` (speeds, and where long items were left), a
+`PlaybackListenedSink` (an item was played) and a `PlaybackHeardSink` (which
+parts of it were heard).
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).
