@@ -12,8 +12,12 @@ reduced from eighteen to eight on 2026-11-13; `mpx_library` added by ADR 0011
 on 2026-11-20; `mpx_svg` added on 2026-11-22; `mpx_transfer` and the core
 seams `MediaPreparation` and `TrackedTransfers` added by ADR 0012 on
 2026-11-26; `mpx_editor`, `mpx_segmentation` and the editor's seams added by
-ADR 0014 on 2026-12-24, see [the amendment](#amendment-media-editor-2026-12-24))
-**Relates to**: 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0011, 0012, 0014
+ADR 0014 on 2026-12-24, see [the amendment](#amendment-media-editor-2026-12-24);
+`mpx_cues` and `mpx_opus`, and the sound arbiter, the codec seam and the
+record session's contract in `mpx_core`, proposed by ADR 0015 to 0018 on
+2026-12-26, see [the amendment](#amendment-audio-2026-12-26-proposed))
+**Relates to**: 0002, 0003, 0004, 0005, 0006, 0007, 0008, 0009, 0011, 0012, 0014,
+0015, 0016, 0017, 0018
 
 ## Context
 
@@ -256,6 +260,98 @@ mpx_ui             -> mpx_editor   (new edge)
   above, the `mpx_ui -> mpx_editor` edge with the picker's editor. The editor's
   shaders reach an app only through its own dependency, so an app that turns
   the editor on depends on `mpx_editor` itself.
+
+## Amendment: audio (2026-12-26, proposed)
+
+ADR 0015 to 0018 add two optional packages; no edge appears between optional
+packages. Nothing is built: the tables above change as each part is
+created, and the two names are working names until then.
+
+| Package | Kind | Owns |
+| --- | --- | --- |
+| `mpx_cues` (working name) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
+| `mpx_opus` (working name) | Build hook, optional | The Ogg/Opus codec over libopus and libogg: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
+
+```
+mpx_cues  -> mpx_core
+mpx_opus  -> mpx_core
+```
+
+`mpx` depends on neither. `mpx_player` and `mpx_capture` depend on neither:
+they take the codec through the core's seam.
+
+Reasons the boundaries stand:
+
+| Package | Reason |
+| --- | --- |
+| `mpx_cues` | Platform permissions (vibrate) and native code a host that only shows video does not want. A host that wants only cues takes `mpx_core` and `mpx_cues`: no Media3, no camera, no codec |
+| `mpx_opus` | Heavy native code a host may not want |
+
+Core seams gained:
+
+| Seam | Shape | Implemented by | Taken by |
+| --- | --- | --- | --- |
+| Sound arbiter | file a claim (kind, needs) → a handle with verdicts; a listenable "who sounds now"; typed refusals; replaceable table presets | `mpx_core` itself (pure Dart core, native hands) | `mpx_player`'s pool and shared player, `mpx_capture`'s recorders, the recorded preview's player, `mpx_cues`, a host (a call claim) |
+| Codec | Ogg/Opus encode and decode, waveform, crop and join | `mpx_opus` | `mpx_capture`'s voice recorder and `mpx_player`'s PCM path, each through the host's composition root, as decoders are handed today |
+| Record session | intents in, a sealed phase out, cue events; with it the recorded take, the take store and send seams, the pure record gesture policy and the camera picture as a texture handle | `mpx_capture` | a record control in any UI package, through the host's composition root; never by an import of `mpx_capture` |
+
+The arbiter lives whole in the core because it is where optional packages
+meet: the player, the recorder and the cue player all need it and none may
+depend on another. It is light and asks for no permission. The cost is
+accepted: every mpx host links the session code.
+
+The record session's contract is in the core for the reason the codec seam
+is: a package above (a UI package with a record control) must not link the
+optional package behind it. The contract is pure Dart, with no permission
+and no native code, so the core stays light; the camera and microphone code
+stay in `mpx_capture`, which only a host that records adds.
+
+Declarations stay with the part that needs them: the microphone string and
+the Android microphone service type with the recorder; the audio background
+mode and the media playback service type with the background player; the
+vibrate permission with the cues. Taking one part never brings another's.
+
+What a host can take alone:
+
+| Wanted | Packages |
+| --- | --- |
+| Cues only | `mpx_core`, `mpx_cues` |
+| Video as today | `mpx_core`, `mpx_player` (an arbiter with one claim kind) |
+| An audio player with a queue | `mpx_core`, `mpx_player`; `mpx_opus` if the files are Ogg/Opus where the system cannot play them |
+| A voice recorder under its own UI | `mpx_core`, `mpx_capture`, `mpx_opus` |
+| A record control in a UI package, no recorder linked | `mpx_core` (the contract and its fake); the host that records adds `mpx_capture` and `mpx_opus` |
+
+The optional-layers rule gains `mpx_cues` and `mpx_opus`: nothing below
+imports them and neither imports another optional package.
+
+Platforms: `mpx_player` and `mpx_capture` gain Windows, Linux and the web
+for audio (ADR 0016, 0017); on Windows and Linux through a build hook and
+FFI, with no plugin class.
+
+### What it changes above
+
+| Where | Before | Now |
+| --- | --- | --- |
+| Summary | thirteen packages, eleven under the `mpx_` prefix | fifteen, thirteen under the prefix |
+| `mpx_core` row | its owns list | also the sound arbiter (claims, verdicts, the arbitration table and its per-platform presets, "who sounds now", typed refusals) with its native hands (the iOS session, Android focus and communication device, the desktop's output and input device layer, the web's cross-tab pause, proximity); the codec seam; an audio media kind; the record session's contract in pure Dart (intents, the sealed phase, cue events, the recorded take, the take store and send seams, the record gesture policy, the camera picture as a texture handle; ADR 0017) |
+| `mpx_player` row | "Player pool, leases, audio owner (ADR 0004)" | player pool, leases (ADR 0004); audio-only engines, the shared player, its queue, the now-playing publisher (ADR 0016). The audio owner is the arbiter (ADR 0015) |
+| `mpx_capture` row | compression, still preparation, the camera session and round video | also the voice recorder, the PCM capture hand and the record session's implementation over the core's contract (ADR 0017) |
+| "Platform permissions" row | `mpx_capture`, `mpx_library`, `mpx_transfer` | also `mpx_cues` (vibrate). `mpx_capture`'s microphone is asked alone, apart from the camera (ADR 0007 amendment) |
+| "Heavy native code" row | `mpx_lottie`, `mpx_video_decoder`, `mpx_player`, `mpx_segmentation` | also `mpx_opus` (libopus, libogg) |
+
+### Consequences
+
+- The desktop device layer is native code in the core. Compiling it only for
+  the desktop targets keeps the phones' core unchanged (the research's
+  proposal; not decided by a ticket).
+- `mpx_ui` gains a hook for its own haptic calls (ADR 0018); no edge.
+
+### Open
+
+- The two package names, `mpx_cues` and `mpx_opus`.
+- Where the PCM path's output layer lives on iOS and macOS (ADR 0016).
+- Whether vendoring the device layer into the core holds its "light" claim
+  on desktop builds: unmeasured.
 
 ## Settled in implementation
 

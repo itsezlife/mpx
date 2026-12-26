@@ -9,8 +9,11 @@ rendering into its own texture and reading bytes through the bytes cache's
 native reader. Apple v1 plays progressive MP4 only. v1 runs from Android API
 24, iOS 15 and macOS 12.
 
-**Status**: Accepted (decided with the maintainer 2026-11-10)
-**Relates to**: 0001, 0002, 0003, 0005, 0006
+**Status**: Accepted (decided with the maintainer 2026-11-10; amendment
+proposed by ADR 0015 and 0016 on 2026-12-26: the audio owner is the sound
+arbiter, audio-only engines, the engine contract in two parts, see
+[the amendment](#amendment-under-the-sound-arbiter-and-players-without-a-picture-2026-12-26-proposed))
+**Relates to**: 0001, 0002, 0003, 0005, 0006, 0015, 0016
 
 ## Context
 
@@ -301,6 +304,62 @@ Tickets 23-26, 28, 29 (2026-11-13).
   native ranged reader in portable C; no media file is loaded whole into
   memory; HLS parsing sits above the bytes cache, not only inside a platform
   player; the frame-texture API stays platform-neutral.
+
+## Amendment: under the sound arbiter, and players without a picture (2026-12-26, proposed)
+
+Nothing is built: until it is, the pool is the audio owner as described above.
+The V-nn values are those of the audio map's feature table
+(chat_scroll_view `.scratch/audio/table.md`).
+
+- **Client of the arbiter.** Each audible player files a claim of its kind
+  (video sound, voice message, round message, music) and obeys the verdict:
+  go on, go on at a level, pause, stop, wait, refused. A host that takes
+  only video gets an arbiter with one kind and the behaviour this ADR had.
+- **Engines.** The pool's one engine seam has more implementers: Media3,
+  AVPlayer, the PCM path (the bundled codec, a time-stretch that keeps
+  pitch, one output layer) and the web's media element. A resolver picks
+  one from the item's kind and MIME type (the table is ADR 0016's).
+- **Video sound after an interruption on iOS** is per preset. A video-only
+  host's preset keeps this ADR's "resume on `gained`"; a preset with message
+  sound resumes nobody (ADR 0015).
+- **Contract split.** The engine contract suite is a core part every engine
+  passes and a picture part only engines with a texture pass. An audio-only
+  item reaches `ready` with no texture and no video size.
+- **Seam additions.** Pitch kept stated for speed; a volume ramp; the output
+  device given by the arbiter; a refused play as a typed outcome; audio MIME
+  types carried through.
+- **Above the pool.** The shared player with its two slots, the queue and
+  the now-playing publisher (ADR 0016).
+
+Rejected for audio, beside this ADR's own list: libmpv on the desktop
+(heavy, GPL unless cut down, wants the device for itself, iOS still needs
+its own path); decoding every voice to a file the system plays.
+
+### What it changes above
+
+| Where | Before | Now |
+| --- | --- | --- |
+| Summary | "One audio owner per app allows at most one audible player." | Each audible player files a claim with the sound arbiter and obeys its verdicts (ADR 0015). How many players are audible at once is the arbiter's table |
+| Summary | "plays the item that has sound: the viewer's video, the focused reel, a round video with sound"; "each rendering into its own texture"; "v1 runs from Android API 24, iOS 15 and macOS 12" | also items without a picture (voice, music); an engine may have no texture; audio also plays on Windows, Linux and the web (ADR 0016) |
+| Sound table, "Audio owner" | "One per app, inside `mpx_player`. A new audible player silences the previous" | The pool is no longer the audio owner. "A new audible player pauses the previous" is cells of the arbiter's table |
+| Sound table, "System focus" | "handled by the audio owner" | handled by the arbiter; system events enter its table as arrivals |
+| Sound table, "Implemented as" | `PlayerPool.soundOwner`; `PlayerBackend.audioFocus` (`AudioFocus`); "An interruption ... pauses and resumes on `gained`; `lost` and `outputRemoved` pause for good" | `AudioFocus` and the session code move into the arbiter's platform side; engines run with their own focus and interruption handling off; pause, duck, resume or not are verdicts per platform preset |
+| Backends table, "Background audio" | "`MediaSessionService`" / "`.playback` session, audio background mode, hidden layer" | The session is the arbiter's. Background and focus rules are per player, no longer one value per backend. The media session is fed by the now-playing publisher (ADR 0016) |
+| Why | "One audio owner matches the single sound-carrying player of the messenger clients." | Kept for a video-only host: an arbiter with one claim kind gives that behaviour |
+| Settled, "Audio focus" | Android `AudioFocusRequest` and the noisy-output broadcast; the iOS `.playback` session's notifications; macOS none | These are the arbiter's native hands |
+| Settled, "Background" | "without `backgroundAudio` players pause when the app is hidden" | A policy per player and platform (V-35) |
+| Open | "A pause from outside the app ... is not mirrored into the play wish yet" | Closed by ADR 0016: a pause from outside is mirrored into the slot's wish |
+
+The pool stays the owner of players: budget, leases, textures.
+
+### Open
+
+- `PlayerPool.onSoundOwnerLeftScreen` once leaving the screen is a slot
+  policy.
+- This ADR's open item on a Linux backend names "FFmpeg with hardware
+  decode, or libmpv" for video. The audio decision rejects libmpv
+  for audio on the desktop and leaves the video backend to its own effort;
+  the two are to be read together when that effort starts.
 
 ## Provenance
 

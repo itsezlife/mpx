@@ -1,0 +1,259 @@
+# ADR 0015: The sound arbiter
+
+One **sound arbiter** per app decides who sounds. A participant never touches
+the platform's sound state: it files a typed **sound claim**, gets a handle,
+obeys the **verdict** the arbiter gives it and disposes the handle when done.
+The arbiter reads one pure table, arriving kind × holding kind × platform,
+whose per-platform presets are the reference clients' behaviour cell by cell.
+Only the arbiter touches the iOS session, Android focus and communication
+device, the desktop's devices and the web's cross-tab pause. The table, the
+list of holders and the verdicts are pure Dart; the platform side is native
+hands that apply a decision and report normalised system events. It lives
+whole in `mpx_core`. The player pool becomes one of its clients.
+
+**Status**: Proposed (2026-12-26; decided with the maintainer in the audio
+map, 2026-12-25). Provisional: nothing is built or measured, and it is final
+only after the arbiter milestone's first issue reports the device
+measurements (chat_scroll_view `.scratch/audio/issues/03`; see
+[Exit condition and fallback](#exit-condition-and-fallback))
+**Relates to**: 0001 (amended: the arbiter in the core), 0004 (amended: the
+pool is a client), 0007 (amended: the microphone's claim), 0016, 0017, 0018
+
+## Context
+
+Every sound in an app (video, voice and round messages, music, voice and
+round recording, short interface sounds, in-app notification sounds, a call
+the host brings) competes for one platform resource, and no two platforms
+model it alike: one session per process on iOS, per-player attributes plus
+focus on Android, nothing on the desktop, the browser's own rules on the
+web. Today only `mpx_player` makes sound, and its pool is the audio owner
+(ADR 0004). Nothing outside the pool can see who holds the sound, the iOS
+session has no owner, and no owner could live in `mpx_player` or
+`mpx_capture`, since ADR 0001 allows no edge between them. Of the four
+reference clients only iOS has a real owner (a stack of holders on its own
+queue); Android keeps sounds apart by system focus, an in-app broadcast and
+direct calls; the desktop arbitrates in-app only over one mixer; the web by
+one controller's bookkeeping and a cross-tab event.
+
+## Decision
+
+### Claims
+
+| Part | Values |
+| --- | --- |
+| Kind | video sound, voice message, round message, music, voice recording, round recording, recorded preview, short sound, in-app notification sound, call (the host's) |
+| Needs | a microphone or not; the output it wishes (system, speaker unless a headset, earpiece, a named device); whether it must outlive the screen and the foreground |
+| Lifetime | filing returns a handle; the participant disposes it |
+
+- A **short sound** is a passing claim: it never displaces a holder and never
+  changes what a holder set up. Its cell says play, play and duck the others
+  for its length, or stay silent (ADR 0018).
+- A **call** is a kind a host files. While it holds, playback follows the
+  table and a recording is refused with the "call in progress" reason. The
+  call itself is out of scope: the arbiter leaves it a place, nothing more.
+- User settings the references read ("pause music while recording", "pause
+  music while playing media") are inputs to the table that the host
+  supplies. The arbiter stores none.
+- An **in-app notification sound** is filed by a host's cue binding. Whether
+  it sounds at all during a recording or a call is the host's notification
+  policy, which reads "who sounds now" as an input; the table's cell for
+  that claim is only the backstop (resolution R3 of the handoff).
+
+### Verdicts
+
+| Verdict | Meaning |
+| --- | --- |
+| Go on | Nothing changes for the holder |
+| Go on at a level | A duck, with the fades the cell names |
+| Pause | The holder pauses |
+| Stop | The holder ends; a recording stops into its preview |
+| Wait | The arriving claim does not sound yet |
+| Refused | With a typed reason: a call is on, the microphone is taken, activation failed |
+
+The same cell says what happens when the interrupter leaves: come back
+playing, come back paused, or nothing. The holder carries the verdict out
+and answers; the arbiter waits for the answer before it lets the next one
+sound. A refusal goes back to the caller, which shows it on its own surface.
+
+### The table
+
+One pure function of (arriving kind, holding kind, platform, the host's
+inputs). System events enter it as arrivals: an interruption and its end,
+focus lost for good or briefly, a duck request, a route gone, media services
+reset, another app playing.
+
+- The per-platform presets are taken from the reference cell by cell: the
+  arbitration rows (A-01 to A-29) and the policy values V-01 to V-07, V-20
+  and V-32 of the audio map's feature table. A host may replace a preset or
+  single cells.
+- The table test has one case per cell and is checked against those rows.
+
+The presets in outline (the feature table holds every cell and its source):
+
+| Arriving over holding | Android | iOS | Desktop | Web |
+| --- | --- | --- | --- | --- |
+| Voice or round over music (V-02) | music parked, restored paused when the voice queue ends | paused, never resumed | keeps playing, ducked to 5 % with 500 ms fades, restored | stopped and reset |
+| Music over voice | voice replaced | voice paused, closed by a play command for music | both play, music ducked while the voice is active | voice stopped and reset |
+| Same kind | replaced | replaced | replaced, the old one fades out 500 ms | stopped and reset |
+| Recording over the app's playback (V-03) | paused and resumed after, by the host's setting (default on) | paused, not resumed; round may mix, by the setting | paused and resumed after (a deliberate deviation: the reference pauses nothing; a host can set it back) | paused, next and previous locked, resumed after |
+| Something over a recording (V-07) | the recording goes on | stops into the preview | n/a | cannot happen |
+| A second recording | refused | refused | refused | refused |
+| Viewer video over message sound | paused; voice and music resume on close, round not | paused, not resumed | both slots paused, not resumed | paused, resumed on close if it was playing |
+| System interruption, another app (V-04) | brief loss: pause and resume; lasting loss: pause | pause; nobody resumes, ever | not affected | a pause from outside, nothing resumes |
+| Duck request from another app | go on at 0.2 | n/a | n/a | n/a |
+| Short sound over playback | plays over | plays outside the session | voice and music ducked to 20 % for its length | plays over |
+
+The iOS cell for **video sound** after an interruption is per preset
+(resolution R16): a video-only host's preset keeps ADR 0004's "resume on
+gained"; a preset with message sound, the chat's, is the reference's "nobody
+resumes".
+
+Fixed reference bugs are deliberate differences recorded in the feature
+table (B-15 to B-18, B-52, B-57, B-92 among them): the app's own playback is
+never recorded, a user's pause cancels an armed resume, a lost sound system
+gets the whole setup applied again.
+
+### Only the arbiter touches the platform
+
+| Platform | What the hands own | Mapping from the active claims |
+| --- | --- | --- |
+| iOS | Category, mode, options, the active flag, the port override, the preferred input | One session configuration |
+| Android | The focus request, the communication device | Per-player attributes plus one shared focus request |
+| macOS, Windows, Linux | The output and input device choice | In-app arbitration only |
+| Web | The cross-tab pause | The browser's rules |
+
+Engines run with their own focus and interruption handling off. The native
+side applies a decision on its own queue, off the main thread, and sends up
+normalised system events. Activation can fail and is a normal outcome.
+
+### Holding and rest on iOS
+
+Holding and release are policy values with the iOS reference as the iOS
+default (V-06): a paused player keeps its claim; release comes 1 s after the
+last playing holder and at once after a recording or a call; nobody resumes
+after an interruption. One deliberate difference: after release the arbiter
+returns the session to a **resting state** the policy names (default
+`ambient`), where the reference leaves the last category. A short sound
+never deactivates the session, and every session call is off the main
+thread.
+
+### Routes and proximity
+
+The output wish is part of a claim. Proximity (raise to listen, raise to
+record) is an input the arbiter reads and turns into a route change for the
+claims whose kind allows it (V-20). A headset going away is a system event
+in the table: pause on the phones, reattach and go on at the desktop (V-32).
+
+### Desktop devices
+
+The desktop has no session to own; the hands there are the device layer:
+one output and input device layer in `mpx_core`, through which short sounds
+play mixed (ADR 0018) and which the audio engines and the recorder use
+(ADR 0016, 0017), so no second device is opened.
+
+### The web
+
+Arbitration is in-page. The cross-tab hand pauses the app's other tabs when
+one starts to play or record. Deliberate deviation from the web reference,
+which lets tabs of different accounts play at once: any two tabs of the app
+pause each other; the hand ignores the account. A start the browser refuses
+comes back as the "activation failed" refusal.
+
+### What a host sees
+
+- The arbiter as a seam, with a fake in `testing.dart` and a contract suite
+  the fake and every native side pass (Android, iOS, macOS, web, the desktop
+  layer).
+- The claim kinds, the table presets, a listenable "who sounds now", typed
+  refusals.
+- No permission and no declaration. The microphone and the background
+  service types come with the recorder and the background player.
+- A host that takes only video gets an arbiter with one kind and the
+  behaviour ADR 0004 had.
+
+### Exit condition and fallback
+
+The first issue of the arbiter's milestone measures on devices what a
+prototype would have: iOS activation time per category and from which
+thread; the switch from playback to play-and-record and back; the return to
+the resting state 1 s after release; the round trip of a verdict against an
+engine pausing natively; on Android the earpiece through a usage switch
+against the communication device API, one shared focus request serving two
+kinds, which volume slider moves a short sound, focus from the background
+on Android 15; the latency of a short sample with the arbiter asked first.
+
+| Decision resting on it | Exit condition | Fallback, seams unchanged |
+| --- | --- | --- |
+| The core in Dart | A verdict's round trip is not heard on an interruption or a pulled headset; iOS activation stays off the main thread | The pause on a system event moves to the native hand; the table stays in Dart |
+
+The measuring code stays as the milestone's first tests.
+
+## Why
+
+- One table gives one logic for six platforms, a fake without a device, and
+  a host that can replace a cell. The clients differ in cells, not in shape.
+- The core is the seam optional packages already meet at (ADR 0001), so the
+  player, the recorder and the cue player reach the arbiter without a new
+  edge.
+- Typed claims let a kind that does not exist yet (a call) take its place
+  without the arbiter knowing it.
+- Waiting for the holder's answer keeps two sounds from overlapping while a
+  pause is on its way down.
+- Resting in `ambient` is what lets a short sound play on iOS when nothing
+  of ours holds the session, without the cue player ever setting a category.
+
+## Rejected
+
+The tickets record no rejected alternative for the arbiter's model. What
+they record as replaced: the pool as the audio owner (ADR 0004) and the
+three session rules a cue-only design had (the arbiter owns the session
+instead).
+
+## Consequences
+
+- Every mpx host links the session code. The cost is accepted: it is light
+  and asks for no permission.
+- `PlayerBackend.audioFocus`, `AudioFocus` and the session code of
+  `mpx_player` move into the arbiter's platform side; "a new audible player
+  pauses the previous" becomes cells of the table (ADR 0004 amendment).
+- A host supplies the settings the table reads and may file a call claim.
+- The iOS reference's two open points (the category never set back on
+  release; a paused player keeping other apps silent) are answered by the
+  resting state and by holding as a policy value. The feature table still
+  lists them open (B-47, B-48).
+
+## Unverified
+
+Nothing was built or run. The cost of a verdict over the channel, iOS
+activation time, the reaction to an interruption, the Android earpiece path
+across API levels and the web's refused start are all to be measured in the
+milestone's first issue.
+
+## Open in implementation
+
+- Whether any part of the core must move to the native side: the exit
+  condition above.
+- The shape of the desktop device layer's hand-over to the player and the
+  recorder. The backends research proposes a function table's address, as
+  the bytes cache's reader is handed today; it is an inference there, not a
+  decision.
+- The mechanism of the cross-tab hand (the research names
+  `BroadcastChannel`; unverified).
+- Whether the dictation states file a claim: the Android reference pauses
+  nothing for them (A-29), a policy value beside V-03. Settled by the issue
+  that writes the table.
+- The quiet modes of Windows and Linux reach the notification policy through
+  a host seam, not the arbiter (chat_scroll_view ADR 058 amendment).
+
+## Provenance
+
+Audio map (chat_scroll_view `.scratch/audio/`): decisions `08` (the audio
+system), `09` (layers and packages), `13` (cues), `21` (the cross-tab
+deviation), `23` (exit condition), `24` (resolutions R3 and R16); the feature
+table `table.md` (rows A, V-01 to V-07, V-20, V-32); research `01` to `06`,
+`17`.
+
+## Related
+
+ADR 0001 (topology), 0004 (the player), 0016 (audio playback), 0017 (voice
+recording), 0018 (cues and haptics).

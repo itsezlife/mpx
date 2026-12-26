@@ -10,8 +10,11 @@ after upload the server key is aliased to it.
 
 **Status**: Accepted (decided with the maintainer 2026-11-10; amended by ADR
 0011 on 2026-11-20: still preparation, the 432 preset, the camera session;
-amended by ADR 0012 on 2026-11-26: the upload may go through `mpx_transfer`)
-**Relates to**: 0001, 0002, 0008, 0011, 0012
+amended by ADR 0012 on 2026-11-26: the upload may go through `mpx_transfer`;
+amendment proposed by ADR 0017 on 2026-12-26: the voice recorder, the record
+session's implementation, the microphone's own permission and claims, see
+[the amendment](#amendment-voice-and-the-record-session-2026-12-26-proposed))
+**Relates to**: 0001, 0002, 0008, 0011, 0012, 0015, 0017
 
 ## Context
 
@@ -259,6 +262,61 @@ native AAC, which stays LGPL.
 
 - Thumbnail API: first frame, keyframe strip.
 - Size estimate before send.
+
+## Amendment: voice and the record session (2026-12-26, proposed)
+
+Nothing is built. The V-nn values are those of the audio map's feature table
+(chat_scroll_view `.scratch/audio/table.md`).
+
+- **Voice recorder.** A seam beside the round recorder with its shape:
+  permission, start with a config, a recording with pause, resume and stop,
+  a job. Under it a platform gives a PCM capture hand (48 kHz mono blocks,
+  the device list and choice, device lost); the codec behind the core's
+  seam encodes Ogg/Opus in 20 ms frames (ADR 0017).
+- **Microphone.** Its own permission request, apart from the camera, and
+  its own claims with the sound arbiter (voice recording, round recording)
+  beside the camera's claim. What a call, a lost focus or a route change
+  does comes back as a verdict (ADR 0015).
+- **Record session.** One headless session per app for voice and round.
+  This package holds its implementation; its contract (intents, the sealed
+  phase, cue events, the take store and send seams, the camera picture as a
+  texture handle) and the pure gesture policy per platform and input class
+  are in `mpx_core` (ADR 0017). A UI package draws a record control over the
+  contract with no edge to this package; a host that records binds the two.
+  The recorders stay apart; the session, the lock, the take store and the
+  send seam are shared.
+- **A growing output, at the seam only.** The record session's send seam
+  (in the core, with the contract) knows a growing output ("written up to
+  byte N", then "finished") so a later writer can feed it. No recorder
+  here writes one: the round recorder is unchanged and this ADR's rejection
+  of upload while growing stands. A writer that can be read while it grows
+  is later work with its own amendment.
+- **Declarations.** The microphone string and the Android microphone
+  service type come with the recorder; the host declares them.
+- **Platforms.** Voice capture also on Windows, Linux and the web.
+
+### What it changes above
+
+| Where | Before | Now |
+| --- | --- | --- |
+| Title and summary | "does two things in v1: it compresses a video before send ... and it records round video messages" | also records voice, and holds the implementation of the record session that runs the gesture for voice and round. The session's contract and the gesture policy are pure Dart in `mpx_core` (ADR 0017) |
+| Consequences | "Camera and microphone permissions live here" | still here; the microphone has its own request, asked without the camera, for a voice recording |
+
+Three statements above stand as written:
+
+- Scope: upload while recording or converting is not in v1.
+- Rejected: upload while growing in v1.
+- Settled: every v1 writer changes the head of the file at the end, so
+  `headerRewritten` is set on every output.
+
+### Open
+
+- A round writer whose file can be read while it grows (its layout, and
+  whether the output seam's fields change for it): later work, outside this
+  amendment.
+- Whether the round recorder's audio track moves to the shared PCM capture
+  hand: not decided; the round's encode stays as this ADR has it (AAC
+  64 kbit/s, V-12).
 
 ## Provenance
 

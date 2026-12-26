@@ -1,0 +1,239 @@
+# ADR 0017: Voice recording
+
+`mpx_capture` records voice. A **voice recorder** seam sits beside the round
+recorder and follows its shape; under it a platform gives only a **PCM
+capture hand**, and one Ogg/Opus codec encodes on every platform, behind a
+**codec seam** in `mpx_core` implemented by a package with a build hook
+(`mpx_opus`, a working name). Above the recorders one headless **record
+session** per app runs the whole gesture for voice and round alike (intents
+in, a sealed phase out), fed by a pure **record gesture policy** that turns
+raw pointer and key events into intents. The session's contract and the
+gesture policy are pure Dart in `mpx_core`; `mpx_capture` implements the
+session, so a UI package draws a record control without linking the
+recorder. A paused recording is a **recorded
+take** the host keeps under an owner key. The send seam knows a **growing
+output**, a file that is still being written; no recorder produces one yet.
+None of it says "message" or "chat".
+
+**Status**: Proposed (2026-12-26; decided with the maintainer in the audio
+map, 2026-12-25; nothing is built or measured; `mpx_opus` is a working name)
+**Relates to**: 0001 (amended: the codec package and seam, the record
+session's contract in the core), 0007 (amended: the voice recorder, the
+record session's implementation, the microphone alone; its rejection of
+upload while recording stands), 0012 (growing upload sources), 0015 (the
+microphone's claims), 0016 (the PCM path decodes through the same codec)
+
+## Context
+
+`mpx_capture` records round video and has no voice recorder. All four
+reference clients record voice as 48 kHz mono Opus in Ogg, 20 ms frames, at
+30720 or 32000 bit/s, with a waveform of 100 five-bit peaks. Apple's
+frameworks neither play nor write Ogg/Opus, so one bundled encoder and
+decoder is needed anyway. The record control's behaviour (hold, slide to
+cancel, slide to lock, pause, preview, trim, send) is a full state machine
+on every client, with different thresholds and a different gesture per
+input class; both mobile clients upload a round video while it records.
+
+## Decision
+
+### Layers of the gesture
+
+| Layer | Takes | Gives | Where |
+| --- | --- | --- | --- |
+| Record session | Intents: start, lock, pause, resume, stop to preview, send, cancel, switch kind, trim, set view once | A sealed phase (idle, starting, recording held, recording locked, paused, preview, finishing, refused) with the take's time, level and waveform | Contract in `mpx_core`; implementation in `mpx_capture` |
+| Record gesture policy (pure) | Raw pointer and key events (down, moved by dx / dy, up with a velocity, cancelled, key), the input class, the session's phase | Intents, and progress toward cancel and toward lock for a skin to draw | `mpx_core`, beside the session's contract |
+| Record control | Pointer events, the session's phase | Pixels | The host's (the chat's is in its own UI package), over the contract only |
+
+- The gesture policy is one table per platform and input class: hold and
+  slide on touch, hold or click with a mouse, keys, click to start and click
+  to send on the web. It holds the reference's thresholds (V-08, V-09), the
+  second press guard and the tap hint. It is tested as a table without
+  widgets; a host with its own control gets the same rules.
+- The session's guards (minimum length, busy while starting or finishing, a
+  stop during a finishing send, permission answered mid-press) are rows of
+  its own state × trigger × platform table.
+- What a verdict of the arbiter does (a call, a lost focus, a route change)
+  is a row of the same table (V-07).
+
+### The contract in the core
+
+| Part | Holds | Where |
+| --- | --- | --- |
+| Contract, pure Dart | The session's interface (intents), the sealed phase, cue events, the recorded take, the take store and send seams with the growing output shape, "may start", "may send", "stop and wait for a decision", the record gesture policy, the camera picture as a texture handle; one fake and one contract suite each | `mpx_core` |
+| Implementation and hands | The state machine with its table, the PCM capture hand, the voice recorder, the round recorder, the processor slot | `mpx_capture` |
+| Binding | A host that records constructs the implementation and gives it out as the contract's type | The host |
+
+- A package that draws a record control depends on `mpx_core` only. A host
+  that records adds `mpx_capture` and binds it; a host that gives no session
+  has no record control and links no camera or microphone code.
+- The same shape as the codec: a seam in the core, an optional package
+  behind it, the host joining the two.
+- The session emits its own cue events and names no sound: a host's record
+  control maps them to its cue layer's moments.
+- The camera's picture, and the round preview's, are in the phase as a
+  texture handle a skin paints. The preview widgets of `mpx_capture` stay
+  for a host with its own UI over the recorder.
+
+### One session, the host keeps the take
+
+| Area | Decision |
+| --- | --- |
+| Scope | One record session per app, like the arbiter and the shared player; a screen only shows it |
+| Owner key | The session is started with an opaque owner key the host gives. mpx knows no chats |
+| Leaving, backgrounding, losing the sound | The platform's policy (V-10) either asks to discard, or pauses and hands a **recorded take** (file, duration, waveform, trim, kind, view once) to a **take store** seam under that key |
+| Return | The session lifts the take back into the preview and can record on |
+| Restart | Whether a take survives a restart is a policy value |
+| What the session knows of sending | Only "may start", "may send" and "stop and wait for a decision". Paid, scheduled and silent sends and slow mode are the host's |
+
+### Capture
+
+| Area | Decision |
+| --- | --- |
+| Recorder seam | The voice recorder sits beside the round recorder and follows its shape: permission, start with a config, a recording with pause, resume and stop, a job |
+| Platform part | A PCM capture hand only: 48 kHz mono blocks, the device list and choice, device lost |
+| Encoder | The codec package's, on every platform. Android may keep its system encoder if the playback milestone's first issue shows no gain |
+| Output | Ogg/Opus, 20 ms frames, bitrate from policy (V-13) |
+| Level | One scale, 0 to 1, computed in Dart from the blocks |
+| Waveform | Computed live: a running peak per bucket, folded to 100, written as clean 5-bit peaks in the wire form the clients share |
+| Pause and resume | Append to the same file |
+| Trim | A packet copy everywhere, never a re-encode |
+| Permission | The microphone has its own request, apart from the camera |
+| Claims | Its own claims with the arbiter (voice recording, round recording), beside the camera's claim |
+| Processing | The capture pipeline keeps a place for a processor; noise suppression is not built |
+
+### Preview
+
+The paused take plays through its own small player that files the "recorded
+preview" claim, outside the queue (V-16). Whether a player bar shows it is a
+policy value. A skin reaches it through the contract only: its play state
+and position are in the phase, its play, pause and seek are asked of the
+session.
+
+### Voice and round
+
+| Shared | Apart |
+| --- | --- |
+| The session, the gesture policy, the lock, the take store, the send seam, the control's frame | The recorders, the limits (V-11, V-12), the preview surface |
+
+Switching kind is an intent, allowed only in idle; the kind is remembered
+through the host's store.
+
+### The growing output: the seam now, the writer later
+
+| Area | Decision |
+| --- | --- |
+| The shape | The send seam and the session know a growing output: "written up to byte N", then "finished" |
+| The round recorder | Unchanged. It writes a plain file, rewrites its head at the end and reports only "finished". ADR 0007's rejection of upload while recording stands |
+| A writer that can be read while it grows | Later work on Android and Apple with its own amendment, switched on by policy. Until then the session offers every take when it is finished |
+| The early upload | The host sender's, once a writer exists. A trim or a cancel after the start discards what was uploaded |
+| Tests | The growing shape is covered by the fake send seam and its contract suite only |
+
+Both mobile reference clients upload a round while it records; the policy
+value that would switch it on (the phones) is kept, off until the writer
+exists.
+
+### Dictation
+
+Three more phases and intents of the same session behind the host's
+recogniser seam (V-56), with the Android reference as the default and off by
+policy elsewhere. Without the seam the gesture and its buttons are not
+shown.
+On-device recognition is not built here.
+
+### The codec
+
+| Area | Decision |
+| --- | --- |
+| Seam | In `mpx_core`. The host hands the implementation to the recorder and to the player in its composition root, as it hands decoders today |
+| Package | `mpx_opus` (working name): a build hook over libopus and libogg; a WASM build for the web |
+| Does | Ogg/Opus encode and decode, the waveform from PCM and from a file, crop and join |
+| Web | The WASM build encodes every recording, fed by an `AudioWorklet` (the backends research's recommendation), and decodes Ogg where the browser cannot |
+| Files | A file we write is clean. A file another client wrote badly (a waveform with planted zeros) is read and drawn as it came |
+| Conformance | Golden files both ways: files the four reference clients wrote decode with the expected duration and waveform; files we write are checked for page layout, granule positions and tags, and are played once in each reference client on the device checklist |
+
+## Why
+
+- With the codec apart, a platform's recorder shrinks to a capture hand, and
+  one encoder gives the same files and the same waveform on every platform.
+- A gesture policy apart from the session makes every threshold a table
+  test and serves a host that draws its own control.
+- An app-wide session with an owner key lets a recording outlive its screen
+  without mpx knowing what the screen was.
+- With the contract in the core a UI package draws the control and tests it
+  on the fake with no edge to the capture plugin, so "a host without
+  recording links no camera or microphone code" holds for a host of that UI
+  package too, not only for a host of a composer.
+- Knowing the growing output at the seam now lets a later writer switch the
+  early upload on without changing the session, the send seam or a host,
+  and without putting an uploader in the recorder.
+
+## Rejected
+
+The tickets record no rejected alternative for the recorder. Two placements
+were reversed:
+
+| Alternative | Why not |
+| --- | --- |
+| The record control in the composer's package | The composer would know recording. Reversed while deciding: the control is the host's UI |
+| The session whole in `mpx_capture`, a UI package depending on it (the handoff's R10) | Every host of that UI package would link the camera and microphone plugin, recording or not. Corrected after the handoff (R19): the contract is in the core, the implementation stays in `mpx_capture` |
+
+## Consequences
+
+- `mpx_core` gains the record session's contract, the gesture policy, the
+  take store and send seams and their fakes, all pure Dart: no permission,
+  no native code.
+- `mpx_capture` gains the voice recorder and the record session's
+  implementation, and platforms it does not record on today (Windows, Linux,
+  the web for voice).
+- A UI package that draws a record control takes `mpx_core` only; the host
+  that records adds `mpx_capture` and `mpx_opus` and binds them.
+- A host that wants a voice recorder under its own UI takes `mpx_core`,
+  `mpx_capture` and `mpx_opus`.
+- The microphone string and the Android microphone service type come with
+  the recorder; the host declares them.
+- Trim by packet copy differs from the Android reference, which decodes and
+  re-encodes (V-15).
+- Contract suites: the PCM capture hand and the voice recorder on each
+  platform; the codec on its native and WASM builds; the record session's,
+  which the fake in the core and the implementation in `mpx_capture` pass.
+- ADR 0007 is amended.
+
+## Unverified
+
+Nothing was built. Capture through the shared device layer, the level and
+"device lost" on each desktop, the WASM build's toolchain job (CI has none
+today) and the worklet path on every browser are unverified. The codec's
+binary size is an estimate.
+
+## Open in implementation
+
+- A round writer whose file can be read while it grows, and its layout:
+  later work, not this ADR's.
+- Where the recorded preview's small player lives: `mpx_capture` has no
+  edge to `mpx_player` (ADR 0001) and no ticket names its engine. Settled
+  by the preview issue, with how the phase carries its play state.
+- The shape of the camera picture's handle in the core: the camera session
+  reports a texture id, a size and quarter turns today. And which policy
+  answers a skin reads through the contract (V-16, V-17, V-55). Settled by
+  the contract issue.
+- The names of the three dictation phases and intents, and the session's
+  own stream entry to a recogniser (mpx imports no host package). Settled
+  by the dictation issue.
+- Whether Android keeps its system encoder.
+- The look and motion of a control: ported from the reference's draw code
+  with a device loop, no prototype.
+- The live transcript of a recording reuses the host's transcription seam
+  later.
+
+## Provenance
+
+Audio map (chat_scroll_view `.scratch/audio/`): decisions `07` (what is in and
+out), `09` (the codec package), `11` (voice recording), `14` (the Android
+delta: encoder, paging, dictation), `17` (capture backends), `23` (contracts
+and conformance), `24` (resolutions R1, R15 and R19); the feature table
+`table.md` (rows R, V-07 to V-19, V-56).
+
+## Related
+
+ADR 0007 (capture), 0012 (transfers), 0015 (the sound arbiter), 0016 (audio
+playback).
