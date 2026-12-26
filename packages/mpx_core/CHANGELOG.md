@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records
+  files a `SoundClaim`, does what the `SoundVerdict` says and disposes its
+  handle. `PolicySoundArbiter` follows a replaceable `SoundPolicy` and works
+  through `SoundHands`, the platform side. A refusal is a typed
+  `SoundRefusal`; `holders` says who sounds now (`SoundHoldersListenable` for
+  widgets). `FakeSoundArbiter`, `FakeSoundHands`, `SoundArbiterContract` and
+  `SoundHandsContract` in `testing.dart`. No platform side yet.
 - A surface that does not loop (`AssetProfile.loop` false) and takes over an
   entry another surface looped goes on from the frame on show, plays that pass
   to its end and holds its rest frame. `AssetPlaybackContract` checks it.

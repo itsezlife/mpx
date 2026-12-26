@@ -171,6 +171,41 @@ comes back as the "activation failed" refusal.
 - A host that takes only video gets an arbiter with one kind and the
   behaviour ADR 0004 had.
 
+### Built as: the core
+
+In `mpx_core`, `src/sound`. The arbiter, the policies and the hands' seam
+import nothing of Flutter and are tested under `dart test`.
+
+| Part | Is |
+| --- | --- |
+| `SoundArbiter`, `SoundHandle` | The seam a participant sees: file, answer, dispose. A handle also tells where the claim is heard |
+| `PolicySoundArbiter` | The arbiter over a `SoundPolicy` and a `SoundHands`; the host creates one per app |
+| `SoundPolicy` | `SoundArbitrationPolicy` (the cells, the stance towards other apps, the cross-tab rule, dictation), `SoundHoldingPolicy`, `SoundRoutePolicy`, the switches' defaults |
+| `SoundCell` | Beside, duck, enter ducked, pause (with what follows), stop, wait, refuse, or one of two by a host's switch |
+| `SoundHands` | Apply a `SoundDecision` (hold or rest), report `SoundSignal`s |
+| `SoundHoldersListenable` | "Who sounds now" for widgets; the arbiter itself has typed listeners, since foundation's listenable does not load without Flutter |
+
+What the outline above left open:
+
+- **An answer has two values**, `done` and `silent`. A holder also answers
+  unasked when its user pauses or plays it: `silent` cancels an armed
+  resume (B-17) and lifts the duck it causes. A holder left paused by a
+  verdict files anew to sound, so it meets the table again (B-92).
+- **Only a pause and a stop are waited for.** A duck displaces nobody: both
+  sound while the fade runs. There is no timeout on an answer; a
+  participant that goes away disposes its handle, which is an answer.
+- **The desktop's music under a voice** needed a cell where the arriving one
+  is the quiet one (enter ducked).
+- **A waiting claim is no holder.** It is filed again when a claim leaves.
+- **After the system took the sound** only a claim that wants to start asks
+  for it again. A recording that merely goes on does not take it back, and a
+  holder paused for good no longer keeps the platform. A grant to a new
+  claim ends the events that had taken the sound.
+- **The resting state is applied at start too**, when the policy names one:
+  the first short sound may come before the first holder.
+- **A refused resume** leaves the holder paused; it is not a refusal of its
+  claim.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a

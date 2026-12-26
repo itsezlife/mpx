@@ -75,6 +75,8 @@ AssetCacheProvider(
   `ExportSettings` and `OutputSpec` beside it.
 - Seams for an editor: `PixelEncoder`, `VideoSurface`, `VideoFrameReader`,
   `VideoEffectChain` and `SubjectSegmenter`.
+- `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
+  everything in an app that sounds or records.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 
@@ -82,4 +84,5 @@ AssetCacheProvider(
 
 - [Spec](../../docs/spec.md)
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
+- [The sound arbiter (ADR 0015)](../../docs/adr/0015-sound-arbiter.md)
 - [Media core and decoders (ADR 0003)](../../docs/adr/0003-media-core-and-decoders.md)

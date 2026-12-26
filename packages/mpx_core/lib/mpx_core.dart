@@ -30,6 +30,11 @@
 /// as an editor sees it), `SubjectSegmenter` (the subjects of a still) and
 /// `MediaPreparation`, whose input carries the edits of a video.
 ///
+/// Whatever sounds or records files a `SoundClaim` with the app's one
+/// `SoundArbiter` and does what the `SoundVerdict` says. `PolicySoundArbiter`
+/// follows a `SoundPolicy` (who interrupts whom, how long the sound is held,
+/// where it is heard) and works through `SoundHands`, the platform side.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -124,6 +129,20 @@ export 'src/preparation/video_excerpts.dart';
 export 'src/preparation/video_output.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';
+export 'src/sound/policy_sound_arbiter.dart';
+export 'src/sound/sound_arbiter.dart';
+export 'src/sound/sound_arbitration_policy.dart';
+export 'src/sound/sound_cell.dart';
+export 'src/sound/sound_claim.dart';
+export 'src/sound/sound_hands.dart';
+export 'src/sound/sound_holders_listenable.dart';
+export 'src/sound/sound_holding_policy.dart';
+export 'src/sound/sound_inputs.dart';
+export 'src/sound/sound_kind.dart';
+export 'src/sound/sound_output.dart';
+export 'src/sound/sound_policy.dart';
+export 'src/sound/sound_route_policy.dart';
+export 'src/sound/sound_verdict.dart';
 export 'src/texture/frame_texture_host.dart';
 export 'src/texture/frame_texture_pool.dart';
 export 'src/texture/platform/frame_texture_natives.dart';
