@@ -50,6 +50,7 @@ export 'src/now_playing/now_playing_publisher.dart';
 export 'src/now_playing/now_playing_state.dart';
 export 'src/now_playing/now_playing_surface.dart';
 export 'src/now_playing/web/web_now_playing_surface.dart';
+export 'src/now_playing/windows/windows_now_playing_surface.dart';
 export 'src/player/player_diagnostics.dart';
 export 'src/player/player_op.dart';
 export 'src/player/player_state.dart';

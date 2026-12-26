@@ -75,8 +75,9 @@ Tests of views use `FakeSharedPlayer`.
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a
 `NowPlayingSurface`, the system's controls of one platform. The package has
-`AppleNowPlayingSurface` for iOS and macOS, `AndroidNowPlayingSurface` and
-`WebNowPlayingSurface` for a browser (`WebNowPlayingSurface.inBrowser()`).
+`AppleNowPlayingSurface` for iOS and macOS, `AndroidNowPlayingSurface`,
+`WindowsNowPlayingSurface`, `LinuxNowPlayingSurface` and `WebNowPlayingSurface`
+for a browser (`WebNowPlayingSurface.inBrowser()`).
 
 ```dart
 final publisher = NowPlayingPublisher(
@@ -106,7 +107,20 @@ final policy = NowPlayingPolicy.$IOS.copyWith(
   },
 );
 ```
- A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+
+On Linux the desktop has to be told who the app is, and finds its icon by its
+desktop file. A Flatpak and a Snap need the permission to own a player's name on
+the session bus (`--own-name=org.mpris.MediaPlayer2.<app id>`, the `mpris` slot):
+
+```dart
+LinuxNowPlayingSurface.open(
+  const LinuxNowPlayingApp(identity: 'My app', desktopEntry: 'com.example.app'),
+);
+```
+
+Windows names the app by its executable. A click on the entry asks the host to
+open the item (`onOpen`), which brings its own window to the front.
 
 On Android the entry is a notification, and an `AndroidNowPlayingLook` has its
 icon, buttons, words and channel, and how long the app is kept awake after a

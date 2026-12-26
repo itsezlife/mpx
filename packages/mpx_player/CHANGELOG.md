@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `WindowsNowPlayingSurface` and `LinuxNowPlayingSurface`: the system's media
+  controls and media keys of Windows and of Linux desktops (MPRIS), for a
+  `NowPlayingPublisher`. Tested on both, not yet seen in an app.
 - `AndroidNowPlayingSurface`: the media notification, the lock screen and the
   system's media controls of Android, for a `NowPlayingPublisher`, and the service
   that keeps the app playing out of sight. How it looks is an

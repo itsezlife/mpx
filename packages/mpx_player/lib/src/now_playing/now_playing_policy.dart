@@ -104,7 +104,7 @@ final class NowPlayingPolicy {
     NowPlayingControl.open,
   };
 
-  /// The one of Windows: no seek.
+  /// The one of Windows: no seek, which the system does have.
   static const NowPlayingPolicy $Windows = NowPlayingPolicy(
     controls: {
       SoundKind.voiceMessage: _windows,

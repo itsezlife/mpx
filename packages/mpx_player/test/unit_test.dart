@@ -41,6 +41,8 @@ import 'now_playing/now_playing_surface_contract_test.dart'
     as now_playing_surface_contract_test;
 import 'now_playing/web_now_playing_surface_test.dart'
     as web_now_playing_surface_test;
+import 'now_playing/windows_now_playing_surface_test.dart'
+    as windows_now_playing_surface_test;
 import 'pcm/pcm_hook_test.dart' as pcm_hook_test;
 import 'pcm/pcm_layer_engine_test.dart' as pcm_layer_engine_test;
 import 'pcm/pcm_output_test.dart' as pcm_output_test;
@@ -118,6 +120,10 @@ void main() {
     now_playing_surface_contract_test.main,
   );
   group('web_now_playing_surface_test', web_now_playing_surface_test.main);
+  group(
+    'windows_now_playing_surface_test',
+    windows_now_playing_surface_test.main,
+  );
   group('pcm_hook_test', pcm_hook_test.main);
   group('pcm_layer_engine_test', pcm_layer_engine_test.main);
   group('pcm_output_test', pcm_output_test.main);

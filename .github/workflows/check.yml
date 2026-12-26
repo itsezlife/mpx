@@ -233,7 +233,9 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Test
         working-directory: packages/mpx_player
-        run: flutter test test/pcm
+        run: >
+          flutter test test/pcm
+          test/now_playing/windows_now_playing_surface_test.dart
 
   # The media player interface over a session bus of its own: a real daemon, and
   # a player tool that is not ours looking at it.
