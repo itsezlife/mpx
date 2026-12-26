@@ -21,6 +21,7 @@ export 'src/haptic/platform_haptic_player.dart';
 export 'src/haptic/policy_haptic_player.dart';
 export 'src/sample/decoded/decoded_sample_hands.dart';
 export 'src/sample/decoded/sample_output.dart';
+export 'src/sample/device_ringer.dart';
 export 'src/sample/platform_sample_hands.dart';
 export 'src/sample/policy_sample_player.dart';
 export 'src/sample/sample_hands.dart';

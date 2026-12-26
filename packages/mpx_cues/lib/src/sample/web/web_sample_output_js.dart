@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/src/sample/decoded/sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 
 /// The output of this page.
 SampleOutput<Object>? $openWebSampleOutput({bool Function()? mayStart}) =>
@@ -108,7 +109,11 @@ final class WebSampleOutput$JS implements SampleOutput<JSObject> {
   }
 
   @override
-  SampleVoice play(JSObject sample, {required double volume}) {
+  SampleVoice play(
+    JSObject sample, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  }) {
     if (_isDisposed || !_mayStart()) return const SampleVoice.silent();
     final voice = _WebVoice(_voices.remove);
     _voices.add(voice);

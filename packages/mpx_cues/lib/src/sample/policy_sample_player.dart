@@ -91,7 +91,11 @@ final class PolicySamplePlayer implements SamplePlayer {
     _sounding.add(playback);
     return playback..start(
       claim,
-      _hands.play(source, volume: (volume * level).clamp(0, 1).toDouble()),
+      _hands.play(
+        source,
+        volume: (volume * level).clamp(0, 1).toDouble(),
+        use: use,
+      ),
     );
   }
 

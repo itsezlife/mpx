@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 import 'package:mpx_cues/src/sample/sample_policy.dart';
 import 'package:mpx_cues/src/sample/sample_source.dart';
 
@@ -73,8 +74,12 @@ final class FakeSampleHands implements SampleHands {
   }
 
   @override
-  FakeSampleVoice play(SampleSource source, {required double volume}) {
-    final voice = FakeSampleVoice._(source, volume);
+  FakeSampleVoice play(
+    SampleSource source, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  }) {
+    final voice = FakeSampleVoice._(source, volume, use);
     voices.add(voice);
     if (!startsVoices || !_open.contains(source)) voice._ended.complete(false);
     return voice;
@@ -102,13 +107,16 @@ final class FakeSampleHands implements SampleHands {
 
 /// A play asked of [FakeSampleHands].
 final class FakeSampleVoice implements SampleVoice {
-  FakeSampleVoice._(this.source, this.volume);
+  FakeSampleVoice._(this.source, this.volume, this.use);
 
   /// What was played.
   final SampleSource source;
 
   /// How loud.
   final double volume;
+
+  /// What for.
+  final SampleUse use;
 
   final Completer<bool> _ended = Completer();
 

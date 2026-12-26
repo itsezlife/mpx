@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:mpx_cues/src/apple/apple_cue_channel.dart';
 import 'package:mpx_cues/src/sample/decoded/sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 
 /// See [SampleOutput.prepared]. A sample is the number its file is open by on
 /// the platform's side.
@@ -31,7 +32,11 @@ final class PreparedSampleOutput implements SampleOutput<int> {
   }
 
   @override
-  SampleVoice play(int sample, {required double volume}) {
+  SampleVoice play(
+    int sample, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  }) {
     if (_isDisposed) return const SampleVoice.silent();
     final voice = _PreparedVoice(++_lastVoice, sample, volume);
     _voices.add(voice);

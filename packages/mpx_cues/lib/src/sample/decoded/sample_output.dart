@@ -4,6 +4,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/src/apple/prepared_sample_output.dart';
 import 'package:mpx_cues/src/sample/desktop/mixed_sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/sample_player.dart';
 import 'package:mpx_cues/src/sample/web/web_sample_output_vm.dart'
     if (dart.library.js_interop) 'package:mpx_cues/src/sample/web/web_sample_output_js.dart'
     as environment_specific;
@@ -49,8 +50,13 @@ abstract interface class SampleOutput<S extends Object> {
   /// Decodes a whole sound [file], or answers null when it cannot be read.
   Future<S?> decode(Uint8List file);
 
-  /// Plays [sample] at [volume], from 0 to 1, beside what else sounds.
-  SampleVoice play(S sample, {required double volume});
+  /// Plays [sample] at [volume], from 0 to 1, beside what else sounds. [use]
+  /// matters where the platform has a volume for each.
+  SampleVoice play(
+    S sample, {
+    required double volume,
+    SampleUse use = SampleUse.feedback,
+  });
 
   /// Gives back what [sample] holds outside of Dart, if anything. It is not
   /// played again; a voice that sounds goes on.
