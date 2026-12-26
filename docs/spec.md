@@ -225,7 +225,8 @@ core's `SoundArbiter` for each play, follows a `SamplePolicy` (voices at once,
 what the ringer and the quiet mode silence) and works through `SampleHands`,
 the platform side. `HapticPlayer` plays the eleven haptic kinds. Windows and
 Linux play into the core's device layer, the web on one `AudioContext`; neither
-has haptics. Android, iOS and macOS have no side yet (ADR 0018).
+has haptics. iOS and macOS play on the system's prepared players, Android on its
+pool, with a longer sample on a player of its own (ADR 0018).
 
 ### mpx_svg
 

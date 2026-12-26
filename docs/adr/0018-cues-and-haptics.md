@@ -11,8 +11,8 @@ player take no switches; a host gates them.
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
 map, 2026-12-25; built: the seams, see [Built as](#built-as-the-seams), and
 [Windows, Linux and the web](#built-as-windows-linux-and-the-web), not heard on
-Windows or Linux, and [iOS and macOS](#built-as-ios-and-macos); no Android side
-is, and nothing is felt)
+Windows or Linux, [iOS and macOS](#built-as-ios-and-macos) and
+[Android](#built-as-android), not run on a phone; nothing is felt)
 **Relates to**: 0001 (amended: the package and its reason), 0015 (the
 passing claim, the resting state, recovery)
 
@@ -117,15 +117,15 @@ The package's name is `mpx_cues`. Its dependencies are Flutter and `mpx_core`.
 
 | Default | Android | iOS | Desktop | Web | Row |
 | --- | --- | --- | --- | --- | --- |
-| Samples at once | 3 | any | any | 1, the newest | V-46, S-10 |
+| Samples at once | 4 | any | any | 1, the newest | V-46, S-10 |
 | Silent with the ringer on | vibrate, silent | the system's own switch | none | none | below |
 | Silent in the quiet mode | yes | no | no | no | below |
 
 The Android ringer default is the cue-only design's, which the map kept (only
 the normal ringer sounds, and Do Not Disturb silences). The reference's ticks
 check for silent alone (S-04); a host that wants that gives a `SamplePolicy`
-with `silentRingers: {RingerMode.silent}`. The voice count is the reference's
-until the Android side settles it.
+with `silentRingers: {RingerMode.silent}`. The voice count is settled under
+[Android](#built-as-android).
 
 ### Built as: Windows, Linux and the web
 
@@ -232,6 +232,79 @@ play and record on never came back once anything had sounded, a bare
 `AVAudioEngine` included: the Mac did not answer for its microphone. The checks
 are in the example's `recording_test.dart`.
 
+### Built as: Android
+
+`SampleOutput.pooled` behind the same `DecodedSampleHands`, over the same channel
+as iOS and macOS. Dart reads the file and hands the bytes over once.
+
+| A sample | Plays on |
+| --- | --- |
+| Up to 1 MB decoded, played as the pool's usage | A stream of the system's `SoundPool`, which holds it decoded |
+| Longer, or one the pool cannot decode | A prepared `MediaPlayer`, from memory; one waits ahead |
+| Any, played as another usage | A `MediaPlayer` made at the play and kept for the next |
+
+- **What a play is for reaches the platform.** `SampleHands.play` and
+  `SampleOutput.play` got the `SampleUse`: on Android each has a volume and a
+  ringer rule of the system's own, and a pool plays as one usage only.
+- **The end of a pooled sample is reckoned**, from the file's length: the pool
+  does not tell it. It gives a stream back when a new one needs it, and tells
+  nobody either, so the oldest voice is ended by us first.
+- **1 MB is the pool's own limit**: it cuts what is longer without a word.
+- **No focus, no route, no session**, and no call to the arbiter's hand: a sample
+  is a passing claim, and the table is what silences it while something records.
+- **The ringer is a seam**, `DeviceRinger`, so that another output for Android
+  keeps it. Any filter of interruptions counts as the quiet mode.
+
+| Use | Usage | Why |
+| --- | --- | --- |
+| Feedback | assistance sonification | The design's; the reference's ticks are on the system stream (S-10) |
+| Notice | notification | The reference's channels |
+| Asked for | alarm | The reference's preview (N-12). On the system's stream a silent ringer would silence what the user asked to hear |
+
+All three, the streams and the limit are `AndroidSampleSetup`.
+
+**Voices: 4, settled.** The reference has 3, for two ticks 100 ms apart, which it
+never fills. A host's quickest step is 40 ms with ticks of 90 ms, so three of them
+overlap, and a fourth voice keeps them from cutting a tone that still rings. The
+pool has a fifth stream for a voice that fades out.
+
+**Haptics.** The best tier wins that the device has and the figure describes.
+
+| Kind | Primitives (Android 11) | Effect (10) | Waveform, ms at strength of 255 (8, with amplitude control) | Pulse, ms |
+| --- | --- | --- | --- | --- |
+| selection | tick 0.5 | tick | 1 at 65 | none |
+| light | click 0.35 | click | 7 at 65 | none |
+| medium | click 0.7 | click | 7 at 145 | 70 |
+| heavy | click 1 | heavy click | 7 at 255 | 80 |
+| soft | low tick 0.7 (12) | tick | 10 at 175 | 55 |
+| rigid | tick 0.9 | click | 3 at 225 | 50 |
+| success | click 0.7, after 65 ms 1 | double click | 14 at 175, 65 off, 14 at 255 | 65 |
+| warning | click 0.9, after 65 ms 0.7 | double click | 14 at 225, 64 off, 14 at 175 | 65 |
+| error | click 0.8, 0.8, 1, 0.55, 50 ms between | heavy click | 14 at 200, 48 off, 14 at 200, 48 off, 14 at 255, 48 off, 20 at 145 | 65 |
+| notification | quick rise 0.6, after 30 ms click 0.6 | click | 20 at 145 | 50 |
+| long press | click 0.8 | heavy click | 20 at 200 | 70 |
+
+The waveforms are the reference's, but for the notification and the long press,
+which it has no figure for. Its pulses give the last column where they are one;
+of a pattern we play one. The two better tiers are ours, shaped after them. All
+provisional until felt.
+
+- **Touch feedback off is off.** The system holds a vibration marked as touch to
+  the user's switch from Android 13 on; before it we read the switch. The
+  reference's recorder haptics (S-11 to S-13, S-16) go past the switch; the
+  design's rule is kept here instead.
+- `AndroidHapticPlayer(figureOf:, highest:)` replaces figures and keeps to a
+  lower tier, to feel each on one phone.
+- A recording does not still a haptic (S-11 to S-13): `HapticPolicies.android`.
+
+What was run, 2026-12-26: contract suites over a made-up native side, the native
+logic on the JVM over a made-up pool, players and motor, and a debug build of the
+example. **Nothing on a phone**: no sound, haptic, latency, ringer mode, Do Not
+Disturb or volume was checked. `example/integration_test/android_cues_test.dart`
+is ready for it: the contracts on the real system, each tier, each use's volume,
+and with `--dart-define=ALOUD=true` the latency, two plays 60 ms apart and a long
+sample, heard by the phone's own microphone.
+
 ## Why
 
 - A package of its own keeps the vibrate permission and the players' native
@@ -252,7 +325,7 @@ deactivates the session, and session calls stay off the main thread.
 ## Consequences
 
 - A host that wants only cues takes `mpx_core` and `mpx_cues`.
-- The vibrate permission comes with this package; the host declares it.
+- The vibrate permission comes with this package, which declares it.
 - Samples are the host's. No mpx package carries audio assets.
 - Contract suites: the sample player and the haptic player on each platform.
 - A sibling effort's build tickets for a sample player, haptic kinds and a
@@ -265,8 +338,8 @@ deactivates the session, and session calls stay off the main thread.
 
 ## Unverified
 
-No Android side was built. There the latency from the Dart call to sound with the arbiter
-asked first, which Android volume slider moves a short sound, and every
+Nothing was run on an Android phone. There the latency from the Dart call to sound
+with the arbiter asked first, which Android volume slider moves a short sound, and every
 haptic figure are to be measured or felt on devices (the arbiter
 milestone's first issue and this milestone's device checklist). Windows and
 Linux are accepted by contract suites and marked "not heard" until a
@@ -274,12 +347,11 @@ machine exists.
 
 ## Open in implementation
 
-- The Android tier figures for the four added kinds.
+- The Android haptic figures, by hand.
 - On the desktop a sample played before anything held the sound goes to the
   system's default output, not to the one the user chose: the choice reaches the
   layer with a holder's decision, and a passing claim makes none. The arbiter or
   its desktop hand has to tell the layer; the samples may not choose a device.
-- The voice count of the pool (3, the reference's, for now).
 - Whether a host may have haptics while it records on iOS: `AppleSoundSetup`
   would need to carry the session's own switch for it.
 - `mpx_editor` makes haptic calls of its own beside `mpx_ui`'s six (the crop
