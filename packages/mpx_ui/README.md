@@ -138,6 +138,8 @@ where the viewer left it.
   its edge), a dismiss drag and a page drag; per-platform physics, tap
   timings, stacked, strip or instant pages, keep-alive, RTL order and
   semantics actions
+- `MpxHapticsScope`: the moments at which the picker is felt, given to the
+  host's own cues in place of the system's haptics
 - `PlayerVideoSurface(pool: pool, key: key)`: a video for an editor (play,
   pause, seek, loop range, sound, single frames) over the pool's player
 - Viewer video on the player pool: seek bar with preview, double-tap seek,

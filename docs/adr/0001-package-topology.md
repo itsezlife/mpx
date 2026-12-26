@@ -48,6 +48,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_lottie` | Flutter + build hook | Vector animation `Decoder`, frame cache, Rust library over tlottie |
 | `mpx_video_decoder` | Flutter + build hook | Software video `Decoder` for silent loops, FFmpeg + libvpx library, decode-only |
 | `mpx_svg` | Flutter | SVG `Decoder` for `MediaKind.vectorImage`: a sanitizer and limits for untrusted SVG, a compile on a worker isolate, a raster at the spec |
+| `mpx_opus` | Flutter + build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: the core's `OggOpusCodec` seam (ADR 0017) |
 | `mpx_player` | Plugin | Player pool, leases, audio owner (ADR 0004); Media3 ExoPlayer and AVPlayer backends reading through the bytes cache's native reader; feed modes, knobs and preload staging (ADR 0005) |
 | `mpx_ui` | Flutter, optional | Fullscreen viewer with its own tokens (ADR 0006); feed list and pager widgets (ADR 0005) |
 | `mpx_library` | Plugin, optional | The device media library (access, albums, paged assets, changes, originals) and the file intake (system file dialog, system camera, drop, paste); library keys and their fetcher (ADR 0011) |
@@ -65,6 +66,7 @@ Arrows point at the dependency.
 mpx_lottie         -> mpx_core
 mpx_video_decoder  -> mpx_core
 mpx_svg            -> mpx_core
+mpx_opus           -> mpx_core
 mpx_player         -> mpx_core, http_bytes_cache
 mpx_library        -> mpx_core
 mpx_editor         -> mpx_core
@@ -84,7 +86,7 @@ mpx                -> mpx_core, http_bytes_cache
   `mpx_transfer -> mpx_capture` edge and no `mpx -> mpx_transfer` edge.
 
 `mpx_core` and `http_bytes_cache` never depend on each other; `mpx` joins
-them. `mpx` never depends on `mpx_lottie`, `mpx_video_decoder`, `mpx_svg`,
+them. `mpx` never depends on `mpx_lottie`, `mpx_video_decoder`, `mpx_svg`, `mpx_opus`,
 `mpx_player`, `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`,
 `mpx_capture` or `mpx_transfer`: the
 host passes decoders into the stack and wires the optional packages itself,
@@ -264,13 +266,13 @@ mpx_ui             -> mpx_editor   (new edge)
 ## Amendment: audio (2026-12-26, proposed)
 
 ADR 0015 to 0018 add two optional packages; no edge appears between optional
-packages. Nothing is built: the tables above change as each part is
-created, and the two names are working names until then.
+packages. The tables above change as each part is created: `mpx_opus` is in
+them, `mpx_cues` is a working name until it is.
 
 | Package | Kind | Owns |
 | --- | --- | --- |
 | `mpx_cues` (working name) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
-| `mpx_opus` (working name) | Build hook, optional | The Ogg/Opus codec over libopus and libogg: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
+| `mpx_opus` (built, issue 22; native only so far) | Build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
 
 ```
 mpx_cues  -> mpx_core
@@ -292,7 +294,7 @@ Core seams gained:
 | Seam | Shape | Implemented by | Taken by |
 | --- | --- | --- | --- |
 | Sound arbiter | file a claim (kind, needs) → a handle with verdicts; a listenable "who sounds now"; typed refusals; replaceable table presets | `mpx_core` itself (pure Dart core, native hands) | `mpx_player`'s pool and shared player, `mpx_capture`'s recorders, the recorded preview's player, `mpx_cues`, a host (a call claim) |
-| Codec | Ogg/Opus encode and decode, waveform, crop and join | `mpx_opus` | `mpx_capture`'s voice recorder and `mpx_player`'s PCM path, each through the host's composition root, as decoders are handed today |
+| Codec (`OggOpusCodec`) | Ogg/Opus encode and decode, waveform, crop and join | `mpx_opus` | `mpx_capture`'s voice recorder and `mpx_player`'s PCM path, each through the host's composition root, as decoders are handed today |
 | Record session | intents in, a sealed phase out, cue events; with it the recorded take, the take store and send seams, the pure record gesture policy and the camera picture as a texture handle | `mpx_capture` | a record control in any UI package, through the host's composition root; never by an import of `mpx_capture` |
 
 The arbiter lives whole in the core because it is where optional packages
@@ -348,7 +350,7 @@ FFI, with no plugin class.
 
 ### Open
 
-- The two package names, `mpx_cues` and `mpx_opus`.
+- The package name `mpx_cues`.
 - Where the PCM path's output layer lives on iOS and macOS (ADR 0016).
 - Whether vendoring the device layer into the core holds its "light" claim
   on desktop builds: unmeasured.

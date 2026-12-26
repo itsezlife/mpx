@@ -77,6 +77,7 @@ mpx_core                      plugin: MediaKey / MediaDescriptor, asset cache, p
 mpx_lottie               ---> mpx_core                    (+ build hook: Rust over tlottie)
 mpx_video_decoder        ---> mpx_core                    (+ build hook: FFmpeg + libvpx, decode-only)
 mpx_svg                  ---> mpx_core                    (SVG decoder: sanitizer, limits, worker compile)
+mpx_opus                 ---> mpx_core                    (+ build hook: libopus + libogg, Ogg/Opus files)
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
@@ -206,6 +207,14 @@ Each is a decoder with its native library in one package, built through a
 build hook. They keep their shape and implement the core's `Decoder`. Native
 names: `mpx_lottie_*` / `libmpx_lottie`, `mpx_video_*` / `libmpx_video`, the
 env var `MPX_VIDEO_FFMPEG_DIR`. ADR 0003.
+
+### mpx_opus
+
+The core's `OggOpusCodec` over libopus, libogg and opusfile, compiled from the
+sources in the package by a build hook for Android, iOS, macOS, Windows and
+Linux. It writes a page a second and ends one early at a flush; the length is a
+setting. The waveform of a file, crop, join and the web build are not there yet
+(ADR 0017).
 
 ### mpx_svg
 
@@ -540,7 +549,7 @@ The composition root, a plugin.
 
 | Term | Meaning |
 | --- | --- |
-| Codec seam | The core seam for Ogg/Opus: encode, decode, waveform from PCM and from a file, crop and join |
+| Codec seam | The core seam for Ogg/Opus (`OggOpusCodec`): encode, decode, waveform from PCM and from a file, crop and join |
 | PCM capture hand | What a platform gives the voice recorder: permission, the device list and choice, 48 kHz mono blocks, "device lost" |
 | Voice recorder | The seam that turns the capture hand's blocks into a voice file with a level and a live waveform; pause and resume append to one file |
 | Record session | The one headless state machine per app for a recording: intents in, a sealed phase out, with the take's time, level and waveform. Its contract is in the core; the capture package implements it |

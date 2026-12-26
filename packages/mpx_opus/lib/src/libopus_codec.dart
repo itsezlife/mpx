@@ -1,0 +1,61 @@
+import 'dart:typed_data';
+
+import 'package:meta/meta.dart';
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_opus/src/binding/opus_files.dart';
+
+/// The [OggOpusCodec] over libopus, in a native library the package's build
+/// hook makes. It keeps nothing: one serves the whole app, and more do no harm.
+///
+/// It writes one page a second unless its settings say otherwise, and decodes
+/// or encodes more than a moment of sound on another isolate.
+///
+/// Writing and reading only for now: [waveformOf], [crop] and [join] fail with
+/// [OggOpusFailed.unsupported]. On the web, and where the library was not
+/// built, [isAvailable] is false.
+final class LibopusCodec implements OggOpusCodec {
+  /// Creates the codec.
+  LibopusCodec() : _files = $opusFiles();
+
+  /// The codec as it is where there is no library, for tests of what a host
+  /// does then.
+  @visibleForTesting
+  LibopusCodec.unavailable() : _files = null;
+
+  final OpusFiles? _files;
+
+  OpusFiles get _library =>
+      _files ?? (throw const OggOpusFailed(OggOpusFailed.unavailable));
+
+  @override
+  bool get isAvailable => _files != null;
+
+  @override
+  Future<OggOpusEncoder> startEncoder(OggOpusSettings settings) async =>
+      _library.startEncoder(settings);
+
+  @override
+  Future<OggOpusDecoder> openDecoder(Uint8List file) async =>
+      _library.openDecoder(file);
+
+  @override
+  Future<AudioWaveform> waveformOf(
+    Uint8List file, {
+    int length = AudioWaveform.standardLength,
+  }) => _notYet();
+
+  @override
+  Future<Uint8List> crop(
+    Uint8List file, {
+    required int start,
+    required int end,
+  }) => _notYet();
+
+  @override
+  Future<Uint8List> join(List<Uint8List> files) => _notYet();
+
+  Future<Never> _notYet() async {
+    _library;
+    throw const OggOpusFailed(OggOpusFailed.unsupported);
+  }
+}

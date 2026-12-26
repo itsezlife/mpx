@@ -4,7 +4,7 @@
 recorder and follows its shape; under it a platform gives only a **PCM
 capture hand**, and one Ogg/Opus codec encodes on every platform, behind a
 **codec seam** in `mpx_core` implemented by a package with a build hook
-(`mpx_opus`, a working name). Above the recorders one headless **record
+(`mpx_opus`). Above the recorders one headless **record
 session** per app runs the whole gesture for voice and round alike (intents
 in, a sealed phase out), fed by a pure **record gesture policy** that turns
 raw pointer and key events into intents. The session's contract and the
@@ -16,7 +16,7 @@ output**, a file that is still being written; no recorder produces one yet.
 None of it says "message" or "chat".
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25; nothing is built or measured; `mpx_opus` is a working name)
+map, 2026-12-25; only the codec's native builds exist)
 **Relates to**: 0001 (amended: the codec package and seam, the record
 session's contract in the core), 0007 (amended: the voice recorder, the
 record session's implementation, the microphone alone; its rejection of
@@ -182,12 +182,33 @@ On-device recognition is not built here.
 
 | Area | Decision |
 | --- | --- |
-| Seam | In `mpx_core`. The host hands the implementation to the recorder and to the player in its composition root, as it hands decoders today |
-| Package | `mpx_opus` (working name): a build hook over libopus and libogg; a WASM build for the web |
+| Seam | In `mpx_core`: `OggOpusCodec`, over samples and a file's bytes. The live waveform (`AudioWaveformBuilder`) and the 5-bit wire form (`AudioWaveformCodec`) are pure Dart beside it, the same for every implementation. The host hands the implementation to the recorder and to the player in its composition root, as it hands decoders today |
+| Package | `mpx_opus`: a build hook over libopus 1.6.1, libogg 1.3.6 and opusfile 0.12; a WASM build for the web. The sources are in the package, unchanged, and compiled in the host's build: about ten seconds, no prebuilts to release |
+| Reading | opusfile demuxes and seeks: it finds the exact sample, reads files of several streams and survives damage, which a demuxer of our own would have to earn |
+| Build | One configuration everywhere: float, plain C, no per-processor code. A minute of sound takes about 170 ms to encode and 50 ms to decode on an M-series Mac |
+| Paging | A page holds one second of sound, and a pause ends it early (`OggOpusSettings.pageDuration`, `OggOpusEncoder.flush`). See below |
 | Does | Ogg/Opus encode and decode, the waveform from PCM and from a file, crop and join |
 | Web | The WASM build encodes every recording, fed by an `AudioWorklet` (the backends research's recommendation), and decodes Ogg where the browser cannot |
 | Files | A file we write is clean. A file another client wrote badly (a waveform with planted zeros) is read and drawn as it came |
 | Conformance | Golden files both ways: files the four reference clients wrote decode with the expected duration and waveform; files we write are checked for page layout, granule positions and tags, and are played once in each reference client on the device checklist |
+
+### Paging
+
+One reference writes a page for every 20 ms packet, the others one a second.
+We write one a second on every platform.
+
+| | A page a packet | A page a second |
+| --- | --- | --- |
+| Cost at 30720 bit/s | 28 bytes a packet of about 77: 36 % more to send | 77 bytes a second: 2 % |
+| The file while it grows | Complete to the last packet | Up to a second behind; `flush` ends the page where the file is read, at a pause |
+| A crash while recording | Loses under 40 ms | Loses up to a second |
+
+- What needs a complete file is a pause, a preview and a take handed over, and
+  each of them is a moment the recorder knows: it flushes there. The bytes are
+  paid on every voice message sent.
+- Reading does not depend on it: a seek lands on its sample either way.
+- The length is a setting, so a host that uploads while it records can take a
+  shorter page.
 
 ## Why
 
@@ -238,10 +259,11 @@ were reversed:
 
 ## Unverified
 
-Nothing was built. Capture through the shared device layer, the level and
+Capture through the shared device layer, the level and
 "device lost" on each desktop, the WASM build's toolchain job (CI has none
 today) and the worklet path on every browser are unverified. The codec's
-binary size is an estimate.
+binary size on Windows and Linux is unmeasured, and the library has not run
+there, on an Android phone or on an iPhone.
 
 ## Open in implementation
 

@@ -27,6 +27,8 @@ import 'asset/asset_stand_in_test.dart' as asset_stand_in_test;
 import 'asset/asset_transfer_test.dart' as asset_transfer_test;
 import 'asset/preview_paintable_test.dart' as preview_paintable_test;
 import 'asset/svg_path_parser_test.dart' as svg_path_parser_test;
+import 'audio/audio_waveform_test.dart' as audio_waveform_test;
+import 'audio/fake_ogg_opus_codec_test.dart' as fake_ogg_opus_codec_test;
 import 'benchmark/asset_cache_churn_bench_test.dart'
     as asset_cache_churn_bench_test;
 import 'benchmark/asset_cache_ratio_bench_test.dart'
@@ -277,4 +279,6 @@ void main() {
   group('sound_policies_test', sound_policies_test.main);
   group('record_contracts_test', record_contracts_test.main);
   group('record_values_test', record_values_test.main);
+  group('audio_waveform_test', audio_waveform_test.main);
+  group('fake_ogg_opus_codec_test', fake_ogg_opus_codec_test.main);
 }

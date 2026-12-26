@@ -4,10 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
+import 'package:mpx_ui/src/haptics/mpx_haptics.dart';
 import 'package:mpx_ui/src/known_descriptors.dart';
 import 'package:mpx_ui/src/library/edge_auto_scroll.dart';
 import 'package:mpx_ui/src/library/library_grid_cell.dart';
@@ -354,6 +354,14 @@ class LibraryGridState extends State<LibraryGrid>
     if (!identical(_pages, widget.pages)) _pages.dispose();
   }
 
+  late MpxHapticsHook _haptics;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _haptics = MpxHapticsScope.of(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -536,7 +544,7 @@ class LibraryGridState extends State<LibraryGrid>
   // --- Selection ---
 
   void _report(MediaKey key, PickerRefusal reason) {
-    if (widget.policy.errorHaptic) unawaited(HapticFeedback.heavyImpact());
+    if (widget.policy.errorHaptic) _haptics(MpxHapticMoment.refusal);
     widget.onRefused?.call(key, reason);
   }
 
@@ -604,7 +612,7 @@ class LibraryGridState extends State<LibraryGrid>
       _swiping = true;
       _before.clear();
     });
-    unawaited(HapticFeedback.selectionClick());
+    _haptics(MpxHapticMoment.swipeSelect);
   }
 
   // The finger at [global]: an event's own local position is taken through

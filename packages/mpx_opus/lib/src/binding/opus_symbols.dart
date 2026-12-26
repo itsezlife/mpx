@@ -1,0 +1,116 @@
+// The header documents the functions.
+// ignore_for_file: public_member_api_docs
+
+/// FFI bindings of the wrapper (`native/include/mpx_opus.h`).
+///
+/// `hook/build.dart` builds the code asset under this library's URI.
+///
+/// None is a leaf call: an encode or a decode of a long stretch must not hold
+/// up the garbage collector of the other isolates.
+@DefaultAsset('package:mpx_opus/src/binding/opus_symbols.dart')
+library;
+
+import 'dart:ffi';
+
+/// The opaque `mpx_opus_encoder`.
+final class OpusEncoderHandle extends Opaque {}
+
+/// The opaque `mpx_opus_decoder`.
+final class OpusDecoderHandle extends Opaque {}
+
+/// `MPX_OPUS_ABI_VERSION`: what these bindings are written for.
+const int opusAbiVersion = 1;
+
+/// `MPX_OPUS_ERR_UNREADABLE`.
+const int opusUnreadable = -2;
+
+@Native<Int32 Function()>(symbol: 'mpx_opus_abi_version')
+external int opusLibraryAbiVersion();
+
+@Native<
+  Pointer<OpusEncoderHandle> Function(
+    Int32,
+    Int32,
+    Int64,
+    Uint32,
+    Pointer<Int32>,
+  )
+>(symbol: 'mpx_opus_encoder_create')
+external Pointer<OpusEncoderHandle> opusEncoderCreate(
+  int bitrate,
+  int forVoice,
+  int pageSamples,
+  int serial,
+  Pointer<Int32> error,
+);
+
+@Native<Int32 Function(Pointer<OpusEncoderHandle>, Pointer<Float>, Int64)>(
+  symbol: 'mpx_opus_encoder_add',
+)
+external int opusEncoderAdd(
+  Pointer<OpusEncoderHandle> encoder,
+  Pointer<Float> samples,
+  int count,
+);
+
+@Native<Int32 Function(Pointer<OpusEncoderHandle>)>(
+  symbol: 'mpx_opus_encoder_flush',
+)
+external int opusEncoderFlush(Pointer<OpusEncoderHandle> encoder);
+
+@Native<Int32 Function(Pointer<OpusEncoderHandle>)>(
+  symbol: 'mpx_opus_encoder_finish',
+)
+external int opusEncoderFinish(Pointer<OpusEncoderHandle> encoder);
+
+@Native<Int64 Function(Pointer<OpusEncoderHandle>)>(
+  symbol: 'mpx_opus_encoder_pending',
+)
+external int opusEncoderPending(Pointer<OpusEncoderHandle> encoder);
+
+@Native<Void Function(Pointer<OpusEncoderHandle>, Pointer<Uint8>)>(
+  symbol: 'mpx_opus_encoder_take',
+)
+external void opusEncoderTake(
+  Pointer<OpusEncoderHandle> encoder,
+  Pointer<Uint8> bytes,
+);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'mpx_opus_encoder_destroy')
+external void opusEncoderDestroy(Pointer<Void> encoder);
+
+@Native<
+  Pointer<OpusDecoderHandle> Function(Pointer<Uint8>, Int64, Pointer<Int32>)
+>(symbol: 'mpx_opus_decoder_open')
+external Pointer<OpusDecoderHandle> opusDecoderOpen(
+  Pointer<Uint8> bytes,
+  int length,
+  Pointer<Int32> error,
+);
+
+@Native<Int32 Function(Pointer<OpusDecoderHandle>)>(
+  symbol: 'mpx_opus_decoder_channels',
+)
+external int opusDecoderChannels(Pointer<OpusDecoderHandle> decoder);
+
+@Native<Int64 Function(Pointer<OpusDecoderHandle>)>(
+  symbol: 'mpx_opus_decoder_length',
+)
+external int opusDecoderLength(Pointer<OpusDecoderHandle> decoder);
+
+@Native<Int64 Function(Pointer<OpusDecoderHandle>, Pointer<Float>, Int64)>(
+  symbol: 'mpx_opus_decoder_read',
+)
+external int opusDecoderRead(
+  Pointer<OpusDecoderHandle> decoder,
+  Pointer<Float> samples,
+  int count,
+);
+
+@Native<Int32 Function(Pointer<OpusDecoderHandle>, Int64)>(
+  symbol: 'mpx_opus_decoder_seek',
+)
+external int opusDecoderSeek(Pointer<OpusDecoderHandle> decoder, int position);
+
+@Native<Void Function(Pointer<Void>)>(symbol: 'mpx_opus_decoder_destroy')
+external void opusDecoderDestroy(Pointer<Void> decoder);

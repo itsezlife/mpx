@@ -37,6 +37,8 @@
 ///
 /// A record control draws a `RecordSession`: it calls the intents and paints
 /// the `RecordPhase`. The recorder behind it is another package's.
+/// Sound is written and read through `OggOpusCodec`, a seam an optional package
+/// fills; `AudioWaveform` is the row of peaks drawn for it.
 ///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
@@ -72,6 +74,8 @@ export 'src/asset/radial_progress.dart';
 export 'src/asset/rect_placeholder.dart';
 export 'src/asset/soft_placeholder.dart';
 export 'src/asset/svg_path_data.dart';
+export 'src/audio/audio_waveform.dart';
+export 'src/audio/ogg_opus_codec.dart';
 export 'src/diagnostics/asset_cache_op.dart';
 export 'src/diagnostics/binding_op.dart';
 export 'src/diagnostics/mpx_diagnostics.dart';

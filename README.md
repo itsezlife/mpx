@@ -15,6 +15,7 @@ published yet.
 | [`mpx_core`](packages/mpx_core) | Media identity, asset cache, decode pipeline, texture hosts |
 | [`mpx_lottie`](packages/mpx_lottie) | Vector animation decoder |
 | [`mpx_video_decoder`](packages/mpx_video_decoder) | Software decoder for silent video loops |
+| [`mpx_opus`](packages/mpx_opus) | Optional Ogg/Opus codec for voice recordings |
 | [`mpx_player`](packages/mpx_player) | Hardware video player and feed playback |
 | [`mpx_ui`](packages/mpx_ui) | Optional fullscreen viewer, feed widgets, library picker and file browser |
 | [`mpx_editor`](packages/mpx_editor) | Optional photo and video editor |

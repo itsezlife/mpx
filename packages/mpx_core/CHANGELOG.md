@@ -17,6 +17,11 @@
   the `RecordedTake`, and the host's `RecordTakeStore`, `RecordSender` and
   `RecordRules`. A fake and a contract suite for each seam in
   `testing.dart`.
+- `OggOpusCodec`: the seam through which Ogg/Opus files are written, read with
+  seek, cropped and joined. `FakeOggOpusCodec` and `OggOpusCodecContract` in
+  `testing.dart`.
+- `AudioWaveform` with its packed form (`AudioWaveformCodec`, 5 bits a peak) and
+  `AudioWaveformBuilder`, which makes one from samples while they come.
 - A surface that does not loop (`AssetProfile.loop` false) and takes over an
   entry another surface looped goes on from the frame on show, plays that pass
   to its end and holds its rest frame. `AssetPlaybackContract` checks it.
