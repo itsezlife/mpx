@@ -157,6 +157,8 @@ do {
   switch arguments.first {
   case "late": try late(Array(arguments.dropFirst()))
   case "released": try released(Array(arguments.dropFirst()))
+  case "round asks": try RoundFactsChecks.asks()
+  case "round cameras": try RoundFactsChecks.cameras()
   case "microphone opens": try MicrophoneChecks().opens()
   case "microphone closes": try MicrophoneChecks().closes()
   case "microphone lost": try MicrophoneChecks().isLost()

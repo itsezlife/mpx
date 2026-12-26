@@ -20,7 +20,26 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
   static CaptureChannel get _channel => CaptureChannel.instance;
 
   @override
-  Future<RoundVideoFacts> facts() async => const RoundVideoFacts();
+  Future<bool?> wouldAsk() => _tell(() => _channel.invoke<bool>('roundAsks'));
+
+  @override
+  Future<Set<CameraFacing>?> listCameras() => _tell(() async {
+    final cameras = await _channel.invoke<List<Object?>>('roundCameras');
+    if (cameras == null) return null;
+    return {
+      for (final camera in cameras)
+        CameraFacing.values.byName(camera! as String),
+    };
+  });
+
+  /// Nothing depends on the answer: a start tells itself what is wrong.
+  static Future<T?> _tell<T>(Future<T?> Function() ask) async {
+    try {
+      return await ask();
+    } on CaptureException {
+      return null;
+    }
+  }
 
   @override
   Future<bool> requestPermission() async =>

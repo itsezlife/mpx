@@ -63,6 +63,10 @@
 - `RecordSession.switchCamera` and `setFlash` for a round video that records;
   `LiveRecording.camera` (`RecordCamera`) says what the camera can do and does.
   `RecordSession.longestOf` says how long a kind may be.
+- `RecordPhase.starting` has a `step` (`RecordStartStep`: checking, asking the
+  person, opening the device) and, where it is known before it opens, the
+  `camera` of a round. A session tells of the phase more than once while it
+  starts. `RecordSessionHarness` has `askNext`, `answer` and `knowsCamera`.
 - A preview is played, paused and sought through `RecordSession`
   (`playPreview`, `pausePreview`, `seekPreview`); `RecordPhase$Preview.playback`
   says how, with the reason of a refused play. `trimRules` says whether and how

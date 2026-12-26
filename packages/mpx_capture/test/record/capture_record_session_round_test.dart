@@ -554,6 +554,39 @@ void main() {
           },
         );
 
+        row('S-86', 'the look at the cameras holds nothing back', () async {
+          final looked = Completer<void>();
+          final open = Completer<void>();
+          rig.recorder
+            ..cameras = const {CameraFacing.front}
+            ..listing = looked.future
+            ..opens = open.future;
+          rig.session.start(_Rig.owner);
+          await _Rig.settle();
+          final waiting = rig.phase as RecordPhase$Starting;
+          expect(waiting.step, RecordStartStep.opening);
+          expect(waiting.camera, isNull);
+          looked.complete();
+          await _Rig.settle();
+          const front = RecordCamera(hasFlash: true, lightsScreen: true);
+          expect(rig.phase, waiting.copyWith(camera: front));
+          open.complete();
+          await _Rig.settle();
+          expect(rig.recording!.camera, front);
+        });
+
+        row('S-86', 'cameras told of only while it records', () async {
+          final looked = Completer<void>();
+          rig.recorder
+            ..cameras = const {CameraFacing.front}
+            ..listing = looked.future;
+          await rig.reach('held');
+          expect(rig.recording!.camera!.canSwitch, isTrue);
+          looked.complete();
+          await _Rig.settle();
+          expect(rig.recording!.camera!.canSwitch, isFalse);
+        });
+
         row('S-90a', 'a device with one camera', () async {
           rig.recorder.cameras = const {CameraFacing.front};
           await rig.reach('held');

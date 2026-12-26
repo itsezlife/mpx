@@ -30,6 +30,11 @@
   `RecordPreviewPlayer` over a `RecordPreviewEngine`. `RecordPreviewPolicy` says
   what the end and a handle let go do; `RecordSessionPolicy.trim` and
   `RoundRecordPolicy.trim` say what may be cut on each platform.
+- `RoundVideoRecorder.wouldAsk` and `listCameras`: whether the person is asked
+  next, and which cameras there are, before one is open. A recorder of your own
+  implements both; null where it cannot tell. The session tells them with
+  `RecordPhase.starting`, a device with one camera offers no change, and "press
+  again after the question" (Android) holds for the camera's question too.
 - The session dictates and writes voices down where the host gives it a
   `RecordSpeech` and a `DictationRecorder`. On by `RecordSessionPolicy.speech`,
   for Android only.

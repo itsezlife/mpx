@@ -62,9 +62,9 @@ abstract final class RoundVideoRecorderContract {
       });
 
       test('tells its cameras before one is open', () async {
-        final facts = await harness.recorder.facts();
-        expect(facts.asks, isNot(isTrue), reason: 'access is granted');
-        final cameras = facts.cameras;
+        final wouldAsk = await harness.recorder.wouldAsk();
+        expect(wouldAsk, isNot(isTrue), reason: 'access is granted');
+        final cameras = await harness.recorder.listCameras();
         expect(cameras, isNotNull);
         final recording = await start();
         expect(cameras, contains(recording.camera));

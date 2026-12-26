@@ -267,18 +267,16 @@ final class CaptureRecordSession implements RecordSession {
     required bool raised,
   }) async {
     RecordRefusal? refusal;
-    RoundVideoFacts? facts;
-    RecordCamera? camera;
+    Future<Set<CameraFacing>?>? cameras;
     try {
       refusal = await _mayStart(ownerKey, kind);
       if (_isStale(turn)) return;
       if (refusal == null) {
-        facts = kind == RecordKind.round ? await _round!.facts() : null;
-        if (_isStale(turn)) return;
-        camera = facts == null
-            ? null
-            : RoundTakeRecorder.cameraOf(facts, _policy.round);
-        switch (await _access(turn, kind, facts: facts, camera: camera)) {
+        if (kind == RecordKind.round) {
+          cameras = _round!.listCameras();
+          unawaited(_describeCamera(turn, cameras));
+        }
+        switch (await _access(turn, kind)) {
           case _Access.granted:
             break;
           case _Access.startAgain:
@@ -290,7 +288,7 @@ final class CaptureRecordSession implements RecordSession {
         if (_isStale(turn)) return;
       }
       if (refusal == null) {
-        _step(RecordStartStep.opening, camera: camera);
+        _step(RecordStartStep.opening);
         if (_isStale(turn)) return;
         if (_last case final last?
             when last.kind == RecordKind.round || kind == RecordKind.round) {
@@ -301,7 +299,7 @@ final class CaptureRecordSession implements RecordSession {
         final live = _live = _record(
           kind,
           raised: raised,
-          facts: facts,
+          cameras: cameras,
           transcript: kind == RecordKind.voice && _transcribes(ownerKey)
               ? _write(ownerKey)
               : null,
@@ -346,20 +344,28 @@ final class CaptureRecordSession implements RecordSession {
 
   /// Tells how far the start under way is. One that turned into a locked
   /// dictation has no steps any more.
-  void _step(RecordStartStep step, {RecordCamera? camera}) {
+  void _step(RecordStartStep step) {
     if (_phase.value case final RecordPhase$Starting starting) {
-      _go(starting.copyWith(step: step, camera: camera));
+      _go(starting.copyWith(step: step));
+    }
+  }
+
+  /// Tells of the camera while the start goes on: the first look at the
+  /// [cameras] can take as long as the opening of one.
+  Future<void> _describeCamera(
+    int turn,
+    Future<Set<CameraFacing>?> cameras,
+  ) async {
+    final camera = RoundTakeRecorder.cameraOf(await cameras, _policy.round);
+    if (camera == null || _isStale(turn)) return;
+    if (_phase.value case final RecordPhase$Starting starting) {
+      _go(starting.copyWith(camera: camera));
     }
   }
 
   /// Whether [kind] may be recorded, after a question to the person where one
-  /// is due. [facts] are of a round, whose recorder asks for the camera too.
-  Future<_Access> _access(
-    int turn,
-    RecordKind kind, {
-    RoundVideoFacts? facts,
-    RecordCamera? camera,
-  }) async {
+  /// is due. The recorder of a round asks for the camera too.
+  Future<_Access> _access(int turn, RecordKind kind) async {
     final microphone = await _voice.access();
     if (microphone == MicrophonePermission.denied) return _Access.denied;
     if (kind == RecordKind.voice &&
@@ -367,9 +373,12 @@ final class CaptureRecordSession implements RecordSession {
       return _Access.granted;
     }
     if (_isStale(turn)) return _Access.startAgain;
-    final asks = facts?.asks ?? microphone == MicrophonePermission.undecided;
+    final asks =
+        (kind == RecordKind.round ? await _round!.wouldAsk() : null) ??
+        microphone == MicrophonePermission.undecided;
+    if (_isStale(turn)) return _Access.startAgain;
     if (asks) {
-      _step(RecordStartStep.asking, camera: camera);
+      _step(RecordStartStep.asking);
       if (_isStale(turn)) return _Access.startAgain;
     }
     final isAllowed = await switch (kind) {
@@ -386,7 +395,7 @@ final class CaptureRecordSession implements RecordSession {
     RecordKind kind, {
     bool raised = false,
     RecordedTake? onto,
-    RoundVideoFacts? facts,
+    Future<Set<CameraFacing>?>? cameras,
     SpeechText? transcript,
   }) {
     final outputPath = _createPath(kind);
@@ -420,7 +429,7 @@ final class CaptureRecordSession implements RecordSession {
         RecordKind.round => _round!.start(
           outputPath: outputPath,
           policy: _policy.round,
-          facts: facts,
+          cameras: cameras,
           opensAfter: opensAfter,
         ),
       },

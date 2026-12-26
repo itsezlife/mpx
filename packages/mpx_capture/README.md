@@ -301,7 +301,9 @@ The camera's texture is in the phase (`LiveRecording.picture`), so a control
 paints it without this package. `LiveRecording.camera` says whether it can be
 changed and lit, `switchCamera` and `setFlash` do it, and `longestOf` gives the
 length of a full ring. The light is the screen, for the front camera only: the
-recorder turns no torch on. A finished round cannot be recorded on
+recorder turns no torch on. While it starts the phase already has the `camera`,
+where the platform lists its cameras, and a `step`: draw nothing at
+`RecordStartStep.asking`, when the system's question is up. A finished round cannot be recorded on
 (`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
 video is refused: offer voices only.
 
@@ -494,6 +496,7 @@ flutter test integration_test/video_edit_test.dart -d macos
 flutter test integration_test/moving_overlay_test.dart -d macos
 flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
+flutter test integration_test/round_facts_test.dart -d macos # opens no camera
 flutter test integration_test/voice_capture_test.dart -d macos # over silence without access
 flutter test integration_test/voice_after_sample_test.dart -d <iPhone> # with mpx_cues
 ```

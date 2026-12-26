@@ -37,17 +37,21 @@ final class RoundTakeRecorder {
   @internal
   bool get cuts => _transcoder != null;
 
-  /// What is known before the camera is open.
+  /// Whether the question to the person is due; null when nobody can tell.
   @internal
-  Future<RoundVideoFacts> facts() => _recorder.facts();
+  Future<bool?> wouldAsk() => _recorder.wouldAsk();
 
-  /// What the camera a recording starts with will be able to do, by [facts] and
-  /// what [policy] offers; null when nothing is known of it.
+  /// The cameras there are; null when nobody can tell.
+  @internal
+  Future<Set<CameraFacing>?> listCameras() => _recorder.listCameras();
+
+  /// What the camera a recording starts with will be able to do, with these
+  /// [cameras] and what [policy] offers; null when nothing is known of it.
   @internal
   static RecordCamera? cameraOf(
-    RoundVideoFacts facts,
+    Set<CameraFacing>? cameras,
     RoundRecordPolicy policy,
-  ) => switch (facts.cameras) {
+  ) => switch (cameras) {
     null || Set(isEmpty: true) => null,
     final cameras => _describe(
       policy,
@@ -86,15 +90,17 @@ final class RoundTakeRecorder {
 
   /// Starts recording into [outputPath]. The recording is there at once, so
   /// that a press that ends early can cancel it. [policy] has the encoding and
-  /// what the camera offers, [facts] which cameras there are. [opensAfter] is called once the sound is given and
+  /// what the camera offers, [cameras] which cameras there are;
+  /// nothing waits for them. [opensAfter] is called once the sound is given and
   /// holds the camera back.
   @internal
   TakeSource start({
     required String outputPath,
     required RoundRecordPolicy policy,
-    RoundVideoFacts? facts,
+    Future<Set<CameraFacing>?>? cameras,
     Future<void> Function()? opensAfter,
-  }) => _RoundTakeSource(_arbiter, policy, facts?.cameras)
+  }) => _RoundTakeSource(_arbiter, policy)
+    .._learn(cameras)
     .._begin(
       () => _recorder.start(outputPath: outputPath, config: policy.config),
       opensAfter,
@@ -144,8 +150,8 @@ final class RoundTakeRecorder {
 }
 
 final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
-  _RoundTakeSource(this._arbiter, this._policy, Set<CameraFacing>? cameras)
-    : _canSwitch = RoundTakeRecorder._maySwitch(_policy, cameras) {
+  _RoundTakeSource(this._arbiter, this._policy)
+    : _canSwitch = RoundTakeRecorder._maySwitch(_policy, null) {
     _started.future.ignore();
     _granted.future.ignore();
   }
@@ -272,6 +278,14 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
       _free();
       _started.completeError(error, stackTrace);
     }
+  }
+
+  Future<void> _learn(Future<Set<CameraFacing>?>? cameras) async {
+    final known = await cameras;
+    // Without an answer a change tells.
+    if (known == null) return;
+    _canSwitch = RoundTakeRecorder._maySwitch(_policy, known);
+    if (_stand == TakeStand.recording) notifyListeners();
   }
 
   // --- Controls ---

@@ -230,10 +230,25 @@ through one internal shape and keeps one table.
   is unchanged. A change is taken one at a time, stands the picture still and
   goes on in the same file; the light is out after a change, a pause and the end.
   What is offered is `RoundRecordPolicy.switchesCamera` and `lightsScreen`, on
-  for the phones, off for the desktop and the web. Two limits of the recorder as
-  it is: it lights no torch, so a back camera has no light; and it does not say
-  how many cameras there are, so a device with one shows the button until the
-  first change gives the same camera.
+  for the phones, off for the desktop and the web. One limit of the recorder as
+  it is: it lights no torch, so a back camera has no light.
+- **The start says how far it is.** `RecordPhase.starting` has a `step`
+  (checking, asking, opening) and a `camera`. Fields and not phases of their
+  own, so that no exhaustive switch over the phases breaks and a skin that needs
+  neither changes nothing. "Asking" is told only where the platform is known to
+  put a question; where it is not known the start stays at checking until the
+  answer. The camera is described as soon as the recorder has listed the
+  device's (`RoundVideoRecorder.listCameras`), which nothing waits for: the first
+  look took 0.26 and 0.39 s on a Mac, later ones under 30 ms. A device with one camera
+  thus offers no change from the start on. Its buttons do nothing before the
+  round records.
+
+  | Before the camera is open | A question is due | The cameras |
+  | --- | --- | --- |
+  | Android | Known, from both permissions. One refused for good in an earlier run of the app looks open: the system then answers by itself, and asking lasts for a moment | From the camera service, without access; an external one is not counted, as the recorder opens none |
+  | iOS, macOS | Known, from the authorization of both | Listed without access; on a Mac the first is the front one, a second the back one |
+  | The web | The microphone's, where the browser's permission query answers; elsewhere open until the page was once let in | No round recorder: absent |
+  | Windows, Linux | No question exists | No round recorder: absent |
 - **A finished round cannot be recorded on.** The recorder writes one whole file
   and nothing here joins two. The preview says so (`canRecordOn`), a resume is
   ignored there, and a skin offers none. A paused round goes on in its file. The
@@ -245,9 +260,10 @@ through one internal shape and keeps one table.
 - **A trimmed round** is cut by the `Transcoder` the host binds; without one a
   round is not offered a trim. A cut that moves the start encodes again. The
   phones offer it, the desktop and the web do not (R-51).
-- **Permission.** The round recorder only says whether it may record, not
-  whether it had to ask. "Press again after the prompt" holds where the
-  microphone was undecided.
+- **Permission.** The round recorder says beforehand whether it would ask
+  (`wouldAsk`), for the camera as for the microphone. "Press again after the
+  prompt" holds after either question; before, only where the microphone was
+  undecided.
 
 ### Preview
 
