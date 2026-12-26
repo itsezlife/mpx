@@ -302,6 +302,28 @@ Both mobile reference clients upload a round while it records; the policy
 value that would switch it on (the phones) is kept, off until the writer
 exists.
 
+### The capture hands of Windows, Linux and the web
+
+- **Windows and Linux** record through the arbiter's `SoundDeviceLayer`
+  (`SoundDeviceCaptureHand`), so that the app has one input open. The arbiter
+  chose the device already, from the same settings: the input given to `open`
+  changes nothing. These systems ask no one, so access is always granted; a
+  microphone turned off in the system's settings does not open or is silent.
+- **The web** (`WebCaptureHand`): `getUserMedia` into an audio worklet that
+  posts 20 ms blocks to the page, which hands them to the codec's worker. The
+  page touches a block twice and encodes nothing. The blocks go through the page
+  since the recorder needs them there: the level, the waveform and what a
+  recogniser hears.
+- The worklet is an asset of the package, like the codec's worker, so that a
+  content security policy needs no exception. `worklet:` is a host's own place.
+- The context runs at 48000. A browser that joins no two rates gets a context of
+  the device's rate, and the worklet makes up the difference between samples
+  (linear).
+- A browser may go on saying that it would ask after it was answered; the hand
+  remembers a yes, and a later no of the browser's wins.
+- A context that stops running (a call, a page put to sleep) is a lost device:
+  the recorder pauses and loses nothing.
+
 ### Dictation
 
 Three more phases and intents of the same session behind the host's
@@ -449,9 +471,11 @@ were reversed:
 
 ## Unverified
 
-Capture through the shared device layer, the level and
-"device lost" on each desktop and the worklet path on every browser are
-unverified. The codec's WASM build has run in Chrome and in a WebKit build, not
+Capture through the shared device layer ran on silent devices only: nobody has
+heard Windows or Linux, and the level and "device lost" are unverified there. The
+worklet path ran in Chrome, on a Mac with a stream made in the page; the
+browser's own device is for the Linux runner. Safari, Firefox and a real
+microphone in a page are unverified. The codec's WASM build has run in Chrome and in a WebKit build, not
 in Safari itself or in Firefox. The codec's
 binary size on Windows and Linux is unmeasured, and the library has not run
 there, on an Android phone or on an iPhone.

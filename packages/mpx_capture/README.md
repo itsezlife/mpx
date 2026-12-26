@@ -224,8 +224,18 @@ final output = await recording.stop(); // or recording.cancel()
 A call or a lost microphone pauses the recording and loses nothing of it
 (`state.value.pause` says which). `start(onto: take)` goes on after the kept part
 of an earlier take, in a new file. A `PcmProcessor` stands between the
-microphone and the encoder; none is built in. The package has the seam of the
-platform's microphone and its fake, and no platform's implementation yet.
+microphone and the encoder; none is built in.
+
+| Platform | The `PcmCaptureHand` | State |
+| --- | --- | --- |
+| Windows, Linux | `SoundDeviceCaptureHand(desktopSoundHands.layer)` | not heard: run on silent devices only |
+| Web | `WebCaptureHand.create()`, null elsewhere | run in Chrome with a made-up device; Safari and Firefox not tried |
+| Android, iOS, macOS | none in the package yet | |
+
+On the web a voice is read by an audio worklet and encoded in the codec's
+worker, neither on the page's thread. The package brings the worklet as an asset;
+pass `worklet:` to serve it from a place of your own. The page has to be served
+over HTTPS, or from the machine itself. A finished voice is an object URL.
 
 ### The record session
 

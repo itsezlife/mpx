@@ -6,8 +6,11 @@
   microphone alone: pause and resume into one file, recording on after an
   earlier take, one level scale and a live waveform. `CodecVoiceRecorder` works
   over a `PcmCaptureHand`, the codec and the sound arbiter the host hands in;
-  `VoiceRecordPolicy` has a preset per platform. No platform's hand is built in
-  yet.
+  `VoiceRecordPolicy` has a preset per platform.
+- `SoundDeviceCaptureHand`: the microphone on Windows and Linux, through the
+  sound arbiter's device layer. Not heard yet: it ran on silent devices only.
+- `WebCaptureHand`: the microphone of a page, read by an audio worklet the
+  package brings as an asset.
 - `CaptureRecordSession`: `mpx_core`'s `RecordSession` over the voice recorder,
   with a `RecordSessionPolicy` per platform (shortest and longest take, leaving,
   the background, the permission prompt).

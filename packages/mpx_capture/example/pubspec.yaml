@@ -32,6 +32,8 @@ dev_dependencies:
   # Reads single frames of what was exported.
   mpx_player:
     path: ../../mpx_player
+  # The browser of test/web_test.dart.
+  web: ^1.1.1
 
 flutter:
   uses-material-design: true

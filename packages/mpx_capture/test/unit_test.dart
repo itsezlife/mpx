@@ -58,6 +58,8 @@ import 'voice/fake_pcm_capture_hand_contract_test.dart'
     as fake_pcm_capture_hand_contract_test;
 import 'voice/fake_voice_recorder_contract_test.dart'
     as fake_voice_recorder_contract_test;
+import 'voice/sound_device_capture_hand_test.dart'
+    as sound_device_capture_hand_test;
 
 void main() {
   group('capture_cache_test', capture_cache_test.main);
@@ -131,4 +133,5 @@ void main() {
     'fake_voice_recorder_contract_test',
     fake_voice_recorder_contract_test.main,
   );
+  group('sound_device_capture_hand_test', sound_device_capture_hand_test.main);
 }
