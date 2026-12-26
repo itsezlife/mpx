@@ -45,6 +45,9 @@
   it starts is too short. `RecordSkinPolicies` has the hints of each platform.
 - `RecordPhase.preview` has `canRecordOn`: false where the recorder cannot go on
   after a finished take, as for a round video. A resume is ignored there.
+- `RecordSession.switchCamera` and `setFlash` for a round video that records;
+  `LiveRecording.camera` (`RecordCamera`) says what the camera can do and does.
+  `RecordSession.longestOf` says how long a kind may be.
 - A preview is played, paused and sought through `RecordSession`
   (`playPreview`, `pausePreview`, `seekPreview`); `RecordPhase$Preview.playback`
   says how, with the reason of a refused play. `trimRules` says whether and how

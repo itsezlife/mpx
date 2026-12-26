@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
+import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
 import 'package:mpx_capture/src/voice/voice_file_io.dart'
@@ -41,16 +42,17 @@ final class RoundTakeRecorder {
   Future<bool> requestPermission() => _recorder.requestPermission();
 
   /// Starts recording into [outputPath]. The recording is there at once, so
-  /// that a press that ends early can cancel it. [opensAfter] is called once
-  /// the sound is given and holds the camera back.
+  /// that a press that ends early can cancel it. [policy] has the encoding and
+  /// what the camera offers. [opensAfter] is called once the sound is given and
+  /// holds the camera back.
   @internal
   TakeSource start({
     required String outputPath,
-    required RoundVideoConfig config,
+    required RoundRecordPolicy policy,
     Future<void> Function()? opensAfter,
-  }) => _RoundTakeSource(_arbiter)
+  }) => _RoundTakeSource(_arbiter, policy)
     .._begin(
-      () => _recorder.start(outputPath: outputPath, config: config),
+      () => _recorder.start(outputPath: outputPath, config: policy.config),
       opensAfter,
     );
 
@@ -98,7 +100,8 @@ final class RoundTakeRecorder {
 }
 
 final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
-  _RoundTakeSource(this._arbiter) {
+  _RoundTakeSource(this._arbiter, this._policy)
+    : _canSwitch = _policy.switchesCamera {
     _started.future.ignore();
     _granted.future.ignore();
   }
@@ -109,6 +112,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   );
 
   final SoundArbiter _arbiter;
+  final RoundRecordPolicy _policy;
   final Completer<void> _started = Completer<void>();
   final Completer<void> _granted = Completer<void>();
   final Completer<void> _freed = Completer<void>();
@@ -118,6 +122,11 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   /// The opening of the camera, which cannot be taken back while it runs.
   Future<void> _opening = Future<void>.value();
   TakeStand _stand = TakeStand.still;
+
+  /// Until a change gives the same camera.
+  bool _canSwitch;
+  bool _isSwitching = false;
+  bool _isFlashOn = false;
 
   /// Whether it was cancelled or broke down.
   bool _isOver = false;
@@ -152,12 +161,27 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     RoundVideoRecording(:final textureId?, :final previewSize) => RecordPicture(
       textureId: textureId,
       size: previewSize,
+      isStill: _isSwitching,
     ),
     _ => null,
   };
 
+  @override
+  RecordCamera get camera {
+    final lights =
+        _policy.lightsScreen && _recording?.camera == CameraFacing.front;
+    return RecordCamera(
+      canSwitch: _canSwitch,
+      isSwitching: _isSwitching,
+      hasFlash: lights,
+      isFlashOn: _isFlashOn,
+      lightsScreen: lights,
+    );
+  }
+
   void _go(TakeStand stand) {
     _stand = stand;
+    if (stand != TakeStand.recording) _isFlashOn = false;
     notifyListeners();
   }
 
@@ -213,6 +237,35 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   // --- Controls ---
 
   @override
+  void switchCamera() {
+    if (_stand != TakeStand.recording || _isSwitching || !_canSwitch) return;
+    _isSwitching = true;
+    _isFlashOn = false;
+    unawaited(_switch(_recording!));
+    notifyListeners();
+  }
+
+  Future<void> _switch(RoundVideoRecording recording) async {
+    final before = recording.camera;
+    try {
+      _canSwitch = await recording.switchCamera() != before;
+    } on Object {
+      // It records on with the camera it had.
+    }
+    _isSwitching = false;
+    notifyListeners();
+  }
+
+  @override
+  void setFlash({required bool on}) {
+    if (_stand != TakeStand.recording || _isSwitching || !camera.hasFlash) {
+      return;
+    }
+    _isFlashOn = on;
+    notifyListeners();
+  }
+
+  @override
   Future<void> pause() async {
     if (_stand != TakeStand.recording) return;
     _go(TakeStand.still);
@@ -241,6 +294,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   @override
   Future<RecordedTake> stop() async {
     final recording = _recording!;
+    _isFlashOn = false;
     try {
       return RoundTakeRecorder._takeOf(await recording.stop());
     } on Object {

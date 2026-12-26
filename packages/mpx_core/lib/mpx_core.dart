@@ -136,6 +136,7 @@ export 'src/preparation/source_video.dart';
 export 'src/preparation/video_excerpts.dart';
 export 'src/preparation/video_output.dart';
 export 'src/recording/growing_output.dart';
+export 'src/recording/record_camera.dart';
 export 'src/recording/record_gesture_event.dart';
 export 'src/recording/record_gesture_policies.dart';
 export 'src/recording/record_gesture_policy.dart';

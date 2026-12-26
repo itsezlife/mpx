@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mpx_core/src/recording/record_camera.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_playback.dart';
 import 'package:mpx_core/src/recording/record_seams.dart';
@@ -657,11 +658,99 @@ abstract final class RecordSessionContract {
           ..playPreview()
           ..pausePreview()
           ..seekPreview(some)
-          ..setViewOnce(viewOnce: true);
+          ..setViewOnce(viewOnce: true)
+          ..switchCamera()
+          ..setFlash(on: true);
         await harness.settle();
         expect(session.phase.value, before);
         expect(phases, isEmpty);
         expect(cues, isEmpty);
+      });
+
+      test('says how long each kind may be, before it is recorded', () {
+        for (final kind in RecordKind.values) {
+          expect(
+            session.longestOf(kind),
+            anyOf(isNull, greaterThan(Duration.zero)),
+          );
+        }
+      });
+
+      group('the camera', () {
+        LiveRecording live() => switch (session.phase.value) {
+          RecordPhase$RecordingHeld(:final recording) ||
+          RecordPhase$RecordingLocked(:final recording) ||
+          RecordPhase$Paused(:final recording) => recording,
+          final phase => fail('not recording: $phase'),
+        };
+
+        /// Starts, and gives the camera if it [can] do what is asked; else the
+        /// test is skipped.
+        Future<bool> startWith(bool Function(RecordCamera camera) can) async {
+          await startHeld();
+          if (live().camera case final camera? when can(camera)) return true;
+          markTestSkipped('no such camera');
+          return false;
+        }
+
+        test('is a round video\'s only', () async {
+          await startHeld();
+          if (live().kind == RecordKind.round) return;
+          final before = session.phase.value;
+          expect(live().camera, isNull);
+          session
+            ..switchCamera()
+            ..setFlash(on: true);
+          await harness.settle();
+          expect(session.phase.value, before);
+        });
+
+        test('changes in the same recording, one change at a time', () async {
+          if (!await startWith((camera) => camera.canSwitch)) return;
+          session.switchCamera();
+          expect(live().camera!.isSwitching, isTrue);
+          final changing = session.phase.value;
+          session
+            ..switchCamera()
+            ..setFlash(on: true);
+          expect(session.phase.value, changing);
+          await harness.settle();
+          expect(live().camera!.isSwitching, isFalse);
+          await harness.record(some);
+          await harness.settle();
+          expect(live().elapsed, some * 2);
+        });
+
+        test('has a light that is out after a pause', () async {
+          if (!await startWith((camera) => camera.hasFlash)) return;
+          session.setFlash(on: true);
+          expect(live().camera!.isFlashOn, isTrue);
+          session.setFlash(on: false);
+          expect(live().camera!.isFlashOn, isFalse);
+          session
+            ..setFlash(on: true)
+            ..pause();
+          expect(live().camera!.isFlashOn, isFalse);
+          final paused = session.phase.value;
+          session
+            ..setFlash(on: true)
+            ..switchCamera();
+          await harness.settle();
+          expect(session.phase.value, paused);
+          session.resume();
+          await harness.settle();
+          expect(live().camera!.isFlashOn, isFalse);
+        });
+
+        test('has a light that is out after a change', () async {
+          if (!await startWith((c) => c.canSwitch && c.hasFlash)) return;
+          session
+            ..setFlash(on: true)
+            ..switchCamera();
+          expect(live().camera!.isFlashOn, isFalse);
+          await harness.settle();
+          expect(live().camera!.isFlashOn, isFalse);
+        });
       });
 
       group('the preview', () {
