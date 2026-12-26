@@ -24,6 +24,8 @@ versioning and publishing only.
 Each package has one test entrypoint, `test/unit_test.dart`. It imports every
 `*_test.dart` and calls each `main` inside a group of its own, in one process.
 A new test file is added there; a test restores any global state it changes.
+`mpx_core` has a second one for what needs a browser, `test/web_test.dart`
+(`flutter test --platform chrome test/web_test.dart`).
 
 ## Packages
 

@@ -50,6 +50,7 @@ export 'src/segmentation/testing/fake_subject_segmenter.dart';
 export 'src/segmentation/testing/subject_segmenter_contract.dart';
 export 'src/sound/testing/fake_sound_arbiter.dart';
 export 'src/sound/testing/fake_sound_hands.dart';
+export 'src/sound/testing/fake_sound_tabs.dart';
 export 'src/sound/testing/sound_arbiter_contract.dart';
 export 'src/sound/testing/sound_hands_contract.dart';
 export 'src/texture/testing/fake_frame_texture_host.dart';

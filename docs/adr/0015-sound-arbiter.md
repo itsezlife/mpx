@@ -222,6 +222,35 @@ preset is null, as the reference: a dictation pauses nothing. The other
 presets say voice recording. They have no reference to follow, and on iOS
 only a claim may open the microphone. A host sets either value.
 
+### Built as: the web's hand
+
+`WebSoundHands`, over a small port (`SoundTabs`) whose browser fork holds the
+API calls and nothing else. Run in Chrome only.
+
+- **The tabs speak over a `BroadcastChannel`.** It reaches every tab, window
+  and frame of the origin that opened the same name, never the sender, and
+  needs no worker. The name is the app's, not the account's, so tabs of two
+  accounts pause each other. Two apps on one origin name their own.
+- **A tab tells of a start, not of a decision**: only when a kind sounds that
+  did not. Telling on every decision would let a recording that goes on beside
+  another tab's music pause it.
+- **What came from another tab ends what this one had told**: a claim filed
+  after it is a start again.
+- **A refused start is known beforehand.** The hand touches no media element,
+  so it cannot try one: it asks `navigator.getAutoplayPolicy` where the
+  browser has it, else whether the page was ever touched
+  (`navigator.userActivation.hasBeenActive`), and gives "activation failed".
+  Chrome may let a page sound untouched, for a site its user plays on often or
+  an installed app; there the hand refuses more than the browser would, and a
+  host answers for itself (`mayStart`). A recording is not asked about: the
+  browser puts its own question.
+- Two tabs that start within the same moment pause each other both. Nothing
+  breaks the tie; a user starts one at a time.
+
+Three tabs of two accounts in Chrome 2026-12-26: each start paused the tab that
+played, a recording was paused by nobody, an untouched tab was refused, and the
+console stayed empty. Safari and Firefox were not run.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a
@@ -288,8 +317,9 @@ milestone's first issue.
   recorder. The backends research proposes a function table's address, as
   the bytes cache's reader is handed today; it is an inference there, not a
   decision.
-- The mechanism of the cross-tab hand (the research names
-  `BroadcastChannel`; unverified).
+- A play the browser refuses although the hand let it start: the media
+  element's rejection has no way into the arbiter yet, since a holder's answer
+  has no "failed". The web engine's issue meets it first.
 - The quiet modes of Windows and Linux reach the notification policy through
   a host seam, not the arbiter (chat_scroll_view ADR 058 amendment).
 

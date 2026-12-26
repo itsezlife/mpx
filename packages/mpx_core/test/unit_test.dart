@@ -118,6 +118,7 @@ import 'sound/sound_contracts_test.dart' as sound_contracts_test;
 import 'sound/sound_holders_listenable_test.dart'
     as sound_holders_listenable_test;
 import 'sound/sound_policies_test.dart' as sound_policies_test;
+import 'sound/web_sound_hands_test.dart' as web_sound_hands_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
 import 'texture/frame_texture_pool_test.dart' as frame_texture_pool_test;
@@ -277,6 +278,7 @@ void main() {
   group('sound_holders_listenable_test', sound_holders_listenable_test.main);
   group('sound_arbitration_table_test', sound_arbitration_table_test.main);
   group('sound_policies_test', sound_policies_test.main);
+  group('web_sound_hands_test', web_sound_hands_test.main);
   group('record_contracts_test', record_contracts_test.main);
   group('record_values_test', record_values_test.main);
   group('audio_waveform_test', audio_waveform_test.main);
