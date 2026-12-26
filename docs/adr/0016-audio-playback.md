@@ -91,7 +91,7 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
 | Point | Built |
 | --- | --- |
 | Without a picture | `PlayerBackend.create(use:)` takes a `PlayerEngineUse`, fixed for the engine's life: whether it has a picture, and whether it goes on in the background (null: what the backend does). Without a picture the platform makes no texture and decodes no video track, whatever the file holds |
-| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3's core part for sound alone has not run on a device |
+| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3 passes the core part on a phone with an Ogg/Opus, an MP3 and an M4A file, sound alone |
 | Ramp | `PlayerEngine.setVolume(over:)`, one platform call. The steps are made on Media3's playback thread and on a queue of its own on Apple, not on the main thread, which is also the UI isolate's |
 | Output | `PlayerEngine.setOutput(SoundOutput)`. Only macOS follows a device. AVPlayer fails some seconds after its device is gone, so it is sent back to the system's choice as soon as that happens, and to the device again when it returns |
 | Refused play | `PlayerState.isRefused`, with the wish to play cleared. Whoever holds the claim answers `SoundAnswer.refused`; the arbiter ends the claim with `activationFailed` and gives back what it displaced |
@@ -238,6 +238,19 @@ service is reached.
 - **Size**, one arm64 library, stripped: 71 KB for an iPhone, 55 KB for a Mac
   (15 to 16 KB compressed); the stretch is 12 KB of it.
 - **The device layer** plays the same player on macOS with no underrun.
+
+Media3 with sound alone, a debug build on a phone (SM-S938B, Android 16), played
+60 dB down through the loudspeaker, 15 runs a file. "First sound" is when the
+system says it leaves the device:
+
+| Median (p95), ms | Ogg/Opus voice | MP3 | M4A |
+| --- | --- | --- | --- |
+| Open and play: first sound | 226 (336) | 249 (275) | 206 (243) |
+| Play after a pause: first sound | 170 (185) | 168 (177) | 166 (176) |
+| Seek while playing: first sound from there | 113 (128) | 113 (122) | 111 (120) |
+
+Each file played to its end, in its own length, with no surface, and at 2× twice
+as fast.
 
 | Exit condition | Verdict |
 | --- | --- |

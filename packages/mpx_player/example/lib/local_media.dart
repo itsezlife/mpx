@@ -64,6 +64,15 @@ final class LocalMedia {
   /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
+  /// 12 s of a drawn voice, an Ogg/Opus file.
+  static const MediaKey voice = MediaKey.remote('voice');
+
+  /// 12 s of a chord, an MP3 file.
+  static const MediaKey song = MediaKey.remote('song');
+
+  /// The same chord as an M4A file.
+  static const MediaKey songM4a = MediaKey.remote('song_m4a');
+
   /// Bytes that are no video.
   static const MediaKey garbage = MediaKey.remote('garbage');
 
@@ -101,6 +110,9 @@ final class LocalMedia {
         'late_no_edit_list',
       ])
         name: await asset('$name.mp4'),
+      'voice': await asset('voice.ogg'),
+      'song': await asset('song.mp3'),
+      'song_m4a': await asset('song.m4a'),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),
       ),
@@ -157,6 +169,7 @@ final class LocalMedia {
               url: origin.resolve('/$id'),
               cacheKey: BytesCacheKey('player-$id'),
             ),
+            mimeType: _soundTypes[id] ?? 'video/mp4',
           ),
         ],
         _ => const [],
@@ -227,7 +240,7 @@ final class LocalMedia {
       ..contentType = switch (path.split('.').last) {
         'm3u8' => ContentType('application', 'vnd.apple.mpegurl'),
         'ts' => ContentType('video', 'mp2t'),
-        _ => ContentType('video', 'mp4'),
+        _ => ContentType.parse(_soundTypes[path] ?? 'video/mp4'),
       };
     final range = RegExp(
       r'bytes=(\d+)-(\d*)',
@@ -251,6 +264,12 @@ final class LocalMedia {
       ..add(body.sublist(start, last + 1));
     return response.close();
   }
+
+  static const Map<String, String> _soundTypes = {
+    'voice': 'audio/ogg',
+    'song': 'audio/mpeg',
+    'song_m4a': 'audio/mp4',
+  };
 
   static const List<String> _streamParts = [
     'index.m3u8',

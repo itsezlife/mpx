@@ -6,6 +6,7 @@
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
   runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;
   `FakeSharedPlayer` and `SharedPlayerContract` are for tests.
+- Android plays Ogg/Opus voices, MP3 and M4A without a picture. Tried on a phone.
 - `PlayerPicture` shows the picture of a player state without a lease.
 - `PlayerEngineUse.pitchWhenFaster`: the pitch above normal speed on Android.
 - An engine can be made for sound alone: `PlayerBackend.create(use:

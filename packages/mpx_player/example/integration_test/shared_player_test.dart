@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -24,7 +25,21 @@ void main() {
   late PolicySoundArbiter arbiter;
   late PolicySharedPlayer player;
 
-  setUpAll(() async => media = await LocalMedia.start());
+  setUpAll(() async {
+    media = await LocalMedia.start();
+    runApp(
+      const ColoredBox(
+        color: Color(0xFFFFFFFF),
+        child: Center(
+          child: Text(
+            'Playing voices and music, muted',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: Color(0xFF000000), fontSize: 20),
+          ),
+        ),
+      ),
+    );
+  });
   tearDownAll(() => media.close());
 
   setUp(() {
@@ -35,7 +50,7 @@ void main() {
     );
     player = PolicySharedPlayer(
       backends: PlayerBackends(
-        table: PlayerEngineTable.$Apple,
+        table: PlayerEngineTable.of(defaultTargetPlatform),
         backends: {PlayerEngineKind.system: media.backend},
       ),
       arbiter: arbiter,
@@ -48,11 +63,16 @@ void main() {
     await arbiter.dispose();
   });
 
-  PlaybackItem item(String id, SoundKind kind, {MediaKey? key}) => PlaybackItem(
+  PlaybackItem item(
+    String id,
+    SoundKind kind, {
+    MediaKey? key,
+    String mimeType = 'audio/mp4',
+  }) => PlaybackItem(
     key: PlaybackItemKey('test', id),
     kind: kind,
     media: key ?? LocalMedia.clip,
-    mimeType: 'audio/mp4',
+    mimeType: mimeType,
   );
   final song = item('song', SoundKind.music);
   final round = item('round', SoundKind.roundMessage);
@@ -100,6 +120,51 @@ void main() {
     await moves(player.music);
     expect(player.voice.state.value, isA<PlaybackSlotState$Empty>());
   });
+
+  testWidgets(
+    'two voices over an MP3, each to its end, at a speed of their own',
+    (_) async {
+      PlaybackItem voice(String id) => item(
+        id,
+        SoundKind.voiceMessage,
+        key: LocalMedia.voice,
+        mimeType: 'audio/ogg',
+      );
+      final first = voice('first');
+      final second = voice('second');
+      player.play(
+        item(
+          'mp3',
+          SoundKind.music,
+          key: LocalMedia.song,
+          mimeType: 'audio/mpeg',
+        ),
+      );
+      await moves(player.music);
+
+      player.voice.setSpeed(2);
+      player.play(
+        first,
+        queue: PlaybackList([first, second]),
+        startAt: const Duration(seconds: 9),
+      );
+      await moves(player.voice);
+      expect(player.voice.picture.value, isNull);
+      expect(player.music.state.value, isA<PlaybackSlotState$Paused>());
+
+      await until(
+        'the second plays',
+        () =>
+            player.voice.state.value.item == second &&
+            player.voice.state.value is PlaybackSlotState$Playing,
+      );
+      expect(player.voice.state.value.speed, 2);
+      await until('the voices end', () => !player.voice.state.value.isOn);
+      expect(player.voice.state.value, isA<PlaybackSlotState$Empty>());
+    },
+    // Apple's player opens no Ogg.
+    skip: !Platform.isAndroid,
+  );
 
   testWidgets('goes on through its queue and ends as the policy says', (
     _,

@@ -125,6 +125,16 @@ internal class MpxVideoPlayer(
                 "init=${initializationDurationMs}ms at=${initializedTimestampMs}ms $decoderName",
             )
 
+            // When the first sound after a start or a seek leaves the device, on
+            // the wall clock.
+            override fun onAudioPositionAdvancing(
+                eventTime: AnalyticsListener.EventTime,
+                playoutStartSystemTimeMs: Long,
+            ) {
+                Log.d(TAG, "player $id sounds from $playoutStartSystemTimeMs")
+                MpxPlayerTrace.mark("first-sound", id, "at=${playoutStartSystemTimeMs}ms")
+            }
+
             // The chain's surface waits for the video's size, and the first
             // frame for the surface: not until the next tick.
             override fun onVideoInputFormatChanged(
