@@ -18,11 +18,23 @@ final class OpusEncoderHandle extends Opaque {}
 /// The opaque `mpx_opus_decoder`.
 final class OpusDecoderHandle extends Opaque {}
 
+/// The opaque `mpx_opus_editor`.
+final class OpusEditorHandle extends Opaque {}
+
 /// `MPX_OPUS_ABI_VERSION`: what these bindings are written for.
-const int opusAbiVersion = 1;
+const int opusAbiVersion = 2;
+
+/// `MPX_OPUS_ERR_MEMORY`.
+const int opusNoMemory = -1;
 
 /// `MPX_OPUS_ERR_UNREADABLE`.
 const int opusUnreadable = -2;
+
+/// `MPX_OPUS_ERR_EMPTY`.
+const int opusEmpty = -4;
+
+/// `MPX_OPUS_ERR_MISMATCHED`.
+const int opusMismatched = -5;
 
 @Native<Int32 Function()>(symbol: 'mpx_opus_abi_version')
 external int opusLibraryAbiVersion();
@@ -114,3 +126,49 @@ external int opusDecoderSeek(Pointer<OpusDecoderHandle> decoder, int position);
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'mpx_opus_decoder_destroy')
 external void opusDecoderDestroy(Pointer<Void> decoder);
+
+@Native<Pointer<OpusEditorHandle> Function()>(symbol: 'mpx_opus_editor_create')
+external Pointer<OpusEditorHandle> opusEditorCreate();
+
+@Native<Int32 Function(Pointer<OpusEditorHandle>, Pointer<Uint8>, Int64)>(
+  symbol: 'mpx_opus_editor_append',
+)
+external int opusEditorAppend(
+  Pointer<OpusEditorHandle> editor,
+  Pointer<Uint8> bytes,
+  int length,
+);
+
+@Native<
+  Int32 Function(Pointer<OpusEditorHandle>, Pointer<Uint8>, Int64, Int64, Int64)
+>(symbol: 'mpx_opus_editor_append_range')
+external int opusEditorAppendRange(
+  Pointer<OpusEditorHandle> editor,
+  Pointer<Uint8> bytes,
+  int length,
+  int start,
+  int end,
+);
+
+@Native<Int32 Function(Pointer<OpusEditorHandle>, Uint32)>(
+  symbol: 'mpx_opus_editor_finish',
+)
+external int opusEditorFinish(Pointer<OpusEditorHandle> editor, int serial);
+
+@Native<Int64 Function(Pointer<OpusEditorHandle>)>(
+  symbol: 'mpx_opus_editor_pending',
+)
+external int opusEditorPending(Pointer<OpusEditorHandle> editor);
+
+@Native<Void Function(Pointer<OpusEditorHandle>, Pointer<Uint8>)>(
+  symbol: 'mpx_opus_editor_take',
+)
+external void opusEditorTake(
+  Pointer<OpusEditorHandle> editor,
+  Pointer<Uint8> bytes,
+);
+
+@Native<Void Function(Pointer<OpusEditorHandle>)>(
+  symbol: 'mpx_opus_editor_destroy',
+)
+external void opusEditorDestroy(Pointer<OpusEditorHandle> editor);

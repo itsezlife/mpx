@@ -213,8 +213,8 @@ env var `MPX_VIDEO_FFMPEG_DIR`. ADR 0003.
 The core's `OggOpusCodec` over libopus, libogg and opusfile, compiled from the
 sources in the package by a build hook for Android, iOS, macOS, Windows and
 Linux. It writes a page a second and ends one early at a flush; the length is a
-setting. The waveform of a file, crop, join and the web build are not there yet
-(ADR 0017).
+setting. A crop and a join copy packets and never encode again. The web build
+is not there yet (ADR 0017).
 
 ### mpx_svg
 

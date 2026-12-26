@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* Changes when a function here does. */
-#define MPX_OPUS_ABI_VERSION 1
+#define MPX_OPUS_ABI_VERSION 2
 
 enum {
   MPX_OPUS_ERR_MEMORY = -1,
@@ -29,6 +29,10 @@ enum {
   MPX_OPUS_ERR_UNREADABLE = -2,
   /* The codec refused: an argument out of range, or a fault of its own. */
   MPX_OPUS_ERR_CODEC = -3,
+  /* Nothing is left of the range. */
+  MPX_OPUS_ERR_EMPTY = -4,
+  /* The sound cannot follow the one before it in one stream. */
+  MPX_OPUS_ERR_MISMATCHED = -5,
 };
 
 MPX_OPUS_API int32_t mpx_opus_abi_version(void);
@@ -90,6 +94,38 @@ MPX_OPUS_API int32_t mpx_opus_decoder_seek(mpx_opus_decoder *decoder,
                                            int64_t position);
 
 MPX_OPUS_API void mpx_opus_decoder_destroy(mpx_opus_decoder *decoder);
+
+/* --- Editing: packets copied from files, never encoded again ------------- */
+
+typedef struct mpx_opus_editor mpx_opus_editor;
+
+/* Starts a file made of others. NULL when there is no memory. */
+MPX_OPUS_API mpx_opus_editor *mpx_opus_editor_create(void);
+
+/* Adds the whole of a file, in one stream with what was added before. A join
+ * falls between packets, so up to a packet more is heard on each side of it. */
+MPX_OPUS_API int32_t mpx_opus_editor_append(mpx_opus_editor *editor,
+                                            const uint8_t *bytes,
+                                            int64_t length);
+
+/* Adds the samples of a file from start up to end, held to the file and exact
+ * to the sample, as a stream of its own; as many as it had there. */
+MPX_OPUS_API int32_t mpx_opus_editor_append_range(mpx_opus_editor *editor,
+                                                  const uint8_t *bytes,
+                                                  int64_t length, int64_t start,
+                                                  int64_t end);
+
+/* Writes the file. serial tells its first stream from others; the next ones
+ * take the numbers after it. Nothing may be added after. */
+MPX_OPUS_API int32_t mpx_opus_editor_finish(mpx_opus_editor *editor,
+                                            uint32_t serial);
+
+/* As the encoder's. */
+MPX_OPUS_API int64_t mpx_opus_editor_pending(const mpx_opus_editor *editor);
+
+MPX_OPUS_API void mpx_opus_editor_take(mpx_opus_editor *editor, uint8_t *bytes);
+
+MPX_OPUS_API void mpx_opus_editor_destroy(mpx_opus_editor *editor);
 
 #ifdef __cplusplus
 }

@@ -8,8 +8,21 @@ export 'package:mpx_opus/src/binding/opus_files_vm.dart'
 /// What a build of the library gives, native or web.
 abstract interface class OpusFiles {
   /// Starts a new file.
-  OggOpusEncoder startEncoder(OggOpusSettings settings);
+  Future<OggOpusEncoder> startEncoder(OggOpusSettings settings);
 
   /// Opens a file.
-  OggOpusDecoder openDecoder(Uint8List file);
+  Future<OggOpusDecoder> openDecoder(Uint8List file);
+
+  /// The waveform of [file], with [length] peaks.
+  Future<AudioWaveform> waveformOf(Uint8List file, {required int length});
+
+  /// The samples of [file] from [start] up to [end].
+  Future<Uint8List> crop(
+    Uint8List file, {
+    required int start,
+    required int end,
+  });
+
+  /// The sound of [files], one at least, in one stream.
+  Future<Uint8List> join(List<Uint8List> files);
 }

@@ -259,6 +259,33 @@ On-device recognition is not built here.
 | Files | A file we write is clean. A file another client wrote badly (a waveform with planted zeros) is read and drawn as it came |
 | Conformance | Golden files both ways: files the four reference clients wrote decode with the expected duration and waveform; files we write are checked for page layout, granule positions and tags, and are played once in each reference client on the device checklist |
 
+### Crop and join
+
+The editor in `mpx_opus` takes packets through opusfile, the reader the decoder
+uses, with a callback in the decoder's place: a cut is at the sample the decoder
+would seek to, and what opusfile reads (streams end to end, a time that does not
+begin at zero, damage) can be cut.
+
+| | A crop | A join |
+| --- | --- | --- |
+| Where it falls | On the sample: the pre-skip and the last granule position say where the sound begins and ends | Between packets, so up to two packets (40 ms) of what a file's own ends hide are heard |
+| Before the sound | 80 ms of packets a decoder has to hear, skipped by a player | Nothing: the packets before the first sample heard are left out |
+| Streams | A file of several keeps them, each exact | One, under the head and the tags of the first file |
+| A stretch that is missing | Stays missing, in its place: a new page begins with a later granule position | The same |
+
+- **A crop hides sound.** The 80 ms before the cut and the rest of the last
+  packet are in the file, not played, and anyone who opens the file can get at
+  them. Leaving the 80 ms out would make the first moments wrong.
+- The first moments of a crop differ from the uncropped sound as they do after
+  any seek in it: by up to about 0.06 of full scale in the first 200 ms of the
+  sounds measured, under 0.005 after. What a crop gives and what a seek to its
+  start gives are the same to the bit.
+- A page holds a second, as where we write.
+- An hour is cut in about 40 ms on an M-series Mac.
+- Conformance runs on our own files so far (`test/files/written`), written and
+  read. Files other applications recorded are put into `test/files/reference`
+  with a sidecar and are read by the same check.
+
 ### Paging
 
 One reference writes a page for every 20 ms packet, the others one a second.

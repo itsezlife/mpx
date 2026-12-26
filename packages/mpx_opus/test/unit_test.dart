@@ -6,14 +6,18 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'conformance_test.dart' as conformance_test;
 import 'damaged_file_test.dart' as damaged_file_test;
+import 'editing_layout_test.dart' as editing_layout_test;
 import 'file_layout_test.dart' as file_layout_test;
 import 'libopus_codec_contract_test.dart' as libopus_codec_contract_test;
 import 'libopus_codec_test.dart' as libopus_codec_test;
 import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
+  group('conformance_test', conformance_test.main);
   group('damaged_file_test', damaged_file_test.main);
+  group('editing_layout_test', editing_layout_test.main);
   group('file_layout_test', file_layout_test.main);
   group('libopus_codec_contract_test', libopus_codec_contract_test.main);
   group('libopus_codec_test', libopus_codec_test.main);

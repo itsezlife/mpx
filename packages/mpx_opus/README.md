@@ -47,6 +47,13 @@ await decoder.close();
 Construct it where the app is put together and hand it, as `OggOpusCodec`, to
 the recorder and the player.
 
+```dart
+// Edit whole files.
+final part = await codec.crop(bytes, start: 0, end: OggOpusCodec.sampleRate);
+final whole = await codec.join([part, other]);
+final waveform = await codec.waveformOf(whole);
+```
+
 ## Features
 
 - Files as long as what was recorded, to the sample, with no gap at a pause.
@@ -54,9 +61,12 @@ the recorder and the player.
 - Seek to the exact sample; mono and stereo files, with more channels mixed
   down to two. Silence stands in for a damaged stretch, so the rest stays in
   its place.
-- Long stretches are encoded and decoded on another isolate.
-- Not yet: the waveform of a file, crop, join
-  (`OggOpusFailed.unsupported`), and the web (`isAvailable` is false).
+- Crop and join copy the packets and never encode again. A crop is exact to the
+  sample; a join falls between packets. Files other applications wrote are read
+  and cut too, damaged ones among them.
+- The waveform of a file, as the recorder makes it from the microphone.
+- Long stretches, crops, joins and waveforms are done on another isolate.
+- Not yet: the web (`isAvailable` is false).
 
 ## Size
 
@@ -68,7 +78,7 @@ What the library adds to an app, for each architecture:
 | Android armeabi-v7a | 375 KB | 231 KB |
 | Android x86_64 | 476 KB | 274 KB |
 | iOS arm64 | 500 KB | 252 KB |
-| macOS arm64 | 514 KB | 277 KB |
+| macOS arm64 | 530 KB | 281 KB |
 
 Windows and Linux are not measured yet.
 
