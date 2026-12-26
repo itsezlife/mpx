@@ -6,11 +6,13 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_opus/src/binding/opus_failure.dart';
 import 'package:mpx_opus/src/binding/opus_files.dart';
 import 'package:mpx_opus/src/binding/opus_symbols.dart';
+import 'package:mpx_opus/src/libopus_web_files.dart';
 
 /// The native library, or null where the app has none that fits.
-OpusFiles? $opusFiles() {
+OpusFiles? $opusFiles(LibopusWebFiles _) {
   try {
     return opusLibraryAbiVersion() == opusAbiVersion
         ? const OpusFiles$VM()
@@ -37,10 +39,10 @@ final class OpusFiles$VM implements OpusFiles {
           settings.pageDuration.inMicroseconds *
               OggOpusCodec.sampleRate ~/
               Duration.microsecondsPerSecond,
-          _serial(),
+          OpusSerial.next(),
           error,
         );
-        if (encoder == nullptr) throw _failure(error.value);
+        if (encoder == nullptr) throw OpusFailure.of(error.value);
         return _Encoder(encoder);
       });
 
@@ -93,7 +95,7 @@ Pointer<Uint8> _copy(Uint8List file, Arena arena) {
 Pointer<OpusDecoderHandle> _open(Uint8List file) => using((arena) {
   final error = arena<Int32>();
   final decoder = opusDecoderOpen(_copy(file, arena), file.length, error);
-  if (decoder == nullptr) throw _failure(error.value);
+  if (decoder == nullptr) throw OpusFailure.of(error.value);
   return decoder;
 });
 
@@ -107,7 +109,7 @@ AudioWaveform _waveformOf(Uint8List file, int length) {
       final builder = AudioWaveformBuilder(length: length);
       while (true) {
         final read = opusDecoderRead(decoder, samples, step);
-        if (read < 0) throw _failure(read);
+        if (read < 0) throw OpusFailure.of(read);
         if (read == 0) return builder.waveform;
         builder.add(samples.asTypedList(read * channels));
       }
@@ -123,12 +125,12 @@ Uint8List _edit(
   int Function(Pointer<OpusEditorHandle> editor, Arena arena) add,
 ) {
   final editor = opusEditorCreate();
-  if (editor == nullptr) throw _failure(opusNoMemory);
+  if (editor == nullptr) throw OpusFailure.of(OpusFailure.memory);
   try {
     return using((arena) {
       var error = add(editor, arena);
-      if (error == 0) error = opusEditorFinish(editor, _serial());
-      if (error != 0) throw _failure(error);
+      if (error == 0) error = opusEditorFinish(editor, OpusSerial.next());
+      if (error != 0) throw OpusFailure.of(error);
       final length = opusEditorPending(editor);
       final bytes = arena<Uint8>(length);
       opusEditorTake(editor, bytes);
@@ -138,15 +140,6 @@ Uint8List _edit(
     opusEditorDestroy(editor);
   }
 }
-
-int _serial() => math.Random().nextInt(1 << 32);
-
-OggOpusFailed _failure(int error) => OggOpusFailed(switch (error) {
-  opusUnreadable => OggOpusFailed.unreadable,
-  opusEmpty => OggOpusFailed.emptyRange,
-  opusMismatched => OggOpusFailed.mismatched,
-  _ => OggOpusFailed.codec,
-}, cause: error);
 
 /// Work on more samples than this leaves the calling isolate: a tenth of a
 /// second, more than a capture block or a player's step.
@@ -224,7 +217,7 @@ final class _Encoder extends _Served implements OggOpusEncoder {
 
   /// The bytes that [error]'s call made.
   Uint8List _taken(int error) {
-    if (error != 0) throw _failure(error);
+    if (error != 0) throw OpusFailure.of(error);
     final length = opusEncoderPending(_handle);
     if (length == 0) return Uint8List(0);
     return using((arena) {
@@ -294,7 +287,7 @@ final class _Decoder extends _Served implements OggOpusDecoder {
       final samples = malloc<Float>(take * channels);
       try {
         final read = await _run(_read, _address.address, samples.address, take);
-        if (read < 0) throw _failure(read);
+        if (read < 0) throw OpusFailure.of(read);
         return Float32List.fromList(samples.asTypedList(read * channels));
       } finally {
         malloc.free(samples);
@@ -309,7 +302,7 @@ final class _Decoder extends _Served implements OggOpusDecoder {
     final to = position.clamp(0, length);
     final sought = _serve(() {
       final error = opusDecoderSeek(_address.cast(), to);
-      if (error != 0) throw _failure(error);
+      if (error != 0) throw OpusFailure.of(error);
     });
     _position = to;
     return sought;

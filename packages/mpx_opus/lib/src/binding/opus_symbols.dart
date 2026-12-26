@@ -24,18 +24,6 @@ final class OpusEditorHandle extends Opaque {}
 /// `MPX_OPUS_ABI_VERSION`: what these bindings are written for.
 const int opusAbiVersion = 2;
 
-/// `MPX_OPUS_ERR_MEMORY`.
-const int opusNoMemory = -1;
-
-/// `MPX_OPUS_ERR_UNREADABLE`.
-const int opusUnreadable = -2;
-
-/// `MPX_OPUS_ERR_EMPTY`.
-const int opusEmpty = -4;
-
-/// `MPX_OPUS_ERR_MISMATCHED`.
-const int opusMismatched = -5;
-
 @Native<Int32 Function()>(symbol: 'mpx_opus_abi_version')
 external int opusLibraryAbiVersion();
 
