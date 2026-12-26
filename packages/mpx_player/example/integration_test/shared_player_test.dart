@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_core/mpx_core.dart';
@@ -28,7 +29,21 @@ void main() {
   late PolicySharedPlayer player;
   PcmPlayerBackend? pcm;
 
-  setUpAll(() async => media = await LocalMedia.start());
+  setUpAll(() async {
+    media = await LocalMedia.start();
+    runApp(
+      const ColoredBox(
+        color: Color(0xFFFFFFFF),
+        child: Center(
+          child: Text(
+            'Playing voices and music, muted',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: Color(0xFF000000), fontSize: 20),
+          ),
+        ),
+      ),
+    );
+  });
   tearDownAll(() => media.close());
 
   setUp(() {
@@ -120,6 +135,51 @@ void main() {
     expect(player.voice.state.value, isA<PlaybackSlotState$Empty>());
   });
 
+  testWidgets(
+    'two voices over an MP3, each to its end, at a speed of their own',
+    (_) async {
+      PlaybackItem voice(String id) => item(
+        id,
+        SoundKind.voiceMessage,
+        key: LocalMedia.voice,
+        mimeType: 'audio/ogg',
+      );
+      final first = voice('first');
+      final second = voice('second');
+      player.play(
+        item(
+          'mp3',
+          SoundKind.music,
+          key: LocalMedia.chord,
+          mimeType: 'audio/mpeg',
+        ),
+      );
+      await moves(player.music);
+
+      player.voice.setSpeed(2);
+      player.play(
+        first,
+        queue: PlaybackList([first, second]),
+        startAt: const Duration(seconds: 9),
+      );
+      await moves(player.voice);
+      expect(player.voice.picture.value, isNull);
+      expect(player.music.state.value, isA<PlaybackSlotState$Paused>());
+
+      await until(
+        'the second plays',
+        () =>
+            player.voice.state.value.item == second &&
+            player.voice.state.value is PlaybackSlotState$Playing,
+      );
+      expect(player.voice.state.value.speed, 2);
+      await until('the voices end', () => !player.voice.state.value.isOn);
+      expect(player.voice.state.value, isA<PlaybackSlotState$Empty>());
+    },
+    // Apple's player opens no Ogg.
+    skip: !Platform.isAndroid,
+  );
+
   testWidgets('an Ogg voice over music, and a headset pulled out', (_) async {
     final mp3 = file(LocalMedia.mp3, SoundKind.music);
     final voice = file(LocalMedia.ogg, SoundKind.voiceMessage);
@@ -134,6 +194,8 @@ void main() {
           : isA<PlaybackSlotState$Paused>(),
     );
 
+    // There only the system can tell of it.
+    if (Platform.isAndroid) return;
     await const MethodChannel('dev.mpx.sound_probe').invokeMethod<void>(
       'post',
       {'event': 'outputGone', 'began': true, 'resumes': true, 'stall': 0},

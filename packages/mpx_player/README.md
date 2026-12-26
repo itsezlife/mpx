@@ -124,6 +124,28 @@ optional: a `PlaybackStore` (speeds, and where long items were left), a
 `PlaybackListenedSink` (an item was played) and a `PlaybackHeardSink` (which
 parts of it were heard).
 
+#### In a browser
+
+The backend is `WebPlayerBackend`, one for the page:
+
+```dart
+final page = WebPlayerBackend.inBrowser(sourcesOf: sourcesOf, codec: codec)!;
+final backends = PlayerBackends(
+  table: PlayerEngineTable.of(
+    defaultTargetPlatform,
+    hasOpus: WebPlayerBackend.hasOpus,
+  ),
+  backends: {
+    PlayerEngineKind.element: page,
+    PlayerEngineKind.decodedElement: page.decoded,
+  },
+);
+```
+
+Its engines share one element of a sort, so of two only one plays. A video of
+another server, and a voice louder than its file, need that server's CORS
+headers.
+
 ### Platform setup
 
 - Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet), and MP3, M4A
@@ -199,6 +221,8 @@ warm neighbours (`state.lease`).
   (`LibopusCodec` of `mpx_opus`), its `RangedBytes` and its arbiter; register it
   as `PlayerEngineKind.pcm` in `PlayerBackends`. A file is read whole before
   it plays
+- `WebPlayerBackend`: the page's own media elements, with the video's frames
+  drawn by Flutter
 - `PlayerDevice`: the hardware probe and the prepared-player gate
   (`PlayerDevice.budget`); a codec whose decoder failed is skipped next time
 - `PlayerPool.openFrames`: single frames of a key at any time and size, for a

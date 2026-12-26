@@ -41,6 +41,8 @@ dev_dependencies:
   # (integration_test/video_surface_test.dart).
   mpx_ui:
     path: ../../mpx_ui
+  # The page of test/web_test.dart.
+  web: ^1.1.1
 
 flutter:
   uses-material-design: true
@@ -82,6 +84,11 @@ flutter:
     - assets/song.flac
     # 5 s of a drawn sound as an Ogg/Opus voice; mpx_opus' own golden file.
     - assets/take.ogg
+    # 12 s each, mono, made of ffmpeg's aevalsrc: a gliding tone that swells
+    # (Opus, 24 kbit/s), and a chord as MP3 and as AAC.
+    - assets/voice.ogg
+    - assets/chord.mp3
+    - assets/chord.m4a
     # The clip with sound cut into an HLS stream (ffmpeg's hls muxer, 4 s
     # segments, stream copy).
     - assets/stream/

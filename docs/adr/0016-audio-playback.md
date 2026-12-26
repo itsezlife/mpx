@@ -91,7 +91,7 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`.
 | Point | Built |
 | --- | --- |
 | Without a picture | `PlayerBackend.create(use:)` takes a `PlayerEngineUse`, fixed for the engine's life: whether it has a picture, and whether it goes on in the background (null: what the backend does). Without a picture the platform makes no texture and decodes no video track, whatever the file holds |
-| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3's core part for sound alone has not run on a device |
+| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3 passes the core part on a phone with an Ogg/Opus, an MP3 and an M4A file, sound alone |
 | Ramp | `PlayerEngine.setVolume(over:)`, one platform call. The steps are made on Media3's playback thread and on a queue of its own on Apple, not on the main thread, which is also the UI isolate's |
 | Output | `PlayerEngine.setOutput(SoundOutput)`. Only macOS follows a device. AVPlayer fails some seconds after its device is gone, so it is sent back to the system's choice as soon as that happens, and to the device again when it returns |
 | Refused play | `PlayerState.isRefused`, with the wish to play cleared. Whoever holds the claim answers `SoundAnswer.refused`; the arbiter ends the claim with `activationFailed` and gives back what it displaced |
@@ -107,6 +107,23 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`.
 | A device's id | On macOS both engines take the system's id and the device layer's (its bytes in hex) alike |
 | Sound alone on AVPlayer | MP3, M4A and FLAC of 12 s pass the core part of the contract, play, seek both ways, end and loop through the bytes cache's reader, on macOS and the iOS simulator. The system makes up a type for `audio/m4a` and `audio/x-flac` that no player opens, so they are read as `audio/mp4` and `audio/flac` |
 | A reset under AVPlayer | Not handled: the system wants its players made anew, which no engine does yet |
+
+#### The web, as built
+
+Built 2026-12-26: `WebPlayerBackend.inBrowser`, a backend like any other.
+
+| Point | Built |
+| --- | --- |
+| Elements | One `<audio>` for everything without a picture and one `<video>` for the rest, made at the first need and kept. They sit in the page unseen, since some browsers decode nothing outside it |
+| Several engines | The element goes to the engine told to play. The one that had it stands where it was, with its position, and takes the element back at its next play. One that only prepares waits while another plays. Two sounds at once are not possible; the web's arbitration never asks for them |
+| A touch | The element is loaded inside the call that plays, also while the source is still being looked up, which is what a browser that unlocks elements one by one goes by. Read, not tried: Safari was not run |
+| Source | A URL without headers goes to the element; one with headers is fetched whole through the bytes cache and played from a blob |
+| No Ogg/Opus | `WebPlayerBackend.decoded` has the codec decode the file, whole, to a WAV blob for the same element: about 5.5 MB a minute of one channel, kept by the browser in parts of ten seconds |
+| Refused play | `NotAllowedError` is `PlayerState.isRefused`; every other rejection is no failure or comes as the element's error |
+| Picture | Flutter has no textures on the web, so the frames of the `<video>` are taken as images while a view shows them, and `PlayerPicture` draws those. The page must be allowed to read the file: another server without CORS fails the engine |
+| Louder than the file (V-33) | `PlayerEngineUse.loudest`. The element's sound is led through a gain of the page at the first volume above 1, once the audio context runs. That is for the element's life, and a file the page may not read is silent there: such a file is asked for with CORS, and when that is refused it plays at 1 on a new element |
+| Ramp | Steps of 10 ms on the page's one thread: a busy page holds them up |
+| Pitch, output | The browser's: pitch kept, no device chosen |
 
 ### The shared player
 
@@ -143,7 +160,7 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 | Queue | `PlaybackQueue` says which item is beside one, whether that is still being fetched, and hears where the slot is. `PlaybackList` is the simple one; see The queue |
 | Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
 | Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
-| Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
+| Voice boost (V-33) | The policy lets a voice on the web go to 2, told to the engine as `PlayerEngineUse.loudest`; only the web's can |
 | Zero volume (V-33) | A value of the policy. Nothing here reads the system's volume |
 
 ### The queue
@@ -333,6 +350,19 @@ service is reached.
 - **Size**, one arm64 library, stripped: 71 KB for an iPhone, 55 KB for a Mac
   (15 to 16 KB compressed); the stretch is 12 KB of it.
 - **The device layer** plays the same player on macOS with no underrun.
+
+Media3 with sound alone, a debug build on a phone (SM-S938B, Android 16), played
+60 dB down through the loudspeaker, 15 runs a file. "First sound" is when the
+system says it leaves the device:
+
+| Median (p95), ms | Ogg/Opus voice | MP3 | M4A |
+| --- | --- | --- | --- |
+| Open and play: first sound | 226 (336) | 249 (275) | 206 (243) |
+| Play after a pause: first sound | 170 (185) | 168 (177) | 166 (176) |
+| Seek while playing: first sound from there | 113 (128) | 113 (122) | 111 (120) |
+
+Each file played to its end, in its own length, with no surface, and at 2× twice
+as fast.
 
 | Exit condition | Verdict |
 | --- | --- |

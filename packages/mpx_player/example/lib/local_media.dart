@@ -101,6 +101,15 @@ final class LocalMedia {
   /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
+  /// 12 s of a drawn voice, an Ogg/Opus file; loud, as the two chords are.
+  static const MediaKey$Remote voice = MediaKey$Remote('voice.ogg');
+
+  /// 12 s of a chord, an MP3 file.
+  static const MediaKey$Remote chord = MediaKey$Remote('chord.mp3');
+
+  /// The same chord as an M4A file.
+  static const MediaKey$Remote chordM4a = MediaKey$Remote('chord.m4a');
+
   /// Bytes that are no video.
   static const MediaKey garbage = MediaKey.remote('garbage');
 
@@ -139,7 +148,7 @@ final class LocalMedia {
         'late_no_edit_list',
       ])
         name: await asset('$name.mp4'),
-      for (final song in const [ogg, mp3, m4a, flac])
+      for (final song in const [ogg, mp3, m4a, flac, voice, chord, chordM4a])
         song.id: await asset(song.id),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),

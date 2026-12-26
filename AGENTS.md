@@ -25,9 +25,10 @@ Each package has one test entrypoint, `test/unit_test.dart`. It imports every
 `*_test.dart` and calls each `main` inside a group of its own, in one process.
 A new test file is added there; a test restores any global state it changes.
 `mpx_core` has a second one for what needs a browser, `test/web_test.dart`
-(`flutter test --platform chrome test/web_test.dart`), and so have `mpx_opus`
-and `mpx_cues`, whose Chrome has to let a page sound untouched: run it with
-`CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
+(`flutter test --platform chrome test/web_test.dart`), and so have `mpx_opus`,
+`mpx_cues` and `mpx_player`. The Chrome of the last two has to let a page sound
+untouched: run it with `CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
+`mpx_player`'s `test/web_untouched_test.dart` runs without it.
 
 ## Packages
 
@@ -40,7 +41,7 @@ and `mpx_cues`, whose Chrome has to let a page sound untouched: run it with
 | `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook; the web's `lib/assets/mpx_opus.wasm` is the artifact of the *Opus for the web* workflow, never a local build | [0017](docs/adr/0017-voice-recording.md) |
 | `packages/mpx_cues` | Optional plugin: short samples and haptics; the sample player asks the core's `SoundArbiter` for each play and works through `SampleHands` (iOS and macOS on the system's players in `darwin/`, Android on its pool and players in `android/`, Windows and Linux into the core's device layer, the web on one `AudioContext`); no asset, no switch, no session call | [0018](docs/adr/0018-cues-and-haptics.md) |
 | `packages/mpx_svg` | SVG decoder: sanitizer and limits for untrusted SVG, compile off the UI isolate, raster at the spec | [0003](docs/adr/0003-media-core-and-decoders.md) |
-| `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes; the shared player of voices, round videos and music (two slots, policy presets, table test); the PCM path of iOS and macOS in `native/pcm`, compiled by the build hook, with the speech stretch vendored in `native/pcm/third_party` (refreshed by `native/pcm/tool/vendor.sh`, never edited) | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md), [0016](docs/adr/0016-audio-playback.md) |
+| `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes; the shared player of voices, round videos and music (two slots, policy presets, table test); the PCM path of iOS and macOS in `native/pcm`, compiled by the build hook, with the speech stretch vendored in `native/pcm/third_party` (refreshed by `native/pcm/tool/vendor.sh`, never edited); on the web the page's own media elements | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md), [0016](docs/adr/0016-audio-playback.md) |
 | `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets, library grid, the picker with its editor, file browser | [0006](docs/adr/0006-viewer.md), [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
 | `packages/mpx_editor` | Optional: photo and video editor: headless tools over the core's edit recipe, render, session, the edit surface with scenarios and tool policy, the preset look | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_segmentation` | Optional plugin: the subjects of a still over the system's models (the core's `SubjectSegmenter`) | [0014](docs/adr/0014-media-editor.md) |

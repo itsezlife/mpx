@@ -66,4 +66,5 @@ export 'src/shared/policy_shared_player.dart';
 export 'src/shared/shared_player.dart';
 export 'src/shared/shared_player_policy.dart';
 export 'src/source/player_source.dart';
+export 'src/web/web_player_backend.dart';
 export 'src/widget/player_view.dart';

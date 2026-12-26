@@ -172,6 +172,34 @@ jobs:
           CHROME_EXECUTABLE: ${{ github.workspace }}/packages/mpx_cues/tool/chrome.sh
         run: flutter test --platform chrome test/web_test.dart
 
+  # The media elements of a page: with a script that lets it sound without a
+  # touch, and without it. The example has the real codec in its worker.
+  player-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_player
+        env:
+          CHROME_EXECUTABLE: ${{ github.workspace }}/packages/mpx_player/tool/chrome.sh
+        run: flutter test --platform chrome test/web_test.dart
+      - name: An untouched page
+        working-directory: packages/mpx_player
+        run: flutter test --platform chrome test/web_untouched_test.dart
+      - name: Voices over the codec
+        working-directory: packages/mpx_player/example
+        env:
+          CHROME_EXECUTABLE: ${{ github.workspace }}/packages/mpx_player/tool/chrome.sh
+        run: flutter test --platform chrome test/web_test.dart
+
   # Samples through the desktop's device layer: Linux above, Windows here.
   cues-windows:
     runs-on: windows-latest

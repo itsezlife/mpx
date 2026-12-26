@@ -62,6 +62,8 @@ import 'shared/shared_player_memory_test.dart' as shared_player_memory_test;
 import 'shared/shared_player_policy_test.dart' as shared_player_policy_test;
 import 'shared/shared_player_queue_test.dart' as shared_player_queue_test;
 import 'shared/shared_player_table_test.dart' as shared_player_table_test;
+import 'web/web_player_backend_test.dart' as web_player_backend_test;
+import 'web_compile_test.dart' as web_compile_test;
 import 'widget/player_view_test.dart' as player_view_test;
 
 void main() {
@@ -126,5 +128,7 @@ void main() {
   group('shared_player_contract_test', shared_player_contract_test.main);
   group('shared_player_policy_test', shared_player_policy_test.main);
   group('shared_player_table_test', shared_player_table_test.main);
+  group('web_player_backend_test', web_player_backend_test.main);
+  group('web_compile_test', web_compile_test.main);
   group('player_view_test', player_view_test.main);
 }

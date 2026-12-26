@@ -14,6 +14,30 @@ flutter test integration_test -d macos
 flutter test --dart-define=MUTED=true integration_test/player_engine_test.dart -d <device>
 ```
 
+## Sound files alone
+
+`integration_test/sound_alone_test.dart` plays an Ogg/Opus voice (Android only),
+an MP3 and an M4A with no picture: the engine contract, each to its end, and on
+Android the time from a play or a seek to the sound that leaves the device.
+Muted; `shared_player_test.dart` has the same files in the two slots.
+
+```shell
+flutter test integration_test/sound_alone_test.dart -d <device>
+# Heard, each file at 1, 1.2, 1.5 and 2:
+flutter test --dart-define=BY_EAR=true --name "by ear" \
+  integration_test/sound_alone_test.dart -d <device>
+```
+
+## In a browser
+
+```shell
+# Ogg/Opus through the browser and through the codec, in headless Chrome:
+CHROME_EXECUTABLE=$PWD/../tool/chrome.sh \
+  flutter test --platform chrome test/web_test.dart
+# Heard, with a button per file; open the printed address in any browser:
+flutter run -d web-server -t integration_test/web_by_ear.dart
+```
+
 ## The sound arbiter's hands
 
 `integration_test/sound_hands_test.dart` holds `AppleSoundHands` to its
