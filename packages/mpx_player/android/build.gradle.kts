@@ -80,8 +80,8 @@ dependencies {
     // The times of a video's frames, as the player reads them
     // (MpxFrameReaders).
     implementation("androidx.media3:media3-inspector:1.11.1")
-    // The media session that keeps the sound owner playing in the background
-    // (MpxPlaybackService; the host declares the service).
+    // The app's media session (MpxNowPlaying) and the service that keeps it
+    // playing in the background (MpxPlaybackService; the host declares it).
     implementation("androidx.media3:media3-session:1.11.1")
     // JVM unit tests (src/test): the load control wrapper's guard.
     testImplementation("junit:junit:4.13.2")

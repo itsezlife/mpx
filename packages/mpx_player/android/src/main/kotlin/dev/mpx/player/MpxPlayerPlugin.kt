@@ -20,7 +20,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     private lateinit var flutter: PlayerFlutterApi
     private lateinit var device: MpxDeviceProbe
     private lateinit var pictureInPicture: MpxPictureInPicture
-    private lateinit var background: MpxBackgroundAudio
+    private lateinit var nowPlaying: NowPlayingChannel
     private lateinit var parts: StreamParts
     private var stills: MpxStillExtractor? = null
     private var frames: MpxFrameReaders? = null
@@ -37,7 +37,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
             MpxPictureInPicture { id, active, dismissed ->
                 flutter.onPictureInPictureChange(id, active, dismissed) {}
             }
-        background = MpxBackgroundAudio(context)
+        nowPlaying = NowPlayingChannel(context, binding.binaryMessenger)
         PlayerHostApi.setUp(binding.binaryMessenger, this)
         stills = MpxStillExtractor().also { PlayerStillHostApi.setUp(binding.binaryMessenger, it) }
         frames = MpxFrameReaders(context).also { PlayerFrameHostApi.setUp(binding.binaryMessenger, it) }
@@ -51,20 +51,25 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         stills = null
         reset()
         frames = null
-        background.disconnect()
+        nowPlaying.close()
     }
 
     // --- Activity ----------------------------------------------------------
 
-    override fun onAttachedToActivity(binding: ActivityPluginBinding) =
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         pictureInPicture.attach(binding.activity)
+        nowPlaying.attach(binding)
+    }
 
-    override fun onDetachedFromActivityForConfigChanges() = pictureInPicture.detach()
+    override fun onDetachedFromActivityForConfigChanges() = onDetachedFromActivity()
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) =
-        pictureInPicture.attach(binding.activity)
+        onAttachedToActivity(binding)
 
-    override fun onDetachedFromActivity() = pictureInPicture.detach()
+    override fun onDetachedFromActivity() {
+        pictureInPicture.detach()
+        nowPlaying.detach()
+    }
 
     // --- Players -----------------------------------------------------------
 
@@ -95,12 +100,7 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                     chain = chain,
                     renderers = MpxRenderersFactory(context, chain),
                     parts = parts,
-                    report = { snapshot ->
-                        flutter.onSnapshot(snapshot) {}
-                        background.update(
-                            players.values.firstOrNull { it.isAudible && it.playsInBackground }?.player,
-                        )
-                    },
+                    report = { snapshot -> flutter.onSnapshot(snapshot) {} },
                     failedCodecOf = device::failedCodecOf,
                 )
             }
@@ -146,7 +146,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
 
     private fun release(player: MpxVideoPlayer) {
         pictureInPicture.forget(player.id)
-        background.forget(player.player)
         player.dispose()
     }
 
