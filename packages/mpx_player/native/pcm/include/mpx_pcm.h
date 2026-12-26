@@ -37,6 +37,15 @@ typedef struct {
   int64_t length;
 } mpx_pcm_file;
 
+// The bytes of a file on its way, as mpx_core's NativeSoundBytes describes
+// them.
+typedef struct {
+  void* user;
+  int64_t (*read)(void* user, int64_t offset, uint8_t* bytes, int64_t count);
+  void (*close)(void* user);
+  int64_t length;
+} mpx_pcm_bytes;
+
 // What a player reports: a message of one number, posted to a Dart port.
 enum {
   // The last sample was handed over.
@@ -175,6 +184,18 @@ MPX_PCM_EXPORT void mpx_pcm_player_stats(mpx_pcm_player* player,
 MPX_PCM_EXPORT int32_t mpx_pcm_player_read(void* player, float* out,
                                            int32_t frames);
 
+// Reads the resource `key`, `length` bytes long, of the bytes cache's native
+// reader, whose function table is at `reader_api`. It never waits: what is read
+// and is not there is asked for, and what comes next ahead of it. 0 when the
+// resource is not published, or there is no memory.
+MPX_PCM_EXPORT int32_t mpx_pcm_bytes_open(const void* reader_api,
+                                          const char* key, int64_t length,
+                                          mpx_pcm_bytes* bytes);
+
+// The byte the last reading of the `user` of such bytes waited for, -1 when it
+// did not. From any thread, until they are closed.
+MPX_PCM_EXPORT int64_t mpx_pcm_bytes_missing(const void* user);
+
 // Keeps the output from doing anything for `milliseconds`, as a device that
 // hangs; for tests.
 MPX_PCM_EXPORT void mpx_pcm_player_stall(mpx_pcm_player* player,
@@ -199,6 +220,11 @@ MPX_PCM_EXPORT int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
 // The samples from `start` up to `end` of a drawn file are there from now on.
 // For as long as nobody has closed it.
 MPX_PCM_EXPORT void mpx_pcm_file_land(void* file, int64_t start, int64_t end);
+
+// Makes a file of `bytes` that are nothing but its samples; for tests. 0 when
+// there is no memory; they stay the caller's then.
+MPX_PCM_EXPORT int32_t mpx_pcm_file_bare(const mpx_pcm_bytes* bytes,
+                                         int32_t channels, mpx_pcm_file* file);
 
 #ifdef __cplusplus
 }

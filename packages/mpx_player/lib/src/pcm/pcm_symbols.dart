@@ -24,6 +24,15 @@ final class PcmFileStruct extends Struct {
   external int length;
 }
 
+/// `mpx_pcm_bytes`.
+final class PcmBytesStruct extends Struct {
+  external Pointer<Void> user;
+  external Pointer<Void> read;
+  external Pointer<Void> close;
+  @Int64()
+  external int length;
+}
+
 /// `mpx_pcm_stats`.
 final class PcmStatsStruct extends Struct {
   @Int64()
@@ -210,6 +219,28 @@ external int pcmFileDraw(
   int readsIn,
   int breaksAt,
   int arrives,
+  Pointer<PcmFileStruct> file,
+);
+
+@Native<
+  Int32 Function(Pointer<Void>, Pointer<Char>, Int64, Pointer<PcmBytesStruct>)
+>(symbol: 'mpx_pcm_bytes_open')
+external int pcmBytesOpen(
+  Pointer<Void> readerApi,
+  Pointer<Char> key,
+  int length,
+  Pointer<PcmBytesStruct> bytes,
+);
+
+@Native<Int64 Function(Pointer<Void>)>(symbol: 'mpx_pcm_bytes_missing')
+external int pcmBytesMissing(Pointer<Void> user);
+
+@Native<Int32 Function(Pointer<PcmBytesStruct>, Int32, Pointer<PcmFileStruct>)>(
+  symbol: 'mpx_pcm_file_bare',
+)
+external int pcmFileBare(
+  Pointer<PcmBytesStruct> bytes,
+  int channels,
   Pointer<PcmFileStruct> file,
 );
 

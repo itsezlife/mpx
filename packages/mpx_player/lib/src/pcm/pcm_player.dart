@@ -94,15 +94,34 @@ final class PcmPlayer implements Finalizable {
         0) {
       throw StateError('no memory');
     }
-    return NativeSoundFile(
-      user: file.ref.user.address,
-      read: file.ref.read.address,
-      seek: file.ref.seek.address,
-      close: file.ref.close.address,
-      channels: channels,
-      length: length,
-    );
+    return _described(file.ref);
   });
+
+  /// A file of [bytes] that are nothing but its samples, 32-bit floats.
+  @visibleForTesting
+  static NativeSoundFile bare(NativeSoundBytes bytes, {int channels = 1}) =>
+      using((arena) {
+        final struct = arena<PcmBytesStruct>();
+        struct.ref
+          ..user = Pointer.fromAddress(bytes.user)
+          ..read = Pointer.fromAddress(bytes.read)
+          ..close = Pointer.fromAddress(bytes.close)
+          ..length = bytes.length;
+        final file = arena<PcmFileStruct>();
+        if (pcmFileBare(struct, channels, file) == 0) {
+          throw StateError('no memory');
+        }
+        return _described(file.ref);
+      });
+
+  static NativeSoundFile _described(PcmFileStruct file) => NativeSoundFile(
+    user: file.user.address,
+    read: file.read.address,
+    seek: file.seek.address,
+    close: file.close.address,
+    channels: file.channels,
+    length: file.length,
+  );
 
   /// Has the samples of a [drawn] file from [start] up to [end] be there; not
   /// once its player is disposed, which [landed] is told of it.

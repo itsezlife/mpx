@@ -19,6 +19,7 @@ void main(List<String> args) async {
       name: 'mpx_pcm',
       assetName: 'src/pcm/pcm_symbols.dart',
       sources: [
+        'native/pcm/src/mpx_pcm_bytes.c',
         'native/pcm/src/mpx_pcm_output.c',
         'native/pcm/src/mpx_pcm_player.c',
         'native/pcm/third_party/sonic/sonic.c',

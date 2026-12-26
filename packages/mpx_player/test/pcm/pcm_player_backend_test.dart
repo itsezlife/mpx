@@ -26,6 +26,10 @@ final class _Files implements NativeSoundFiles {
             ..fillRange(0, file.first * _second ~/ 10, .5),
           breaksAt: file.length > 1 ? file[1] * _second ~/ 10 : null,
         );
+
+  @override
+  NativeSoundFile? openStreamed(NativeSoundBytes bytes) =>
+      throw UnimplementedError();
 }
 
 /// The engine of the PCM path, over the real native player and an output that
