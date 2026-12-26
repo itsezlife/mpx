@@ -7,6 +7,8 @@ import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 import 'package:mpx_player_example/local_media.dart';
 
+import 'extra_output_device.dart';
+
 /// The PlayerEngine contract on the platform's own player, reading the clip
 /// through the bytes cache's native reader from a loopback origin.
 void main() {
@@ -18,14 +20,21 @@ void main() {
   tearDownAll(() => media.close());
 
   group('NativePlayerBackend', () {
-    PlayerEngineContract.run(
-      () => PlayerEngineHarness(
-        backend: media.backend,
-        playable: LocalMedia.clip,
-        unplayable: LocalMedia.garbage,
-        settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      ),
+    PlayerEngineHarness harness([
+      PlayerEngineUse use = const PlayerEngineUse(),
+    ]) => PlayerEngineHarness(
+      backend: media.backend,
+      playable: LocalMedia.clip,
+      unplayable: LocalMedia.garbage,
+      use: use,
+      settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
+
+    PlayerEngineContract.run(harness);
+
+    group('for sound alone', () {
+      PlayerEngineContract.core(() => harness(PlayerEngineUse.sound));
+    });
 
     PictureInPictureContract.run(() => media.backend.pictureInPicture);
 
@@ -53,6 +62,30 @@ void main() {
       await until(engine, () => engine.position > const Duration(seconds: 1));
       return engine;
     }
+
+    testWidgets(
+      'plays on when the device it was sent to is taken away',
+      (_) async {
+        final device = ExtraOutputDevice.add();
+        // The system tells of a new device a little later.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final engine = await ready();
+        engine
+          ..setOutput(const SoundOutput.device(ExtraOutputDevice.uid))
+          ..play();
+        await until(engine, () => engine.position > const Duration(seconds: 1));
+
+        device.remove();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final at = engine.position;
+        await until(
+          engine,
+          () => engine.position > at + const Duration(seconds: 1),
+        );
+        expect(engine.state.value.phase, PlayerPhase.ready);
+      },
+      skip: !Platform.isMacOS,
+    );
 
     testWidgets('plays: the playhead moves and frames arrive', (_) async {
       final engine = await ready();

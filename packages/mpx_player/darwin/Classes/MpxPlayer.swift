@@ -11,7 +11,8 @@ import os.log
   import FlutterMacOS
 #endif
 
-/// One AVPlayer drawing into a Flutter texture.
+/// One AVPlayer drawing into a Flutter texture, or none for sound alone: then
+/// no frame is asked for, and AVFoundation decodes none.
 ///
 /// Frames come out of an `AVPlayerItemVideoOutput` as IOSurface-backed BGRA
 /// buffers with BT.709 colour properties: AVFoundation converts (and tone
@@ -41,12 +42,22 @@ final class MpxPlayer: NSObject, FlutterTexture {
   let player = AVPlayer()
 
   private let item: AVPlayerItem
-  private let output: AVPlayerItemVideoOutput
+  /// Whether it keeps playing while the app is in the background.
+  let playsInBackground: Bool
+
+  // Nil for sound alone, as is [link].
+  private let output: AVPlayerItemVideoOutput?
   // Nil for a file on the device, which AVFoundation reads itself.
   private let loader: MpxResourceLoader?
   private let registry: FlutterTextureRegistry
   private let report: (NativePlayerSnapshot) -> Void
-  private var link: MpxDisplayLink!
+  private var link: MpxDisplayLink?
+  private var volume: MpxVolume!
+  #if os(macOS)
+    private lazy var device = MpxOutputDevice { [weak self] id in
+      self?.player.audioOutputDeviceUniqueID = id
+    }
+  #endif
 
   // The effect chain: whether the player has one, what it draws, and the
   // drawing its compositor reads once the video's track is known.
@@ -123,6 +134,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     startAtUs = max(0, settings.startAtUs)
     seekId = settings.seekId
     hasEffects = settings.effects
+    playsInBackground = settings.playsInBackground
     MpxPlayerTrace.mark("create", id)
     let asset: AVURLAsset
     if let file {
@@ -144,7 +156,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     if settings.preparedBufferMs > 0 && !settings.playing {
       item.preferredForwardBufferDuration = Double(settings.preparedBufferMs) / 1000
     }
-    output = AVPlayerItemVideoOutput(outputSettings: [
+    output = !settings.hasPicture ? nil : AVPlayerItemVideoOutput(outputSettings: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
       kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
       AVVideoColorPropertiesKey: [
@@ -154,10 +166,12 @@ final class MpxPlayer: NSObject, FlutterTexture {
       ],
     ])
     super.init()
-    link = MpxDisplayLink { [weak self] in self?.tick() }
-    textureId = registry.register(self)
-    item.add(output)
-    player.volume = Float(settings.volume)
+    if let output {
+      link = MpxDisplayLink { [weak self] in self?.tick() }
+      textureId = registry.register(self)
+      item.add(output)
+    }
+    volume = MpxVolume(Float(settings.volume)) { [player] in player.volume = $0 }
     player.actionAtItemEnd = .pause
     soundOutput = MpxSoundOutputs.add(pause: { [weak self] in self?.pauseAhead() })
     observe()
@@ -165,7 +179,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       setTone(settings.tone)
       attachEffects(over: asset)
     } else {
-      applyRotation(of: asset)
+      if output != nil { applyRotation(of: asset) }
       player.replaceCurrentItem(with: item)
     }
     MpxPlayerTrace.mark("prepare", id)
@@ -244,8 +258,16 @@ final class MpxPlayer: NSObject, FlutterTexture {
     report(snapshot())
   }
 
-  func setVolume(_ value: Double) {
-    player.volume = Float(value)
+  func setVolume(_ value: Double, overMs: Int64) {
+    volume.go(to: Float(value), over: Double(overMs) / 1000)
+  }
+
+  /// Sends the sound to a device of the Mac, or with nil to the system's own
+  /// choice. iOS routes the app's sound as a whole.
+  func setOutputDevice(_ id: String?) {
+    #if os(macOS)
+      device.choose(id)
+    #endif
   }
 
   /// What the effect chain draws from its next frame on. The compositor reads
@@ -276,7 +298,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     if disposed { return }
     disposed = true
     MpxSoundOutputs.remove(soundOutput)
-    link.stop()
+    link?.stop()
     loader?.close()
     observations.forEach { $0.invalidate() }
     observations = []
@@ -284,7 +306,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
     player.pause()
     player.replaceCurrentItem(with: nil)
-    registry.unregisterTexture(textureId)
+    if output != nil { registry.unregisterTexture(textureId) }
     frameLock.lock()
     frame = nil
     frameLock.unlock()
@@ -472,7 +494,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
         "mpx_player: player %lld failed: %@ (underlying: %@)",
         id, String(describing: error), String(describing: underlying)
       )
-      link.stop()
+      link?.stop()
       report(snapshot())
     default:
       changed()
@@ -514,11 +536,11 @@ final class MpxPlayer: NSObject, FlutterTexture {
 
   private func wake() {
     idleTicks = 30
-    link.start()
+    link?.start()
   }
 
   private func tick() {
-    guard !disposed else { return }
+    guard !disposed, let output else { return }
     let now = output.itemTime(forHostTime: CACurrentMediaTime())
     var shownAt = CMTime.invalid
     var hasNews = false
@@ -540,7 +562,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     if hasNews { report(snapshot()) }
     if player.timeControlStatus == .paused {
       idleTicks -= 1
-      if idleTicks <= 0 { link.stop() }
+      if idleTicks <= 0 { link?.stop() }
     }
   }
 
@@ -670,7 +692,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       buffered.append(Int64(range.start.seconds * 1_000_000))
       buffered.append(Int64(range.end.seconds * 1_000_000))
     }
-    let size = item.presentationSize
+    let size = output == nil ? .zero : item.presentationSize
     let failed = failure != nil
     return NativePlayerSnapshot(
       playerId: id,
@@ -686,7 +708,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       durationUs: failed ? nil : durationUs,
       width: size.width > 0 && !failed ? Int64(size.width) : nil,
       height: size.height > 0 && !failed ? Int64(size.height) : nil,
-      textureId: failed ? nil : textureId,
+      textureId: failed || output == nil ? nil : textureId,
       error: failure,
       failedCodec: nil,
       standingAtUs: standing && !failed ? frameUs : nil

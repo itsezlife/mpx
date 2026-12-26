@@ -102,8 +102,8 @@ final class DecoderRegistry {
 
   /// Registers [decoder] for [kind].
   ///
-  /// Throws an [ArgumentError] for [MediaKind.unknown], which has nothing to
-  /// decode, and a [StateError] if [kind] already has a decoder: two adapters
+  /// Throws an [ArgumentError] for [MediaKind.unknown] and [MediaKind.audio],
+  /// which have no picture to decode, and a [StateError] if [kind] already has a decoder: two adapters
   /// claiming one kind is a wiring bug to see.
   void register(MediaKind kind, Decoder decoder) =>
       _add(_decoders, 'decoder', kind, decoder);
@@ -111,7 +111,7 @@ final class DecoderRegistry {
   /// Registers [decoder] as the fallback of [kind]: it decodes the content
   /// [kind]'s decoder reports as [DecodeFailure.unsupported].
   ///
-  /// Throws as [register] does, for the unknown kind and for a second
+  /// Throws as [register] does, for a kind without a picture and for a second
   /// fallback of one kind.
   void registerFallback(MediaKind kind, Decoder decoder) =>
       _add(_fallbacks, 'fallback decoder', kind, decoder);
@@ -128,11 +128,11 @@ final class DecoderRegistry {
     MediaKind kind,
     Decoder decoder,
   ) {
-    if (kind == MediaKind.unknown) {
+    if (kind == MediaKind.unknown || kind == MediaKind.audio) {
       throw ArgumentError.value(
         kind,
         'kind',
-        'is not decoded: an unknown kind has nothing to decode',
+        'is not decoded: it has no picture',
       );
     }
     if (into.containsKey(kind)) {

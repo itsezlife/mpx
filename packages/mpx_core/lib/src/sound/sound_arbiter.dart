@@ -107,7 +107,8 @@ abstract interface class SoundHandle {
   ///
   /// It may also be given on its own: [SoundAnswer.silent] when the user
   /// pauses, which cancels a return the arbiter would have made, and
-  /// [SoundAnswer.done] when a holder that may go on sounds again. A holder
+  /// [SoundAnswer.done] when a holder that may go on sounds again, and
+  /// [SoundAnswer.refused] when its player was not let sound. A holder
   /// whose verdict is a pause does not sound again by answering; it files
   /// anew.
   void answer(SoundAnswer answer);

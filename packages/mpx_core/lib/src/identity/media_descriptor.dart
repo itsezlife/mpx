@@ -34,6 +34,10 @@ enum MediaKind {
   /// Video-coded media (WebM, MP4), read by a video decoder.
   video,
 
+  /// Sound without a picture: a voice, a song. A player plays it; no decoder
+  /// takes it, so what shows it draws a picture of its own.
+  audio,
+
   /// A kind the host could not tell. No decoder takes it, so the media stays
   /// at its placeholder.
   unknown,

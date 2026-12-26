@@ -108,6 +108,22 @@ abstract final class SoundArbiterContract {
           ..dispose();
       });
 
+      test('a holder the platform does not let sound is refused', () async {
+        final told = <SoundVerdict>[];
+        final handle = arbiter.file(music, onVerdict: told.add);
+        await harness.settle();
+        told.clear();
+
+        handle.answer(SoundAnswer.refused);
+        await harness.settle();
+
+        expect(told, [
+          const SoundVerdict.refused(SoundRefusal.activationFailed),
+        ]);
+        expect(handle.isOver, isTrue);
+        expect(arbiter.holders, isEmpty);
+      });
+
       test('a passing claim is no holder and pauses none', () async {
         final told = <SoundVerdict>[];
         arbiter.file(video, onVerdict: told.add);

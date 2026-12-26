@@ -209,7 +209,12 @@ final class FakeSoundHandle implements SoundHandle {
   void answer(SoundAnswer answer) {
     if (_isOver) return;
     answers.add(answer);
-    _isSilent = answer == SoundAnswer.silent;
+    if (answer == SoundAnswer.refused && _sounds) {
+      give(const SoundVerdict.refused(SoundRefusal.activationFailed));
+      _arbiter._answered(this);
+      return;
+    }
+    _isSilent = answer != SoundAnswer.done;
     if (_verdict is SoundVerdict$Stop) _end();
     _arbiter._answered(this);
   }

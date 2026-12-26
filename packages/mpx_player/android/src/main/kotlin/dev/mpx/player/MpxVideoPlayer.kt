@@ -26,6 +26,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.mpx.core.MpxSoundAttributes
 import dev.mpx.core.MpxSoundOutputs
 import dev.mpx.core.VideoTone
 import io.flutter.view.TextureRegistry
@@ -34,7 +35,8 @@ import io.flutter.view.TextureRegistry
  * One ExoPlayer drawing into its own [TextureRegistry.SurfaceProducer] and
  * reading its bytes through the bytes cache's native reader: a progressive
  * file by its cache key, or an HLS stream whose parts Dart hands over one by
- * one ([parts]).
+ * one ([parts]). Without a producer it is sound alone: a video track of its
+ * media is never decoded.
  *
  * Reports a whole snapshot to Dart on every change and every 100 ms while it
  * plays; Dart extrapolates the playhead in between and slews it onto each
@@ -48,7 +50,7 @@ internal class MpxVideoPlayer(
     val id: Long,
     source: NativePlayerSource,
     settings: NativePlayerSettings,
-    private val producer: TextureRegistry.SurfaceProducer,
+    private val producer: TextureRegistry.SurfaceProducer?,
     private val chain: EffectChain?,
     renderers: MpxRenderersFactory,
     parts: StreamParts,
@@ -60,12 +62,16 @@ internal class MpxVideoPlayer(
     private val exo: ExoPlayer
     private val sound: SilencedAudioSink?
     private val soundOutput: Long
-    private var prepared = false
-    // Written on the main thread, read by the load control on the playback
+    // Both written on the main thread, read by the load control on the playback
     // thread.
+    @Volatile private var prepared = false
     @Volatile private var firstFrame = false
     private var seekId = settings.seekId
     private var looping = settings.looping
+    private var volume = settings.volume
+
+    /** Whether it keeps playing while the app is in the background. */
+    val playsInBackground = settings.playsInBackground
     private var error: String? = null
     private var failedCodec: String? = null
     private var disposed = false
@@ -142,29 +148,30 @@ internal class MpxVideoPlayer(
                     .setLooper(Looper.getMainLooper())
                     // The app's sound arbiter owns the focus and the noisy-output
                     // rule, so ExoPlayer handles neither.
-                    .setAudioAttributes(attributes(talks = false), /* handleAudioFocus= */ false)
+                    .setAudioAttributes(attributes(MpxSoundAttributes()), /* handleAudioFocus= */ false)
                     .setHandleAudioBecomingNoisy(false)
                     .setLoadControl(
                         PreparedLoadControl(
                             loadControl(),
                             aheadUs = settings.preparedBufferMs * 1000,
                             bytes = settings.preparedBufferBytes.toInt(),
-                            ready = { firstFrame },
+                            // Sound alone has no frame to wait for: it is ready
+                            // once it was.
+                            ready = { firstFrame || (producer == null && prepared) },
                         ),
                     )
                     .build()
             }
         sound = renderers.sound?.also { sound ->
             val playback = Handler(exo.playbackLooper)
-            sound.onPlayback = { playback.post(it) }
+            sound.onPlayback = { task, delayMs -> playback.postDelayed(task, delayMs) }
         }
         soundOutput =
             MpxSoundOutputs.add(
                 pause = ::pauseAhead,
                 attributes = { told ->
-                    val talks = told.usage == "voiceCommunication"
                     handler.post {
-                        if (!disposed) exo.setAudioAttributes(attributes(talks), /* handleAudioFocus= */ false)
+                        if (!disposed) exo.setAudioAttributes(attributes(told), /* handleAudioFocus= */ false)
                     }
                 },
             )
@@ -172,9 +179,15 @@ internal class MpxVideoPlayer(
         exo.addAnalyticsListener(decoders)
         exo.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         exo.playbackParameters = playbackParameters(settings.speed)
-        exo.volume = settings.volume.toFloat()
+        goToVolume(settings.volume, overMs = 0)
+        if (producer == null) {
+            exo.trackSelectionParameters =
+                exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, /* disabled= */ true)
+                    .build()
+        }
         exo.playWhenReady = settings.playing
-        producer.setCallback(
+        producer?.setCallback(
             object : TextureRegistry.SurfaceProducer.Callback {
                 override fun onSurfaceAvailable() {
                     if (!disposed) attachSurface("available")
@@ -189,7 +202,9 @@ internal class MpxVideoPlayer(
                 }
             },
         )
-        if (chain == null) {
+        if (producer == null) {
+            // Nothing to draw into.
+        } else if (chain == null) {
             attachSurface("create")
         } else {
             chain.install(exo)
@@ -209,10 +224,19 @@ internal class MpxVideoPlayer(
     }
 
     // The usage decides where Android lets it be heard.
-    private fun attributes(talks: Boolean) =
+    private fun attributes(told: MpxSoundAttributes) =
         AudioAttributes.Builder()
-            .setUsage(if (talks) C.USAGE_VOICE_COMMUNICATION else C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .setUsage(
+                if (told.usage == "voiceCommunication") C.USAGE_VOICE_COMMUNICATION
+                else C.USAGE_MEDIA,
+            )
+            .setContentType(
+                when {
+                    producer != null -> C.AUDIO_CONTENT_TYPE_MOVIE
+                    told.content == "music" -> C.AUDIO_CONTENT_TYPE_MUSIC
+                    else -> C.AUDIO_CONTENT_TYPE_SPEECH
+                },
+            )
             .build()
 
     // A system event the arbiter armed: the sound stops now, on whatever thread
@@ -294,6 +318,7 @@ internal class MpxVideoPlayer(
     }
 
     private fun attachSurface(reason: String) {
+        val producer = producer ?: return
         // A chain draws at the surface's own size, so not before it has one.
         val size = surfaceSize
         if (chain != null && size == null) return
@@ -434,10 +459,18 @@ internal class MpxVideoPlayer(
         send()
     }
 
-    fun setVolume(volume: Double) {
+    fun setVolume(volume: Double, overMs: Long) {
         if (disposed) return
-        exo.volume = volume.toFloat()
+        goToVolume(volume, overMs)
         send()
+    }
+
+    // The way is made on the playback thread, which goes on while the main one
+    // is busy.
+    private fun goToVolume(volume: Double, overMs: Long) {
+        this.volume = volume
+        val sound = sound
+        if (sound == null) exo.volume = volume.toFloat() else sound.goToVolume(volume.toFloat(), overMs)
     }
 
     /**
@@ -455,7 +488,7 @@ internal class MpxVideoPlayer(
 
     /** Whether it plays with sound now. */
     val isAudible: Boolean
-        get() = !disposed && exo.isPlaying && exo.volume > 0f
+        get() = !disposed && exo.isPlaying && volume > 0
 
     /** The ExoPlayer, for a media session. */
     val player: Player
@@ -480,7 +513,7 @@ internal class MpxVideoPlayer(
         readers.cancelAll()
         exo.removeListener(this)
         exo.release()
-        producer.release()
+        producer?.release()
     }
 
     // --- Player.Listener ---------------------------------------------------
@@ -557,7 +590,7 @@ internal class MpxVideoPlayer(
         var width: Long? = null
         var height: Long? = null
         var quarterTurns = 0L
-        if (format != null && format.width > 0 && format.height > 0) {
+        if (producer != null && format != null && format.width > 0 && format.height > 0) {
             val layout =
                 PictureLayout.of(
                     format.width,
@@ -589,7 +622,7 @@ internal class MpxVideoPlayer(
             durationUs = if (duration == C.TIME_UNSET || failed) null else duration * 1000,
             width = if (failed) null else width,
             height = if (failed) null else height,
-            textureId = if (failed) null else producer.id(),
+            textureId = if (failed) null else producer?.id(),
             error = error,
             failedCodec = failedCodec,
             standingAtUs = if (failed) null else standing.atUs,
@@ -597,6 +630,7 @@ internal class MpxVideoPlayer(
     }
 
     private fun resizeSurface(width: Int, height: Int) {
+        val producer = producer ?: return
         if (surfaceSize == width to height) return
         surfaceSize = width to height
         if (chain == null) {

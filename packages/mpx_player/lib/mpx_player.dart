@@ -22,6 +22,7 @@ library;
 export 'src/audio/video_sound.dart';
 export 'src/backend/picture_in_picture.dart';
 export 'src/backend/player_backend.dart';
+export 'src/backend/player_engine_table.dart';
 export 'src/budget/player_device.dart';
 export 'src/feed/feed_controller.dart';
 export 'src/feed/feed_item.dart';

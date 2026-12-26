@@ -272,7 +272,9 @@ final class PolicySoundArbiter implements SoundArbiter {
     _stopAwaiting(entry);
     if (verdict is SoundVerdict$Stop) {
       _leave(entry);
-    } else if (answer == SoundAnswer.silent) {
+    } else if (answer == SoundAnswer.refused && entry.maySound) {
+      _refuse(entry, SoundRefusal.activationFailed);
+    } else if (answer != SoundAnswer.done) {
       entry
         ..isSilent = true
         ..isResuming = false;

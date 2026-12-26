@@ -411,6 +411,26 @@ void main() {
       expect(music.verdict, _goOn);
     });
 
+    test('whose player the platform refuses gives back what it took', () async {
+      final rig = _Rig({
+        SoundKind.voiceMessage: {
+          SoundKind.music: const SoundCell.pause(SoundAfter.comesBackPlaying),
+        },
+      });
+      final music = await rig.file(SoundKind.music);
+      final voice = await rig.file(SoundKind.voiceMessage);
+      expect(voice.verdict, _goOn);
+
+      voice.handle.answer(SoundAnswer.refused);
+      await pumpEventQueue();
+
+      expect(
+        voice.told.last,
+        const SoundVerdict.refused(SoundRefusal.activationFailed),
+      );
+      expect(music.told.last, _goOn);
+    });
+
     test('refused by the platform gives back what it took', () async {
       final rig = _Rig({
         SoundKind.voiceMessage: {SoundKind.music: _pauseThenPlay},

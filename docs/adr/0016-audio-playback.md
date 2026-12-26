@@ -77,12 +77,26 @@ default one; whether to pause there is the arbiter's decision.
 | Change | Detail |
 | --- | --- |
 | Readiness without a picture | An audio-only item reaches `ready` with no texture and no video size. The engine contract suite splits into a core part and a picture part |
-| Pitch kept | Stated in the contract for the speed range the policies use. What a platform does to pitch above 1× stays a policy value (V-28: the Android reference's 0.98 is copied as its default) |
+| Pitch kept | "The voice keeps its pitch: it does not rise with the speed. A platform may lower it by a constant share above normal speed." The second sentence admits V-28: the Android reference plays at 0.98 of the pitch above 1×, copied as that platform's default |
 | Volume ramp | "Go to this volume over this time", for fades and ducks |
 | Output device | Given by the arbiter; an engine never chooses one and survives the device going away |
 | A refused play | A typed outcome, which the arbiter turns into its "activation failed" refusal |
 | Focus | Off in every engine; the arbiter's (ADR 0015) |
 | Media kind | `mpx_core`'s media kind gains an audio kind. The player's item is built from the descriptor plus the audio facts the now-playing publisher needs (title, performer, cover) |
+
+#### Built as
+
+Built 2026-12-26 in `mpx_core` and `mpx_player`; no audio backend with it.
+
+| Point | Built |
+| --- | --- |
+| Without a picture | `PlayerBackend.create(use:)` takes a `PlayerEngineUse`, fixed for the engine's life: whether it has a picture, and whether it goes on in the background (null: what the backend does). Without a picture the platform makes no texture and decodes no video track, whatever the file holds |
+| Contract | `PlayerEngineContract.run` is `core` and `picture`. Media3's core part for sound alone has not run on a device |
+| Ramp | `PlayerEngine.setVolume(over:)`, one platform call. The steps are made on Media3's playback thread and on a queue of its own on Apple, not on the main thread, which is also the UI isolate's |
+| Output | `PlayerEngine.setOutput(SoundOutput)`. Only macOS follows a device. AVPlayer fails some seconds after its device is gone, so it is sent back to the system's choice as soon as that happens, and to the device again when it returns |
+| Refused play | `PlayerState.isRefused`, with the wish to play cleared. Whoever holds the claim answers `SoundAnswer.refused`; the arbiter ends the claim with `activationFailed` and gives back what it displaced |
+| Resolver | `PlayerEngineTable`, an ordered list of rules with a preset per platform; the first rule about an item counts, and one without an engine says "no backend". `PlayerBackends` finds the backend by it |
+| The PCM path's output | `PcmSoundOutput` makes a player known to the arbiter's native side on iOS and macOS, so it is paused by an armed event and released before the session is turned off |
 
 ### The shared player
 

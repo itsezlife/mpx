@@ -60,6 +60,17 @@ void main() {
     );
   });
 
+  test('a fade is made by the player', () {
+    final backend = _backend();
+    PlayerRecordPreviewEngine(backend: backend, keyOf: _keyOf)
+        .open(_take('/take'))
+        .setVolume(0.05, fade: const Duration(milliseconds: 500));
+
+    final engine = backend.created.single;
+    expect(engine.state.value.volume, 0.05);
+    expect(engine.volumeOver, const Duration(milliseconds: 500));
+  });
+
   test('asks for nothing of the platform, and is gone once closed', () async {
     final backend = _backend();
     final track = PlayerRecordPreviewEngine(

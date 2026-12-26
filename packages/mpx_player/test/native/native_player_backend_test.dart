@@ -94,6 +94,20 @@ void main() {
         settle: settle,
       );
     });
+
+    group('for sound alone', () {
+      PlayerEngineContract.core(() {
+        backend = backendOver(SimulatedHost(unplayable: {'broken'}));
+        addTearDown(backend.dispose);
+        return PlayerEngineHarness(
+          backend: backend,
+          playable: clip,
+          unplayable: broken,
+          use: PlayerEngineUse.sound,
+          settle: settle,
+        );
+      });
+    });
   });
 
   group('NativePlayerBackend', () {
@@ -295,6 +309,38 @@ void main() {
 
       expect(host.live.single.settings.preparedBufferMs, 0);
       expect(host.live.single.settings.preparedBufferBytes, 0);
+    });
+
+    test('a volume over a time is one call, not one per step', () async {
+      final engine = await ready(backend.create(clip)..prepare());
+      final id = host.live.single.id;
+      host.calls.clear();
+
+      engine
+        ..play()
+        ..setVolume(0.05, over: const Duration(milliseconds: 500));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+
+      expect(host.calls, ['setVolume $id 0.05 500']);
+      expect(engine.state.value.volume, 0.05);
+    });
+
+    test('the sound goes to the device it is sent to, also one named '
+        'before', () async {
+      final engine = await ready(
+        backend.create(clip, use: PlayerEngineUse.sound)
+          ..setOutput(const SoundOutput.device('usb'))
+          ..prepare(),
+      );
+      final player = host.live.single;
+      expect(player.outputDevice, 'usb');
+
+      engine.setOutput(const SoundOutput.earpiece());
+      expect(player.outputDevice, isNull);
+      expect(host.calls.where((call) => call.startsWith('setOutput')), [
+        'setOutputDevice ${player.id} usb',
+        'setOutputDevice ${player.id} null',
+      ]);
     });
 
     test('wishes made while the platform creates are caught up', () async {
@@ -1227,6 +1273,37 @@ void main() {
       expect(host.live.single.playing, isFalse);
     });
 
+    test('in the background a player goes by its own use', () async {
+      Future<PlayerEngine> playing(PlayerEngineUse use) async {
+        final engine = backend.create(clip, use: use)..prepare();
+        for (var i = 0; i < 10; i++) {
+          await settle();
+        }
+        return engine..play();
+      }
+
+      final video = await playing(const PlayerEngineUse());
+      final song = await playing(PlayerEngineUse.sound);
+      await settle();
+      expect(
+        [for (final player in host.live) player.settings.playsInBackground],
+        [false, true],
+      );
+
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      addTearDown(
+        () => binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      await settle();
+
+      expect(video.state.value.playing, isFalse);
+      expect(song.state.value.playing, isTrue);
+    });
+
     test('with background audio, players keep playing', () async {
       backend.dispose();
       backend = backendOver(SimulatedHost(), backgroundAudio: true);
@@ -1248,7 +1325,7 @@ void main() {
       await settle();
 
       expect(engine.state.value.playing, isTrue);
-      expect(host.backgroundAudio, isTrue);
+      expect(host.live.single.settings.playsInBackground, isTrue);
     });
   });
 }

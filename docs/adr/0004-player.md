@@ -366,6 +366,10 @@ Built 2026-12-26 (`mpx_player`), before the audio-only parts of this amendment.
 | Stance | `PlayerAudioFocus` is gone: how a video takes the sound from other apps is the policy's stance |
 | A native pause | ADR 0015, "A reaction armed ahead" |
 
+ADR 0016, "Built as", has the seam's changes for engines without a picture. For
+the pool only one is new: a play the platform refuses is told to
+`PlayerPool.onSoundRefused` as `activationFailed`.
+
 The pool's sound tests from before run unchanged in what they expect, over the
 real arbiter with the video-only preset of Android and of iOS.
 

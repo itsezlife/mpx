@@ -319,6 +319,8 @@ class NativePlayerSettings {
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
     required this.effects,
+    required this.hasPicture,
+    required this.playsInBackground,
     this.tone,
   });
 
@@ -348,6 +350,13 @@ class NativePlayerSettings {
   /// set up: such a player costs what it did before chains.
   bool effects;
 
+  /// Whether it shows a picture. Without one no texture is made and no size,
+  /// frame or texture is ever reported; a video track is left undecoded.
+  bool hasPicture;
+
+  /// Whether it keeps playing while the app is in the background.
+  bool playsInBackground;
+
   /// What the chain draws from the first frame on; null for untouched frames,
   /// and always null without [effects].
   NativeTone? tone;
@@ -363,6 +372,8 @@ class NativePlayerSettings {
       preparedBufferMs,
       preparedBufferBytes,
       effects,
+      hasPicture,
+      playsInBackground,
       tone,
     ];
   }
@@ -383,7 +394,9 @@ class NativePlayerSettings {
       preparedBufferMs: result[6]! as int,
       preparedBufferBytes: result[7]! as int,
       effects: result[8]! as bool,
-      tone: result[9] as NativeTone?,
+      hasPicture: result[9]! as bool,
+      playsInBackground: result[10]! as bool,
+      tone: result[11] as NativeTone?,
     );
   }
 
@@ -405,6 +418,8 @@ class NativePlayerSettings {
         _deepEquals(preparedBufferMs, other.preparedBufferMs) &&
         _deepEquals(preparedBufferBytes, other.preparedBufferBytes) &&
         _deepEquals(effects, other.effects) &&
+        _deepEquals(hasPicture, other.hasPicture) &&
+        _deepEquals(playsInBackground, other.playsInBackground) &&
         _deepEquals(tone, other.tone);
   }
 
@@ -414,7 +429,7 @@ class NativePlayerSettings {
 
   @override
   String toString() {
-    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, tone: $tone)';
+    return 'NativePlayerSettings(startAtUs: $startAtUs, seekId: $seekId, playing: $playing, speed: $speed, looping: $looping, volume: $volume, preparedBufferMs: $preparedBufferMs, preparedBufferBytes: $preparedBufferBytes, effects: $effects, hasPicture: $hasPicture, playsInBackground: $playsInBackground, tone: $tone)';
   }
 }
 
@@ -1227,7 +1242,9 @@ class PlayerHostApi {
     );
   }
 
-  Future<void> setVolume(int playerId, double volume) async {
+  /// Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+  /// clock; 0 for at once. A later call takes over from the level reached.
+  Future<void> setVolume(int playerId, double volume, int overMs) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.mpx_player.PlayerHostApi.setVolume$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1236,7 +1253,30 @@ class PlayerHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[playerId, volume],
+      <Object?>[playerId, volume, overMs],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
+  /// Sends the sound to the output device [deviceId], by the system's id for
+  /// it; null, or one that is not there, for the system's own choice. macOS
+  /// alone: elsewhere the route is the app's.
+  Future<void> setOutputDevice(int playerId, String? deviceId) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.setOutputDevice$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[playerId, deviceId],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
@@ -1368,18 +1408,41 @@ class PlayerHostApi {
     );
   }
 
-  /// Whether the sound owner keeps playing while the app is in the
-  /// background.
-  Future<void> setBackgroundAudio(bool enabled) async {
+  /// Makes known to the sound arbiter's native side a player that lives in
+  /// native code of its own, and returns its output's id (`MpxSoundOutputs`).
+  /// [pause] and [release] are the addresses of `void (*)(void*)`, called with
+  /// [player]; neither is called once `removeSoundOutput` answered. Apple alone.
+  Future<int> addSoundOutput(int pause, int release, int player) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.mpx_player.PlayerHostApi.setBackgroundAudio$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.addSoundOutput$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[enabled],
+      <Object?>[pause, release, player],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as int;
+  }
+
+  Future<void> removeSoundOutput(int output) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.mpx_player.PlayerHostApi.removeSoundOutput$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[output],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

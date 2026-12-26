@@ -46,7 +46,9 @@ final class SimulatedHost implements PlayerHostApi {
   Error? createError;
   int _nextId = 1;
   bool pictureInPictureSupported = true;
-  bool? backgroundAudio;
+
+  /// The outputs made known: what pauses and what releases which player.
+  final Map<int, (int, int, int)> soundOutputs = {};
 
   /// Players created and not disposed.
   Iterable<SimulatedPlayer> get live =>
@@ -96,8 +98,16 @@ final class SimulatedHost implements PlayerHostApi {
       players[playerId]?.looping = looping;
 
   @override
-  Future<void> setVolume(int playerId, double volume) async =>
-      players[playerId]?.volume = volume;
+  Future<void> setVolume(int playerId, double volume, int overMs) async {
+    calls.add('setVolume $playerId $volume $overMs');
+    players[playerId]?.volume = volume;
+  }
+
+  @override
+  Future<void> setOutputDevice(int playerId, String? deviceId) async {
+    calls.add('setOutputDevice $playerId $deviceId');
+    players[playerId]?.outputDevice = deviceId;
+  }
 
   @override
   Future<void> setTone(int playerId, NativeTone? tone) async {
@@ -138,13 +148,22 @@ final class SimulatedHost implements PlayerHostApi {
     }
   }
 
+  @override
+  Future<int> addSoundOutput(int pause, int release, int player) async {
+    final id = 500 + soundOutputs.length;
+    soundOutputs[id] = (pause, release, player);
+    return id;
+  }
+
+  @override
+  Future<void> removeSoundOutput(int output) async {
+    calls.add('removeSoundOutput $output');
+    soundOutputs.remove(output);
+  }
+
   /// The user closes the window of [playerId].
   void dismissPictureInPicture(int playerId) =>
       receiver.onPictureInPictureChange(playerId, false, true);
-
-  @override
-  Future<void> setBackgroundAudio(bool enabled) async =>
-      backgroundAudio = enabled;
 }
 
 /// One simulated platform player.
@@ -170,6 +189,7 @@ final class SimulatedPlayer {
   double speed;
   bool looping;
   double volume;
+  String? outputDevice;
 
   /// What its effect chain draws.
   NativeTone? tone;
@@ -235,6 +255,7 @@ final class SimulatedPlayer {
   void report({String? error, String? failedCodec}) {
     if (disposed) return;
     final failed = phase == NativePlayerPhase.failed;
+    final hasPicture = settings.hasPicture && !failed;
     host.receiver.onSnapshot(
       NativePlayerSnapshot(
         playerId: id,
@@ -244,14 +265,14 @@ final class SimulatedPlayer {
         advancing:
             playing && !isPausedAhead && phase == NativePlayerPhase.ready,
         quarterTurns: 0,
-        firstFrameRendered: !failed,
+        firstFrameRendered: hasPicture,
         buffered: failed ? [] : [0, SimulatedHost.durationUs],
         seekId: seekId,
         soundOutput: soundOutput,
         durationUs: failed ? null : SimulatedHost.durationUs,
-        width: failed ? null : 640,
-        height: failed ? null : 360,
-        textureId: failed ? null : 100 + id,
+        width: hasPicture ? 640 : null,
+        height: hasPicture ? 360 : null,
+        textureId: hasPicture ? 100 + id : null,
         error: error,
         failedCodec: failedCodec,
         standingAtUs: standingAtUs,
