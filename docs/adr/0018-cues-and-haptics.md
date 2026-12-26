@@ -9,8 +9,9 @@ or drop. Haptics are a closed set of eleven kinds. The player and the haptic
 player take no switches; a host gates them.
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25; the seams are built, see [Built as](#built-as-the-seams);
-no platform side is, and nothing is measured or felt)
+map, 2026-12-25; built: the seams, see [Built as](#built-as-the-seams), and
+[Windows, Linux and the web](#built-as-windows-linux-and-the-web), not heard on
+Windows or Linux; no phone or macOS side is, and nothing is felt)
 **Relates to**: 0001 (amended: the package and its reason), 0015 (the
 passing claim, the resting state, recovery)
 
@@ -125,6 +126,44 @@ check for silent alone (S-04); a host that wants that gives a `SamplePolicy`
 with `silentRingers: {RingerMode.silent}`. The voice count is the reference's
 until the Android side settles it.
 
+### Built as: Windows, Linux and the web
+
+These have no pool of samples to lean on. `DecodedSampleHands` reads the files,
+one after another, and keeps them decoded; a `SampleOutput` decodes a file and
+plays what came of it. Two are there, and a host may bring its own.
+
+| | Windows, Linux (`SampleOutput.mixed`) | Web (`SampleOutput.inBrowser`) |
+| --- | --- | --- |
+| Plays with | The arbiter's `SoundDeviceLayer`, handed over by the host | One `AudioContext`, a gain per voice |
+| Reads | WAV, MP3, FLAC; Ogg/Opus where the host gives an `OggOpusCodec` | What the browser reads |
+| A file is | A path | A URL the page may read, as a `blob:` one |
+| Limits | 10 MB a file (V-46's row S-10); 10 minutes decoded, as a small file may be a long silence | 10 MB a file |
+| Haptics | None: `NoHapticPlayer` | None |
+
+- **The layer stays its owner's.** The samples never open, choose or close a
+  device; disposing them leaves it open for what else sounds.
+- **Decoding is the layer's** (`SoundDeviceLayer.decode`): the library that is
+  there already reads the three formats, so no second one is vendored.
+- **The web's context is made at the first touch**, not before: Chrome writes a
+  warning for one made in an untouched page. The files are decoded without it
+  (an `OfflineAudioContext`), so they are ready by then.
+- **In an untouched page the output refuses by itself.** A passing claim never
+  reaches the arbiter's hands, so their refusal does not cover it. What counts is
+  `navigator.userActivation`; a host that knows better answers with `mayStart`.
+- **A play while the context wakes** waits up to 300 ms (inferred: the first
+  click's own tick should be heard, a later one should not) and is silent beyond.
+- **A context the browser stops** (a call, on a phone) ends every voice, since
+  none would end by itself, and the next touch wakes it.
+
+What was run, 2026-12-26:
+
+| | Run | Heard |
+| --- | --- | --- |
+| macOS arm64, the desktop's path | Contract suites over silent devices, native decoder included; one output with music and samples, over the fake layer | not heard |
+| Linux, Windows | Not built and not run here; the `check` job (Linux) and `cues-windows` run the same suites | **not heard** |
+| Chrome, headless | Contract suites (autoplay allowed by a flag); without the flag, a real click: silent before it with an empty console, played inside it and after | not heard |
+| Safari, Firefox | Not run | not heard |
+
 ## Why
 
 - A package of its own keeps the vibrate permission and the players' native
@@ -158,7 +197,7 @@ deactivates the session, and session calls stay off the main thread.
 
 ## Unverified
 
-No platform side was built. Latency from the Dart call to sound with the arbiter
+No phone or macOS side was built. Latency from the Dart call to sound with the arbiter
 asked first, which Android volume slider moves a short sound, and every
 haptic figure are to be measured or felt on devices (the arbiter
 milestone's first issue and this milestone's device checklist). Windows and
@@ -168,6 +207,10 @@ machine exists.
 ## Open in implementation
 
 - The Android tier figures for the four added kinds.
+- On the desktop a sample played before anything held the sound goes to the
+  system's default output, not to the one the user chose: the choice reaches the
+  layer with a holder's decision, and a passing claim makes none. The arbiter or
+  its desktop hand has to tell the layer; the samples may not choose a device.
 - The voice count of the pool (3, the reference's, for now).
 - No vibration while the microphone records on iOS: the haptic player's iOS
   side settles whether the rule is needed.

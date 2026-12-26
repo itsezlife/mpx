@@ -4,5 +4,5 @@ import 'package:mpx_cues/mpx_cues.dart';
 
 void main() {
   // ignore: avoid_print
-  print(SamplePolicies.web.voices);
+  print(PlatformSampleHands.forPlatform()?.ringer);
 }

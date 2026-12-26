@@ -222,8 +222,9 @@ setting. The waveform of a file, crop, join and the web build are not there yet
 Short samples and haptics. `PolicySamplePlayer` files a passing claim with the
 core's `SoundArbiter` for each play, follows a `SamplePolicy` (voices at once,
 what the ringer and the quiet mode silence) and works through `SampleHands`,
-the platform side. `HapticPlayer` plays the eleven haptic kinds. No platform
-side is there yet (ADR 0018).
+the platform side. `HapticPlayer` plays the eleven haptic kinds. Windows and
+Linux play into the core's device layer, the web on one `AudioContext`; neither
+has haptics. Android, iOS and macOS have no side yet (ADR 0018).
 
 ### mpx_svg
 

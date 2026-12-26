@@ -3,7 +3,8 @@
 /// A `SamplePlayer` plays short sounds from an asset or a file. Each play is a
 /// passing claim with the app's `SoundArbiter`, so what sounds or records
 /// goes on as the arbiter's table says. `PolicySamplePlayer` follows a
-/// `SamplePolicy` and works through `SampleHands`, the platform side. A
+/// `SamplePolicy` and works through `SampleHands`, the platform side;
+/// `PlatformSampleHands` gives this platform's. A
 /// `HapticPlayer` plays the closed set of `HapticKind`s and files no claim.
 ///
 /// Neither takes a switch: a host that has "Sounds" or "Haptics" in its
@@ -13,6 +14,10 @@ library;
 export 'src/diagnostics/cue_op.dart';
 export 'src/haptic/haptic_kind.dart';
 export 'src/haptic/haptic_player.dart';
+export 'src/haptic/platform_haptic_player.dart';
+export 'src/sample/decoded/decoded_sample_hands.dart';
+export 'src/sample/decoded/sample_output.dart';
+export 'src/sample/platform_sample_hands.dart';
 export 'src/sample/policy_sample_player.dart';
 export 'src/sample/sample_hands.dart';
 export 'src/sample/sample_player.dart';

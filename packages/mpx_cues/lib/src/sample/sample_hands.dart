@@ -39,10 +39,23 @@ abstract interface class SampleHands {
 
 /// A sample that sounds.
 abstract interface class SampleVoice {
+  /// One that made no sound.
+  const factory SampleVoice.silent() = _SilentVoice;
+
   /// Completes when the sound is over, with false when there was none: the
   /// platform did not start it.
   Future<bool> get ended;
 
   /// Ends it. Harmless when it is over.
   void stop();
+}
+
+final class _SilentVoice implements SampleVoice {
+  const _SilentVoice();
+
+  @override
+  Future<bool> get ended => Future.value(false);
+
+  @override
+  void stop() {}
 }

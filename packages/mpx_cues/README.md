@@ -4,8 +4,9 @@ Short interface sounds and haptics for Flutter apps. A sound is played under
 the sound arbiter of `mpx_core`, so a tick never stops the music or takes the
 session from a recording.
 
-> Early: the seams are here and no platform side yet, so nothing sounds on a
-> device. The API may still change before the first release.
+> Early: samples play on Windows, Linux and the web (nobody has heard Windows
+> or Linux yet); Android, iOS and macOS have no platform side. The API may still
+> change before the first release.
 
 ## Install
 
@@ -29,10 +30,15 @@ import 'package:mpx_cues/mpx_cues.dart';
 
 const sent = SampleSource.asset('assets/sent.wav');
 
+// The platform side. Windows and Linux play into the output of the arbiter's
+// hands: `final desktopHands = DesktopSoundHands.open();`.
+final hands = PlatformSampleHands.forPlatform(layer: desktopHands?.layer)!;
+final haptics = PlatformHapticPlayer.forPlatform()!;
+
 final samples = PolicySamplePlayer(
   arbiter: arbiter, // the app's one SoundArbiter
-  hands: hands, // the platform side
-  policy: SamplePolicies.of(SoundPlatform.android),
+  hands: hands,
+  policy: SamplePolicies.of(SoundPlatform.desktop),
 );
 
 await samples.load(sent); // after the first frame, not before it
@@ -55,6 +61,12 @@ preview.stop(); // another row was tapped
   and what the ringer silences is the `SamplePolicy`. Both are plain values
   with a preset per platform.
 - Samples are opened again after the platform's sound service was lost.
+- Windows and Linux: WAV, MP3 and FLAC, and Ogg/Opus where a codec is given,
+  mixed into the one output everything else of the app plays through.
+- Web: what the browser reads, on one `AudioContext` that wakes with the first
+  touch of the page. Before it a sample is silent. A file is a `blob:` URL there.
+- Another output takes one class: `DecodedSampleHands` reads the files and works
+  through a `SampleOutput`.
 - Eleven haptic kinds, which play whatever the arbiter says to the sound.
 - No on and off switch: an app gates its own calls.
 - `testing.dart` has a fake and a contract suite for each seam.

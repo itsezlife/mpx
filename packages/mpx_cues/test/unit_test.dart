@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'haptic/haptic_player_test.dart' as haptic_player_test;
 import 'package_test.dart' as package_test;
+import 'sample/mixed_sample_hands_test.dart' as mixed_sample_hands_test;
 import 'sample/policy_sample_player_test.dart' as policy_sample_player_test;
 import 'sample/sample_contracts_test.dart' as sample_contracts_test;
 import 'sample/sample_policies_test.dart' as sample_policies_test;
@@ -15,6 +16,7 @@ import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
   group('haptic_player_test', haptic_player_test.main);
+  group('mixed_sample_hands_test', mixed_sample_hands_test.main);
   group('package_test', package_test.main);
   group('policy_sample_player_test', policy_sample_player_test.main);
   group('sample_contracts_test', sample_contracts_test.main);
