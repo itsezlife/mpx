@@ -21,10 +21,13 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
   let stills = MpxStillExtractor()
   // The platform's frame readers, served on their own channel.
   let frames = MpxFrameReaders()
+  // The system's media controls, on their own channel.
+  private let nowPlaying: MpxNowPlayingChannel
 
   init(registry: FlutterTextureRegistry, messenger: FlutterBinaryMessenger) {
     self.registry = registry
     flutter = PlayerFlutterApi(binaryMessenger: messenger)
+    nowPlaying = MpxNowPlayingChannel(messenger: messenger)
     super.init()
     pictureInPicture = MpxPictureInPicture { [weak self] id, active, dismissed in
       self?.flutter.onPictureInPictureChange(
@@ -50,6 +53,7 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
     stills.dispose()
+    nowPlaying.close()
     try? reset()
   }
 
