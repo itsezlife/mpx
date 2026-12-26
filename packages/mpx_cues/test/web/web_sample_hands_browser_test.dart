@@ -185,10 +185,9 @@ void main() {
     expect(contexts.state, 'closed');
   });
 
-  test('the platform answers with hands and no haptics', () async {
+  test('the platform answers with hands', () async {
     final hands = PlatformSampleHands.forPlatform();
     expect(hands, isA<DecodedSampleHands<Object>>());
     await hands!.dispose();
-    expect(PlatformHapticPlayer.forPlatform(), isA<NoHapticPlayer>());
   });
 }

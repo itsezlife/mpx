@@ -85,6 +85,58 @@ void main() {
     ]);
   });
 
+  const pattern = HapticPattern([
+    HapticSegment.on(Duration(milliseconds: 200)),
+    HapticSegment.off(Duration(milliseconds: 100)),
+    HapticSegment.on(Duration(milliseconds: 200)),
+  ], nearest: HapticKind.heavy);
+
+  test('a pattern is felt as the kind nearest to it', () async {
+    final player = AppleHapticPlayer();
+    expect(player.patternSupport, HapticPatternSupport.nearest);
+    player.playPattern(pattern);
+    await pumpEventQueue();
+    expect(side.argumentsOf('haptic').single, [
+      {'touch': 'heavy', 'intensity': 1.0, 'after': 0},
+    ]);
+  });
+
+  test("by the host's own figure of the kind", () async {
+    AppleHapticPlayer(
+      figureOf: (_) => const [AppleHapticTouch(AppleHaptic.rigid)],
+    ).playPattern(pattern);
+    await pumpEventQueue();
+    expect(side.argumentsOf('haptic').single, [
+      {'touch': 'rigid', 'intensity': 1.0, 'after': 0},
+    ]);
+  });
+
+  test('a pattern that is never on is nothing', () async {
+    AppleHapticPlayer().playPattern(
+      const HapticPattern([], nearest: HapticKind.heavy),
+    );
+    await pumpEventQueue();
+    expect(side.calls, isEmpty);
+  });
+
+  test('a host gives patterns touches of their own', () async {
+    AppleHapticPlayer(
+      patternFigureOf: (pattern) => [
+        for (final (i, step) in pattern.steps.indexed)
+          if (step.isOn)
+            AppleHapticTouch(
+              AppleHaptic.soft,
+              after: Duration(milliseconds: i * 10),
+            ),
+      ],
+    ).playPattern(pattern);
+    await pumpEventQueue();
+    expect(side.argumentsOf('haptic').single, [
+      {'touch': 'soft', 'intensity': 1.0, 'after': 0},
+      {'touch': 'soft', 'intensity': 1.0, 'after': 20000},
+    ]);
+  });
+
   test('iOS has a player, a Mac one that does nothing (V-47)', () {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;

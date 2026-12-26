@@ -176,6 +176,83 @@ void main() {
     });
   });
 
+  Future<Object?> playedPattern(
+    HapticPlayer player,
+    HapticPattern pattern,
+  ) async {
+    player.playPattern(pattern);
+    await pumpEventQueue();
+    return side.argumentsOf('hapticPattern').singleOrNull;
+  }
+
+  const wait = HapticSegment.off(Duration(milliseconds: 40));
+  const pulse = HapticSegment.on(Duration(milliseconds: 100));
+
+  test('a pattern is a waveform, each strength out of 255 and -1 for the '
+      "device's own", () async {
+    final player = AndroidHapticPlayer();
+    expect(player.patternSupport, HapticPatternSupport.timed);
+    expect(
+      await playedPattern(
+        player,
+        const HapticPattern([
+          wait,
+          pulse,
+          HapticSegment.on(Duration(milliseconds: 7), strength: 0.5),
+          HapticSegment.on(Duration(milliseconds: 8), strength: 0.001),
+          HapticSegment.on(Duration(milliseconds: 9), strength: 1),
+          wait,
+        ], nearest: HapticKind.notification),
+      ),
+      {
+        'timings': [40, 100, 7, 8, 9],
+        'amplitudes': [0, -1, 128, 1, 255],
+      },
+    );
+    expect(side.argumentsOf('haptic'), isEmpty);
+  });
+
+  test('a part under a millisecond is one, not none', () async {
+    expect(
+      await playedPattern(
+        AndroidHapticPlayer(),
+        const HapticPattern([
+          HapticSegment.on(Duration(microseconds: 300)),
+        ], nearest: HapticKind.light),
+      ),
+      {
+        'timings': [1],
+        'amplitudes': [-1],
+      },
+    );
+  });
+
+  test('a pattern that is never on asks nothing of the motor', () async {
+    AndroidHapticPlayer().playPattern(
+      const HapticPattern([wait], nearest: HapticKind.light),
+    );
+    await pumpEventQueue();
+    expect(side.calls, isEmpty);
+  });
+
+  test('a host gives patterns another waveform, or none', () async {
+    final player = AndroidHapticPlayer(
+      waveformOf: (pattern) => pattern.nearest == HapticKind.light
+          ? const []
+          : const [AndroidHapticStep(Duration(milliseconds: 3), amplitude: 9)],
+    )..playPattern(const HapticPattern([pulse], nearest: HapticKind.light));
+    expect(
+      await playedPattern(
+        player,
+        const HapticPattern([pulse], nearest: HapticKind.heavy),
+      ),
+      {
+        'timings': [3],
+        'amplitudes': [9],
+      },
+    );
+  });
+
   test('a hint costs nothing', () async {
     AndroidHapticPlayer().prepare(HapticKind.light);
     await pumpEventQueue();

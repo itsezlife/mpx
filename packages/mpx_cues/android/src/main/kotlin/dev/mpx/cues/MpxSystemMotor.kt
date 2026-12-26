@@ -64,6 +64,16 @@ internal class MpxSystemMotor(private val context: Context) : MpxHapticMotor {
         play(VibrationEffect.createWaveform(timings, amplitudes, -1))
 
     @Suppress("DEPRECATION")
+    override fun pattern(timings: LongArray, amplitudes: IntArray) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // A motor without strengths takes any above 0 for on.
+            waveform(timings, amplitudes)
+        } else {
+            vibrator.vibrate(MpxOnOff.of(timings, amplitudes), -1, TOUCH)
+        }
+    }
+
+    @Suppress("DEPRECATION")
     override fun pulse(milliseconds: Long) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             play(VibrationEffect.createOneShot(milliseconds, VibrationEffect.DEFAULT_AMPLITUDE))

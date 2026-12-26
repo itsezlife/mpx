@@ -4,6 +4,7 @@ import dev.mpx.cues.MpxHapticTier.predefined
 import dev.mpx.cues.MpxHapticTier.primitives
 import dev.mpx.cues.MpxHapticTier.pulse
 import dev.mpx.cues.MpxHapticTier.waveform
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,6 +33,10 @@ private class FakeMotor(
 
     override fun pulse(milliseconds: Long) {
         calls += "pulse $milliseconds"
+    }
+
+    override fun pattern(timings: LongArray, amplitudes: IntArray) {
+        calls += "pattern ${timings.toList()} ${amplitudes.toList()}"
     }
 }
 
@@ -92,5 +97,30 @@ class MpxHapticsTest {
     @Test
     fun nothingTremblesWithTouchFeedbackOffOrWithoutAMotor() {
         assertEquals(emptyList<String>(), play(FakeMotor(from(primitives), isOn = false)))
+    }
+
+    @Test
+    fun aPatternIsPlayedAsItIsOnAnyMotor() {
+        for (tier in MpxHapticTier.entries) {
+            val motor = FakeMotor(from(tier))
+            MpxHaptics(motor).playPattern(listOf(100, 50, 100), listOf(-1, 0, 128))
+            assertEquals(listOf("pattern [100, 50, 100] [-1, 0, 128]"), motor.calls)
+        }
+    }
+
+    @Test
+    fun noPatternTremblesWithTouchFeedbackOffOrWithoutAMotor() {
+        val motor = FakeMotor(from(primitives), isOn = false)
+        MpxHaptics(motor).playPattern(listOf(100), listOf(-1))
+        assertEquals(emptyList<String>(), motor.calls)
+    }
+
+    @Test
+    fun anOldSystemTakesStillnessAndVibrationInTurn() {
+        fun of(vararg steps: Pair<Long, Int>) =
+            MpxOnOff.of(LongArray(steps.size) { steps[it].first }, IntArray(steps.size) { steps[it].second })
+        assertArrayEquals(longArrayOf(0, 100, 50, 100), of(100L to -1, 50L to 0, 100L to 128))
+        assertArrayEquals(longArrayOf(30, 100), of(30L to 0, 100L to 255))
+        assertArrayEquals(longArrayOf(0, 100), of(60L to 255, 40L to 90))
     }
 }

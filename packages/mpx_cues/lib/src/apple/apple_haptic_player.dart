@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:mpx_cues/src/channel/cue_channel.dart';
 import 'package:mpx_cues/src/haptic/haptic_kind.dart';
+import 'package:mpx_cues/src/haptic/haptic_pattern.dart';
 import 'package:mpx_cues/src/haptic/haptic_player.dart';
 
 /// A touch one of the system's generators on iOS makes.
@@ -70,12 +71,20 @@ final class AppleHapticTouch {
 final class AppleHapticPlayer implements HapticPlayer {
   /// Creates the player. [figureOf] gives the figure of each kind,
   /// [standardFigureOf] when not given.
+  ///
+  /// The generators make touches and hold none, so a pattern is felt as the
+  /// figure of the kind nearest to it. [patternFigureOf] gives it touches of
+  /// its own.
   AppleHapticPlayer({
     List<AppleHapticTouch> Function(HapticKind kind) figureOf =
         standardFigureOf,
-  }) : _figureOf = figureOf;
+    List<AppleHapticTouch> Function(HapticPattern pattern)? patternFigureOf,
+  }) : _figureOf = figureOf,
+       _patternFigureOf =
+           patternFigureOf ?? ((pattern) => figureOf(pattern.nearest));
 
   final List<AppleHapticTouch> Function(HapticKind kind) _figureOf;
+  final List<AppleHapticTouch> Function(HapticPattern pattern) _patternFigureOf;
 
   /// The figure of [kind] unless a host gives another: the generator made for
   /// it. The system has none for [HapticKind.notification], which is a soft
@@ -110,9 +119,19 @@ final class AppleHapticPlayer implements HapticPlayer {
   );
 
   @override
-  void play(HapticKind kind) => unawaited(
+  void play(HapticKind kind) => _play(_figureOf(kind));
+
+  void _play(List<AppleHapticTouch> figure) => unawaited(
     CueChannel.call<void>('haptic', [
-      for (final touch in _figureOf(kind)) touch._toArguments(),
+      for (final touch in figure) touch._toArguments(),
     ]),
   );
+
+  @override
+  void playPattern(HapticPattern pattern) {
+    if (pattern.steps.isNotEmpty) _play(_patternFigureOf(pattern));
+  }
+
+  @override
+  HapticPatternSupport get patternSupport => HapticPatternSupport.nearest;
 }

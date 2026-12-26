@@ -15,7 +15,12 @@
 - Samples on iOS and macOS: `SampleOutput.prepared`, a system player per voice.
   They never set the audio session.
 - Haptics on iOS: `AppleHapticPlayer`, with a replaceable figure per kind.
-  Windows, Linux, macOS and the web have a player that does nothing.
+  Windows, Linux, macOS and Safari have a player that does nothing.
+- `HapticPlayer.playPattern` with a `HapticPattern`: lengths on and off, a
+  strength where the device has one, and the kind to feel where patterns are not
+  taken (`patternSupport`). Timed on Android and, by the new `WebHapticPlayer`, in
+  browsers that vibrate; the nearest kind on iOS. Each platform's mapping can be
+  replaced. A player of your own implements both members.
 - `HapticPolicy` and `PolicyHapticPlayer`: no haptic while the microphone records
   on iOS. `PlatformHapticPlayer.forPlatform(arbiter:)` follows it.
 - `SampleOutput.release` gives back what a sample holds on the platform.

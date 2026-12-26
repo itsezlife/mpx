@@ -77,6 +77,8 @@ class MpxCuesPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     "close" -> samples.close(call.arguments as Int)
                     "stop" -> samples.stop(call.arguments as Int)
                     "haptic" -> haptics.play(figure(call), MpxHapticTier.valueOf(call.argument<String>("highest")!!))
+                    "hapticPattern" ->
+                        haptics.playPattern(call.argument("timings")!!, call.argument("amplitudes")!!)
                     "watchRinger" -> {
                         ringer.start()
                         return result.success(describe(ringer.now))

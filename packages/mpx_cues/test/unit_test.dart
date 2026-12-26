@@ -11,6 +11,7 @@ import 'android/android_samples_test.dart' as android_samples_test;
 import 'apple/apple_haptic_player_test.dart' as apple_haptic_player_test;
 import 'apple/apple_sample_output_test.dart' as apple_sample_output_test;
 import 'apple/apple_swift_checks_test.dart' as apple_swift_checks_test;
+import 'haptic/haptic_pattern_test.dart' as haptic_pattern_test;
 import 'haptic/haptic_player_test.dart' as haptic_player_test;
 import 'haptic/policy_haptic_player_test.dart' as policy_haptic_player_test;
 import 'package_test.dart' as package_test;
@@ -28,6 +29,7 @@ void main() {
   group('apple_sample_output_test', apple_sample_output_test.main);
   group('apple_swift_checks_test', apple_swift_checks_test.main);
   group('decoded_sample_hands_test', decoded_sample_hands_test.main);
+  group('haptic_pattern_test', haptic_pattern_test.main);
   group('haptic_player_test', haptic_player_test.main);
   group('mixed_sample_hands_test', mixed_sample_hands_test.main);
   group('package_test', package_test.main);

@@ -51,6 +51,36 @@ void main() {
     });
   }
 
+  const pattern = HapticPattern([
+    HapticSegment.on(Duration(milliseconds: 100)),
+  ], nearest: HapticKind.notification);
+
+  for (final MapEntry(key: platform, :value) in isStill.entries) {
+    test('while the microphone records a pattern on ${platform.name} is '
+        '${value ? 'still' : 'not silenced'}, as a kind', () {
+      final player = playerOf(HapticPolicies.of(platform));
+      final recording = arbiter.file(
+        const SoundClaim(SoundKind.voiceRecording),
+      );
+      player.playPattern(pattern);
+      expect(hand.playedPatterns, hasLength(value ? 0 : 1));
+      recording.dispose();
+      player.playPattern(pattern);
+      expect(hand.playedPatterns, hasLength(value ? 1 : 2));
+    });
+  }
+
+  for (final support in HapticPatternSupport.values) {
+    test('says ${support.name} of patterns where its player does', () {
+      final player = PolicyHapticPlayer(
+        arbiter: arbiter,
+        player: FakeHapticPlayer(patternSupport: support),
+        policy: HapticPolicies.ios,
+      );
+      expect(player.patternSupport, support);
+    });
+  }
+
   test('playback silences no haptic', () {
     arbiter.file(const SoundClaim(SoundKind.music));
     playerOf(HapticPolicies.ios).play(HapticKind.selection);
