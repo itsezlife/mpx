@@ -125,6 +125,10 @@ MPX_PCM_EXPORT void mpx_pcm_player_release(mpx_pcm_player* player);
 MPX_PCM_EXPORT void mpx_pcm_player_device(mpx_pcm_player* player,
                                           const char* device);
 
+// Goes on in a new output, once the system's sound service is back after it was
+// lost: the old one is dead then and does not say so.
+MPX_PCM_EXPORT void mpx_pcm_player_reopen(mpx_pcm_player* player);
+
 // Whether it is to sound: not after a pause and not after the end.
 MPX_PCM_EXPORT int32_t mpx_pcm_player_plays(const mpx_pcm_player* player);
 
@@ -161,6 +165,10 @@ MPX_PCM_EXPORT void mpx_pcm_player_stall(mpx_pcm_player* player,
 
 // Takes the output away, as if its device were unplugged; for tests.
 MPX_PCM_EXPORT void mpx_pcm_player_lose(mpx_pcm_player* player);
+
+// Has a silent output fall dead without a word, as the system's do when its
+// sound service is lost; for tests.
+MPX_PCM_EXPORT void mpx_pcm_player_break(mpx_pcm_player* player);
 
 // Makes a file of a copy of `frames` drawn samples, each reading of which
 // takes `reads_in` microseconds; for tests. 0 when there is no memory.

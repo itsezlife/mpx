@@ -121,6 +121,13 @@ void main() {
       expect(block[1901], -.5);
     });
 
+    test('nothing is heard of a volume from before it played', () async {
+      final player = open(_voice(_second))
+        ..setVolume(0)
+        ..play();
+      expect(await pull(player, 960), everyElement(0));
+    });
+
     test('is silent until it is played', () async {
       final player = open(_voice(_second));
       await _settle();
@@ -223,6 +230,20 @@ void main() {
       expect(player.position, 9600);
       player.play();
       expect((await pull(player, 960))[500], sound[10100]);
+    });
+
+    test('right after the end does not hide it', () async {
+      for (var i = 0; i < 20; i++) {
+        final player = open(_voice(4800))..play();
+        final ended = player.events.first;
+        await _settle();
+        // Its thread looks every 10 ms: the end is not told yet.
+        for (var at = 0; at <= 4800; at += _block) {
+          player.pull(_block);
+        }
+        player.seek(0);
+        expect(await ended.timeout(const Duration(seconds: 1)), PcmPlayerEvent.ended);
+      }
     });
 
     test('after the end plays again', () async {

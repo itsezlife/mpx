@@ -224,6 +224,13 @@ final class PcmPlayer implements Finalizable {
     using((arena) => pcmPlayerDevice(_handle, _text(id, arena)));
   }
 
+  /// Goes on in a new output: what has to follow a loss of the system's sound
+  /// service, which leaves the old one dead without a word.
+  void reopenOutput() {
+    if (_isDisposed) return;
+    pcmPlayerReopen(_handle);
+  }
+
   /// Keeps the output from doing anything for [time], as a device that hangs.
   @visibleForTesting
   void stallOutput(Duration time) =>
@@ -232,6 +239,11 @@ final class PcmPlayer implements Finalizable {
   /// Takes the output away, as if its device were unplugged.
   @visibleForTesting
   void loseOutput() => pcmPlayerLose(_handle);
+
+  /// Has a [PcmOutput.silent] fall dead without a word, as the system's do
+  /// when its sound service is lost.
+  @visibleForTesting
+  void breakOutput() => pcmPlayerBreak(_handle);
 
   /// Takes the next [frames] stereo frames, as a device does.
   Float32List pull(int frames) => using((arena) {

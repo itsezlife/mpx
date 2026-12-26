@@ -4,6 +4,7 @@
 #include <TargetConditionals.h>
 #include <dispatch/dispatch.h>
 #include <mach/mach_time.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,6 +23,9 @@
 #define MOST_FRAMES 4096
 
 struct mpx_pcm_output {
+  int64_t id;
+  // The open one before it.
+  mpx_pcm_output* next;
   int32_t kind;
   mpx_pcm_taker taker;
 
@@ -39,7 +43,43 @@ struct mpx_pcm_output {
   dispatch_source_t timer;
   int64_t began;
   int64_t blocks;
+  int32_t is_broken;
 };
+
+// --- The open ones ---
+
+// The system calls a listener on a thread of its own, and nothing says that it
+// has returned once the listener is removed. So it is handed the output's id,
+// not its address, and the output is looked up here, where closing it waits.
+static pthread_mutex_t open_mutex = PTHREAD_MUTEX_INITIALIZER;
+static mpx_pcm_output* open_outputs;
+static int64_t last_id;
+
+static void add_open(mpx_pcm_output* output) {
+  pthread_mutex_lock(&open_mutex);
+  output->id = ++last_id;
+  output->next = open_outputs;
+  open_outputs = output;
+  pthread_mutex_unlock(&open_mutex);
+}
+
+static void remove_open(const mpx_pcm_output* output) {
+  pthread_mutex_lock(&open_mutex);
+  mpx_pcm_output** at = &open_outputs;
+  while (*at != NULL && *at != output) at = &(*at)->next;
+  if (*at != NULL) *at = output->next;
+  pthread_mutex_unlock(&open_mutex);
+}
+
+#if TARGET_OS_OSX
+static void tell_lost(int64_t id) {
+  pthread_mutex_lock(&open_mutex);
+  const mpx_pcm_output* output = open_outputs;
+  while (output != NULL && output->id != id) output = output->next;
+  if (output != NULL) output->taker.lost(output->taker.user, id);
+  pthread_mutex_unlock(&open_mutex);
+}
+#endif
 
 // --- The silent one ---
 
@@ -122,10 +162,9 @@ static OSStatus on_alive(AudioObjectID device, UInt32 count,
                          void* user) {
   (void)count;
   (void)addresses;
-  const mpx_pcm_output* output = (const mpx_pcm_output*)user;
   if (read_number(device, kAudioDevicePropertyDeviceIsAlive,
                   kAudioObjectPropertyScopeGlobal) == 0) {
-    output->taker.lost(output->taker.user, output);
+    tell_lost((int64_t)user);
   }
   return noErr;
 }
@@ -253,7 +292,8 @@ static int32_t set_up(mpx_pcm_output* output, const char* id) {
   }
 #if TARGET_OS_OSX
   if (id != NULL) {
-    AudioObjectAddPropertyListener(output->device, &kIsAlive, on_alive, output);
+    AudioObjectAddPropertyListener(output->device, &kIsAlive, on_alive,
+                                   (void*)output->id);
   }
 #endif
   return 1;
@@ -267,6 +307,7 @@ mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
   if (output == NULL) return NULL;
   output->kind = kind;
   output->taker = *taker;
+  add_open(output);
   if (kind == MPX_PCM_OUTPUT_SILENT) {
     output->queue = dispatch_queue_create("dev.mpx.pcm.silent", NULL);
   } else if (!set_up(output, id)) {
@@ -275,6 +316,8 @@ mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
   }
   return output;
 }
+
+int64_t mpx_pcm_output_id(const mpx_pcm_output* output) { return output->id; }
 
 int32_t mpx_pcm_output_is_running(mpx_pcm_output* output) {
   if (output->kind == MPX_PCM_OUTPUT_SILENT) return output->timer != NULL;
@@ -288,6 +331,7 @@ int32_t mpx_pcm_output_is_running(mpx_pcm_output* output) {
 int32_t mpx_pcm_output_start(mpx_pcm_output* output) {
   if (mpx_pcm_output_is_running(output)) return 1;
   if (output->kind == MPX_PCM_OUTPUT_SILENT) {
+    if (output->is_broken) return 0;
     start_silently(output);
     return 1;
   }
@@ -304,13 +348,19 @@ void mpx_pcm_output_stop(mpx_pcm_output* output) {
   }
 }
 
+void mpx_pcm_output_break(mpx_pcm_output* output) {
+  mpx_pcm_output_stop(output);
+  output->is_broken = 1;
+}
+
 void mpx_pcm_output_close(mpx_pcm_output* output) {
+  remove_open(output);
   mpx_pcm_output_stop(output);
   if (output->queue != NULL) dispatch_release(output->queue);
 #if TARGET_OS_OSX
   if (output->device != kAudioObjectUnknown) {
     AudioObjectRemovePropertyListener(output->device, &kIsAlive, on_alive,
-                                      output);
+                                      (void*)output->id);
   }
 #endif
   if (output->unit != NULL) {

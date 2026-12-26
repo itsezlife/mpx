@@ -131,6 +131,61 @@ void main() {
     expect(player.position, greaterThan(at + 2400));
   });
 
+  test('word of a lost output does not reach the one after it', () async {
+    final player = open()..play();
+    await _wait(100);
+    final events = <PcmPlayerEvent>[];
+    player.events.listen(events.add);
+    // The other one is open before the word of the first is taken.
+    player
+      ..stallOutput(const Duration(milliseconds: 50))
+      ..loseOutput()
+      ..setDevice('another');
+    await _wait(200);
+    expect(events, isEmpty);
+    expect(player.stats.isOutputRunning, isTrue);
+  });
+
+  test('an output that does not start again is replaced', () async {
+    final player = open(closesAfter: const Duration(seconds: 1))..play();
+    await _wait(100);
+    player.pause();
+    await _wait(50);
+    player
+      ..breakOutput()
+      ..play();
+    await _wait(100);
+    expect(player.isPlaying, isTrue);
+    expect(player.stats.isOutputRunning, isTrue);
+  });
+
+  test('goes on in a new output after the old one fell dead', () async {
+    final player = open()..play();
+    await _wait(100);
+    player.breakOutput();
+    await _wait(50);
+    final at = player.position;
+    await _wait(50);
+    expect(player.position, at);
+    player.reopenOutput();
+    await _wait(100);
+    expect(player.position, greaterThan(at + 2400));
+    expect(player.isPlaying, isTrue);
+  });
+
+  test('a new output for one that stands opens as it plays', () async {
+    final player = open()..play();
+    await _wait(50);
+    player.pause();
+    await _wait(250);
+    player.reopenOutput();
+    await _wait(50);
+    expect(player.stats.isOutputRunning, isFalse);
+    player.play();
+    await _wait(100);
+    expect(player.stats.isOutputRunning, isTrue);
+  });
+
   test('a release returns once the output stands', () async {
     final player = open()..play();
     await _wait(100);

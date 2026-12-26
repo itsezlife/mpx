@@ -150,6 +150,14 @@ external void pcmPlayerStall(Pointer<PcmPlayerHandle> player, int milliseconds);
 @Native<Void Function(Pointer<PcmPlayerHandle>)>(symbol: 'mpx_pcm_player_lose')
 external void pcmPlayerLose(Pointer<PcmPlayerHandle> player);
 
+@Native<Void Function(Pointer<PcmPlayerHandle>)>(
+  symbol: 'mpx_pcm_player_reopen',
+)
+external void pcmPlayerReopen(Pointer<PcmPlayerHandle> player);
+
+@Native<Void Function(Pointer<PcmPlayerHandle>)>(symbol: 'mpx_pcm_player_break')
+external void pcmPlayerBreak(Pointer<PcmPlayerHandle> player);
+
 @Native<Int32 Function(Pointer<PcmPlayerHandle>)>(
   symbol: 'mpx_pcm_player_plays',
 )
