@@ -344,6 +344,13 @@ final class _Slot implements PlaybackSlot {
     _show();
   }
 
+  /// Frees what it tells with, once the player is disposed.
+  void _dispose() {
+    _state.dispose();
+    _picture.dispose();
+    _shownQueue.dispose();
+  }
+
   // --- Telling ---
 
   void _show() {

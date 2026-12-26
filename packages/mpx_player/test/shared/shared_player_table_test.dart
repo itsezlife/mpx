@@ -1059,6 +1059,22 @@ void main() {
     expect(bench.backend.created, isEmpty);
   });
 
+  row('after dispose nothing it told of can be listened to', (bench) {
+    final player = bench.player..dispose();
+    for (final told in <Listenable>[
+      player.foremost,
+      player.refusal,
+      player.volume,
+      for (final slot in [player.voice, player.music]) ...[
+        slot.state,
+        slot.picture,
+        slot.queue,
+      ],
+    ]) {
+      expect(() => told.addListener(() {}), throwsFlutterError);
+    }
+  });
+
   group('S-36 the next item is still to come', () {
     row('at the end: loading, silent, on the claim it has; then it', (bench) {
       final queue = _HandQueue()..isAwaited = true;
