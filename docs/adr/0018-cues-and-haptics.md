@@ -12,7 +12,8 @@ player take no switches; a host gates them.
 map, 2026-12-25; built: the seams, see [Built as](#built-as-the-seams), and
 [Windows, Linux and the web](#built-as-windows-linux-and-the-web), not heard on
 Windows or Linux, [iOS and macOS](#built-as-ios-and-macos) and
-[Android](#built-as-android), not run on a phone; nothing is felt)
+[Android](#built-as-android), run on a phone at volume 0; nothing is heard or
+judged by feel)
 **Relates to**: 0001 (amended: the package and its reason), 0015 (the
 passing claim, the resting state, recovery)
 
@@ -299,11 +300,14 @@ provisional until felt.
 
 What was run, 2026-12-26: contract suites over a made-up native side, the native
 logic on the JVM over a made-up pool, players and motor, and a debug build of the
-example. **Nothing on a phone**: no sound, haptic, latency, ringer mode, Do Not
-Disturb or volume was checked. `example/integration_test/android_cues_test.dart`
-is ready for it: the contracts on the real system, each tier, each use's volume,
-and with `--dart-define=ALOUD=true` the latency, two plays 60 ms apart and a long
-sample, heard by the phone's own microphone.
+example. `example/integration_test/android_cues_test.dart` then ran on a Samsung
+SM-S938B (Android 16) at volume 0: the contracts on the real system, each haptic
+tier, a sample beside a recording and a call, and the usage and stream of each
+use as the system lists them (sonification on the system volume, notification on
+its own, alarm on its own). The calls for haptics were accepted; **nobody judged
+how they feel, and nothing was heard**. Not checked: the ringer modes, Do Not
+Disturb, and what `--dart-define=ALOUD=true` adds: the latency, two plays 60 ms
+apart and a long sample, heard by the phone's own microphone.
 
 ## Why
 
@@ -338,9 +342,8 @@ deactivates the session, and session calls stay off the main thread.
 
 ## Unverified
 
-Nothing was run on an Android phone. There the latency from the Dart call to sound
-with the arbiter asked first, which Android volume slider moves a short sound, and every
-haptic figure are to be measured or felt on devices (the arbiter
+On an Android phone the latency from the Dart call to a sound that is heard, with
+the arbiter asked first, and every haptic figure are still to be measured or felt (the arbiter
 milestone's first issue and this milestone's device checklist). Windows and
 Linux are accepted by contract suites and marked "not heard" until a
 machine exists.

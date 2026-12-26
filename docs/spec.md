@@ -555,7 +555,8 @@ The composition root, a plugin.
 | Listened sink | The seam that receives "this item was played" |
 | Position store | The host-backed store for speed memory and position memory |
 | Now-playing publisher | The one publisher that sends a snapshot of the audible slot to the platform's media controls and takes commands back |
-| Now-playing snapshot | Title, performer, cover, duration, position, rate and the commands allowed |
+| Now-playing surface | The seam of one platform's media controls: it shows the publisher's state and brings commands back |
+| Now-playing snapshot | Title, performer, cover, duration, position, rate and the commands allowed; `NowPlayingState` |
 
 ### Glossary (voice recording, ADR 0017, proposed)
 

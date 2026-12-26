@@ -37,6 +37,7 @@ final class PlaybackItem {
     required this.mimeType,
     this.duration,
     this.needsWhole = false,
+    this.isListened = false,
   }) : assert(
          kind == SoundKind.voiceMessage ||
              kind == SoundKind.roundMessage ||
@@ -64,6 +65,10 @@ final class PlaybackItem {
   /// Whether it plays only once it is here whole, also where its kind is
   /// streamed (`SharedPlayerPolicy.needsWhole`).
   final bool needsWhole;
+
+  /// Whether its user need not hear it any more: they listened to it, or made
+  /// it. A queue may pass it over (`PlaybackQueueRules.listened`).
+  final bool isListened;
 
   @override
   bool operator ==(Object other) => other is PlaybackItem && other.key == key;

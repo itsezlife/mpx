@@ -529,15 +529,18 @@ hung as it was initialised, before any sample was played, and after 9 s the syst
 ended the app ("RPC timeout. Apparently deadlocked"): a system question stood
 unanswered on the Mac's screen, most likely the Mac's own about the simulator's
 microphone. A session for a recording was given at once, but never after a sample
-had been loaded, the same as in 0018. Android's hand passes its JVM tests and
-builds; it has not run on a phone, nor has the headset's microphone. Not checked
+had been loaded, the same as in 0018. Android's hand passes its JVM tests, and
+on a Samsung SM-S938B (Android 16) its contract and the recorder's over silence;
+over the real microphone it gave sound and one voice, a few seconds in all, heard
+by nobody. It opened in 57 ms and closed in 63 (medians of 10, a debug build). The
+headset's microphone has not run. Not checked
 on a real iPhone: routes, Bluetooth, a call, levels. The
 worklet path ran in Chrome: on a Linux runner with the browser's made-up device,
 on a Mac with a stream made in the page. Safari, Firefox and a real
 microphone in a page are unverified. The codec's WASM build has run in Chrome and in a WebKit build, not
 in Safari itself or in Firefox. The codec's
 binary size on Windows and Linux is unmeasured, and the library has not run
-there, on an Android phone or on an iPhone.
+there or on an iPhone; on the Android phone its contracts pass.
 
 ## Open in implementation
 

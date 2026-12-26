@@ -20,7 +20,7 @@ const _channel = MethodChannel('dev.mpx.cues_probe');
 /// The samples and haptics of Android on the system's own pool, players and
 /// motor, under the arbiter. The haptics are felt: every kind on every tier.
 ///
-/// At volume 0 unless run with `--dart-define=ALOUD=true`. Then the phone's
+/// Nothing is heard unless run with `--dart-define=ALOUD=true`. Then the phone's
 /// microphone hears its loudspeaker: lay it down in a quiet room, with the
 /// ringer on, no Do Not Disturb, no headset and the volumes well up, and allow
 /// the microphone when asked.
@@ -112,7 +112,9 @@ void main() {
 
       test('each use follows its own volume', () async {
         for (final use in SampleUse.values) {
-          final playback = player.play(long, volume: 0, use: use);
+          // Too low to hear, but not 0: Android 16 takes a player whose own
+          // volume is 0 off its list of what plays.
+          final playback = player.play(long, volume: 0.001, use: use);
           await sleep(300);
           final playing = await _channel
               .invokeListMethod<Map<Object?, Object?>>('playing');

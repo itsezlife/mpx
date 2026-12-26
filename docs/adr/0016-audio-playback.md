@@ -140,7 +140,7 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 | Position | Read while painting (`PlaybackSlot.position`). A state carries where it was as the state came, so a publisher needs no ticks |
 | Engines | The slots make their own through `PlayerBackends`; they are not the pool's and do not count in its budget |
 | Picture | `PlaybackSlot.picture`, shown by `PlayerPicture`, which `PlayerView` is built of |
-| Queue | `PlaybackQueue` answers one question, the neighbour for a step. `PlaybackList` is the simple one |
+| Queue | `PlaybackQueue` says which item is beside one, whether that is still being fetched, and hears where the slot is. `PlaybackList` is the simple one; see The queue |
 | Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
 | Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
 | Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
@@ -157,6 +157,26 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 - Two more seams the host fills: a **listened sink** (an item was played)
   and the store below.
 
+#### Built as
+
+Built 2026-12-26: `PlaybackQueueSource` (the seam), `PlaybackSourceQueue` (the
+queue), `PlaybackQueuePolicy` (rules per slot, a preset per platform),
+`PlaybackListenedSink`, `PlaybackScan`. The table is
+`test/shared/playback_source_queue_test.dart`, a case per row.
+
+| Point | Built |
+| --- | --- |
+| The source | One question, a page beside an item on one side, or from an end. Items stand in time order; the source says which of two is older, so an item that comes needs no neighbour named. One that comes past what the queue holds is left to the pages |
+| Paging | By the queue, never by a view: a page once fewer than the margin are left on a side. A page answered after the list changed is asked for again |
+| Waiting | At the end of an item whose next is still being fetched the slot is loading, silent, on its claim. The user's "next" waits too, and the item plays on meanwhile |
+| Going round | The other end of the list is fetched as its own end comes near, as a second part that joins the first when they meet |
+| Order and repeat | Of the slot, as its speed is: they hold for the coming queues and are asked with each step. Keeping them over a restart is the host's |
+| Shuffle | One order drawn from the item on; what comes joins its end, an item picked is put after the one left, and so "previous" needs no history |
+| Unlistened only | By how the queue was started; passed over, or the end. An item that was played from the queue is never left out |
+| Listened sink | Told three moments (asked, playing, progressed); which one counts is the host's |
+| Fetching ahead | `SharedPlayerPolicy.fetchesNext`, by the slot over the transfers seam, with a gate the host answers (a network rule). One the user cancelled is not started again |
+| Held "next" and "previous" | `PlaybackScan` over a slot, by the rule in the queue policy; back is silent |
+
 ### Speed, position, download
 
 - Speed steps, the speed button and the two speed memories (voice with
@@ -167,6 +187,23 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
   platform (V-21, V-40: voice whole on the phones and the web, streamed on
   the desktop; music streamed), read by the slot and served by the
   transfers seam and the ranged bytes cache.
+
+#### Built as
+
+Built 2026-12-26: `PlaybackSpeeds`, `PlaybackPositionRule` and
+`PlaybackReportRule` in `SharedPlayerPolicy`; the seams `PlaybackStore`,
+`PlaybackHeardSink` and `PlaybackCoverResolver`. The tables are
+`test/shared/shared_player_memory_test.dart` and `shared_player_heard_test.dart`.
+
+| Point | Built |
+| --- | --- |
+| The store | Answers at once, as it is asked in the call that plays an item: the host reads before it makes the player, and writes behind |
+| A speed | Of a slot, rounded to the step before it is played, so what is shown, played and kept are one number |
+| The length gate | The chosen speed stays the slot's; an item under the gate, or of a length nobody knows yet, plays at 1 and its state says 1. It takes the speed as the length comes |
+| The other speed | The last that is not 1, kept beside the speed, for a control that only turns "faster" on and off |
+| A place | Kept while the item plays, or only as another takes its slot, by the rule. Forgotten at the end, on deletion and outside the rule's band. A place asked for goes before it |
+| Heard ranges | In the item's own time, in the order heard; a seek, a pause, a stall or a verdict ends one, and a scan is not heard. Reported as the item leaves, ends or repeats, or after a minute of silence, from three seconds on. All kinds are reported: the host picks |
+| Cover resolver | The seam alone; the host's lookup for the now-playing publisher asks it |
 
 ### Round video on Windows and Linux
 
@@ -186,6 +223,26 @@ Which kinds publish, which commands exist and what keeps playing in the
 background are policy values per platform with capability flags (V-34,
 V-35; Windows has no seek). A pause from outside is mirrored into the
 slot's wish.
+
+#### Built as
+
+Built 2026-12-26, without a platform: `NowPlayingPublisher` over the seam
+`NowPlayingSurface`, `NowPlayingPolicy` with a preset for Android, iOS, macOS,
+Windows, Linux and the web. The tables are `test/now_playing/`.
+
+| Point | Built |
+| --- | --- |
+| The slot | `SharedPlayer.foremost`, for the texts and for the commands alike. A voice that stands keeps the entry from music that sounds (desktop), so a second press of a key acts on the same item |
+| The surface | Is given one state, hidden or shown; it offers what the state lists and brings commands back. It never moves a player and never touches the app's sound |
+| Once per change | One start moves both slots several times; they are read once it is over, in a microtask |
+| Position | Told with a change and when it jumps by more than a second (any amount while the item stands, or after a seek from outside); the surface counts on by the rate, which is the real speed and 0 while nothing sounds |
+| Controls offered | The policy's for the item's kind, and what the surface says its system can do; next and previous go without a neighbour on the desktop |
+| Commands | Checked against the player as it is when they come. One that is not offered does nothing and is answered so |
+| Stop | Closes the slot on every platform that has it; on Android it is also the entry swiped away |
+| Texts and cover | The host's, looked up by item and followed while the item is shown; a cover is a file, bytes or an address |
+| Locked app | Hidden on the desktop, by the policy; the host says when |
+| Background | The state names what is to stay awake, the app or the screen, by the kinds that are on in either slot, also while nothing is shown. The Android preset asks for the app, which its service answers; iOS and the web ask for nothing, their session and tab do it |
+| Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
 
 ### Background
 
