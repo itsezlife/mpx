@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 /// The Swift side of the package on the Mac the tests run on, without an app:
-/// `darwin/Tests/main.swift` compiled together with `darwin/Classes`, over the
+/// `darwin/Tests` compiled together with `darwin/Classes`, over the
 /// core's as a library.
 final class SwiftChecks {
   SwiftChecks._(this._directory);
@@ -55,7 +55,7 @@ final class SwiftChecks {
       ...['-Xlinker', '-rpath', '-Xlinker', _engine.path],
       ...['-o', '$path/checks'],
       ..._sources('darwin/Classes'),
-      'darwin/Tests/main.swift',
+      ..._sources('darwin/Tests'),
     ]);
     return SwiftChecks._(directory);
   }

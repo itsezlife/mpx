@@ -47,8 +47,8 @@ final class VoiceRecorderHarness {
   /// Takes the sound from the running recording, as a call does.
   final void Function()? loseSound;
 
-  /// Unplugs the microphone.
-  final void Function()? loseDevice;
+  /// Unplugs the microphone. Completes once the recorder can know of it.
+  final FutureOr<void> Function()? loseDevice;
 
   /// Releases what the harness made.
   final FutureOr<void> Function()? dispose;
@@ -374,14 +374,14 @@ abstract final class VoiceRecorderContract {
 
       for (final cause in [VoicePause.soundLost, VoicePause.deviceLost]) {
         test('it pauses by itself (${cause.name}) and can go on', () async {
-          final lose = switch (cause) {
+          final FutureOr<void> Function()? lose = switch (cause) {
             VoicePause.deviceLost => harness.loseDevice,
             _ => harness.loseSound,
           };
           if (lose == null) return markTestSkipped('It cannot be lost here.');
           final recording = await start();
           await harness.record(_part);
-          lose();
+          await lose();
           await pumpEventQueue();
           expect(recording.state.value.phase, VoiceRecordingPhase.paused);
           expect(recording.state.value.pause, cause);

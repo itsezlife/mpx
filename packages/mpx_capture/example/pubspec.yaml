@@ -22,6 +22,8 @@ dependencies:
     path: ../../mpx_editor
 
 dev_dependencies:
+  # Test support that makes the system lose a device.
+  ffi: ^2.1.3
   flutter_test:
     sdk: flutter
   integration_test:
@@ -29,6 +31,9 @@ dev_dependencies:
   # The recorder's tests over the real codec.
   mpx_opus:
     path: ../../mpx_opus
+  # A sample that sounds before a recording.
+  mpx_cues:
+    path: ../../mpx_cues
   # Reads single frames of what was exported.
   mpx_player:
     path: ../../mpx_player

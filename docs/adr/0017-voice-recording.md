@@ -339,6 +339,40 @@ exists.
 - A context that stops running (a call, a page put to sleep) is a lost device:
   the recorder pauses and loses nothing.
 
+### The capture hands of Android, iOS and macOS
+
+`PlatformCaptureHand` over the package's native side: a microphone per opening,
+on a thread or queue of its own, so that a device that does not answer holds up
+neither the app nor the next opening. An opening fails after 3 s.
+
+| | Android | iOS | macOS |
+| --- | --- | --- | --- |
+| Reads | `AudioRecord`, 48 kHz, 16 bits | An input unit of our own | The same, on the device's rate, brought to 48 kHz |
+| Which microphone | The system's. A device asked for by id is asked of this recording alone. For the headset, the input of the communication device the arbiter set | The session's, which the arbiter set; the input given to `open` changes nothing | The default one, or the one with the uid |
+| Lost | A read that fails; the device in use is removed | The sound service is reset; the port in use is gone from the inputs; the unit stands still for half a second | The device is not alive any more; the unit stands still |
+| Asks | Through the plugin's activity; "denied" once refused with no further question to come | The system's question | The same |
+
+- **It sets nothing of the app's sound**: no category, no activation, no focus, no
+  communication device, no preferred input. A test reads the native sources for
+  such calls. It does read the session (inputs, route) and the communication
+  device.
+- **A lost microphone is lost also where the system goes on with another.** The
+  phones do that by themselves. The recorder pauses, and the user goes on or not,
+  the same on every platform.
+- **A unit that stands still is looked at again after half a second**: a call
+  stops it too, and that is the arbiter's to tell. By then its verdict has closed
+  the microphone.
+- **A system unit, not `AVAudioEngine` or a capture session**: the last sound
+  before a pause is some milliseconds old and not a tenth of a second, and
+  neither touches the session behind the arbiter's back. It is the choice of the
+  PCM path for its output too (0016).
+- **A Mac built with the device layer has this hand too**: the layer cannot ask
+  for access.
+- **The encoder is the bundled one on every version of Android** (C11), so
+  nothing here depends on the API level.
+- `isSilent` gives silence in the time of a microphone through the same queue,
+  channel and events. It stands in where nobody may be asked.
+
 ### Dictation
 
 Three more phases and intents of the same session behind the host's
@@ -488,6 +522,16 @@ were reversed:
 
 Capture through the shared device layer ran on silent devices only: nobody has
 heard Windows or Linux, and the level and "device lost" are unverified there. The
+hand of iOS and macOS ran its contract and the recorder's over silence, on macOS 26
+and in an iOS 26.4 simulator with the real session; **its input unit has never
+given a sound**, on either. In the simulator, with access granted there, the unit
+hung as it was initialised, before any sample was played, and after 9 s the system
+ended the app ("RPC timeout. Apparently deadlocked"): a system question stood
+unanswered on the Mac's screen, most likely the Mac's own about the simulator's
+microphone. A session for a recording was given at once, but never after a sample
+had been loaded, the same as in 0018. Android's hand passes its JVM tests and
+builds; it has not run on a phone, nor has the headset's microphone. Not checked
+on a real iPhone: routes, Bluetooth, a call, levels. The
 worklet path ran in Chrome: on a Linux runner with the browser's made-up device,
 on a Mac with a stream made in the page. Safari, Firefox and a real
 microphone in a page are unverified. The codec's WASM build has run in Chrome and in a WebKit build, not

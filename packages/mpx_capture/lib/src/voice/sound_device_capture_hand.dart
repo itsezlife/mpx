@@ -13,7 +13,7 @@ import 'package:mpx_core/mpx_core.dart';
 ///
 /// These systems ask no one: [access] is always granted, and a microphone the
 /// user turned off in the system's settings does not open, or is silent. A Mac
-/// does ask, which this hand cannot.
+/// does ask, which this hand cannot: `PlatformCaptureHand` does.
 final class SoundDeviceCaptureHand implements PcmCaptureHand {
   /// Creates a hand over [layer], which stays its owner's.
   const SoundDeviceCaptureHand(SoundDeviceLayer layer) : _layer = layer;

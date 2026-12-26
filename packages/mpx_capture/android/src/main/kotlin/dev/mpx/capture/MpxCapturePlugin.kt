@@ -41,7 +41,9 @@ class MpxCapturePlugin :
     // One camera session per process (ADR 0011); a new open takes it over.
     private var camera: CameraSession? = null
     private val cameraWaiters = mutableListOf<() -> Unit>()
-    private val microphoneReplies = mutableListOf<MethodChannel.Result>()
+    private val microphoneWaiters = mutableListOf<() -> Unit>()
+    // The recorder's own, apart from the camera's. One is open at a time.
+    private val microphones = mutableMapOf<Int, Microphone>()
     private lateinit var methods: MethodChannel
     private lateinit var events: EventChannel
     private var sink: EventChannel.EventSink? = null
@@ -69,6 +71,8 @@ class MpxCapturePlugin :
         recorders.clear()
         camera?.close()
         camera = null
+        microphones.values.forEach { it.close {} }
+        microphones.clear()
         background.shutdown()
         preparation.shutdown()
     }
@@ -91,8 +95,8 @@ class MpxCapturePlugin :
         permissionReplies.clear()
         cameraWaiters.toList().forEach { it() }
         cameraWaiters.clear()
-        microphoneReplies.forEach { it.success(CameraSession.microphoneAccess(context)) }
-        microphoneReplies.clear()
+        microphoneWaiters.toList().forEach { it() }
+        microphoneWaiters.clear()
     }
 
     override fun onRequestPermissionsResult(
@@ -107,9 +111,8 @@ class MpxCapturePlugin :
             CameraSession.microphoneRefused = true
         }
         if (requestCode == MICROPHONE_REQUEST) {
-            val access = CameraSession.microphoneAccess(context)
-            microphoneReplies.forEach { it.success(access) }
-            microphoneReplies.clear()
+            microphoneWaiters.toList().forEach { it() }
+            microphoneWaiters.clear()
             return true
         }
         if (requestCode == CAMERA_REQUEST) {
@@ -157,14 +160,59 @@ class MpxCapturePlugin :
         }
     }
 
-    /** Answers the microphone access, asking for it first with `request`. */
-    private fun microphone(request: Boolean, result: MethodChannel.Result) {
-        val access = CameraSession.microphoneAccess(context)
+    /** Answers what [read] says of the microphone, asking for it first with [request]. */
+    private fun microphone(request: Boolean, result: MethodChannel.Result, read: () -> String) {
+        val access = read()
         if (!request || access == "granted") return result.success(access)
         val host: Activity = activity?.activity ?: return result.success(access)
-        microphoneReplies += result
-        if (microphoneReplies.size > 1) return
+        microphoneWaiters += { result.success(read()) }
+        if (microphoneWaiters.size > 1) return
         host.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MICROPHONE_REQUEST)
+    }
+
+    // --- Voice ---
+
+    private fun voiceAccess(): String = MicrophoneAccess.of(
+        granted = CameraSession.hasMicrophone(context),
+        refused = CameraSession.microphoneRefused,
+        canAskAgain = activity?.activity
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) ?: false,
+    )
+
+    private fun openMicrophone(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<Int>("id") ?: return result.error("failed", "voiceOpen: missing id", null)
+        // Of an app that was restarted under us, too.
+        microphones.values.forEach { it.close {} }
+        microphones.clear()
+        lateinit var microphone: Microphone
+        val source: () -> MicrophoneSource = {
+            if (call.argument<Boolean>("silent") == true) {
+                SilentMicrophone()
+            } else {
+                MicrophoneRecord(
+                    context,
+                    source = call.argument<String>("source") ?: "standard",
+                    device = call.argument<String>("device"),
+                    headset = call.argument<Boolean>("headset") ?: false,
+                    onLost = { microphone.lose() },
+                )
+            }
+        }
+        microphone = Microphone(source) { event ->
+            emit(
+                when (event) {
+                    is MicrophoneEvent.Sound ->
+                        mapOf("job" to id, "type" to "sound", "samples" to event.samples)
+                    MicrophoneEvent.Lost -> mapOf("job" to id, "type" to "lost")
+                },
+            )
+        }
+        microphones[id] = microphone
+        microphone.open { error ->
+            main.post {
+                if (error == null) result.success(null) else result.error(error.code, error.message, null)
+            }
+        }
     }
 
     /** Asks for the camera (and the microphone with [audio]) when not yet granted, then runs [then]. */
@@ -230,7 +278,9 @@ class MpxCapturePlugin :
             "cameraFlash" -> session.setFlash(call.argument<String>("mode") ?: "off").also { result.success(null) }
             "cameraPrepareVideo" -> session.prepareVideo().also { result.success(null) }
             "cameraReleaseVideo" -> session.releaseVideo().also { result.success(null) }
-            "cameraMicrophone" -> microphone(call.argument<Boolean>("request") ?: false, result)
+            "cameraMicrophone" -> microphone(call.argument<Boolean>("request") ?: false, result) {
+                CameraSession.microphoneAccess(context)
+            }
             "cameraZoomFactor" -> session.setZoomFactor(call.argument<Double>("factor") ?: 1.0).also { result.success(null) }
             "cameraExposure" -> session.setExposure(call.argument<Double>("value") ?: 0.0).also { result.success(null) }
             "cameraFocus" -> session.focusAt(
@@ -386,6 +436,21 @@ class MpxCapturePlugin :
             "cameraPrepareVideo", "cameraReleaseVideo",
             "cameraPause", "cameraResume", "cameraPhoto", "cameraRecordStart",
             "cameraRecordStop" -> onCamera(call, result)
+            "voiceAccess" ->
+                microphone(call.argument<Boolean>("request") ?: false, result, ::voiceAccess)
+            "voiceDevices" -> background.execute {
+                val devices = MicrophoneRecord.devices(context)
+                main.post { result.success(devices) }
+            }
+            "voiceOpen" -> openMicrophone(call, result)
+            "voiceClose" -> {
+                val microphone = microphones.remove(call.argument<Int>("id"))
+                if (microphone == null) {
+                    result.success(null)
+                } else {
+                    microphone.close { main.post { result.success(null) } }
+                }
+            }
             "roundStart" -> startRound(call, result)
             "roundPause" -> {
                 recorder(call)?.pause()
