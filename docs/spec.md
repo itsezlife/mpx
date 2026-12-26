@@ -245,8 +245,8 @@ sound.
 - Commands on the lease: play, pause, seek, speed, loop, volume.
 - State: one immutable value through a `ValueListenable` (Flutter foundation) with
   phase, buffered ranges, video size and error. The playhead is read per frame.
-- One audio owner app-wide: at most one audible player, system audio focus
-  handled inside; the host decides pause or PiP when the audible player leaves
+- Each audible player files a claim with the app's sound arbiter (ADR 0015);
+  under the presets a new one pauses the one before. The host decides pause or PiP when the audible player leaves
   the screen.
 - Backends: Android Media3 ExoPlayer into its own `SurfaceProducer`; Apple
   AVPlayer + `AVPlayerItemVideoOutput` (BGRA, BT.709) into an IOSurface

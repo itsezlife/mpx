@@ -3,8 +3,8 @@ import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_core/testing.dart' show FakeVideoFrameReader;
-import 'package:mpx_player/src/audio/audio_focus.dart';
+import 'package:mpx_core/testing.dart'
+    show FakeSoundArbiter, FakeVideoFrameReader;
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
@@ -52,13 +52,14 @@ final class FakePlayerBackend implements PlayerBackend {
   final Set<MediaKey> unplayable;
 
   @override
-  final FakeAudioFocus audioFocus = FakeAudioFocus();
+  final FakeSoundArbiter arbiter = FakeSoundArbiter();
 
   @override
   final FakePictureInPicture pictureInPicture = FakePictureInPicture();
 
   final List<FakePlayerEngine> _created = [];
   int _nextTexture = 1;
+  int _nextOutput = 1;
 
   /// Every engine created, oldest first.
   List<FakePlayerEngine> get created => List.unmodifiable(_created);
@@ -176,6 +177,17 @@ final class FakePlayerEngine implements PlayerEngine {
   ValueListenable<PlayerState> get state => _state;
 
   @override
+  int? get soundOutput => _soundOutput;
+  int? _soundOutput;
+
+  /// Whether the platform paused it by itself; see [pauseAhead].
+  bool get isPausedAhead => _isPausedAhead;
+  bool _isPausedAhead = false;
+
+  /// Pauses it as the platform does on a system event it was armed for.
+  void pauseAhead() => _isPausedAhead = !_disposed && _state.value.playing;
+
+  @override
   Duration get position => _position;
 
   @override
@@ -183,6 +195,7 @@ final class FakePlayerEngine implements PlayerEngine {
     if (_disposed || _state.value.phase != PlayerPhase.idle) return;
     _prepares++;
     _preparedFrom = startAt;
+    _soundOutput ??= _backend._nextOutput++;
     _position = _clamp(startAt);
     _emit(_state.value.copyWith(phase: PlayerPhase.preparing));
     if (_backend.autoPrepare) scheduleMicrotask(_autoComplete);
@@ -270,7 +283,10 @@ final class FakePlayerEngine implements PlayerEngine {
   /// speed, if the engine plays: wraps when looping, ends otherwise.
   void advance(Duration elapsed) {
     final current = _state.value;
-    if (_disposed || !current.playing || current.phase != PlayerPhase.ready) {
+    if (_disposed ||
+        _isPausedAhead ||
+        !current.playing ||
+        current.phase != PlayerPhase.ready) {
       return;
     }
     final duration = current.duration ?? _backend.duration;
@@ -291,6 +307,7 @@ final class FakePlayerEngine implements PlayerEngine {
   @override
   void play() {
     if (_disposed) return;
+    _isPausedAhead = false;
     final current = _state.value;
     if (current.phase == PlayerPhase.ended) {
       _position = Duration.zero;
@@ -303,6 +320,7 @@ final class FakePlayerEngine implements PlayerEngine {
   @override
   void pause() {
     if (_disposed) return;
+    _isPausedAhead = false;
     _emit(_state.value.copyWith(playing: false));
     _land();
   }
@@ -361,36 +379,6 @@ final class FakePlayerEngine implements PlayerEngine {
   void _emit(PlayerState next) {
     if (_state.value != next) _state.value = next;
   }
-}
-
-/// An [AudioFocus] a test drives: it records requests and emits the changes
-/// the test asks for.
-final class FakeAudioFocus implements AudioFocus {
-  final StreamController<AudioFocusChange> _changes =
-      StreamController.broadcast();
-  int _requests = 0;
-  bool _held = false;
-
-  /// Whether the pool holds the focus now: requested and not abandoned.
-  bool get held => _held;
-
-  /// How many times the pool requested focus.
-  int get requests => _requests;
-
-  @override
-  void request() {
-    _requests++;
-    _held = true;
-  }
-
-  @override
-  void abandon() => _held = false;
-
-  @override
-  Stream<AudioFocusChange> get changes => _changes.stream;
-
-  /// Reports [change] as the system would.
-  void emit(AudioFocusChange change) => _changes.add(change);
 }
 
 /// A [PictureInPicture] a test drives: [start] shows the window at once

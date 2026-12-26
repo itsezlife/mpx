@@ -27,8 +27,6 @@ void main() {
       ),
     );
 
-    AudioFocusContract.run(() => media.backend.audioFocus);
-
     PictureInPictureContract.run(() => media.backend.pictureInPicture);
 
     Future<PlayerEngine> ready([MediaKey key = LocalMedia.clip]) async {

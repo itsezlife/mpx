@@ -34,8 +34,8 @@
   and make no call on the main thread. No permission is asked. Not tried on a
   phone yet.
 - `SoundReflexHands`: hands that can be told ahead which outputs to pause as an
-  event begins, before Dart hears of it. Off until asked for; the arbiter does
-  not use it.
+  event begins, before Dart hears of it. The arbiter arms them from its table,
+  for each handle that names its output (`SoundHandle.outputId`).
 - `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
   `videoOnly` for an app that plays only video. Change one cell with
   `SoundArbitrationPolicy.withCell`, or write your own policy.

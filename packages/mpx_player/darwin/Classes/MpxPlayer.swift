@@ -58,6 +58,12 @@ final class MpxPlayer: NSObject, FlutterTexture {
   private var toneChanged = false
   private var freshSeek: Int64?
 
+  // The sound as the arbiter's hand knows it, and whether the hand paused it
+  // ahead of the host's word: then nothing here starts it again.
+  private var soundOutput: Int64 = 0
+  private let silenceLock = NSLock()
+  private var silenced = false
+
   // Settings the host asked for.
   private var playing: Bool
   private var speed: Double
@@ -153,6 +159,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     item.add(output)
     player.volume = Float(settings.volume)
     player.actionAtItemEnd = .pause
+    soundOutput = MpxSoundOutputs.add(pause: { [weak self] in self?.pauseAhead() })
     observe()
     if hasEffects {
       setTone(settings.tone)
@@ -170,6 +177,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
   func play() {
     MpxPlayerLog.debug("player \(id) play")
     playing = true
+    setSilenced(false)
     liftPreparedBuffer()
     guard prepared, failure == nil else { return report(snapshot()) }
     if ended {
@@ -207,6 +215,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
   func pause() {
     MpxPlayerLog.debug("player \(id) pause")
     playing = false
+    setSilenced(false)
     player.pause()
     wake()
     report(snapshot())
@@ -266,6 +275,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
     MpxPlayerLog.debug("player \(id) release")
     if disposed { return }
     disposed = true
+    MpxSoundOutputs.remove(soundOutput)
     link.stop()
     loader?.close()
     observations.forEach { $0.invalidate() }
@@ -382,8 +392,26 @@ final class MpxPlayer: NSObject, FlutterTexture {
   }
 
   private func run() {
+    silenceLock.lock()
+    defer { silenceLock.unlock() }
+    guard !silenced else { return }
     hasRun = true
     player.rate = Float(speed)
+  }
+
+  // A system event the arbiter armed: the sound stops now, on whatever thread
+  // this is. The host's wish to play stays; its word follows.
+  private func pauseAhead() {
+    silenceLock.lock()
+    silenced = true
+    player.pause()
+    silenceLock.unlock()
+  }
+
+  private func setSilenced(_ value: Bool) {
+    silenceLock.lock()
+    silenced = value
+    silenceLock.unlock()
   }
 
   // Between two frames a paused player with a video composition draws now the
@@ -654,6 +682,7 @@ final class MpxPlayer: NSObject, FlutterTexture {
       firstFrameRendered: firstFrame && !failed,
       buffered: failed ? [] : buffered,
       seekId: seekId,
+      soundOutput: soundOutput,
       durationUs: failed ? nil : durationUs,
       width: size.width > 0 && !failed ? Int64(size.width) : nil,
       height: size.height > 0 && !failed ? Int64(size.height) : nil,

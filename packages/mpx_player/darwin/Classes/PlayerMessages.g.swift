@@ -197,21 +197,6 @@ enum NativePlayerPhase: Int, CaseIterable {
   case failed = 4
 }
 
-/// How a request takes the platform's sound; see `PlayerAudioFocus`.
-enum NativeAudioFocusMode: Int, CaseIterable {
-  case exclusive = 0
-  case duck = 1
-  case mix = 2
-}
-
-/// What the platform's audio session says; see `AudioFocusChange`.
-enum NativeAudioFocusChange: Int, CaseIterable {
-  case gained = 0
-  case lost = 1
-  case interrupted = 2
-  case outputRemoved = 3
-}
-
 /// What a native player reads: a ranged resource published to the bytes
 /// cache's native reader under [cacheKey], read through the function table at
 /// [readerApi] (the address of `hbc_api`); with [playlistUrl], an HLS
@@ -494,6 +479,9 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
   var buffered: [Int64]
   /// The id of the last seek [positionUs] already reflects.
   var seekId: Int64
+  /// What the player's sound is known by to the arbiter's native side:
+  /// `MpxSoundOutputs` there.
+  var soundOutput: Int64
   var durationUs: Int64? = nil
   var width: Int64? = nil
   var height: Int64? = nil
@@ -523,13 +511,14 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
     let firstFrameRendered = pigeonVar_list[6] as! Bool
     let buffered = pigeonVar_list[7] as! [Int64]
     let seekId = pigeonVar_list[8] as! Int64
-    let durationUs: Int64? = nilOrValue(pigeonVar_list[9])
-    let width: Int64? = nilOrValue(pigeonVar_list[10])
-    let height: Int64? = nilOrValue(pigeonVar_list[11])
-    let textureId: Int64? = nilOrValue(pigeonVar_list[12])
-    let error: String? = nilOrValue(pigeonVar_list[13])
-    let failedCodec: String? = nilOrValue(pigeonVar_list[14])
-    let standingAtUs: Int64? = nilOrValue(pigeonVar_list[15])
+    let soundOutput = pigeonVar_list[9] as! Int64
+    let durationUs: Int64? = nilOrValue(pigeonVar_list[10])
+    let width: Int64? = nilOrValue(pigeonVar_list[11])
+    let height: Int64? = nilOrValue(pigeonVar_list[12])
+    let textureId: Int64? = nilOrValue(pigeonVar_list[13])
+    let error: String? = nilOrValue(pigeonVar_list[14])
+    let failedCodec: String? = nilOrValue(pigeonVar_list[15])
+    let standingAtUs: Int64? = nilOrValue(pigeonVar_list[16])
 
     return NativePlayerSnapshot(
       playerId: playerId,
@@ -541,6 +530,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
       firstFrameRendered: firstFrameRendered,
       buffered: buffered,
       seekId: seekId,
+      soundOutput: soundOutput,
       durationUs: durationUs,
       width: width,
       height: height,
@@ -561,6 +551,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
       firstFrameRendered,
       buffered,
       seekId,
+      soundOutput,
       durationUs,
       width,
       height,
@@ -574,7 +565,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return PlayerMessagesPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && PlayerMessagesPigeonInternal.deepEquals(lhs.phase, rhs.phase) && PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.sampledAtUs, rhs.sampledAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.advancing, rhs.advancing) && PlayerMessagesPigeonInternal.deepEquals(lhs.quarterTurns, rhs.quarterTurns) && PlayerMessagesPigeonInternal.deepEquals(lhs.firstFrameRendered, rhs.firstFrameRendered) && PlayerMessagesPigeonInternal.deepEquals(lhs.buffered, rhs.buffered) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.durationUs, rhs.durationUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.width, rhs.width) && PlayerMessagesPigeonInternal.deepEquals(lhs.height, rhs.height) && PlayerMessagesPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && PlayerMessagesPigeonInternal.deepEquals(lhs.error, rhs.error) && PlayerMessagesPigeonInternal.deepEquals(lhs.failedCodec, rhs.failedCodec) && PlayerMessagesPigeonInternal.deepEquals(lhs.standingAtUs, rhs.standingAtUs)
+    return PlayerMessagesPigeonInternal.deepEquals(lhs.playerId, rhs.playerId) && PlayerMessagesPigeonInternal.deepEquals(lhs.phase, rhs.phase) && PlayerMessagesPigeonInternal.deepEquals(lhs.positionUs, rhs.positionUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.sampledAtUs, rhs.sampledAtUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.advancing, rhs.advancing) && PlayerMessagesPigeonInternal.deepEquals(lhs.quarterTurns, rhs.quarterTurns) && PlayerMessagesPigeonInternal.deepEquals(lhs.firstFrameRendered, rhs.firstFrameRendered) && PlayerMessagesPigeonInternal.deepEquals(lhs.buffered, rhs.buffered) && PlayerMessagesPigeonInternal.deepEquals(lhs.seekId, rhs.seekId) && PlayerMessagesPigeonInternal.deepEquals(lhs.soundOutput, rhs.soundOutput) && PlayerMessagesPigeonInternal.deepEquals(lhs.durationUs, rhs.durationUs) && PlayerMessagesPigeonInternal.deepEquals(lhs.width, rhs.width) && PlayerMessagesPigeonInternal.deepEquals(lhs.height, rhs.height) && PlayerMessagesPigeonInternal.deepEquals(lhs.textureId, rhs.textureId) && PlayerMessagesPigeonInternal.deepEquals(lhs.error, rhs.error) && PlayerMessagesPigeonInternal.deepEquals(lhs.failedCodec, rhs.failedCodec) && PlayerMessagesPigeonInternal.deepEquals(lhs.standingAtUs, rhs.standingAtUs)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -588,6 +579,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
     PlayerMessagesPigeonInternal.deepHash(value: firstFrameRendered, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: buffered, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: seekId, hasher: &hasher)
+    PlayerMessagesPigeonInternal.deepHash(value: soundOutput, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: durationUs, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: width, hasher: &hasher)
     PlayerMessagesPigeonInternal.deepHash(value: height, hasher: &hasher)
@@ -598,7 +590,7 @@ struct NativePlayerSnapshot: Hashable, CustomStringConvertible {
   }
 
   public var description: String {
-    return "NativePlayerSnapshot(playerId: \(String(describing: playerId)), phase: \(String(describing: phase)), positionUs: \(String(describing: positionUs)), sampledAtUs: \(String(describing: sampledAtUs)), advancing: \(String(describing: advancing)), quarterTurns: \(String(describing: quarterTurns)), firstFrameRendered: \(String(describing: firstFrameRendered)), buffered: \(String(describing: buffered)), seekId: \(String(describing: seekId)), durationUs: \(String(describing: durationUs)), width: \(String(describing: width)), height: \(String(describing: height)), textureId: \(String(describing: textureId)), error: \(String(describing: error)), failedCodec: \(String(describing: failedCodec)), standingAtUs: \(String(describing: standingAtUs)))"
+    return "NativePlayerSnapshot(playerId: \(String(describing: playerId)), phase: \(String(describing: phase)), positionUs: \(String(describing: positionUs)), sampledAtUs: \(String(describing: sampledAtUs)), advancing: \(String(describing: advancing)), quarterTurns: \(String(describing: quarterTurns)), firstFrameRendered: \(String(describing: firstFrameRendered)), buffered: \(String(describing: buffered)), seekId: \(String(describing: seekId)), soundOutput: \(String(describing: soundOutput)), durationUs: \(String(describing: durationUs)), width: \(String(describing: width)), height: \(String(describing: height)), textureId: \(String(describing: textureId)), error: \(String(describing: error)), failedCodec: \(String(describing: failedCodec)), standingAtUs: \(String(describing: standingAtUs)))"
   }
 }
 
@@ -962,38 +954,26 @@ private class PlayerMessagesPigeonCodecReader: FlutterStandardReader {
       }
       return nil
     case 130:
-      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
-      if let enumResultAsInt = enumResultAsInt {
-        return NativeAudioFocusMode(rawValue: enumResultAsInt)
-      }
-      return nil
-    case 131:
-      let enumResultAsInt: Int? = nilOrValue(self.readValue() as! Int?)
-      if let enumResultAsInt = enumResultAsInt {
-        return NativeAudioFocusChange(rawValue: enumResultAsInt)
-      }
-      return nil
-    case 132:
       return NativePlayerSource.fromList(self.readValue() as! [Any?])
-    case 133:
+    case 131:
       return NativeStreamPart.fromList(self.readValue() as! [Any?])
-    case 134:
+    case 132:
       return NativeTone.fromList(self.readValue() as! [Any?])
-    case 135:
+    case 133:
       return NativePlayerSettings.fromList(self.readValue() as! [Any?])
-    case 136:
+    case 134:
       return NativePlayerSnapshot.fromList(self.readValue() as! [Any?])
-    case 137:
+    case 135:
       return NativeDecoderInfo.fromList(self.readValue() as! [Any?])
-    case 138:
+    case 136:
       return NativeDeviceProbe.fromList(self.readValue() as! [Any?])
-    case 139:
+    case 137:
       return NativeStillRequest.fromList(self.readValue() as! [Any?])
-    case 140:
+    case 138:
       return NativeStill.fromList(self.readValue() as! [Any?])
-    case 141:
+    case 139:
       return NativeFrameRequest.fromList(self.readValue() as! [Any?])
-    case 142:
+    case 140:
       return NativeFrame.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
@@ -1006,44 +986,38 @@ private class PlayerMessagesPigeonCodecWriter: FlutterStandardWriter {
     if let value = value as? NativePlayerPhase {
       super.writeByte(129)
       super.writeValue(value.rawValue)
-    } else if let value = value as? NativeAudioFocusMode {
-      super.writeByte(130)
-      super.writeValue(value.rawValue)
-    } else if let value = value as? NativeAudioFocusChange {
-      super.writeByte(131)
-      super.writeValue(value.rawValue)
     } else if let value = value as? NativePlayerSource {
-      super.writeByte(132)
+      super.writeByte(130)
       super.writeValue(value.toList())
     } else if let value = value as? NativeStreamPart {
-      super.writeByte(133)
+      super.writeByte(131)
       super.writeValue(value.toList())
     } else if let value = value as? NativeTone {
-      super.writeByte(134)
+      super.writeByte(132)
       super.writeValue(value.toList())
     } else if let value = value as? NativePlayerSettings {
-      super.writeByte(135)
+      super.writeByte(133)
       super.writeValue(value.toList())
     } else if let value = value as? NativePlayerSnapshot {
-      super.writeByte(136)
+      super.writeByte(134)
       super.writeValue(value.toList())
     } else if let value = value as? NativeDecoderInfo {
-      super.writeByte(137)
+      super.writeByte(135)
       super.writeValue(value.toList())
     } else if let value = value as? NativeDeviceProbe {
-      super.writeByte(138)
+      super.writeByte(136)
       super.writeValue(value.toList())
     } else if let value = value as? NativeStillRequest {
-      super.writeByte(139)
+      super.writeByte(137)
       super.writeValue(value.toList())
     } else if let value = value as? NativeStill {
-      super.writeByte(140)
+      super.writeByte(138)
       super.writeValue(value.toList())
     } else if let value = value as? NativeFrameRequest {
-      super.writeByte(141)
+      super.writeByte(139)
       super.writeValue(value.toList())
     } else if let value = value as? NativeFrame {
-      super.writeByte(142)
+      super.writeByte(140)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -1084,8 +1058,6 @@ protocol PlayerHostApi {
   /// made without `effects` ignores it. While paused the frame shown may stay.
   func setTone(playerId: Int64, tone: NativeTone?) throws
   func dispose(playerId: Int64) throws
-  func requestAudioFocus(mode: NativeAudioFocusMode) throws
-  func abandonAudioFocus() throws
   func probe() throws -> NativeDeviceProbe
   func isPictureInPictureSupported() throws -> Bool
   /// Moves [playerId]'s picture into picture in picture (Apple: its hidden
@@ -1263,34 +1235,6 @@ class PlayerHostApiSetup {
       }
     } else {
       disposeChannel.setMessageHandler(nil)
-    }
-    let requestAudioFocusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.requestAudioFocus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
-    if let api = api {
-      requestAudioFocusChannel.setMessageHandler { message, reply in
-        let args = message as! [Any?]
-        let modeArg = args[0] as! NativeAudioFocusMode
-        do {
-          try api.requestAudioFocus(mode: modeArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
-        }
-      }
-    } else {
-      requestAudioFocusChannel.setMessageHandler(nil)
-    }
-    let abandonAudioFocusChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.abandonAudioFocus\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
-    if let api = api {
-      abandonAudioFocusChannel.setMessageHandler { _, reply in
-        do {
-          try api.abandonAudioFocus()
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
-        }
-      }
-    } else {
-      abandonAudioFocusChannel.setMessageHandler(nil)
     }
     let probeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.mpx_player.PlayerHostApi.probe\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
@@ -1522,7 +1466,6 @@ class PlayerFrameHostApiSetup {
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol PlayerFlutterApiProtocol {
   func onSnapshot(snapshot snapshotArg: NativePlayerSnapshot, completion: @escaping (Result<Void, PigeonError>) -> Void)
-  func onAudioFocusChange(change changeArg: NativeAudioFocusChange, completion: @escaping (Result<Void, PigeonError>) -> Void)
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to
   /// the app.
@@ -1549,24 +1492,6 @@ class PlayerFlutterApi: PlayerFlutterApiProtocol {
     let channelName: String = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSnapshot\(messageChannelSuffix)"
     let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
     channel.sendMessage([snapshotArg] as [Any?]) { response in
-      guard let listResponse = response as? [Any?] else {
-        completion(.failure(createConnectionError(withChannelName: channelName)))
-        return
-      }
-      if listResponse.count > 1 {
-        let code: String = listResponse[0] as! String
-        let message: String? = nilOrValue(listResponse[1])
-        let details: String? = nilOrValue(listResponse[2])
-        completion(.failure(PigeonError(code: code, message: message, details: details)))
-      } else {
-        completion(.success(()))
-      }
-    }
-  }
-  func onAudioFocusChange(change changeArg: NativeAudioFocusChange, completion: @escaping (Result<Void, PigeonError>) -> Void) {
-    let channelName: String = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onAudioFocusChange\(messageChannelSuffix)"
-    let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
-    channel.sendMessage([changeArg] as [Any?]) { response in
       guard let listResponse = response as? [Any?] else {
         completion(.failure(createConnectionError(withChannelName: channelName)))
         return

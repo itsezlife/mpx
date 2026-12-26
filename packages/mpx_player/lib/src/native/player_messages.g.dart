@@ -114,12 +114,6 @@ int _deepHash(Object? value) {
 /// Where a native player stands; `idle` never crosses the channel.
 enum NativePlayerPhase { preparing, ready, buffering, ended, failed }
 
-/// How a request takes the platform's sound; see `PlayerAudioFocus`.
-enum NativeAudioFocusMode { exclusive, duck, mix }
-
-/// What the platform's audio session says; see `AudioFocusChange`.
-enum NativeAudioFocusChange { gained, lost, interrupted, outputRemoved }
-
 /// What a native player reads: a ranged resource published to the bytes
 /// cache's native reader under [cacheKey], read through the function table at
 /// [readerApi] (the address of `hbc_api`); with [playlistUrl], an HLS
@@ -436,6 +430,7 @@ class NativePlayerSnapshot {
     required this.firstFrameRendered,
     required this.buffered,
     required this.seekId,
+    required this.soundOutput,
     this.durationUs,
     this.width,
     this.height,
@@ -471,6 +466,10 @@ class NativePlayerSnapshot {
   /// The id of the last seek [positionUs] already reflects.
   int seekId;
 
+  /// What the player's sound is known by to the arbiter's native side:
+  /// `MpxSoundOutputs` there.
+  int soundOutput;
+
   int? durationUs;
 
   int? width;
@@ -505,6 +504,7 @@ class NativePlayerSnapshot {
       firstFrameRendered,
       buffered,
       seekId,
+      soundOutput,
       durationUs,
       width,
       height,
@@ -531,13 +531,14 @@ class NativePlayerSnapshot {
       firstFrameRendered: result[6]! as bool,
       buffered: (result[7]! as List<Object?>).cast<int>(),
       seekId: result[8]! as int,
-      durationUs: result[9] as int?,
-      width: result[10] as int?,
-      height: result[11] as int?,
-      textureId: result[12] as int?,
-      error: result[13] as String?,
-      failedCodec: result[14] as String?,
-      standingAtUs: result[15] as int?,
+      soundOutput: result[9]! as int,
+      durationUs: result[10] as int?,
+      width: result[11] as int?,
+      height: result[12] as int?,
+      textureId: result[13] as int?,
+      error: result[14] as String?,
+      failedCodec: result[15] as String?,
+      standingAtUs: result[16] as int?,
     );
   }
 
@@ -559,6 +560,7 @@ class NativePlayerSnapshot {
         _deepEquals(firstFrameRendered, other.firstFrameRendered) &&
         _deepEquals(buffered, other.buffered) &&
         _deepEquals(seekId, other.seekId) &&
+        _deepEquals(soundOutput, other.soundOutput) &&
         _deepEquals(durationUs, other.durationUs) &&
         _deepEquals(width, other.width) &&
         _deepEquals(height, other.height) &&
@@ -574,7 +576,7 @@ class NativePlayerSnapshot {
 
   @override
   String toString() {
-    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec, standingAtUs: $standingAtUs)';
+    return 'NativePlayerSnapshot(playerId: $playerId, phase: $phase, positionUs: $positionUs, sampledAtUs: $sampledAtUs, advancing: $advancing, quarterTurns: $quarterTurns, firstFrameRendered: $firstFrameRendered, buffered: $buffered, seekId: $seekId, soundOutput: $soundOutput, durationUs: $durationUs, width: $width, height: $height, textureId: $textureId, error: $error, failedCodec: $failedCodec, standingAtUs: $standingAtUs)';
   }
 }
 
@@ -991,44 +993,38 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is NativePlayerPhase) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    } else if (value is NativeAudioFocusMode) {
-      buffer.putUint8(130);
-      writeValue(buffer, value.index);
-    } else if (value is NativeAudioFocusChange) {
-      buffer.putUint8(131);
-      writeValue(buffer, value.index);
     } else if (value is NativePlayerSource) {
-      buffer.putUint8(132);
+      buffer.putUint8(130);
       writeValue(buffer, value.encode());
     } else if (value is NativeStreamPart) {
-      buffer.putUint8(133);
+      buffer.putUint8(131);
       writeValue(buffer, value.encode());
     } else if (value is NativeTone) {
-      buffer.putUint8(134);
+      buffer.putUint8(132);
       writeValue(buffer, value.encode());
     } else if (value is NativePlayerSettings) {
-      buffer.putUint8(135);
+      buffer.putUint8(133);
       writeValue(buffer, value.encode());
     } else if (value is NativePlayerSnapshot) {
-      buffer.putUint8(136);
+      buffer.putUint8(134);
       writeValue(buffer, value.encode());
     } else if (value is NativeDecoderInfo) {
-      buffer.putUint8(137);
+      buffer.putUint8(135);
       writeValue(buffer, value.encode());
     } else if (value is NativeDeviceProbe) {
-      buffer.putUint8(138);
+      buffer.putUint8(136);
       writeValue(buffer, value.encode());
     } else if (value is NativeStillRequest) {
-      buffer.putUint8(139);
+      buffer.putUint8(137);
       writeValue(buffer, value.encode());
     } else if (value is NativeStill) {
-      buffer.putUint8(140);
+      buffer.putUint8(138);
       writeValue(buffer, value.encode());
     } else if (value is NativeFrameRequest) {
-      buffer.putUint8(141);
+      buffer.putUint8(139);
       writeValue(buffer, value.encode());
     } else if (value is NativeFrame) {
-      buffer.putUint8(142);
+      buffer.putUint8(140);
       writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
@@ -1042,32 +1038,26 @@ class _PigeonCodec extends StandardMessageCodec {
         final value = readValue(buffer) as int?;
         return value == null ? null : NativePlayerPhase.values[value];
       case 130:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : NativeAudioFocusMode.values[value];
-      case 131:
-        final value = readValue(buffer) as int?;
-        return value == null ? null : NativeAudioFocusChange.values[value];
-      case 132:
         return NativePlayerSource.decode(readValue(buffer)!);
-      case 133:
+      case 131:
         return NativeStreamPart.decode(readValue(buffer)!);
-      case 134:
+      case 132:
         return NativeTone.decode(readValue(buffer)!);
-      case 135:
+      case 133:
         return NativePlayerSettings.decode(readValue(buffer)!);
-      case 136:
+      case 134:
         return NativePlayerSnapshot.decode(readValue(buffer)!);
-      case 137:
+      case 135:
         return NativeDecoderInfo.decode(readValue(buffer)!);
-      case 138:
+      case 136:
         return NativeDeviceProbe.decode(readValue(buffer)!);
-      case 139:
+      case 137:
         return NativeStillRequest.decode(readValue(buffer)!);
-      case 140:
+      case 138:
         return NativeStill.decode(readValue(buffer)!);
-      case 141:
+      case 139:
         return NativeFrameRequest.decode(readValue(buffer)!);
-      case 142:
+      case 140:
         return NativeFrame.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
@@ -1291,44 +1281,6 @@ class PlayerHostApi {
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
       <Object?>[playerId],
     );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  Future<void> requestAudioFocus(NativeAudioFocusMode mode) async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.mpx_player.PlayerHostApi.requestAudioFocus$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[mode],
-    );
-    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
-
-    _extractReplyValueOrThrow(
-      pigeonVar_replyList,
-      pigeonVar_channelName,
-      isNullValid: true,
-    );
-  }
-
-  Future<void> abandonAudioFocus() async {
-    final pigeonVar_channelName =
-        'dev.flutter.pigeon.mpx_player.PlayerHostApi.abandonAudioFocus$pigeonVar_messageChannelSuffix';
-    final pigeonVar_channel = BasicMessageChannel<Object?>(
-      pigeonVar_channelName,
-      pigeonChannelCodec,
-      binaryMessenger: pigeonVar_binaryMessenger,
-    );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
@@ -1618,8 +1570,6 @@ abstract class PlayerFlutterApi {
 
   void onSnapshot(NativePlayerSnapshot snapshot);
 
-  void onAudioFocusChange(NativeAudioFocusChange change);
-
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to
   /// the app.
@@ -1661,32 +1611,6 @@ abstract class PlayerFlutterApi {
               args[0]! as NativePlayerSnapshot;
           try {
             api.onSnapshot(arg_snapshot);
-            return wrapResponse(empty: true);
-          } on PlatformException catch (e) {
-            return wrapResponse(error: e);
-          } catch (e) {
-            return wrapResponse(
-              error: PlatformException(code: 'error', message: e.toString()),
-            );
-          }
-        });
-      }
-    }
-    {
-      final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onAudioFocusChange$messageChannelSuffix',
-        pigeonChannelCodec,
-        binaryMessenger: binaryMessenger,
-      );
-      if (api == null) {
-        pigeonVar_channel.setMessageHandler(null);
-      } else {
-        pigeonVar_channel.setMessageHandler((Object? message) async {
-          final List<Object?> args = message! as List<Object?>;
-          final NativeAudioFocusChange arg_change =
-              args[0]! as NativeAudioFocusChange;
-          try {
-            api.onAudioFocusChange(arg_change);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

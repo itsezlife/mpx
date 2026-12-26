@@ -210,33 +210,6 @@ enum class NativePlayerPhase(val raw: Int) {
   }
 }
 
-/** How a request takes the platform's sound; see `PlayerAudioFocus`. */
-enum class NativeAudioFocusMode(val raw: Int) {
-  EXCLUSIVE(0),
-  DUCK(1),
-  MIX(2);
-
-  companion object {
-    fun ofRaw(raw: Int): NativeAudioFocusMode? {
-      return values().firstOrNull { it.raw == raw }
-    }
-  }
-}
-
-/** What the platform's audio session says; see `AudioFocusChange`. */
-enum class NativeAudioFocusChange(val raw: Int) {
-  GAINED(0),
-  LOST(1),
-  INTERRUPTED(2),
-  OUTPUT_REMOVED(3);
-
-  companion object {
-    fun ofRaw(raw: Int): NativeAudioFocusChange? {
-      return values().firstOrNull { it.raw == raw }
-    }
-  }
-}
-
 /**
  * What a native player reads: a ranged resource published to the bytes
  * cache's native reader under [cacheKey], read through the function table at
@@ -536,6 +509,11 @@ data class NativePlayerSnapshot (
   val buffered: List<Long>,
   /** The id of the last seek [positionUs] already reflects. */
   val seekId: Long,
+  /**
+   * What the player's sound is known by to the arbiter's native side:
+   * `MpxSoundOutputs` there.
+   */
+  val soundOutput: Long,
   val durationUs: Long? = null,
   val width: Long? = null,
   val height: Long? = null,
@@ -567,14 +545,15 @@ data class NativePlayerSnapshot (
       val firstFrameRendered = pigeonVar_list[6] as Boolean
       val buffered = pigeonVar_list[7] as List<Long>
       val seekId = pigeonVar_list[8] as Long
-      val durationUs = pigeonVar_list[9] as Long?
-      val width = pigeonVar_list[10] as Long?
-      val height = pigeonVar_list[11] as Long?
-      val textureId = pigeonVar_list[12] as Long?
-      val error = pigeonVar_list[13] as String?
-      val failedCodec = pigeonVar_list[14] as String?
-      val standingAtUs = pigeonVar_list[15] as Long?
-      return NativePlayerSnapshot(playerId, phase, positionUs, sampledAtUs, advancing, quarterTurns, firstFrameRendered, buffered, seekId, durationUs, width, height, textureId, error, failedCodec, standingAtUs)
+      val soundOutput = pigeonVar_list[9] as Long
+      val durationUs = pigeonVar_list[10] as Long?
+      val width = pigeonVar_list[11] as Long?
+      val height = pigeonVar_list[12] as Long?
+      val textureId = pigeonVar_list[13] as Long?
+      val error = pigeonVar_list[14] as String?
+      val failedCodec = pigeonVar_list[15] as String?
+      val standingAtUs = pigeonVar_list[16] as Long?
+      return NativePlayerSnapshot(playerId, phase, positionUs, sampledAtUs, advancing, quarterTurns, firstFrameRendered, buffered, seekId, soundOutput, durationUs, width, height, textureId, error, failedCodec, standingAtUs)
     }
   }
   fun toList(): List<Any?> {
@@ -588,6 +567,7 @@ data class NativePlayerSnapshot (
       firstFrameRendered,
       buffered,
       seekId,
+      soundOutput,
       durationUs,
       width,
       height,
@@ -605,7 +585,7 @@ data class NativePlayerSnapshot (
       return true
     }
     val other = other as NativePlayerSnapshot
-    return PlayerMessagesPigeonUtils.deepEquals(this.playerId, other.playerId) && PlayerMessagesPigeonUtils.deepEquals(this.phase, other.phase) && PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.sampledAtUs, other.sampledAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.advancing, other.advancing) && PlayerMessagesPigeonUtils.deepEquals(this.quarterTurns, other.quarterTurns) && PlayerMessagesPigeonUtils.deepEquals(this.firstFrameRendered, other.firstFrameRendered) && PlayerMessagesPigeonUtils.deepEquals(this.buffered, other.buffered) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.durationUs, other.durationUs) && PlayerMessagesPigeonUtils.deepEquals(this.width, other.width) && PlayerMessagesPigeonUtils.deepEquals(this.height, other.height) && PlayerMessagesPigeonUtils.deepEquals(this.textureId, other.textureId) && PlayerMessagesPigeonUtils.deepEquals(this.error, other.error) && PlayerMessagesPigeonUtils.deepEquals(this.failedCodec, other.failedCodec) && PlayerMessagesPigeonUtils.deepEquals(this.standingAtUs, other.standingAtUs)
+    return PlayerMessagesPigeonUtils.deepEquals(this.playerId, other.playerId) && PlayerMessagesPigeonUtils.deepEquals(this.phase, other.phase) && PlayerMessagesPigeonUtils.deepEquals(this.positionUs, other.positionUs) && PlayerMessagesPigeonUtils.deepEquals(this.sampledAtUs, other.sampledAtUs) && PlayerMessagesPigeonUtils.deepEquals(this.advancing, other.advancing) && PlayerMessagesPigeonUtils.deepEquals(this.quarterTurns, other.quarterTurns) && PlayerMessagesPigeonUtils.deepEquals(this.firstFrameRendered, other.firstFrameRendered) && PlayerMessagesPigeonUtils.deepEquals(this.buffered, other.buffered) && PlayerMessagesPigeonUtils.deepEquals(this.seekId, other.seekId) && PlayerMessagesPigeonUtils.deepEquals(this.soundOutput, other.soundOutput) && PlayerMessagesPigeonUtils.deepEquals(this.durationUs, other.durationUs) && PlayerMessagesPigeonUtils.deepEquals(this.width, other.width) && PlayerMessagesPigeonUtils.deepEquals(this.height, other.height) && PlayerMessagesPigeonUtils.deepEquals(this.textureId, other.textureId) && PlayerMessagesPigeonUtils.deepEquals(this.error, other.error) && PlayerMessagesPigeonUtils.deepEquals(this.failedCodec, other.failedCodec) && PlayerMessagesPigeonUtils.deepEquals(this.standingAtUs, other.standingAtUs)
   }
 
   override fun hashCode(): Int {
@@ -619,6 +599,7 @@ data class NativePlayerSnapshot (
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.firstFrameRendered)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.buffered)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.seekId)
+    result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.soundOutput)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.durationUs)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.width)
     result = 31 * result + PlayerMessagesPigeonUtils.deepHash(this.height)
@@ -629,7 +610,7 @@ data class NativePlayerSnapshot (
     return result
   }
   override fun toString(): String {
-    return "NativePlayerSnapshot(playerId=$playerId, phase=$phase, positionUs=$positionUs, sampledAtUs=$sampledAtUs, advancing=$advancing, quarterTurns=$quarterTurns, firstFrameRendered=$firstFrameRendered, buffered=$buffered, seekId=$seekId, durationUs=$durationUs, width=$width, height=$height, textureId=$textureId, error=$error, failedCodec=$failedCodec, standingAtUs=$standingAtUs)"
+    return "NativePlayerSnapshot(playerId=$playerId, phase=$phase, positionUs=$positionUs, sampledAtUs=$sampledAtUs, advancing=$advancing, quarterTurns=$quarterTurns, firstFrameRendered=$firstFrameRendered, buffered=$buffered, seekId=$seekId, soundOutput=$soundOutput, durationUs=$durationUs, width=$width, height=$height, textureId=$textureId, error=$error, failedCodec=$failedCodec, standingAtUs=$standingAtUs)"
   }
 }
 
@@ -1001,66 +982,56 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
         }
       }
       130.toByte() -> {
-        return (readValue(buffer) as Long?)?.let {
-          NativeAudioFocusMode.ofRaw(it.toInt())
-        }
-      }
-      131.toByte() -> {
-        return (readValue(buffer) as Long?)?.let {
-          NativeAudioFocusChange.ofRaw(it.toInt())
-        }
-      }
-      132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativePlayerSource.fromList(it)
         }
       }
-      133.toByte() -> {
+      131.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeStreamPart.fromList(it)
         }
       }
-      134.toByte() -> {
+      132.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeTone.fromList(it)
         }
       }
-      135.toByte() -> {
+      133.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativePlayerSettings.fromList(it)
         }
       }
-      136.toByte() -> {
+      134.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativePlayerSnapshot.fromList(it)
         }
       }
-      137.toByte() -> {
+      135.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeDecoderInfo.fromList(it)
         }
       }
-      138.toByte() -> {
+      136.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeDeviceProbe.fromList(it)
         }
       }
-      139.toByte() -> {
+      137.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeStillRequest.fromList(it)
         }
       }
-      140.toByte() -> {
+      138.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeStill.fromList(it)
         }
       }
-      141.toByte() -> {
+      139.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeFrameRequest.fromList(it)
         }
       }
-      142.toByte() -> {
+      140.toByte() -> {
         return (readValue(buffer) as? List<Any?>)?.let {
           NativeFrame.fromList(it)
         }
@@ -1074,56 +1045,48 @@ private open class PlayerMessagesPigeonCodec : StandardMessageCodec() {
         stream.write(129)
         writeValue(stream, value.raw.toLong())
       }
-      is NativeAudioFocusMode -> {
-        stream.write(130)
-        writeValue(stream, value.raw.toLong())
-      }
-      is NativeAudioFocusChange -> {
-        stream.write(131)
-        writeValue(stream, value.raw.toLong())
-      }
       is NativePlayerSource -> {
-        stream.write(132)
+        stream.write(130)
         writeValue(stream, value.toList())
       }
       is NativeStreamPart -> {
-        stream.write(133)
+        stream.write(131)
         writeValue(stream, value.toList())
       }
       is NativeTone -> {
-        stream.write(134)
+        stream.write(132)
         writeValue(stream, value.toList())
       }
       is NativePlayerSettings -> {
-        stream.write(135)
+        stream.write(133)
         writeValue(stream, value.toList())
       }
       is NativePlayerSnapshot -> {
-        stream.write(136)
+        stream.write(134)
         writeValue(stream, value.toList())
       }
       is NativeDecoderInfo -> {
-        stream.write(137)
+        stream.write(135)
         writeValue(stream, value.toList())
       }
       is NativeDeviceProbe -> {
-        stream.write(138)
+        stream.write(136)
         writeValue(stream, value.toList())
       }
       is NativeStillRequest -> {
-        stream.write(139)
+        stream.write(137)
         writeValue(stream, value.toList())
       }
       is NativeStill -> {
-        stream.write(140)
+        stream.write(138)
         writeValue(stream, value.toList())
       }
       is NativeFrameRequest -> {
-        stream.write(141)
+        stream.write(139)
         writeValue(stream, value.toList())
       }
       is NativeFrame -> {
-        stream.write(142)
+        stream.write(140)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1154,8 +1117,6 @@ interface PlayerHostApi {
    */
   fun setTone(playerId: Long, tone: NativeTone?)
   fun dispose(playerId: Long)
-  fun requestAudioFocus(mode: NativeAudioFocusMode)
-  fun abandonAudioFocus()
   fun probe(): NativeDeviceProbe
   fun isPictureInPictureSupported(): Boolean
   /**
@@ -1353,40 +1314,6 @@ interface PlayerHostApi {
             val playerIdArg = args[0] as Long
             val wrapped: List<Any?> = try {
               api.dispose(playerIdArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              PlayerMessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.requestAudioFocus$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val modeArg = args[0] as NativeAudioFocusMode
-            val wrapped: List<Any?> = try {
-              api.requestAudioFocus(modeArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              PlayerMessagesPigeonUtils.wrapError(exception)
-            }
-            reply.reply(wrapped)
-          }
-        } else {
-          channel.setMessageHandler(null)
-        }
-      }
-      run {
-        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.mpx_player.PlayerHostApi.abandonAudioFocus$separatedMessageChannelSuffix", codec)
-        if (api != null) {
-          channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              api.abandonAudioFocus()
               listOf(null)
             } catch (exception: Throwable) {
               PlayerMessagesPigeonUtils.wrapError(exception)
@@ -1670,23 +1597,6 @@ class PlayerFlutterApi(private val binaryMessenger: BinaryMessenger, private val
     val channelName = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onSnapshot$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(snapshotArg)) {
-      if (it is List<*>) {
-        if (it.size > 1) {
-          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
-        } else {
-          callback(Result.success(Unit))
-        }
-      } else {
-        callback(Result.failure(PlayerMessagesPigeonUtils.createConnectionError(channelName)))
-      } 
-    }
-  }
-  fun onAudioFocusChange(changeArg: NativeAudioFocusChange, callback: (Result<Unit>) -> Unit)
-{
-    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
-    val channelName = "dev.flutter.pigeon.mpx_player.PlayerFlutterApi.onAudioFocusChange$separatedMessageChannelSuffix"
-    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
-    channel.send(listOf(changeArg)) {
       if (it is List<*>) {
         if (it.size > 1) {
           callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))

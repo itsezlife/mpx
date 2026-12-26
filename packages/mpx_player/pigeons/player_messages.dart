@@ -139,6 +139,7 @@ class NativePlayerSnapshot {
     required this.firstFrameRendered,
     required this.buffered,
     required this.seekId,
+    required this.soundOutput,
     this.durationUs,
     this.width,
     this.height,
@@ -170,6 +171,10 @@ class NativePlayerSnapshot {
 
   /// The id of the last seek [positionUs] already reflects.
   int seekId;
+
+  /// What the player's sound is known by to the arbiter's native side:
+  /// `MpxSoundOutputs` there.
+  int soundOutput;
   int? durationUs;
   int? width;
   int? height;
@@ -190,12 +195,6 @@ class NativePlayerSnapshot {
   /// and is never sent before the texture has the frame it names.
   int? standingAtUs;
 }
-
-/// How a request takes the platform's sound; see `PlayerAudioFocus`.
-enum NativeAudioFocusMode { exclusive, duck, mix }
-
-/// What the platform's audio session says; see `AudioFocusChange`.
-enum NativeAudioFocusChange { gained, lost, interrupted, outputRemoved }
 
 /// One video decoder the device has.
 class NativeDecoderInfo {
@@ -268,9 +267,6 @@ abstract class PlayerHostApi {
   /// made without `effects` ignores it. While paused the frame shown may stay.
   void setTone(int playerId, NativeTone? tone);
   void dispose(int playerId);
-
-  void requestAudioFocus(NativeAudioFocusMode mode);
-  void abandonAudioFocus();
 
   NativeDeviceProbe probe();
 
@@ -391,7 +387,6 @@ abstract class PlayerFrameHostApi {
 @FlutterApi()
 abstract class PlayerFlutterApi {
   void onSnapshot(NativePlayerSnapshot snapshot);
-  void onAudioFocusChange(NativeAudioFocusChange change);
 
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to

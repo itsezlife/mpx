@@ -12,6 +12,7 @@ import androidx.media3.common.util.Size
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -39,6 +40,8 @@ import java.nio.ByteBuffer
  * for an SDR transfer; one that cannot ignores the key, and below API 31 HDR
  * shows SDR-clipped.
  *
+ * The sound goes through [sound], which any thread can pause.
+ *
  * With a [chain] the video renderer is one for a player that has it.
  */
 @UnstableApi
@@ -46,6 +49,19 @@ internal class MpxRenderersFactory(
     context: Context,
     private val chain: EffectChain? = null,
 ) : DefaultRenderersFactory(context) {
+    /** The audio output of the player built from this; null before. */
+    var sound: SilencedAudioSink? = null
+        private set
+
+    override fun buildAudioSink(
+        context: Context,
+        enableFloatOutput: Boolean,
+        enableAudioOutputPlaybackParams: Boolean,
+    ): AudioSink? =
+        super.buildAudioSink(context, enableFloatOutput, enableAudioOutputPlaybackParams)
+            ?.let(::SilencedAudioSink)
+            .also { sound = it }
+
     override fun buildVideoRenderers(
         context: Context,
         extensionRendererMode: Int,

@@ -22,11 +22,11 @@ import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_VIDEO_BUFFER_SIZE as DEFAULT_VIDEO_BUFFER_BYTES
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import dev.mpx.core.MpxSoundOutputs
 import dev.mpx.core.VideoTone
 import io.flutter.view.TextureRegistry
 
@@ -50,7 +50,7 @@ internal class MpxVideoPlayer(
     settings: NativePlayerSettings,
     private val producer: TextureRegistry.SurfaceProducer,
     private val chain: EffectChain?,
-    renderers: RenderersFactory,
+    renderers: MpxRenderersFactory,
     parts: StreamParts,
     private val report: (NativePlayerSnapshot) -> Unit,
     private val failedCodecOf: (PlaybackException, String?) -> String?,
@@ -58,6 +58,8 @@ internal class MpxVideoPlayer(
     private val readers = OpenReaders(source.readerApi)
     private val handler = Handler(Looper.getMainLooper())
     private val exo: ExoPlayer
+    private val sound: SilencedAudioSink?
+    private val soundOutput: Long
     private var prepared = false
     // Written on the main thread, read by the load control on the playback
     // thread.
@@ -138,15 +140,9 @@ internal class MpxVideoPlayer(
             MpxPlayerTrace.section("exo-build", id) {
                 ExoPlayer.Builder(context, renderers)
                     .setLooper(Looper.getMainLooper())
-                    // The Dart player pool owns audio focus and the noisy-output
-                    // rule (one sound owner app-wide), so ExoPlayer handles neither.
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(C.USAGE_MEDIA)
-                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                            .build(),
-                        /* handleAudioFocus= */ false,
-                    )
+                    // The app's sound arbiter owns the focus and the noisy-output
+                    // rule, so ExoPlayer handles neither.
+                    .setAudioAttributes(attributes(talks = false), /* handleAudioFocus= */ false)
                     .setHandleAudioBecomingNoisy(false)
                     .setLoadControl(
                         PreparedLoadControl(
@@ -158,6 +154,20 @@ internal class MpxVideoPlayer(
                     )
                     .build()
             }
+        sound = renderers.sound?.also { sound ->
+            val playback = Handler(exo.playbackLooper)
+            sound.onPlayback = { playback.post(it) }
+        }
+        soundOutput =
+            MpxSoundOutputs.add(
+                pause = ::pauseAhead,
+                attributes = { told ->
+                    val talks = told.usage == "voiceCommunication"
+                    handler.post {
+                        if (!disposed) exo.setAudioAttributes(attributes(talks), /* handleAudioFocus= */ false)
+                    }
+                },
+            )
         exo.addListener(this)
         exo.addAnalyticsListener(decoders)
         exo.repeatMode = if (looping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
@@ -196,6 +206,23 @@ internal class MpxVideoPlayer(
             exo.prepare()
         }
         send()
+    }
+
+    // The usage decides where Android lets it be heard.
+    private fun attributes(talks: Boolean) =
+        AudioAttributes.Builder()
+            .setUsage(if (talks) C.USAGE_VOICE_COMMUNICATION else C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+
+    // A system event the arbiter armed: the sound stops now, on whatever thread
+    // this is, and the player follows once the main thread is free. Dart is
+    // told that the playhead stands, not that its host paused.
+    private fun pauseAhead() {
+        sound?.silence()
+        handler.post {
+            if (!disposed) exo.playWhenReady = false
+        }
     }
 
     // When playback starts: Media3's defaults wait for a second of media
@@ -304,6 +331,7 @@ internal class MpxVideoPlayer(
         } else {
             dropFramesAhead()
         }
+        sound?.unsilence()
         exo.playWhenReady = true
         send()
     }
@@ -343,6 +371,7 @@ internal class MpxVideoPlayer(
     fun pause() {
         if (disposed) return
         Log.d(TAG, "player $id pause")
+        sound?.unsilence()
         exo.playWhenReady = false
         settleSoon()
         send()
@@ -445,6 +474,7 @@ internal class MpxVideoPlayer(
         if (disposed) return
         Log.d(TAG, "player $id release")
         disposed = true
+        MpxSoundOutputs.remove(soundOutput)
         handler.removeCallbacksAndMessages(null)
         // Wake the loader before release waits for it.
         readers.cancelAll()
@@ -555,6 +585,7 @@ internal class MpxVideoPlayer(
                 if (failed || !prepared) emptyList()
                 else listOf(positionUs, maxOf(positionUs, exo.bufferedPosition * 1000)),
             seekId = seekId,
+            soundOutput = soundOutput,
             durationUs = if (duration == C.TIME_UNSET || failed) null else duration * 1000,
             width = if (failed) null else width,
             height = if (failed) null else height,

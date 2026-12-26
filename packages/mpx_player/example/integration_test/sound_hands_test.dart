@@ -1,15 +1,13 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http_bytes_cache/http_bytes_cache.dart';
-import 'package:http_bytes_cache/native_reader.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_core/testing.dart';
-import 'package:mpx_player/native.dart';
+import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_player_example/local_media.dart';
 
 /// The arbiter's hands on iOS, macOS and Android, on the real channel, the
 /// app's real audio session and the real audio focus. On iOS and macOS events
@@ -28,10 +26,12 @@ void main() {
     SoundSystemEvent event, {
     bool began = true,
     bool resumes = true,
+    int stall = 0,
   }) => probe.invokeMethod('post', {
     'event': event.name,
     'began': began,
     'resumes': resumes,
+    'stall': stall,
   });
 
   Future<Map<String, Object?>> session() async =>
@@ -39,6 +39,13 @@ void main() {
 
   Future<String> category() async => '${(await session())['category']}'
       .replaceFirst('AVAudioSessionCategory', '');
+
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 200 && !done(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(done(), isTrue);
+  }
 
   Future<void> sleep(int milliseconds) =>
       Future.delayed(Duration(milliseconds: milliseconds));
@@ -285,41 +292,103 @@ void main() {
       expect((await session())['captureSetsIt'], isTrue);
     });
 
-    test('the pool takes turns with the hand', () async {
-      final directory = Directory.systemTemp.createTempSync('sound_hands');
-      final store = await BytesCache.open(directory: directory.path);
-      final backend = NativePlayerBackend(
-        readers: NativeRangedReaders(
-          RangedBytes(store: store, client: HttpBytesClient()),
-        ),
-        sourcesOf: (_) => const [],
-      );
+    test('a video of the pool has the session, and gives it back', () async {
+      await arbiter.dispose();
+      final media = await LocalMedia.start();
+      final sound = VideoSound.arbiter();
+      final pool = PlayerPool(backend: media.backend, arbiter: sound);
       addTearDown(() async {
-        await store.close();
-        directory.deleteSync(recursive: true);
+        pool.dispose();
+        await sound.dispose();
+        await media.close();
       });
-      final focus = backend.audioFocus;
-      // Nothing holds: as ever, then the arbiter's rest.
-      focus.request();
       await sleep(300);
+      expect(await category(), 'Ambient');
+      // Loud enough to be heard by the arbiter alone.
+      final lease = pool.lease(LocalMedia.clip)
+        ..setVolume(0.001)
+        ..play();
+      await until(() => lease.position > const Duration(milliseconds: 300));
       expect(await category(), 'Playback');
       expect((await session())['mode'], 'AVAudioSessionModeMoviePlayback');
-      focus.abandon();
-      await sleep(300);
-      expect(await category(), 'Ambient');
 
-      final recording = await file(SoundKind.voiceRecording);
-      expect(recording.verdict, const SoundVerdict.goOn());
-      focus.request();
-      await sleep(300);
-      expect(await category(), 'PlayAndRecord');
-      recording.dispose();
-      await sleep(300);
-      // The pool still sounds, so the rest waits for it.
-      expect(await category(), 'PlayAndRecord');
-      focus.abandon();
-      await sleep(300);
+      await post(SoundSystemEvent.interruption);
+      await until(() => !lease.state.value.playing);
+      expect(pool.soundOwner, LocalMedia.clip);
+      await post(SoundSystemEvent.interruption, began: false);
+      await until(() => lease.state.value.playing);
+      final at = lease.position;
+      await until(() => lease.position > at);
+
+      lease.pause();
+      expect(pool.soundOwner, isNull);
+      await sleep(1500);
       expect(await category(), 'Ambient');
+    });
+  });
+
+  group('a player armed ahead', skip: !isApple && !isAndroid, () {
+    final event = isAndroid
+        ? SoundSystemEvent.lostBriefly
+        : SoundSystemEvent.outputGone;
+
+    test('stops while the main thread stands still, and is not paused by its '
+        'user', () async {
+      final media = await LocalMedia.start();
+      final hands = VideoSound.hands() as SoundReflexHands;
+      final engine = media.backend.create(LocalMedia.clip)
+        ..setVolume(0.001)
+        ..prepare();
+      addTearDown(() async {
+        engine.dispose();
+        await hands.dispose();
+        await media.close();
+      });
+      await hands.apply(
+        const SoundDecision.hold(
+          kinds: [SoundKind.videoSound],
+          stance: SoundStance.take,
+        ),
+      );
+      // How far it plays from an event that comes with a main thread blocked for
+      // 800 ms, until the host's word can reach it.
+      Future<int> playsOn() async {
+        engine.seekTo(Duration.zero);
+        engine.play();
+        await until(() => engine.position > const Duration(milliseconds: 300));
+        final from = engine.position;
+        await post(event, stall: 800);
+        await sleep(100);
+        return (engine.position - from).inMilliseconds;
+      }
+
+      final unarmed = await playsOn();
+      await post(event, began: false);
+      await hands.arm({
+        event: {engine.soundOutput!},
+      });
+      final paused = hands.signals
+          .where((signal) => signal is SoundSignal$Began)
+          .first;
+      final armed = await playsOn();
+      debugPrint(
+        'SOUND a video plays on: armed $armed ms, unarmed $unarmed ms',
+      );
+      expect(unarmed, greaterThan(700));
+      expect(armed, lessThan(400));
+      expect(
+        await paused,
+        SoundSignal.began(event, paused: {engine.soundOutput!}),
+      );
+      await sleep(300);
+      final stoodAt = engine.position;
+      await sleep(300);
+      expect(engine.position, stoodAt);
+      expect(engine.state.value.playing, isTrue);
+
+      // The word that it goes on.
+      engine.play();
+      await until(() => engine.position > stoodAt);
     });
   });
 }

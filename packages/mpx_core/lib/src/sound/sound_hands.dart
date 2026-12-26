@@ -41,7 +41,8 @@ abstract interface class SoundHands {
 /// [SoundHands] that can be told ahead what to do when an event comes, for
 /// the moment the UI isolate is too busy to decide in time.
 ///
-/// Off until [arm] is called, and no arbiter calls it yet. What is armed says
+/// Off until [arm] is called. The arbiter calls it from its table for the
+/// claims that have an output's id (`SoundHandle.outputId`). What is armed says
 /// only what pauses at once; the event is reported as ever, and the verdict
 /// that follows stands.
 abstract interface class SoundReflexHands implements SoundHands {

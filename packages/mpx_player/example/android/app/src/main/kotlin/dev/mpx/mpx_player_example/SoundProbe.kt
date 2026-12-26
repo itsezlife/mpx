@@ -122,6 +122,12 @@ internal class SoundProbe(private val activity: Activity, messenger: BinaryMesse
             "platform" -> answer(result) { platform() }
             "background" -> background(result)
             "post" -> answer(result) {
+                // Into a main thread that is blocked for so many milliseconds.
+                val stall = call.argument<Int>("stall") ?: 0
+                if (stall > 0) {
+                    main.post { Thread.sleep(stall.toLong()) }
+                    Thread.sleep(50)
+                }
                 post(call.argument<String>("event")!!, call.argument<Boolean>("began") != false)
                 null
             }

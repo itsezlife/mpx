@@ -107,12 +107,17 @@ final class SoundProbe {
         DispatchQueue.main.async { result(latency) }
       }
     case "post":
-      // As the system does it, to the hand that works in this app.
-      DispatchQueue.global(qos: .userInitiated).async { [self] in
+      // As the system does it, to the hand that works in this app; with `stall`
+      // into a main thread that is blocked for so many milliseconds.
+      let stall = arguments["stall"] as? Int ?? 0
+      DispatchQueue.global(qos: .userInitiated).asyncAfter(
+        deadline: .now() + (stall > 0 ? 0.05 : 0)
+      ) { [self] in
         postToHand(arguments)
         // Behind what the hand has just sent to Dart.
         DispatchQueue.main.async { result(nil) }
       }
+      if stall > 0 { usleep(UInt32(stall) * 1000) }
     case "output":
       outputPausedAt = 0
       if output == 0 {

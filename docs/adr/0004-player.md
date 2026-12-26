@@ -352,6 +352,23 @@ its own path); decoding every voice to a file the system plays.
 
 The pool stays the owner of players: budget, leases, textures.
 
+### Built as: the pool under the arbiter
+
+Built 2026-12-26 (`mpx_player`), before the audio-only parts of this amendment.
+
+| Point | Built |
+| --- | --- |
+| Claim | An audible player (as above) files `videoSound` and gives it up on a pause, a mute, its end or its release. `PlayerPool.soundOwner` is the last player that has one, also while it waits or is paused for a while |
+| Waiting | The lease says "playing" at once; the engine starts with the verdict. One that already played muted plays on in silence until then |
+| Verdicts | A pause that comes back keeps the claim; any other pause, and a stop, gives it up. A duck lowers the engine, not the volume the host set, at once and not over a time. A refusal pauses and is told to `PlayerPool.onSoundRefused` |
+| Which arbiter | `PlayerPool(arbiter:)`. Without one, `PlayerBackend.arbiter`: `VideoSound.arbiter`, the video-only preset over the platform's hands |
+| Mode on iOS | `moviePlayback` while only videos sound, as before (`VideoSound.appleSetupOf`) |
+| Stance | `PlayerAudioFocus` is gone: how a video takes the sound from other apps is the policy's stance |
+| A native pause | ADR 0015, "A reaction armed ahead" |
+
+The pool's sound tests from before run unchanged in what they expect, over the
+real arbiter with the video-only preset of Android and of iOS.
+
 ### Open
 
 - `PlayerPool.onSoundOwnerLeftScreen` once leaving the screen is a slot

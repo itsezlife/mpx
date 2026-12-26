@@ -32,7 +32,6 @@ void main() {
       ('tells of another app that plays', 'another app'),
       ('pauses what is armed at once, whatever is busy', 'armed'),
       ('closed, it gives the sound back and is silent', 'closed'),
-      ('takes turns with one that still sets the session itself', 'guests'),
       ('knows a device that went away from one that was changed', 'devices'),
       ('speaks to one opener at a time, on the main thread', 'channel'),
     ]) {

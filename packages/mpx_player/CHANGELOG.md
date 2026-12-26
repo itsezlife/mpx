@@ -4,8 +4,15 @@
 
 - `PlayerRecordPreviewEngine` plays the take of a record session's preview, with
   a player of its own beside the pool.
-- On iOS, in an app with a sound arbiter, the pool sets the audio session only
-  while no claim holds the sound, and off the main thread.
+- **Breaking**: the pool's players sound as a `SoundArbiter` says, given with
+  `PlayerPool(arbiter:)`. A pool without one behaves as before: it takes
+  `PlayerBackend.arbiter`, made for an app that plays only video
+  (`VideoSound`). `PlayerPool.onSoundRefused` tells of a player that may not
+  sound. `AudioFocus`, `PlayerBackend.audioFocus`, `FakeAudioFocus` and
+  `AudioFocusContract` are gone, and so is `PlayerAudioFocus`: change the stance
+  in the arbiter's policy instead.
+- A call or a pulled headset pauses a video at once, also while the app's main
+  thread is busy. Not tried on an Android phone yet.
 - `PlayerEngine.seekTo` says what quick seeks do, and the contract holds it.
 - Android: seeks of a paused player wait for each other's frame, and only the
   last one asked for meanwhile is made. In a quick row of them no frame reached
@@ -94,10 +101,8 @@
 - Android: a player keeps at most a quarter of the Java heap buffered
   (Media3's video default, about 131 MB, outgrew a 256 MB heap on a long
   high-bitrate recording and ended in an OutOfMemoryError).
-- `PlayerAudioFocus` (`exclusive`, `duck`, `mix`) on `NativePlayerBackend`:
-  how an audible video takes the sound from other apps. By default Android
-  plays over the music that plays (`mix`) and Apple platforms take the
-  sound (`exclusive`).
+- By default a video on Android plays over the music of another app, and takes
+  the sound on Apple platforms.
 - `PlayerSource.local` (`PlayerSourceKind.local`): a file on the device (a
   `file:` URL, an Android `content:` URI) the platform player opens in place,
   past the bytes cache. `PlayerSourcesOf` may answer with a future, for a
@@ -105,8 +110,7 @@
 - `PlayerPool`, `PlayerLease`, `PlayerState`, `PlayerBudget`, `PlayerView`
   over the `PlayerBackend` / `PlayerEngine` seam (`FakePlayerBackend`,
   `PlayerEngineContract` in `testing.dart`). One sound owner:
-  `PlayerPool.soundOwner`, `onSoundOwnerLeftScreen` and the `AudioFocus`
-  seam (`FakeAudioFocus`, `AudioFocusContract`).
+  `PlayerPool.soundOwner` and `onSoundOwnerLeftScreen`.
 - Picture in picture: `PlayerBackend.pictureInPicture` (`PictureInPicture`,
   `NoPictureInPicture`), `PlayerPool.startPictureInPicture`,
   `stopPictureInPicture` and `pictureInPicture`; the window counts as a view

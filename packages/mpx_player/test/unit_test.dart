@@ -6,8 +6,9 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'audio/audio_focus_contract_test.dart' as audio_focus_contract_test;
 import 'audio/audio_owner_test.dart' as audio_owner_test;
+import 'audio/no_platform_sound_test.dart' as no_platform_sound_test;
+import 'audio/video_sound_test.dart' as video_sound_test;
 import 'backend/fake_player_engine_contract_test.dart'
     as fake_player_engine_contract_test;
 import 'budget/player_device_test.dart' as player_device_test;
@@ -25,13 +26,15 @@ import 'pool/effect_chain_test.dart' as effect_chain_test;
 import 'pool/handoff_test.dart' as handoff_test;
 import 'pool/picture_in_picture_test.dart' as picture_in_picture_test;
 import 'pool/player_pool_test.dart' as player_pool_test;
+import 'pool/pool_sound_test.dart' as pool_sound_test;
 import 'record/player_record_preview_engine_test.dart'
     as player_record_preview_engine_test;
 import 'widget/player_view_test.dart' as player_view_test;
 
 void main() {
-  group('audio_focus_contract_test', audio_focus_contract_test.main);
   group('audio_owner_test', audio_owner_test.main);
+  group('no_platform_sound_test', no_platform_sound_test.main);
+  group('video_sound_test', video_sound_test.main);
   group(
     'fake_player_engine_contract_test',
     fake_player_engine_contract_test.main,
@@ -51,6 +54,7 @@ void main() {
   group('handoff_test', handoff_test.main);
   group('picture_in_picture_test', picture_in_picture_test.main);
   group('player_pool_test', player_pool_test.main);
+  group('pool_sound_test', pool_sound_test.main);
   group(
     'player_record_preview_engine_test',
     player_record_preview_engine_test.main,
