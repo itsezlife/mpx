@@ -17,7 +17,10 @@ enum RecordOp implements DiagnosticOp {
   /// A piece of work in the store or on the files failed (error; `text` for a
   /// text on its way to its field). A take that was to be kept may be lost with
   /// it.
-  notKept;
+  notKept,
+
+  /// The platform would not close a microphone that is over (warning).
+  microphoneNotFreed;
 
   @override
   String get category => 'record';

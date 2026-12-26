@@ -440,6 +440,23 @@ void main() {
       expect(rig.host.sink.sent, [(_Rig.owner, 'one two three')]);
     });
 
+    row('S-116 (R-68)', 'one the host fails to take is reported', () async {
+      final events = RecordingDiagnostics.install();
+      rig.host.sink.sendError = StateError('no field');
+      await rig.dictate();
+      rig.session.sendText();
+      await pumpEventQueue();
+      expect(rig.phase, isA<RecordPhase$DictationPaused>());
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: RecordOp.notSent,
+          fields: {'text': true},
+          error: isStateError,
+        ),
+      ]);
+    });
+
     test('S-119 (R-68): last words that do not come', () async {
       final rig = _Rig(
         android,
