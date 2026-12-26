@@ -17,6 +17,7 @@ import 'package:mpx_player/src/pcm/pcm_player.dart';
 import 'package:mpx_player/src/pcm/pcm_source_bytes.dart';
 import 'package:mpx_player/src/pcm/pcm_source_stream.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
+import 'package:mpx_player/src/player/player_op.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/source/player_source.dart';
 
@@ -62,6 +63,10 @@ final class PcmPlayerBackend implements PlayerBackend {
   /// `PlainSoundFiles` there, reads the WAV, MP3 and FLAC files; without it they
   /// are not for this backend.
   ///
+  /// [table] is the host's own `PlayerBackends.table`, by which it picks the
+  /// source to play when a content has several; without it, whatever [files] and
+  /// [plainFiles] read.
+  ///
   /// [watchSource] is told of the bytes as they land, as a
   /// `NativePlayerBackend`'s is; [output] is for a test, or a host that wants
   /// another start limit.
@@ -73,6 +78,7 @@ final class PcmPlayerBackend implements PlayerBackend {
     NativeRangedReaders? readers,
     NativeSoundFiles? plainFiles,
     SoundDeviceLayer? layer,
+    PlayerEngineTable table = PlayerEngineTable.$Desktop,
     PlayerSourceWatch? watchSource,
     PcmOutput output = const PcmOutput(),
   }) : this.over(
@@ -90,6 +96,7 @@ final class PcmPlayerBackend implements PlayerBackend {
          arbiter: arbiter,
          plainFiles: plainFiles,
          layer: layer,
+         table: table,
          host: PlayerHostApi(),
          output: output,
        );
@@ -106,8 +113,10 @@ final class PcmPlayerBackend implements PlayerBackend {
     PcmStreamOpener? stream,
     NativeSoundFiles? plainFiles,
     SoundDeviceLayer? layer,
+    PlayerEngineTable table = PlayerEngineTable.$Desktop,
     PcmOutput output = const PcmOutput(),
   }) : _files = files,
+       _table = table,
        _plainFiles = plainFiles,
        _layer = layer,
        _read = read,
@@ -122,6 +131,7 @@ final class PcmPlayerBackend implements PlayerBackend {
   final NativeSoundFiles _files;
   final NativeSoundFiles? _plainFiles;
   final SoundDeviceLayer? _layer;
+  final PlayerEngineTable _table;
   final PcmSourceReader _read;
   final PcmStreamOpener? _stream;
   final PlayerSourcesOf _sourcesOf;
@@ -161,12 +171,14 @@ final class PcmPlayerBackend implements PlayerBackend {
   @override
   final PictureInPicture pictureInPicture = NoPictureInPicture();
 
-  // What reads a file of [mimeType], null for nothing.
+  // What reads a file of [mimeType], null for nothing. Whether one is to be
+  // read here is the table's to say, for any kind.
   NativeSoundFiles? _filesOf(String mimeType) {
-    bool plays(PlayerEngineTable table) =>
-        table.engineFor(SoundKind.music, mimeType) == PlayerEngineKind.pcm;
-    if (plays(PlayerEngineTable.$Apple)) return _files;
-    return plays(PlayerEngineTable.$Desktop) ? _plainFiles : null;
+    final isHere = SoundKind.values.any(
+      (kind) => _table.engineFor(kind, mimeType) == PlayerEngineKind.pcm,
+    );
+    if (!isHere) return null;
+    return PlayerEngineTable.$isPlain(mimeType) ? _plainFiles : _files;
   }
 
   // The outputs opened before it died without a word.
@@ -283,9 +295,17 @@ final class _PcmPlayerEngine implements PlayerEngine {
       };
       if (_isDisposed) return await _release(outlet, stream);
       _ready(outlet, stream);
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
       if (_outlet == null) unawaited(stream?.close());
-      if (!_isDisposed) _fail('Opening $key failed: $error');
+      if (_isDisposed) return;
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.error,
+        PlayerOp.fileNotOpened,
+        mediaKey: key,
+        error: error,
+        stackTrace: stackTrace,
+      );
+      _fail('Opening $key failed: $error');
     }
   }
 

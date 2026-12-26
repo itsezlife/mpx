@@ -65,13 +65,17 @@ void main() {
         final id => throw StateError('no bytes of $id'),
       });
 
-  PcmPlayerBackend open(PcmOutput output) {
+  PcmPlayerBackend open(
+    PcmOutput output, {
+    PlayerEngineTable table = PlayerEngineTable.$Desktop,
+  }) {
     final backend = PcmPlayerBackend.over(
       files: _Files(),
       read: read,
       sourcesOf: (key) => sources[key] ?? const [],
       arbiter: arbiter,
       host: host,
+      table: table,
       output: output,
     );
     addTearDown(backend.dispose);
@@ -296,6 +300,43 @@ void main() {
     ];
     final engine = await ready(voice);
     expect(engine.state.value.duration, const Duration(seconds: 12));
+  });
+
+  test('of several sources it takes what the table of its host sends '
+      'here', () async {
+    sources[voice] = [
+      source('garbage', mimeType: 'audio/ogg'),
+      source('voice', mimeType: 'audio/x-speech'),
+    ];
+    backend = open(
+      const PcmOutput.silent(),
+      table: const PlayerEngineTable([
+        PlayerEngineRule(
+          PlayerEngineKind.pcm,
+          kinds: {SoundKind.voiceMessage},
+          mimeTypes: {'audio/x-speech'},
+        ),
+        PlayerEngineRule(PlayerEngineKind.system),
+      ]),
+    );
+    final engine = await ready(voice);
+    expect(engine.state.value.duration, const Duration(seconds: 12));
+  });
+
+  test('a file that does not open is reported with what went wrong', () async {
+    final events = RecordingDiagnostics.install();
+    final engine = backend.create(garbage, use: PlayerEngineUse.sound)
+      ..prepare();
+    addTearDown(engine.dispose);
+    await until(engine, (state) => state.phase == PlayerPhase.failed);
+    expect(events.events, [
+      isMpxEvent(
+        level: MpxEventLevel.error,
+        op: PlayerOp.fileNotOpened,
+        error: isA<OggOpusFailed>(),
+      ),
+    ]);
+    expect(events.events.single.stackTrace, isNotNull);
   });
 
   test('gives no frames', () async {

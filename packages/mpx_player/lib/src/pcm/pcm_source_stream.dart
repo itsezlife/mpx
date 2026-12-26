@@ -80,6 +80,9 @@ final class PcmSourceStream {
   Future<NativeSoundFile> openFile(NativeSoundStreams files) async {
     while (true) {
       if (_isClosed) throw StateError('$_key is closed');
+      if (_failure case (final error, final stackTrace)?) {
+        Error.throwWithStackTrace(error, stackTrace);
+      }
       final file = files.openStreamed(_bytes);
       if (file != null) {
         _isOpened = true;
@@ -101,6 +104,7 @@ final class PcmSourceStream {
     _onChanged = onChanged;
     _onFailed = onFailed;
     // What came since the file was opened was told to nobody.
+    if (_failure case (final error, _)?) return _end(error);
     player.landed();
   }
 
@@ -165,8 +169,12 @@ final class PcmSourceStream {
     _end(error);
   }
 
+  // Why it goes no further, kept for whoever comes to ask only then.
+  (Object, StackTrace)? _failure;
+
   // Ends the opening, or tells the player's owner, once.
   void _end(Object error) {
+    _failure ??= (error, StackTrace.current);
     if (_landing case final landing? when !landing.isCompleted) {
       landing.completeError(error);
     }

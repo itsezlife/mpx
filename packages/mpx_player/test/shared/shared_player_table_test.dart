@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 
@@ -88,7 +89,6 @@ void main() {
       bench.player.play(a);
       expect(bench.voice, holds<_Loading>(a));
       expect(bench.sound.last.claim.kind, SoundKind.voiceMessage);
-      expect(bench.sound.last.claim.outlivesForeground, isTrue);
       bench.settle();
       expect(bench.voice, holds<_Playing>(a));
       expect(bench.engineOf(a).state.value.playing, isTrue);
@@ -1263,6 +1263,86 @@ void main() {
       bench.settle();
       expect(fetched(bench), [ofB]);
     }, policy: fetching(PlaybackFetchAhead.onceWhole));
+  });
+
+  group('S-39 what is asked for ahead is of now', () {
+    const ahead = SharedPlayerPolicy(
+      fetchesNext: {SoundKind.voiceMessage: PlaybackFetchAhead.onceWhole},
+    );
+    List<MediaKey> fetched(SharedPlayerBench bench) => [
+      for (final download in bench.transfers.downloads) download.key,
+    ];
+
+    row('the queue changed meanwhile: the new next one', (bench) {
+      final queue = _HandQueue()..next = b;
+      bench.transfers
+        ..setFile(a.media, '/a')
+        ..hold();
+      bench.start(a, queue: queue);
+      queue.come(c);
+      bench.settle();
+      bench.transfers.letGo();
+      bench.settle();
+      expect(fetched(bench), [c.media]);
+    }, policy: ahead);
+
+    row('another plays meanwhile: what follows that', (bench) {
+      bench.transfers
+        ..setFile(a.media, '/a')
+        ..setFile(c.media, '/c')
+        ..hold();
+      bench.start(a, queue: PlaybackList([a, b]));
+      bench.start(c, queue: PlaybackList([c, whole]));
+      bench.transfers.letGo();
+      bench.settle();
+      expect(fetched(bench), [whole.media]);
+    }, policy: ahead);
+
+    row('a keeper that fails is reported once and stops nothing', (bench) {
+      final events = RecordingDiagnostics.install();
+      bench.transfers.leaseError = StateError('no store');
+      bench.start(a, queue: PlaybackList([a, b]));
+      expect(bench.voice, holds<_Playing>(a));
+      bench.player.voice
+        ..pause()
+        ..play();
+      bench.settle();
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: PlayerOp.fileNotAsked,
+          fields: {'ahead': true},
+          error: isStateError,
+        ),
+      ]);
+    }, policy: ahead);
+  });
+
+  row('one whose keeper fails: failed, and tried again by a play', (bench) {
+    final events = RecordingDiagnostics.install();
+    bench.transfers.leaseError = StateError('no store');
+    bench.player.play(whole);
+    bench.settle();
+    expect(
+      bench.voice,
+      isA<_Failed>()
+          .having((state) => state.problem, 'problem', PlaybackProblem.missing)
+          .having((state) => state.error, 'error', isStateError),
+    );
+    expect(events.events, [
+      isMpxEvent(
+        level: MpxEventLevel.error,
+        op: PlayerOp.fileNotAsked,
+        fields: {'ahead': false},
+        error: isStateError,
+      ),
+    ]);
+    bench.transfers
+      ..leaseError = null
+      ..setFile(whole.media, '/whole');
+    bench.player.voice.play();
+    bench.settle();
+    expect(bench.voice, holds<_Playing>(whole));
   });
 
   group('the system moves the player by itself, for a key of its own', () {

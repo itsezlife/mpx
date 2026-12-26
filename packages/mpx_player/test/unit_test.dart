@@ -39,6 +39,7 @@ import 'now_playing/now_playing_publisher_test.dart'
     as now_playing_publisher_test;
 import 'now_playing/now_playing_surface_contract_test.dart'
     as now_playing_surface_contract_test;
+import 'now_playing/settling_test.dart' as settling_test;
 import 'now_playing/web_now_playing_surface_test.dart'
     as web_now_playing_surface_test;
 import 'now_playing/windows_now_playing_surface_test.dart'
@@ -119,6 +120,7 @@ void main() {
     'now_playing_surface_contract_test',
     now_playing_surface_contract_test.main,
   );
+  group('settling_test', settling_test.main);
   group('web_now_playing_surface_test', web_now_playing_surface_test.main);
   group(
     'windows_now_playing_surface_test',

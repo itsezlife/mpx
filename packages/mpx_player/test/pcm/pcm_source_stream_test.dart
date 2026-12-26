@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -209,6 +210,33 @@ void main() {
       ..let(0);
     await pull(player, _second * 4);
     await until(() => told.whereType<StateError>().isNotEmpty);
+  });
+
+  test('one that became another between its opening and its player is told '
+      'to the player', () async {
+    server
+      ..let(0, bytesOf(.5))
+      ..let(file.length - 4096);
+    final stream = await open();
+    final opened = await stream.openFile(const BareFiles());
+    final player = PcmPlayer.pulled(opened);
+    addTearDown(player.dispose);
+    final other = await server.ranged.open(server.source);
+    final reset = other.events.firstWhere((event) => event is RangesReset);
+    server
+      ..tag = '"other"'
+      ..let(0);
+    unawaited(
+      other
+          .ensure(ByteRange(bytesOf(2), bytesOf(2) + 1))
+          .catchError((Object _) {}),
+    );
+    await reset.timeout(const Duration(seconds: 5));
+    await pumpEventQueue();
+    final told = <Object>[];
+    stream.feed(player, onChanged: () {}, onFailed: told.add);
+    await pumpEventQueue();
+    expect(told, [isA<StateError>()]);
   });
 
   test('more of the file is told as it comes', () async {
