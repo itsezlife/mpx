@@ -1,10 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_opus/mpx_opus.dart';
 import 'package:mpx_player/mpx_player.dart';
+import 'package:mpx_player/native.dart';
 import 'package:mpx_player_example/local_media.dart';
 
 /// The shared player over the platform's own engines and the platform's sound,
@@ -23,6 +26,7 @@ void main() {
   late LocalMedia media;
   late PolicySoundArbiter arbiter;
   late PolicySharedPlayer player;
+  PcmPlayerBackend? pcm;
 
   setUpAll(() async => media = await LocalMedia.start());
   tearDownAll(() => media.close());
@@ -33,10 +37,17 @@ void main() {
       policy: sounds,
       hands: PlatformSoundHands.forPlatform()!,
     );
+    // Android's own player reads Ogg files.
+    pcm = Platform.isAndroid
+        ? null
+        : media.openPcm(files: LibopusCodec(), arbiter: arbiter);
     player = PolicySharedPlayer(
       backends: PlayerBackends(
-        table: PlayerEngineTable.$Apple,
-        backends: {PlayerEngineKind.system: media.backend},
+        table: PlayerEngineTable.of(defaultTargetPlatform),
+        backends: {
+          PlayerEngineKind.system: media.backend,
+          PlayerEngineKind.pcm: ?pcm,
+        },
       ),
       arbiter: arbiter,
       policy: SharedPlayerPolicy.of(platform),
@@ -45,15 +56,23 @@ void main() {
   });
   tearDown(() async {
     player.dispose();
+    pcm?.dispose();
     await arbiter.dispose();
   });
 
-  PlaybackItem item(String id, SoundKind kind, {MediaKey? key}) => PlaybackItem(
+  PlaybackItem item(
+    String id,
+    SoundKind kind, {
+    MediaKey? key,
+    String mimeType = 'audio/mp4',
+  }) => PlaybackItem(
     key: PlaybackItemKey('test', id),
     kind: kind,
     media: key ?? LocalMedia.clip,
-    mimeType: 'audio/mp4',
+    mimeType: mimeType,
   );
+  PlaybackItem file(MediaKey$Remote key, SoundKind kind) =>
+      item(key.id, kind, key: key, mimeType: LocalMedia.mimeTypeOf(key));
   final song = item('song', SoundKind.music);
   final round = item('round', SoundKind.roundMessage);
 
@@ -99,6 +118,69 @@ void main() {
     if (!isDesktop) player.music.play();
     await moves(player.music);
     expect(player.voice.state.value, isA<PlaybackSlotState$Empty>());
+  });
+
+  testWidgets('an Ogg voice over music, and a headset pulled out', (_) async {
+    final mp3 = file(LocalMedia.mp3, SoundKind.music);
+    final voice = file(LocalMedia.ogg, SoundKind.voiceMessage);
+    player.play(mp3);
+    await moves(player.music);
+    player.play(voice);
+    await moves(player.voice);
+    expect(
+      player.music.state.value,
+      isDesktop
+          ? isA<PlaybackSlotState$Playing>()
+          : isA<PlaybackSlotState$Paused>(),
+    );
+
+    await const MethodChannel('dev.mpx.sound_probe').invokeMethod<void>(
+      'post',
+      {'event': 'outputGone', 'began': true, 'resumes': true, 'stall': 0},
+    );
+    if (isDesktop) {
+      await moves(player.voice);
+    } else {
+      await until(
+        'the voice pauses',
+        () => player.voice.state.value is PlaybackSlotState$Paused,
+      );
+      // What was on its way out is still heard.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final at = player.voice.position;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(player.voice.position, at);
+    }
+    player.voice.play();
+    await moves(player.voice);
+  });
+
+  testWidgets('a queue goes on from one engine to another', (_) async {
+    final songs = [
+      for (final key in [
+        LocalMedia.mp3,
+        LocalMedia.ogg,
+        LocalMedia.flac,
+        LocalMedia.m4a,
+      ])
+        file(key, SoundKind.music),
+    ];
+    player.play(
+      songs.first,
+      queue: PlaybackList(songs),
+      startAt: const Duration(seconds: 11),
+    );
+    for (final song in songs.skip(1)) {
+      await until(
+        '${song.key} plays',
+        () =>
+            player.music.state.value.item == song &&
+            player.music.state.value is PlaybackSlotState$Playing,
+      );
+      await moves(player.music);
+      player.music.seekTo(const Duration(seconds: 11));
+    }
+    await until('the queue ends', () => !player.music.state.value.isOn);
   });
 
   testWidgets('goes on through its queue and ends as the policy says', (

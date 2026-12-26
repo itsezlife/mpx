@@ -22,6 +22,7 @@ final class LocalMedia {
     this._ranged,
     this._readers,
     this._origin,
+    this._sourcesOf,
     this.backend,
   );
 
@@ -61,6 +62,33 @@ final class LocalMedia {
   /// The like without an edit list: its first frame is at 67 ms.
   static const MediaKey lateUnlisted = MediaKey.remote('late_no_edit_list');
 
+  /// 12 s of two quiet tones as an Ogg/Opus file, which `PcmPlayerBackend`
+  /// plays; [openPcm].
+  static const MediaKey$Remote ogg = MediaKey$Remote('song.ogg');
+
+  /// The like as an MP3.
+  static const MediaKey$Remote mp3 = MediaKey$Remote('song.mp3');
+
+  /// The like as AAC in an MP4.
+  static const MediaKey$Remote m4a = MediaKey$Remote('song.m4a');
+
+  /// The like as FLAC.
+  static const MediaKey$Remote flac = MediaKey$Remote('song.flac');
+
+  /// The MIME type [key] is served and played as.
+  static String mimeTypeOf(MediaKey key) =>
+      _mimeTypeOf((key as MediaKey$Remote).id);
+
+  static String _mimeTypeOf(String path) => switch (path.split('.').last) {
+    'm3u8' => 'application/vnd.apple.mpegurl',
+    'ts' => 'video/mp2t',
+    'ogg' => 'audio/ogg',
+    'mp3' => 'audio/mpeg',
+    'm4a' => 'audio/mp4',
+    'flac' => 'audio/flac',
+    _ => 'video/mp4',
+  };
+
   /// The turned clip as a file on the device, past the bytes cache.
   static const MediaKey file = MediaKey.remote('file');
 
@@ -75,6 +103,7 @@ final class LocalMedia {
   final RangedBytes _ranged;
   final NativeRangedReaders _readers;
   final Uri _origin;
+  final PlayerSourcesOf _sourcesOf;
 
   /// The platform backend over the cache.
   final NativePlayerBackend backend;
@@ -101,6 +130,8 @@ final class LocalMedia {
         'late_no_edit_list',
       ])
         name: await asset('$name.mp4'),
+      for (final song in const [ogg, mp3, m4a, flac])
+        song.id: await asset(song.id),
       'garbage': Uint8List.fromList(
         List.generate(64 * 1024, (_) => noise.nextInt(256)),
       ),
@@ -131,36 +162,38 @@ final class LocalMedia {
     final ranged = RangedBytes(store: store, client: client);
     final readers = NativeRangedReaders(ranged);
     final origin = Uri.parse('http://127.0.0.1:${server.port}');
+    List<PlayerSource> sourcesOf(MediaKey key) => switch (key) {
+      MediaKey$Remote(id: 'stream') => [
+        PlayerSource.hls(
+          RangedRequest(
+            url: origin.resolve('/stream/index.m3u8'),
+            cacheKey: const BytesCacheKey('player-stream'),
+          ),
+        ),
+        PlayerSource(
+          RangedRequest(
+            url: origin.resolve('/clip'),
+            cacheKey: const BytesCacheKey('player-clip'),
+          ),
+        ),
+      ],
+      MediaKey$Remote(id: 'file') => [PlayerSource.local(turnedFile.uri)],
+      MediaKey$Remote(:final id) when files.containsKey(id) => [
+        PlayerSource(
+          RangedRequest(
+            url: origin.resolve('/$id'),
+            cacheKey: BytesCacheKey('player-$id'),
+          ),
+          mimeType: _mimeTypeOf(id),
+        ),
+      ],
+      _ => const [],
+    };
     final backend = NativePlayerBackend(
       readers: readers,
       backgroundAudio: true,
       playlists: BytesResolver(cache: store, client: client),
-      sourcesOf: (key) => switch (key) {
-        MediaKey$Remote(id: 'stream') => [
-          PlayerSource.hls(
-            RangedRequest(
-              url: origin.resolve('/stream/index.m3u8'),
-              cacheKey: const BytesCacheKey('player-stream'),
-            ),
-          ),
-          PlayerSource(
-            RangedRequest(
-              url: origin.resolve('/clip'),
-              cacheKey: const BytesCacheKey('player-clip'),
-            ),
-          ),
-        ],
-        MediaKey$Remote(id: 'file') => [PlayerSource.local(turnedFile.uri)],
-        MediaKey$Remote(:final id) when files.containsKey(id) => [
-          PlayerSource(
-            RangedRequest(
-              url: origin.resolve('/$id'),
-              cacheKey: BytesCacheKey('player-$id'),
-            ),
-          ),
-        ],
-        _ => const [],
-      },
+      sourcesOf: sourcesOf,
     );
     return media = LocalMedia._(
       server,
@@ -171,9 +204,22 @@ final class LocalMedia {
       ranged,
       readers,
       origin,
+      sourcesOf,
       backend,
     );
   }
+
+  /// The players of the Ogg/Opus files over the same cache, with the host's
+  /// codec and arbiter; the caller's to dispose.
+  PcmPlayerBackend openPcm({
+    required NativeSoundFiles files,
+    required SoundArbiter arbiter,
+  }) => PcmPlayerBackend(
+    files: files,
+    ranged: _ranged,
+    sourcesOf: _sourcesOf,
+    arbiter: arbiter,
+  );
 
   /// Publishes [key]'s bytes to the native reader as content a decoder
   /// reads in place (a still extractor); releasing it withdraws them.
@@ -224,11 +270,7 @@ final class LocalMedia {
     }
     response.headers
       ..set(HttpHeaders.acceptRangesHeader, 'bytes')
-      ..contentType = switch (path.split('.').last) {
-        'm3u8' => ContentType('application', 'vnd.apple.mpegurl'),
-        'ts' => ContentType('video', 'mp2t'),
-        _ => ContentType('video', 'mp4'),
-      };
+      ..contentType = ContentType.parse(_mimeTypeOf(path));
     final range = RegExp(
       r'bytes=(\d+)-(\d*)',
     ).firstMatch(request.headers.value(HttpHeaders.rangeHeader) ?? '');

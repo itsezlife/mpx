@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `PcmPlayerBackend` (`native.dart`): players of Ogg/Opus files on iOS and macOS,
+  behind the same seam, over the codec the host gives (`mpx_opus`). A file is read
+  whole before it plays.
 - `SharedPlayer`: the one player of an app's voices, round videos and music, with a
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
   runs it under a `SoundArbiter`, with a `SharedPlayerPolicy` preset per platform;

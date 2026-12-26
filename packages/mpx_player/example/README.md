@@ -57,6 +57,18 @@ flutter test --plain-name "written to files" \
   test/pcm_path_test.dart
 ```
 
+## The engines of sound alone
+
+`integration_test/sound_engines_test.dart` runs the engine contract over them and
+plays, seeks, loops and changes the speed on the real output;
+`integration_test/shared_player_test.dart` runs the shared player over all of
+them. The bundled songs are 56 dB below full: nothing is heard.
+
+```shell
+flutter test integration_test/sound_engines_test.dart -d <simulator or macos>
+flutter test integration_test/shared_player_test.dart -d <simulator or macos>
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

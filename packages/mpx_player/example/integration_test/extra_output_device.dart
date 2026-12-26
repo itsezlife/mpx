@@ -43,6 +43,18 @@ final class ExtraOutputDevice {
 
   final int _id;
 
+  /// Whether this process plays into the device.
+  bool get isRunning => using((arena) {
+    final address = arena<Uint32>(3);
+    address[0] = _code('goin');
+    address[1] = _code('glob');
+    final running = arena<Uint32>();
+    final length = arena<Uint32>()..value = 4;
+    final status = _read(_id, address, 0, nullptr, length, running.cast());
+    if (status != 0) throw StateError('the device says nothing: $status');
+    return running.value != 0;
+  });
+
   /// Takes the device away.
   void remove() {
     final status = _destroy(_id);
