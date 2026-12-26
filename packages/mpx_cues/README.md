@@ -4,8 +4,8 @@ Short interface sounds and haptics for Flutter apps. A sound is played under
 the sound arbiter of `mpx_core`, so a tick never stops the music or takes the
 session from a recording.
 
-> Early: nobody has heard Android, Windows or Linux yet, or felt a haptic on a
-> phone. The API may still change before the first release.
+> Early: nobody has heard Android, Windows or Linux yet, or judged the haptics by
+> feel. The API may still change before the first release.
 
 ## Install
 

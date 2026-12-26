@@ -12,9 +12,9 @@ hands that apply a decision and report normalised system events. It lives
 whole in `mpx_core`. The player pool becomes one of its clients.
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25). Provisional until the exit condition is measured on an
-Android phone and heard on both phones: measured so far on macOS and the iOS
-simulator, see [Measured](#measured)
+map, 2026-12-25). Provisional until the exit condition is heard on both
+phones and measured on a real iPhone: measured so far on an Android phone, macOS
+and the iOS simulator, see [Measured](#measured)
 **Relates to**: 0001 (amended: the arbiter in the core), 0004 (amended: the
 pool is a client), 0007 (amended: the microphone's claim), 0016, 0017, 0018
 
@@ -375,8 +375,8 @@ commands on the main thread only, so its audio output is paused on the playback
 thread (`SilencedAudioSink`), whose clock the picture follows, and the player
 itself once the main thread is free. A video on Android with no sound track
 therefore stops only with the main thread. A player on Apple, main thread
-blocked, was seen to stop on the simulator and a Mac; the Android side has run
-in JVM tests only.
+blocked, was seen to stop on the simulator, a Mac and an Android phone (66 ms of
+the video armed, 1041 ms unarmed, with a block of 800 ms).
 
 **One that sets the session outside the arbiter.** A capture session changed the
 app's category by itself for its microphone. With an arbiter it no longer does
@@ -398,8 +398,7 @@ camera's microphone under a claim.
 
 `AndroidSoundHands`, over a native hand in `mpx_core/android` (`MpxSoundHand`,
 Kotlin, without Android's types; `MpxAndroidSound` makes the platform's calls).
-Built from the platform's documentation: **provisional until it ran on a
-phone.**
+Built from the platform's documentation, then run on one phone (below).
 
 **What to set is decided in Dart**, as on iOS: `AndroidSoundSetup.of`,
 replaceable with `setupOf`. A rest gives everything back.
@@ -437,11 +436,12 @@ replaceable with `setupOf`. A rest gives everything back.
   has no public notice that leaves out the app itself. A phone call is a brief
   loss; without the focus it is not told at all.
 
-Checked on the JVM (the hand over a made-up platform) and in Dart. **Not run on
-a phone**: the contract suite, a real loss, a pulled headset, Bluetooth, the
-earpiece, the sensor, the round trip's time. `sound_hands_test.dart` in
-`mpx_player`'s example is ready for the first, the earpiece's device and an
-armed pause through a stall.
+Checked on the JVM (the hand over a made-up platform), in Dart and on a Samsung
+SM-S938B (Android 16): the contract suite, a focus taken by a second request of
+the app, a voice in the earpiece, an armed pause through a stall
+([Measured](#measured)). **Not checked**: a refused focus on the device, a loss
+to another app or a call, a pulled headset, Bluetooth, the sensor, another
+phone or an older Android.
 
 ### Exit condition and fallback
 
@@ -463,9 +463,10 @@ The measuring code stays as the milestone's first tests.
 ### Measured
 
 2026-12-26, two runs each, debug builds where not said: a Mac (macOS 26.6.1, built-in
-speakers) and the iPhone 17 Pro Max simulator (iOS 26.4.1). **Not measured:
-Android. Not checked on a real iPhone. Not heard by anyone**: the output ran
-muted, and the times are the output's own time stamps.
+speakers) and the iPhone 17 Pro Max simulator (iOS 26.4.1). An Android phone
+has [its own table](#measured-on-an-android-phone). **Not checked on a real
+iPhone. Not heard by anyone**: the output ran muted, and the times are the
+output's own time stamps.
 
 `SoundMeasurement` (`testing.dart`) runs the real arbiter over bare hands; the
 native side and the commands are in the README of `mpx_player`'s example. The
@@ -493,7 +494,7 @@ After a native pause what the output had already taken still sounds: 17 to
 
 | Half | macOS | iOS simulator | Android | Real iPhone |
 | --- | --- | --- | --- | --- |
-| The round trip | Met while the UI isolate keeps up with its frames; not met through a stall | The same | Open | Open |
+| The round trip | Met while the UI isolate keeps up with its frames; not met through a stall | The same | The same through Dart; met through a stall by the armed pause | Open |
 | Activation off the main thread | No session | Met | n/a | Open |
 
 - The way through Dart costs about a millisecond, less than what the output
@@ -503,8 +504,8 @@ After a native pause what the output had already taken still sounds: 17 to
   the ear has the last word.
 - **A stall is the open risk**, and a pulled headset is where it would be
   heard: the sound moves to the speaker and goes on until the isolate is free.
-  The fallback removes exactly this case. It was not started: whether a stall
-  at that moment is worth it is the maintainer's decision.
+  The armed pause removes exactly this case, with the table left in Dart. The
+  maintainer chose it (R21), and it is built on Apple and Android.
 - From its own queue, turning play and record on takes 189 to 194 ms and off
   70 to 142 ms (medians), and the main thread never stood still longer than
   10 ms. The same calls on the main thread stop it for 321 to 338 ms.
@@ -526,10 +527,47 @@ Also measured:
   them on takes under 0.1 ms there, and a switch between playback and play and
   record left no hole in the tone. Both are open for a real iPhone.
 
-Ready to run on an Android phone, never run: the round trip with a real focus
-loss, one focus request serving two kinds, the earpiece by usage, by mode and
-by the communication device API, the volume slider of each usage, focus from
-the background.
+#### Measured on an Android phone
+
+2026-12-26, a Samsung SM-S938B (Android 16, API 36), its loudspeaker, muted. Two
+runs of a profile build, 40 of each a run. The interruption is a real focus loss,
+to a second request of the same app; the lost output is made up. Milliseconds
+after the event was heard, over both runs and both events:
+
+| The UI isolate | Verdict paused: median | p95 | worst | Last sound after it: median |
+| --- | --- | --- | --- | --- |
+| idle | 4.2 to 5.8 | 8.3 to 9.0 | 12.8 | 102 to 104 |
+| 12 ms of work in every 16 | 9.1 to 9.8 | 15.4 to 16.2 | 17.2 | 108 to 110 |
+| 48 ms in every 50 | 28 to 31 | 47 to 50 | 79 | 129 to 132 |
+| one block of 300 ms | 263 to 266 | 286 to 289 | 291 | 358 to 362 |
+
+A native pause reaches the player at once (0.1 at worst), and its last sound
+leaves 96 to 101 ms later (median; 111 at worst): the output holds far more than
+Apple's 17 to 21, and no pause of ours shortens that.
+
+**The armed pause** (`AndroidSoundHands`, debug build, main thread blocked for
+300 ms, 20 losses): 4.4 ms from asking for the focus elsewhere to the pause
+(median), 7.8 at worst. A video under an 800 ms block played on for 66 ms armed
+and 1041 ms unarmed.
+
+**The exit condition holds on this phone by these numbers**, with the armed
+pause: a stall no longer delays it. Without it the condition fails through a
+stall, as on Apple. A real pulled headset and the ear are open.
+
+- **The earpiece is a matter of the usage.** Voice communication is heard there
+  with nothing else asked; media stays at the loudspeaker even when the
+  communication device is set to the earpiece and the system says yes. The hand
+  sets both, so it stands. The way by the audio mode was not tried: the mode
+  stayed normal, as the example lacks `MODIFY_AUDIO_SETTINGS`.
+- **One focus request serves two kinds**: asked again for speech with the same
+  listener it is granted, and the listener is told of no loss. A request takes
+  0.3 to 0.5 ms, a loss is told after 0.5 to 0.8 (medians).
+- **The volume slider** of a short sound (sonification) is the system's, of a
+  notification its own, of media the media's, of voice communication the call's.
+- **A sample** leaves 47 to 51 ms after the call (median, 75 to 81 at p95), the
+  arbiter asked or not, at rest or beside music.
+
+Focus from the background was not measured: somebody has to leave the app.
 
 ## Why
 
@@ -569,15 +607,12 @@ instead).
 
 On a real iPhone: activation time, a real interruption and a pulled headset,
 what a switch to play and record does to the sound, another app's sound after
-mixing is switched on. On Android: everything the measurement lists. A start
+mixing is switched on. On Android: a pulled headset, a loss to another app or a
+call, Bluetooth, focus from the background, a phone of another make. A start
 Safari or Firefox refuses.
 
 ## Open in implementation
 
-- How long the armed pause takes on an Android phone, whose main thread is busy
-  ([Measured](#measured) has the made-up event only on Apple).
-- Whether the Android hand's earpiece path (usage and communication device) is
-  the right one: the measurement on a phone tells.
 - How an engine in another package reaches the desktop's output. The layer takes
   a pull function's address (`SoundDeviceLayer.attach`), called on the device's
   thread; whether an engine also needs a clock or its own table is for the
