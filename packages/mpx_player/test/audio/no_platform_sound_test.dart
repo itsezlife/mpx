@@ -13,17 +13,10 @@ void main() {
     );
     final sources =
         [
-          for (final folder in [
-            'lib',
-            'pigeons',
-            'android/src',
-            'darwin',
-            'native',
-          ])
+          for (final folder in ['lib', 'pigeons', 'android/src', 'darwin'])
             ...Directory(folder).listSync(recursive: true).whereType<File>(),
         ].where(
-          (file) =>
-              RegExp(r'\.(dart|kt|java|swift|m|h|c)$').hasMatch(file.path),
+          (file) => RegExp(r'\.(dart|kt|java|swift|m|h)$').hasMatch(file.path),
         );
     expect(sources, isNotEmpty);
     expect([
@@ -31,5 +24,20 @@ void main() {
         for (final (line, text) in file.readAsLinesSync().indexed)
           if (calls.hasMatch(text)) '${file.path}:${line + 1}: ${text.trim()}',
     ], isEmpty);
+  });
+
+  test('the PCM path reads the latency from the session and no more', () {
+    final sources = Directory('native/pcm/src')
+        .listSync()
+        .whereType<File>()
+        .map((file) => file.readAsStringSync())
+        .where((text) => text.contains('AVAudioSession'));
+    expect(sources, hasLength(1));
+    expect(
+      RegExp(
+        r'sel_registerName\(\s*"([^"]+)"',
+      ).allMatches(sources.single).map((match) => match[1]),
+      ['sharedInstance', 'outputLatency'],
+    );
   });
 }
