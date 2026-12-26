@@ -98,7 +98,7 @@ void main() {
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     final arbiter = FakeSoundArbiter();
-    final player = PlatformHapticPlayer.forPlatform(arbiter: arbiter)!;
+    final player = PlatformHapticPlayer.forPlatform(arbiter: arbiter);
     final recording = arbiter.file(const SoundClaim(SoundKind.voiceRecording));
     player.play(HapticKind.light);
     await pumpEventQueue();

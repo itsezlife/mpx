@@ -13,6 +13,8 @@
 library;
 
 export 'src/android/android_device_ringer.dart';
+export 'src/android/android_haptic_figure.dart';
+export 'src/android/android_haptic_player.dart';
 export 'src/android/android_sample_setup.dart';
 export 'src/apple/apple_haptic_player.dart';
 export 'src/diagnostics/cue_op.dart';
