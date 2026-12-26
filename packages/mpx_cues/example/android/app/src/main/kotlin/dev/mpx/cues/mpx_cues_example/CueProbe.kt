@@ -3,6 +3,7 @@ package dev.mpx.cues.mpx_cues_example
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioFormat
@@ -55,6 +56,12 @@ internal class CueProbe(private val activity: Activity, messenger: BinaryMesseng
                 result.success(null)
             }
             "playing" -> result.success(playing())
+            "ringer" -> result.success(
+                listOf(
+                    audio.ringerMode,
+                    activity.getSystemService(NotificationManager::class.java).currentInterruptionFilter,
+                ),
+            )
             else -> result.notImplemented()
         }
     }

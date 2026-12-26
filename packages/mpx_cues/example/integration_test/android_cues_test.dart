@@ -93,6 +93,25 @@ void main() {
       });
     }
 
+    test('the ringer is what the system says it is set to', () async {
+      final ringer = AndroidDeviceRinger();
+      addTearDown(ringer.dispose);
+      await sleep(200);
+      final numbers = await _channel.invokeListMethod<int>('ringer');
+      final [mode, filter] = numbers!;
+      debugPrint(
+        'CUES ringer: ${ringer.mode.name}, quiet: ${ringer.isQuiet} ($numbers)',
+      );
+      // Neither is this test's to set: it can tell no more than how they are.
+      expect(ringer.mode, switch (mode) {
+        0 => RingerMode.silent,
+        1 => RingerMode.vibrate,
+        _ => RingerMode.normal,
+      });
+      // Unknown and "all" let every sound through.
+      expect(ringer.isQuiet, filter > 1);
+    });
+
     group('under the arbiter', () {
       late PolicySoundArbiter arbiter;
       late PolicySamplePlayer player;
