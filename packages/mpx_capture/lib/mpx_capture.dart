@@ -24,10 +24,15 @@ export 'src/prepare/web_preparation_codec_stub.dart'
     if (dart.library.js_interop) 'src/prepare/web_preparation_codec.dart';
 export 'src/preset/compression_preset.dart';
 export 'src/record/capture_record_session.dart';
+export 'src/record/record_at_longest.dart';
 export 'src/record/record_session_policy.dart';
 export 'src/round/platform_round_video_recorder.dart';
+export 'src/round/round_preview_pictures.dart';
+export 'src/round/round_record_policy.dart';
+export 'src/round/round_take_recorder.dart';
 export 'src/round/round_video_preview.dart';
 export 'src/round/round_video_recorder.dart';
+export 'src/speech/dictation_recorder.dart' hide DictationSource;
 export 'src/transcode/capture_video_excerpts.dart';
 export 'src/transcode/platform_transcoder.dart';
 export 'src/transcode/transcode_plan.dart';

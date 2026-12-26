@@ -26,6 +26,11 @@ class _RecordControl extends StatelessWidget {
       RecordPhase$Preview(:final take) => _text(
         'preview ${take.keptDuration.inSeconds}',
       ),
+      RecordPhase$DictatingHeld(:final dictation) ||
+      RecordPhase$DictatingLocked(:final dictation) ||
+      RecordPhase$DictationPaused(
+        :final dictation,
+      ) => _text('dictating ${dictation.text.text}'),
       RecordPhase$Finishing() => _text('finishing'),
       RecordPhase$Refused(:final reason) => _text('refused $reason'),
     },

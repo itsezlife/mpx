@@ -10,7 +10,7 @@ import 'package:mpx_core/src/recording/testing/fake_record_take_store.dart';
 
 /// The host's side of a [RecordSession] contract run: hand it to the session
 /// under test.
-final class RecordSessionHost {
+base class RecordSessionHost {
   /// The store the session must use.
   final FakeRecordTakeStore store = FakeRecordTakeStore();
 
@@ -99,6 +99,16 @@ abstract final class RecordSessionContract {
       T phaseAs<T extends RecordPhase>() {
         expect(session.phase.value, isA<T>());
         return session.phase.value as T;
+      }
+
+      /// Whether the preview says that nothing goes on from it, which skips
+      /// the test.
+      bool cannotRecordOn() {
+        if (session.phase.value case RecordPhase$Preview(canRecordOn: false)) {
+          markTestSkipped('cannot record on');
+          return true;
+        }
+        return false;
       }
 
       Future<void> startHeld() async {
@@ -236,6 +246,7 @@ abstract final class RecordSessionContract {
           await startLocked();
           from == 'paused' ? session.pause() : session.stopToPreview();
           await harness.settle();
+          if (cannotRecordOn()) return;
           final before = session.phase.value;
           phases.clear();
           harness.refuseNext();
@@ -255,6 +266,7 @@ abstract final class RecordSessionContract {
             await startLocked();
             from == 'paused' ? session.pause() : session.stopToPreview();
             await harness.settle();
+            if (cannotRecordOn()) return;
             session.resume();
             phaseAs<RecordPhase$RecordingLocked>();
             end == 'pause' ? session.pause() : session.send();
@@ -291,6 +303,7 @@ abstract final class RecordSessionContract {
             default:
               session.resume();
               await harness.settle();
+              if (cannotRecordOn()) return;
               await harness.record(some);
               await harness.settle();
               expect(
@@ -315,8 +328,10 @@ abstract final class RecordSessionContract {
         await harness.settle();
         expect(phaseAs<RecordPhase$Preview>().take.trim, isNull);
 
+        final before = phaseAs<RecordPhase$Preview>();
         session.resume();
         await harness.settle();
+        if (!before.canRecordOn) return expect(session.phase.value, before);
         await harness.record(some);
         await harness.settle();
         expect(
@@ -594,6 +609,7 @@ abstract final class RecordSessionContract {
             take.withViewOnce(viewOnce: true),
           );
 
+          if (cannotRecordOn()) return;
           session.resume();
           await harness.settle();
           await harness.record(some);

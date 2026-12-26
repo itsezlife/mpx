@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:mpx_core/src/recording/spoken_text.dart';
 
 /// What a recording records.
 enum RecordKind {
@@ -47,6 +48,7 @@ final class RecordedTake {
     this.waveform = const [],
     this.trim,
     this.viewOnce = false,
+    this.transcript,
   });
 
   /// The most peaks a [waveform] has.
@@ -75,6 +77,13 @@ final class RecordedTake {
   /// Whether the receiver may open it only once.
   final bool viewOnce;
 
+  /// What is said in the whole file, or null when it was not written down. A
+  /// take handed to a sender has none.
+  final SpokenText? transcript;
+
+  /// What is said in the kept part.
+  SpokenText? get keptTranscript => transcript?.within(trim);
+
   /// How long the kept part is.
   Duration get keptDuration => trim?.duration ?? duration;
 
@@ -86,6 +95,7 @@ final class RecordedTake {
     waveform: waveform,
     trim: trim,
     viewOnce: viewOnce,
+    transcript: transcript,
   );
 
   /// This take, to be opened once or freely.
@@ -96,6 +106,18 @@ final class RecordedTake {
     waveform: waveform,
     trim: trim,
     viewOnce: viewOnce,
+    transcript: transcript,
+  );
+
+  /// This take with [transcript] in place of its own.
+  RecordedTake withTranscript(SpokenText? transcript) => RecordedTake(
+    path: path,
+    kind: kind,
+    duration: duration,
+    waveform: waveform,
+    trim: trim,
+    viewOnce: viewOnce,
+    transcript: transcript,
   );
 
   @override
@@ -106,7 +128,8 @@ final class RecordedTake {
       other.duration == duration &&
       listEquals(other.waveform, waveform) &&
       other.trim == trim &&
-      other.viewOnce == viewOnce;
+      other.viewOnce == viewOnce &&
+      other.transcript == transcript;
 
   @override
   int get hashCode => Object.hash(
@@ -116,6 +139,7 @@ final class RecordedTake {
     Object.hashAll(waveform),
     trim,
     viewOnce,
+    transcript,
   );
 
   @override
