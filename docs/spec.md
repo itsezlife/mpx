@@ -602,7 +602,8 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
   `testing.dart`; `flutter_test` stays a regular dependency for it. Production
   code never downcasts to a fake or a concrete cache.
 - Native code lives in the package whose Dart calls it. Build hooks:
-  `mpx_lottie`, `mpx_video_decoder`. Plugins (`mpx_core`, `mpx_player`,
+  `mpx_lottie`, `mpx_video_decoder`, `mpx_opus`, and `mpx_core` for the desktop's
+  sound device layer. Plugins (`mpx_core`, `mpx_player`,
   `mpx_segmentation`, `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
   Manager.
 - A new package needs a reason from ADR 0001's list (heavy native code,

@@ -34,6 +34,10 @@ environment:
 
 hooks:
   user_defines:
+    mpx_core:
+      # The desktop's sound device layer, which macOS gets only where asked:
+      # its tests run on a Mac too.
+      sound_device_layer: true
     mpx_video_decoder:
       # Off for an app that does not say so; the tests and the example need it.
       # Until a release has its prebuilts it is built in the checkout with

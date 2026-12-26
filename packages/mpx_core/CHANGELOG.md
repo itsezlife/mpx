@@ -14,6 +14,11 @@
   would refuse because the page was not touched yet is a refused claim.
   `PlatformSoundHands.forPlatform` gives the platform's side, null where there
   is none yet.
+- `DesktopSoundHands` and `SoundDeviceLayer`: Windows and Linux have one output
+  that mixes everything the app plays, a choice of output and input device, and
+  go on in the default device when theirs is unplugged. Not heard yet. macOS
+  gets the layer with the user define `sound_device_layer: true`.
+  `FakeSoundDeviceLayer` and `SoundDeviceLayerContract` in `testing.dart`.
 - `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
   `videoOnly` for an app that plays only video. Change one cell with
   `SoundArbitrationPolicy.withCell`, or write your own policy.

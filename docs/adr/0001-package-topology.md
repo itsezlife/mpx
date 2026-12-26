@@ -345,16 +345,16 @@ FFI, with no plugin class.
 
 ### Consequences
 
-- The desktop device layer is native code in the core. Compiling it only for
-  the desktop targets keeps the phones' core unchanged (the research's
-  proposal; not decided by a ticket).
+- The desktop device layer is native code in the core, built by a hook of the
+  core's own for Windows and Linux only (macOS on request). The phones' core is
+  unchanged (ADR 0015, "Built as").
 - `mpx_ui` gains a hook for its own haptic calls (ADR 0018); no edge.
 
 ### Open
 
 - Where the PCM path's output layer lives on iOS and macOS (ADR 0016).
-- Whether vendoring the device layer into the core holds its "light" claim
-  on desktop builds: unmeasured.
+- Whether a desktop app that plays no sound should be able to leave the device
+  layer out: it is about 200 KB.
 
 ## Settled in implementation
 

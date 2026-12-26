@@ -144,6 +144,8 @@ export 'src/recording/record_skin_policy.dart';
 export 'src/recording/recorded_take.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';
+export 'src/sound/device/desktop_sound_hands.dart';
+export 'src/sound/device/sound_device_layer.dart';
 export 'src/sound/platform/platform_sound_hands.dart';
 export 'src/sound/policy_sound_arbiter.dart';
 export 'src/sound/sound_arbiter.dart';
