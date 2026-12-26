@@ -10,6 +10,8 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     SoundProbe.register(messenger: flutterViewController.registrar(forPlugin: "SoundProbe").messenger)
+    NowPlayingProbe.register(
+      messenger: flutterViewController.registrar(forPlugin: "NowPlayingProbe").messenger)
 
     super.awakeFromNib()
   }

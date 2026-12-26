@@ -39,6 +39,7 @@ export 'src/feed/feed_slot.dart';
 export 'src/frames/player_frame_reader.dart';
 export 'src/now_playing/android/android_now_playing_look.dart';
 export 'src/now_playing/android/android_now_playing_surface.dart';
+export 'src/now_playing/apple/apple_now_playing_surface.dart';
 export 'src/now_playing/now_playing_command.dart';
 export 'src/now_playing/now_playing_details.dart';
 export 'src/now_playing/now_playing_policy.dart';

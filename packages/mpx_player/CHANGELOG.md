@@ -2,13 +2,16 @@
 
 ## Unreleased
 
+- `AppleNowPlayingSurface`: the system's media controls of iOS and macOS, for a
+  `NowPlayingPublisher`.
+- `NativePlayerBackend(arbiter:)`: the arbiter of the app. After iOS lost its sound
+  service the backend's players are opened anew and go on.
 - `PcmPlayerBackend` (`native.dart`): players of Ogg/Opus files on iOS and macOS,
   behind the same seam, over the codec the host gives (`mpx_opus`). A file is read
   whole before it plays.
 - `NowPlayingPublisher` shows what a `SharedPlayer` plays in the system's media
   controls and brings their commands back, by a `NowPlayingPolicy` preset per
-  platform. Titles and covers are the host's. No platform has a
-  `NowPlayingSurface` yet; `FakeNowPlayingSurface` and
+  platform. Titles and covers are the host's. `FakeNowPlayingSurface` and
   `NowPlayingSurfaceContract` are for tests.
 - `SharedPlayer`: the one player of an app's voices, round videos and music, with a
   voice slot and a music slot that live as long as the app. `PolicySharedPlayer`
