@@ -75,8 +75,6 @@ sealed class SoundDecision {
     required SoundStance stance,
     SoundOutput output,
     SoundInput? input,
-    bool outlivesScreen,
-    bool outlivesForeground,
     bool watchesNear,
     bool pausesOtherTabs,
   }) = SoundDecision$Hold;
@@ -93,8 +91,6 @@ final class SoundDecision$Hold extends SoundDecision {
     required this.stance,
     this.output = const SoundOutput.system(),
     this.input,
-    this.outlivesScreen = false,
-    this.outlivesForeground = false,
     this.watchesNear = false,
     this.pausesOtherTabs = false,
   });
@@ -110,12 +106,6 @@ final class SoundDecision$Hold extends SoundDecision {
 
   /// The microphone that records, or null when none does.
   final SoundInput? input;
-
-  /// Whether the sound goes on while the screen is off.
-  final bool outlivesScreen;
-
-  /// Whether the sound goes on in the background.
-  final bool outlivesForeground;
 
   /// Whether the phone at the ear matters now, so the sensor is worth
   /// running.
@@ -135,8 +125,6 @@ final class SoundDecision$Hold extends SoundDecision {
     return other.stance == stance &&
         other.output == output &&
         other.input == input &&
-        other.outlivesScreen == outlivesScreen &&
-        other.outlivesForeground == outlivesForeground &&
         other.watchesNear == watchesNear &&
         other.pausesOtherTabs == pausesOtherTabs;
   }
@@ -147,8 +135,6 @@ final class SoundDecision$Hold extends SoundDecision {
     stance,
     output,
     input,
-    outlivesScreen,
-    outlivesForeground,
     watchesNear,
     pausesOtherTabs,
   );
@@ -156,8 +142,7 @@ final class SoundDecision$Hold extends SoundDecision {
   @override
   String toString() =>
       'SoundDecision.hold(${[for (final kind in kinds) kind.name]}, '
-      '${stance.name}, $output, input: $input, screen: $outlivesScreen, '
-      'foreground: $outlivesForeground, near: $watchesNear, '
+      '${stance.name}, $output, input: $input, near: $watchesNear, '
       'tabs: $pausesOtherTabs)';
 }
 

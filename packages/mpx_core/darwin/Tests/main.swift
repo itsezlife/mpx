@@ -271,6 +271,8 @@ final class TestSession: MpxSoundSession {
   private var log: [String] = []
   private var set: MpxSoundSetup?
   var refuses = false
+  /// Whether the device that is asked for cannot be had.
+  var hasNoRoute = false
   var headset = false
   var others = false
   /// How long turning it on takes.
@@ -306,8 +308,14 @@ final class TestSession: MpxSoundSession {
     if refuses { throw Failed(message: "refused") }
   }
   func deactivate() { note("off") }
-  func overrideToSpeaker(_ speaker: Bool) throws { note("speaker \(speaker)") }
-  func prefer(_ input: MpxSoundInput) throws { note("input \(input)") }
+  func overrideToSpeaker(_ speaker: Bool) throws {
+    note("speaker \(speaker)")
+    if hasNoRoute { throw Failed(message: "no speaker") }
+  }
+  func prefer(_ input: MpxSoundInput) throws {
+    note("input \(input)")
+    if hasNoRoute { throw Failed(message: "no input") }
+  }
   var hasHeadset: Bool { headset }
   var otherAppPlays: Bool { others }
 }
@@ -406,8 +414,19 @@ func sound(_ name: String) throws {
   case "refused":
     session.refuses = true
     try same(test.hold(.playback), false)
+    // Whoever looks for the cause finds it.
+    try same(test.heard(), ["failed activate: \(Failed(message: "refused"))"])
     session.refuses = false
     try same(test.hold(.playback), true)
+    // The sound is given all the same without the device asked for.
+    session.hasNoRoute = true
+    let noRoute = ["speaker", "input"].map {
+      "failed \($0): \(Failed(message: "no \($0)"))"
+    }
+    try same(test.hold(.recording), true)
+    try same(test.heard(), noRoute)
+    try same(test.rest(), true)
+    try same(test.heard(), noRoute)
 
   case "interruption":
     try same(test.hold(.playback), true)
@@ -576,6 +595,32 @@ func sound(_ name: String) throws {
     wait()
     try same(told.count, 2)
     try same(MpxSoundHand.isOpen, false)
+
+  case "sensor":
+    hand.close()
+    var watched: [Bool] = []
+    var answers: [Bool] = []
+    let channel = MpxSoundChannel(
+      tell: { _, _ in }, session: { session }, watchNear: { watched.append($0) })
+    func ask(near: Bool) {
+      _ = channel.handle(
+        "apply",
+        arguments: ["hand": 1, "active": true, "near": near, "category": "playback"]
+      ) { answers.append($0 as? Bool ?? false) }
+      RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    }
+    _ = channel.handle("open", arguments: ["hand": 1]) { _ in }
+    session.refuses = true
+    ask(near: true)
+    try same(answers, [false])
+    // Nothing sounds, so nobody listens at the ear.
+    try same(watched, [])
+    session.refuses = false
+    ask(near: true)
+    ask(near: false)
+    try same(answers, [false, true, true])
+    try same(watched, [true, false])
+    channel.detach()
 
   default: throw Failed(message: "unknown: \(name)")
   }

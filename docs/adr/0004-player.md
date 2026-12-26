@@ -308,8 +308,8 @@ Tickets 23-26, 28, 29 (2026-11-13).
 
 ## Amendment: under the sound arbiter, and players without a picture (2026-12-26, proposed)
 
-Nothing is built: until it is, the pool is the audio owner as described above.
-The V-nn values are those of the audio map's feature table
+Built; what was built and how is [below](#built-as-the-pool-under-the-arbiter)
+and in ADR 0016. The V-nn values are those of the audio map's feature table
 (chat_scroll_view `.scratch/audio/table.md`).
 
 - **Client of the arbiter.** Each audible player files a claim of its kind

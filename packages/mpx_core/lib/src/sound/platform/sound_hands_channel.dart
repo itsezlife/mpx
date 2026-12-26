@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:mpx_core/src/diagnostics/mpx_diagnostics.dart';
+import 'package:mpx_core/src/diagnostics/mpx_event.dart';
+import 'package:mpx_core/src/diagnostics/sound_op.dart';
 import 'package:mpx_core/src/sound/sound_hands.dart';
 import 'package:mpx_core/src/sound/sound_kind.dart';
 
@@ -19,6 +22,10 @@ final class SoundHandsChannel {
 
   /// The channel both platforms answer on.
   static const MethodChannel platform = MethodChannel('dev.mpx.sound');
+
+  /// How long an answer may take. Far longer than any platform needs: a call
+  /// that hangs must not keep the app from ever sounding again.
+  static const Duration _patience = Duration(seconds: 10);
 
   static int _count = 0;
   static SoundHandsChannel? _last;
@@ -72,20 +79,50 @@ final class SoundHandsChannel {
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     try {
-      return await _channel.invokeMethod<T>(method, {
-        ...?arguments,
-        'hand': _id,
-      });
-    } on MissingPluginException {
-      return null;
-    } on PlatformException {
-      return null;
+      return await _channel
+          .invokeMethod<T>(method, {...?arguments, 'hand': _id})
+          .timeout(_patience);
+    } on TimeoutException catch (error, stackTrace) {
+      // Whatever it still does is done before the next one, which it queues.
+      _report(SoundOp.handSilent, method, error, stackTrace);
+    } on MissingPluginException catch (error, stackTrace) {
+      _report(SoundOp.handFailed, method, error, stackTrace);
+    } on PlatformException catch (error, stackTrace) {
+      _report(SoundOp.handFailed, method, error, stackTrace);
     }
+    return null;
   }
+
+  static void _report(
+    SoundOp op,
+    String step,
+    Object error,
+    StackTrace stackTrace,
+  ) => MpxDiagnostics.current.emit(
+    MpxEventLevel.warning,
+    op,
+    fields: () => {'step': step},
+    error: error,
+    stackTrace: stackTrace,
+  );
 
   Future<void> _heard(MethodCall call) async {
     if (_isDisposed) return;
     if (call.arguments case {'hand': final int hand} when hand != _id) return;
+    if ((call.method, call.arguments) case (
+      'failed',
+      {'step': final String step, 'error': final String error},
+    )) {
+      // The stack is the native side's; Dart's own says nothing here.
+      final stack = (call.arguments as Map<Object?, Object?>)['stack'];
+      _report(
+        SoundOp.handFailed,
+        step,
+        PlatformException(code: step, message: error),
+        stack is String ? StackTrace.fromString(stack) : StackTrace.empty,
+      );
+      return;
+    }
     final signal = switch ((call.method, call.arguments)) {
       (
         'event',

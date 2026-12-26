@@ -39,12 +39,15 @@ enum MpxSoundSignal: CustomStringConvertible {
   case began(String, paused: [Int64])
   case ended(String)
   case headset(Bool)
+  /// The session threw at `step`; for whoever looks for the cause.
+  case failed(step: String, Error)
 
   var description: String {
     switch self {
     case .began(let event, let paused): return "began \(event) \(paused)"
     case .ended(let event): return "ended \(event)"
     case .headset(let connected): return "headset \(connected)"
+    case .failed(let step, let error): return "failed \(step): \(error)"
     }
   }
 }
@@ -110,20 +113,31 @@ public final class MpxSoundHand {
     }
   }
 
+  /// Whether `work` went through. What it threw is told.
+  @discardableResult
+  private func attempt(_ step: String, _ work: () throws -> Void) -> Bool {
+    do {
+      try work()
+      return true
+    } catch {
+      send(.failed(step: step, error))
+      return false
+    }
+  }
+
   private func hold(_ setup: MpxSoundSetup?) -> Bool {
     lock.lock()
     let before = interruptions
     lock.unlock()
     if let session {
       isOn = true
-      do {
+      let given = attempt("activate") {
         // Read back rather than remembered: a lost sound service forgets it
         // all.
         if let setup, !session.isSet(to: setup) { try session.set(setup) }
         try session.activate()
-      } catch {
-        return false
       }
+      guard given else { return false }
       route()
     }
     // The sound is given, so an interruption from before is over, whether or
@@ -140,20 +154,21 @@ public final class MpxSoundHand {
       isOn = false
       MpxSoundOutputs.release()
       session.deactivate()
-      try? session.overrideToSpeaker(false)
-      try? session.prefer(.system)
+      attempt("speaker") { try session.overrideToSpeaker(false) }
+      attempt("input") { try session.prefer(.system) }
     }
     guard let setup, !session.isSet(to: setup) else { return true }
-    do { try session.set(setup) } catch { return false }
-    return true
+    return attempt("rest") { try session.set(setup) }
   }
 
   /// A device that cannot be had leaves the system's: the sound is given all
   /// the same.
   private func route() {
     guard let session, let wanted, wanted.active, let setup = wanted.setup else { return }
-    try? session.overrideToSpeaker(setup.prefersSpeaker && !session.hasHeadset)
-    try? session.prefer(setup.input)
+    attempt("speaker") {
+      try session.overrideToSpeaker(setup.prefersSpeaker && !session.hasHeadset)
+    }
+    attempt("input") { try session.prefer(setup.input) }
   }
 
   /// What the system does not tell of while the app does not hold the sound.

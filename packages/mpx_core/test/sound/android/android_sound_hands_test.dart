@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +26,7 @@ void main() {
     return SoundHandsHarness(
       hands: AndroidSoundHands(channel: native.channel),
       events: const {
+        SoundSystemEvent.interruption,
         SoundSystemEvent.lostForGood,
         SoundSystemEvent.lostBriefly,
         SoundSystemEvent.duckRequest,
@@ -80,6 +83,62 @@ void main() {
       SoundSignal.near(near: true),
       SoundSignal.headset(connected: true),
     ]);
+  });
+
+  test('what goes wrong on the native side is reported', () async {
+    final events = RecordingDiagnostics.install();
+    final hands = AndroidSoundHands(channel: native.channel);
+    addTearDown(hands.dispose);
+    await native.fail('near', 'IllegalStateException: no', 'at hand');
+    expect(events.events, [
+      isMpxEvent(
+        level: MpxEventLevel.warning,
+        op: SoundOp.handFailed,
+        fields: {'step': 'near'},
+        error: isA<PlatformException>().having(
+          (error) => error.message,
+          'message',
+          'IllegalStateException: no',
+        ),
+      ),
+    ]);
+
+    events.clear();
+    native.throws = PlatformException(code: 'gone');
+    expect(await hands.apply(voice), SoundApplied.failed);
+    expect(events.events, [
+      isMpxEvent(
+        level: MpxEventLevel.warning,
+        op: SoundOp.handFailed,
+        fields: {'step': 'apply'},
+        error: isA<PlatformException>(),
+      ),
+    ]);
+    expect(events.events.single.stackTrace, isNotNull);
+  });
+
+  testWidgets('a native side that never answers gives no sound, and the next '
+      'one is asked for', (tester) async {
+    final events = RecordingDiagnostics.install();
+    final hands = AndroidSoundHands(channel: native.channel);
+    native.hangs = true;
+    SoundApplied? applied;
+    unawaited(hands.apply(voice).then((result) => applied = result));
+    await tester.pump(const Duration(seconds: 9));
+    expect(applied, isNull);
+    await tester.pump(const Duration(seconds: 2));
+    expect(applied, SoundApplied.failed);
+    expect(
+      events.events.single,
+      isMpxEvent(
+        level: MpxEventLevel.warning,
+        op: SoundOp.handSilent,
+        fields: {'step': 'apply'},
+      ),
+    );
+    native.hangs = false;
+    expect(await hands.apply(voice), SoundApplied.done);
+    await hands.dispose();
   });
 
   test('without a native side it gives no sound', () async {

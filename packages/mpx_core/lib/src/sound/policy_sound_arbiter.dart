@@ -423,6 +423,7 @@ final class PolicySoundArbiter implements SoundArbiter {
         if (near == _near) return;
         _near = near;
         if (!near && _policy.routes.pausesWhenAway) _leftEar();
+        if (near && _policy.routes.playsAtEar) _cameToEar();
       case SoundSignal$Headset(:final connected):
         _headset = connected;
     }
@@ -478,6 +479,28 @@ final class PolicySoundArbiter implements SoundArbiter {
     }
   }
 
+  /// Lets what was left paused for good go on when its participant wants it,
+  /// unless something still keeps it from sounding.
+  void _cameToEar() {
+    if (_taken) return;
+    final inputs = _inputs;
+    for (final entry in _entries) {
+      if (!entry.staysPaused || entry.lostPlatform) continue;
+      if (entry.verdict is! SoundVerdict$Pause) continue;
+      if (entry.imposed.values.any((cell) => cell is SoundCell$Pause)) continue;
+      if (!_policy.routes.followsNear(entry.claim, inputs, headset: _headset)) {
+        continue;
+      }
+      entry
+        ..isPaused = false
+        ..isSilent = true
+        ..staysPaused = false
+        ..owesAnswer = false
+        ..verdict = const SoundVerdict.goOn(playing: false);
+      _stopAwaiting(entry);
+    }
+  }
+
   void _leftEar() {
     final inputs = _inputs;
     for (final entry in [..._entries]) {
@@ -520,10 +543,6 @@ final class PolicySoundArbiter implements SoundArbiter {
       input: sounding.any((entry) => entry.claim.needsMicrophone)
           ? routes.inputOf(inputs)
           : null,
-      outlivesScreen: sounding.any((entry) => entry.claim.outlivesScreen),
-      outlivesForeground: sounding.any(
-        (entry) => entry.claim.outlivesForeground,
-      ),
       watchesNear: sounding.any(
         (entry) => routes.followsNear(entry.claim, inputs, headset: _headset),
       ),
@@ -777,12 +796,12 @@ final class PolicySoundArbiter implements SoundArbiter {
           ..told = entry.verdict
           ..isPausedAhead = false;
         _ended.remove(entry);
-        entry.onVerdict?.call(entry.verdict);
+        _call(() => entry.onVerdict?.call(entry.verdict));
         return true;
       }
       if (entry.output != entry.toldOutput) {
         entry.toldOutput = entry.output;
-        entry.onOutput?.call(entry.output);
+        _call(() => entry.onOutput?.call(entry.output));
         return true;
       }
     }
@@ -812,6 +831,16 @@ final class PolicySoundArbiter implements SoundArbiter {
       return true;
     }
     return false;
+  }
+
+  /// Has one of those told do as it likes: what it throws is its own defect,
+  /// and nobody else goes without his word for it.
+  static void _call(void Function() callback) {
+    try {
+      callback();
+    } on Object catch (error, stackTrace) {
+      Zone.current.handleUncaughtError(error, stackTrace);
+    }
   }
 
   /// Whether both hold the same claims; their order does not count.
@@ -947,7 +976,7 @@ final class _Listeners {
 
   void tell() {
     for (final listener in [..._listeners]) {
-      if (_listeners.contains(listener)) listener();
+      if (_listeners.contains(listener)) PolicySoundArbiter._call(listener);
     }
   }
 }

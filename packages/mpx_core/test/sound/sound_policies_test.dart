@@ -309,6 +309,42 @@ void main() {
       expect(music.verdict, const SoundVerdict.goOn(playing: false));
     });
 
+    // The focus goes with the call, before or after it is known for one, and
+    // may be back before the call is over.
+    const call = SoundSystemEvent.interruption;
+    const focus = SoundSystemEvent.lostBriefly;
+    for (final (order, begins, ends) in [
+      ('the focus first', [focus, call], [focus, call]),
+      ('the call first', [call, focus], [call, focus]),
+      ('the call within', [focus, call], [call, focus]),
+      ('no focus', [call], [call]),
+    ]) {
+      test('A-15, V-04 nobody resumes after a phone call, $order', () async {
+        final rig = _Rig(SoundPolicies.android);
+        final music = await rig.file(SoundKind.music);
+        for (final event in begins) {
+          await rig.begin(event);
+        }
+        expect(music.verdict, isA<SoundVerdict$Pause>());
+        for (final event in ends) {
+          await rig.end(event);
+        }
+        expect(
+          music.verdict,
+          const SoundVerdict.pause(after: SoundAfter.nothing),
+        );
+      });
+
+      test('A-15 a phone call ends a recording, $order', () async {
+        final rig = _Rig(SoundPolicies.android);
+        final recording = await rig.file(SoundKind.voiceRecording);
+        for (final event in begins) {
+          await rig.begin(event);
+        }
+        expect(recording.verdict, isA<SoundVerdict$Stop>());
+      });
+    }
+
     test('B-18 the platform is told speech from music', () async {
       final rig = _Rig(SoundPolicies.android);
       await rig.leave(await rig.file(SoundKind.voiceMessage));

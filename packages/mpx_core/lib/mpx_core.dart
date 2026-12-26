@@ -83,6 +83,7 @@ export 'src/diagnostics/binding_op.dart';
 export 'src/diagnostics/mpx_diagnostics.dart';
 export 'src/diagnostics/mpx_event.dart';
 export 'src/diagnostics/mpx_trace.dart';
+export 'src/diagnostics/sound_op.dart';
 export 'src/edit/adjust_part.dart';
 export 'src/edit/adjust_support.dart';
 export 'src/edit/cutout_part.dart';

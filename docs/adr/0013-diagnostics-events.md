@@ -44,7 +44,7 @@ Categories and the package whose op enum holds them: `journal`,
 browser); `browser` in `mpx_ui` (the file browser's search and system pick, ADR
 0014, file browser); `segmentation` in `mpx_segmentation`; `edit` in `mpx_editor`
 (`EditOp`, which the picker's editor in `mpx_ui` reports with too); `player` in
-`mpx_player` (`PlayerOp`); `video` in `mpx_video_decoder`; `binding` and `assets` (the asset cache's memory) in `mpx_core`; `cache` in `mpx`. `mpx_core` declares no other package's ops, so a package
+`mpx_player` (`PlayerOp`); `video` in `mpx_video_decoder`; `binding`, `assets` (the asset cache's memory) and `sound` (`SoundOp`, the platform side of the arbiter) in `mpx_core`; `cache` in `mpx`. `mpx_core` declares no other package's ops, so a package
 adds an op without touching the core. ADR 0012's paths each have
 their operations (a part sent, acknowledged, retried or given up; a journal
 flush or compaction; an envelope started, refused, degraded, ended by the

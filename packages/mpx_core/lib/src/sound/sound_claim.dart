@@ -9,8 +9,6 @@ final class SoundClaim {
   const SoundClaim(
     this.kind, {
     this.output = const SoundOutput.system(),
-    this.outlivesScreen = false,
-    this.outlivesForeground = false,
     bool? needsMicrophone,
   }) : _needsMicrophone = needsMicrophone;
 
@@ -25,29 +23,15 @@ final class SoundClaim {
   /// Where it wishes to be heard.
   final SoundOutput output;
 
-  /// Whether it goes on while the screen is off.
-  final bool outlivesScreen;
-
-  /// Whether it goes on while the app is in the background.
-  final bool outlivesForeground;
-
   @override
   bool operator ==(Object other) =>
       other is SoundClaim &&
       other.kind == kind &&
       other.needsMicrophone == needsMicrophone &&
-      other.output == output &&
-      other.outlivesScreen == outlivesScreen &&
-      other.outlivesForeground == outlivesForeground;
+      other.output == output;
 
   @override
-  int get hashCode => Object.hash(
-    kind,
-    needsMicrophone,
-    output,
-    outlivesScreen,
-    outlivesForeground,
-  );
+  int get hashCode => Object.hash(kind, needsMicrophone, output);
 
   @override
   String toString() => 'SoundClaim(${kind.name}, $output)';

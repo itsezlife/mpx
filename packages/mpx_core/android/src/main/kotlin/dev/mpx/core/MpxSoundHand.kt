@@ -17,7 +17,11 @@ internal data class MpxSoundSetup(
     val attributes get() = MpxSoundAttributes(usage, content)
 }
 
-/** The platform's own calls. The hand makes each of them on its thread. */
+/**
+ * The platform's own calls. The hand makes each of them on its thread. Any may
+ * throw: the platform has a limit for receivers and listeners, and its service
+ * may be gone.
+ */
 internal interface MpxSoundSystem {
     /** Tells [hand] of what happens from now on. */
     fun open(hand: MpxSoundHand)
@@ -59,6 +63,9 @@ internal sealed interface MpxSoundSignal {
     data class Near(val near: Boolean) : MpxSoundSignal
 
     data class Headset(val connected: Boolean) : MpxSoundSignal
+
+    /** The platform threw at [step]; for whoever looks for the cause. */
+    data class Failed(val step: String, val error: Throwable) : MpxSoundSignal
 }
 
 /**
@@ -77,7 +84,9 @@ internal class MpxSoundHand(
 ) {
     // On the queue.
     private var wanted: MpxSoundSetup? = null
-    private var through: Pair<List<String>, String?> = nowhere
+
+    /** Where the platform was told to talk through; null while that failed. */
+    private var through: Pair<List<String>, String?>? = nowhere
     private var headset = false
     private var hears = false
     private var watches = false
@@ -101,10 +110,23 @@ internal class MpxSoundHand(
 
     init {
         queue.execute {
-            system.open(this)
-            readHeadset()
+            attempt("open") { system.open(this) }
+            attempt("devices") { readHeadset() }
         }
     }
+
+    /** Whether [work] went through. What it threw is told, never thrown on. */
+    private fun attempt(step: String, work: () -> Unit): Boolean = try {
+        work()
+        true
+    } catch (error: RuntimeException) {
+        // A platform that will not have it says so in many ways.
+        failed(step, error)
+        false
+    }
+
+    /** The platform threw at [step] where nobody waits for an answer. */
+    fun failed(step: String, error: RuntimeException) = send(MpxSoundSignal.Failed(step, error))
 
     // Decisions
 
@@ -113,86 +135,92 @@ internal class MpxSoundHand(
      * called on the queue.
      */
     fun apply(setup: MpxSoundSetup?, near: Boolean, done: (Boolean) -> Unit) = queue.execute {
-        val given = !closed && try {
-            if (setup == null) rest() else hold(setup)
-            true
-        } catch (_: NotGiven) {
-            false
-        } catch (_: RuntimeException) {
-            // A platform that will not have it says so in many ways.
-            false
+        var given = !closed
+        if (given) {
+            val went = attempt("apply") { given = if (setup == null) rest() else hold(setup) }
+            given = given && went
         }
-        if (given) watchNear(near)
+        // Watched for a sound that was given, which it is all the same where the
+        // sensor will not work.
+        if (given || !near) attempt("near") { watchNear(near) }
         done(given)
     }
 
-    private class NotGiven : Exception()
-
-    private fun hold(setup: MpxSoundSetup) {
-        if (setup.focus == "none") abandon() else request(setup)
+    /** Whether the platform gave it. */
+    private fun hold(setup: MpxSoundSetup): Boolean {
+        if (setup.focus == "none") abandon() else if (!request(setup)) return false
         wanted = setup
         MpxSoundOutputs.tell(setup.attributes)
         route(setup.devices to setup.deviceId)
         hearNoisy(true)
+        return true
     }
 
-    private fun request(setup: MpxSoundSetup) {
+    private fun request(setup: MpxSoundSetup): Boolean {
         // Where it is heard is no part of what is asked.
         val asks = setup.copy(devices = emptyList(), deviceId = null)
         val before = synchronized(lock) {
-            if (held == asks) return
+            if (held == asks) return true
             held = null
             losses
         }
         asked = true
-        if (!system.requestFocus(asks)) throw NotGiven()
+        if (!system.requestFocus(asks)) return false
         synchronized(lock) {
             set = asks
             // Lost again while it was being given.
-            if (losses != before) return
+            if (losses != before) return true
             held = asks
             // The focus is the app's, so a loss from before is over; no end
             // of it is told by the system.
             lasting -= focusEvents
         }
+        return true
     }
 
-    private fun rest() {
+    private fun rest(): Boolean {
         wanted = null
         abandon()
         route(nowhere)
         hearNoisy(false)
         MpxSoundOutputs.tell(MpxSoundAttributes())
+        return true
     }
 
     private fun abandon() {
         if (!asked) return
-        asked = false
         synchronized(lock) {
             held = null
             set = null
             lasting -= focusEvents
         }
         system.abandonFocus()
+        asked = false
     }
+
+    // What is remembered of the platform is what it took: a call that threw
+    // leaves nothing that the next one would take for done.
 
     private fun route(to: Pair<List<String>, String?>) {
         if (to == through) return
-        through = to
+        through = null
         system.talkThrough(to.first, to.second)
+        through = to
     }
 
     private fun hearNoisy(hears: Boolean) {
         if (hears == this.hears) return
-        this.hears = hears
+        this.hears = false
         system.hearNoisy(hears)
+        this.hears = hears
     }
 
     private fun watchNear(watches: Boolean) {
         if (watches == this.watches) return
-        this.watches = watches
-        system.watchNear(watches)
+        this.watches = false
         if (!watches) near(false)
+        system.watchNear(watches)
+        this.watches = watches
     }
 
     private fun readHeadset() {
@@ -202,7 +230,10 @@ internal class MpxSoundHand(
         headset = connected
         send(MpxSoundSignal.Headset(connected))
         // A device that comes late is taken, one that is gone is let go.
-        if (wanted != null && through != nowhere) system.talkThrough(through.first, through.second)
+        val to = wanted?.let { it.devices to it.deviceId } ?: return
+        if (to == nowhere) return
+        through = null
+        route(to)
     }
 
     /** Gives the sound back and is silent from now on. Idempotent. */
@@ -212,14 +243,9 @@ internal class MpxSoundHand(
             isClosed = true
         }
         queue.execute {
-            try {
-                rest()
-                watchNear(false)
-            } catch (_: RuntimeException) {
-                // Nobody is left to hear of it.
-            } finally {
-                system.close()
-            }
+            attempt("close") { rest() }
+            attempt("close") { watchNear(false) }
+            attempt("close") { system.close() }
         }
     }
 
@@ -253,9 +279,13 @@ internal class MpxSoundHand(
         losses += 1
     }
 
+    /** The phone rings or is in a call, or no longer is. */
+    fun phoneCall(on: Boolean) =
+        if (on) begin("interruption", lasts = true) else end("interruption")
+
     fun becameNoisy() = begin("outputGone", lasts = false)
 
-    fun devicesChanged() = queue.execute { readHeadset() }
+    fun devicesChanged() = queue.execute { attempt("devices") { readHeadset() } }
 
     fun near(near: Boolean) {
         synchronized(lock) {

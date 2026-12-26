@@ -113,6 +113,7 @@ abstract final class SoundPolicies {
         SoundKind.voiceRecording: SoundSwitch.raiseToRecord,
       },
       restartsUnder: Duration(milliseconds: 1500),
+      playsAtEar: true,
     ),
     switches: {
       SoundSwitch.pauseWhileRecording: true,

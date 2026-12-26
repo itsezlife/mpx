@@ -18,9 +18,13 @@ private class FakeSoundSystem : MpxSoundSystem {
     var onRequest: () -> Unit = {}
     @Volatile var headset = false
 
+    /** The beginning of the calls that throw. */
+    @Volatile var throwsOn: String? = null
+
     private fun call(name: String) {
         calls += name
         threads += Thread.currentThread()
+        if (throwsOn?.let(name::startsWith) == true) throw IllegalStateException(name)
     }
 
     override fun open(hand: MpxSoundHand) = call("open")
@@ -51,7 +55,11 @@ private class FakeSoundSystem : MpxSoundSystem {
 }
 
 class MpxSoundHandTest {
-    private val queue = Executors.newSingleThreadExecutor()
+    /** What reached the top of the queue's thread, which ends an app. */
+    private val uncaught = CopyOnWriteArrayList<Throwable>()
+    private val queue = Executors.newSingleThreadExecutor { work ->
+        Thread(work).apply { setUncaughtExceptionHandler { _, error -> uncaught += error } }
+    }
     private val system = FakeSoundSystem()
     private val heard = CopyOnWriteArrayList<MpxSoundSignal>()
     private val hand = MpxSoundHand(system, queue) { heard += it }
@@ -131,6 +139,115 @@ class MpxSoundHandTest {
     fun aPlatformThatThrowsRefuses() {
         system.onRequest = { throw SecurityException("no") }
         assertFalse(apply(music))
+    }
+
+    private val headsetVoice = MpxSoundSetup(focus = "gain", devices = listOf("headset"))
+
+    /** [apply] with a platform that throws at the calls that begin with [call]. */
+    private fun applyBroken(call: String, setup: MpxSoundSetup?, near: Boolean = false): Boolean? {
+        var given: Boolean? = null
+        system.throwsOn = call
+        hand.apply(setup, near) { given = it }
+        settle()
+        system.throwsOn = null
+        system.take()
+        return given
+    }
+
+    @Test
+    fun aRouteThatThrewIsAskedForAgain() {
+        assertEquals(false, applyBroken("through", headsetVoice))
+        assertTrue(apply(headsetVoice))
+        assertTrue(system.take().contains("through [headset] null"))
+        assertEquals(false, applyBroken("through", null))
+        assertTrue(apply(null))
+        assertTrue(system.take().contains("through [] null"))
+    }
+
+    @Test
+    fun aReceiverThatWasNotRegisteredIsNotTakenForOne() {
+        assertEquals(false, applyBroken("noisy", music))
+        assertTrue(apply(null))
+        assertFalse(system.take().contains("noisy false"))
+        assertTrue(apply(music))
+        assertTrue(system.take().contains("noisy true"))
+    }
+
+    @Test
+    fun aSensorThatThrowsIsNoReasonToRefuseTheSound() {
+        assertEquals(true, applyBroken("near", music, near = true))
+        assertTrue(apply(music, near = true))
+        assertTrue(system.take().contains("near true"))
+        assertTrue(uncaught.isEmpty())
+    }
+
+    @Test
+    fun aFocusThatWasNotGivenBackIsGivenBackByTheNextRest() {
+        apply(music)
+        assertEquals(false, applyBroken("abandon", null))
+        assertTrue(apply(null))
+        assertTrue(system.take().contains("abandon"))
+    }
+
+    @Test
+    fun aPlatformThatThrowsAtADeviceEndsNothing() {
+        apply(headsetVoice)
+        system.headset = true
+        system.throwsOn = "through"
+        hand.devicesChanged()
+        settle()
+        assertTrue(uncaught.isEmpty())
+        system.throwsOn = null
+        system.take()
+        assertTrue(apply(headsetVoice))
+        assertTrue(system.take().contains("through [headset] null"))
+    }
+
+    @Test
+    fun aPhoneCallIsAnInterruptionWithAnEndWhateverTheFocusSays() {
+        apply(beside)
+        hand.phoneCall(true)
+        // It rings, then it is taken.
+        hand.phoneCall(true)
+        hand.phoneCall(false)
+        hand.phoneCall(false)
+        assertEquals(
+            listOf(MpxSoundSignal.Began("interruption", emptyList()), MpxSoundSignal.Ended("interruption")),
+            heard.toList(),
+        )
+    }
+
+    @Test
+    fun aCallThatRingsAfterTheFocusWentIsOverAfterIt() {
+        apply(music)
+        hand.focusChanged(MpxFocusChange.LOST_BRIEFLY)
+        hand.phoneCall(true)
+        hand.focusChanged(MpxFocusChange.GAINED)
+        hand.phoneCall(false)
+        assertEquals(
+            listOf(
+                MpxSoundSignal.Began("lostBriefly", emptyList()),
+                MpxSoundSignal.Began("interruption", emptyList()),
+                MpxSoundSignal.Ended("lostBriefly"),
+                MpxSoundSignal.Ended("interruption"),
+            ),
+            heard.toList(),
+        )
+    }
+
+    @Test
+    fun aModeIsThePhonesUnlessAnAppSetsIt() {
+        // Normal, ringtone, in call, in communication, screening, redirected.
+        val calls = (0..6).filter(MpxPhoneCalls::isCall)
+        assertEquals(listOf(1, 2, 4, 5), calls)
+    }
+
+    @Test
+    fun aPlatformThatThrewIsToldWithWhatItThrew() {
+        applyBroken("noisy", music)
+        val told = heard.filterIsInstance<MpxSoundSignal.Failed>().single()
+        assertEquals("apply", told.step)
+        assertEquals("noisy true", told.error.message)
     }
 
     @Test

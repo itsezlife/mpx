@@ -19,6 +19,7 @@ final class SoundRoutePolicy {
     this.headsetBlocksNear = true,
     this.pausesWhenAway = true,
     this.restartsUnder = Duration.zero,
+    this.playsAtEar = false,
   });
 
   /// Where a claim without a wish of its own is heard.
@@ -53,6 +54,10 @@ final class SoundRoutePolicy {
   /// A player that has played less than this when the phone comes to the ear
   /// starts over. Read by the player, not by the arbiter.
   final Duration restartsUnder;
+
+  /// Whether a player that is paused plays once the phone comes to the ear,
+  /// unless a recording, a call or another app keeps it paused.
+  final bool playsAtEar;
 
   /// Whether the phone at the ear matters to [claim]. A recording follows it
   /// only when it was started there and so wishes for the earpiece: one held
@@ -109,6 +114,7 @@ final class SoundRoutePolicy {
     bool? headsetBlocksNear,
     bool? pausesWhenAway,
     Duration? restartsUnder,
+    bool? playsAtEar,
   }) => SoundRoutePolicy(
     output: output ?? this.output,
     followsChosenOutput: followsChosenOutput ?? this.followsChosenOutput,
@@ -119,5 +125,6 @@ final class SoundRoutePolicy {
     headsetBlocksNear: headsetBlocksNear ?? this.headsetBlocksNear,
     pausesWhenAway: pausesWhenAway ?? this.pausesWhenAway,
     restartsUnder: restartsUnder ?? this.restartsUnder,
+    playsAtEar: playsAtEar ?? this.playsAtEar,
   );
 }

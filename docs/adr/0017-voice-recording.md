@@ -16,7 +16,7 @@ output**, a file that is still being written; no recorder produces one yet.
 None of it says "message" or "chat".
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25; only the codec's native builds exist)
+map, 2026-12-25; built, see the "Built as" sections)
 **Relates to**: 0001 (amended: the codec package and seam, the record
 session's contract in the core), 0007 (amended: the voice recorder, the
 record session's implementation, the microphone alone; its rejection of
