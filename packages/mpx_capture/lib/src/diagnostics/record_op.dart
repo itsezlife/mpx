@@ -19,6 +19,10 @@ enum RecordOp implements DiagnosticOp {
   /// it.
   notKept,
 
+  /// The host's sound processor broke down; the recording goes on without it
+  /// (warning).
+  processorDropped,
+
   /// The platform would not close a microphone that is over (warning).
   microphoneNotFreed;
 

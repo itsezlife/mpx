@@ -1,5 +1,7 @@
 #include "mpx_now_playing.h"
 
+#include "mpx_dart_message.h"
+
 #define NOMINMAX
 #include <windows.h>
 // Before the WinRT headers: they take COM's interfaces from it.
@@ -33,20 +35,6 @@ constexpr wchar_t kWindowClass[] = L"dev.mpx.now_playing";
 constexpr wchar_t kWakeReason[] = L"Playing";
 constexpr UINT kShow = WM_APP;
 constexpr UINT kClose = WM_APP + 1;
-
-// --- Messages ---
-
-// `Dart_CObject` of Dart's dart_native_api.h, as far as it is used here. Its
-// layout is part of Dart's stable native interface.
-struct DartMessage {
-  int32_t type;
-  union {
-    int64_t as_int64;
-    // As large as the largest one there.
-    void* room[5];
-  } value;
-};
-constexpr int32_t kDartInt64 = 3;
 
 // --- What is shown ---
 
@@ -274,8 +262,8 @@ class Entry : public std::enable_shared_from_this<Entry> {
   void Post(int32_t what, int64_t value = 0) {
     const std::lock_guard guard(lock_);
     if (is_closed_) return;
-    DartMessage message = {};
-    message.type = kDartInt64;
+    mpx_dart_message message = {};
+    message.type = MPX_DART_INT64;
     message.value.as_int64 = value * 16 + what;
     post_(port_, &message);
   }

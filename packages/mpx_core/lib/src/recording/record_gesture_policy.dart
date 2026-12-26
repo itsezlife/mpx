@@ -261,18 +261,19 @@ final class RecordGesturePolicy {
     };
   }
 
-  /// A copy with the given values replaced.
+  /// A copy with the given values replaced. [narrowTouch] and [narrowMouse]
+  /// are functions, since null is a value of them.
   RecordGesturePolicy copyWith({
     RecordPressRules? touch,
     RecordPressRules? mouse,
-    RecordPressRules? narrowTouch,
-    RecordPressRules? narrowMouse,
+    ValueGetter<RecordPressRules?>? narrowTouch,
+    ValueGetter<RecordPressRules?>? narrowMouse,
     Set<RecordKey>? keys,
   }) => RecordGesturePolicy(
     touch: touch ?? this.touch,
     mouse: mouse ?? this.mouse,
-    narrowTouch: narrowTouch ?? this.narrowTouch,
-    narrowMouse: narrowMouse ?? this.narrowMouse,
+    narrowTouch: narrowTouch == null ? this.narrowTouch : narrowTouch(),
+    narrowMouse: narrowMouse == null ? this.narrowMouse : narrowMouse(),
     keys: keys ?? this.keys,
   );
 

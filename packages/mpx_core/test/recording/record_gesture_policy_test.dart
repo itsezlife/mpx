@@ -233,8 +233,9 @@ void main() {
 
   test('a host gives a narrow window a press of its own', () {
     final policy = RecordGesturePolicies.web.copyWith(
-      narrowTouch: RecordGesturePolicies.ios.touch,
+      narrowTouch: () => RecordGesturePolicies.ios.touch,
     );
+    expect(policy.copyWith(narrowTouch: () => null), RecordGesturePolicies.web);
     RecordGestureRig pressed(RecordInputClass input, RecordWidthClass width) =>
         RecordGestureRig(policy, input: input, width: width)
           ..down()

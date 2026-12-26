@@ -38,7 +38,7 @@ void main() {
             arbiter: arbiter,
             policy: VoiceRecordPolicy.of(platform).copyWith(
               startDelay: Duration.zero,
-              startDelayAfterSound: Duration.zero,
+              startDelayAfterSound: () => Duration.zero,
             ),
           ),
           preview: RecordPreviewPlayer(engine: engine, arbiter: arbiter),

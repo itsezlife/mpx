@@ -705,6 +705,18 @@ void main() {
     });
   }
 
+  test('a copy of a policy takes a limit away', () {
+    expect(
+      RecordSessionPolicy.desktop.copyWith(longest: () => null).longest,
+      isNull,
+    );
+    expect(RecordSessionPolicy.desktop.copyWith().longest, isNotNull);
+    final voice = VoiceRecordPolicy.android.copyWith(
+      startDelayAfterSound: () => null,
+    );
+    expect(voice.startDelayAfterSound, isNull);
+  });
+
   group('CaptureRecordSession', () {
     late _Rig rig;
 

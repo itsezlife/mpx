@@ -6,6 +6,7 @@ import 'package:mpx_capture/src/record/take_source.dart';
 import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
+import 'package:mpx_capture/src/voice/capture_claim.dart';
 import 'package:mpx_capture/src/voice/voice_file_io.dart'
     if (dart.library.js_interop) 'package:mpx_capture/src/voice/voice_file_web.dart'
     as files;
@@ -140,7 +141,7 @@ final class RoundTakeRecorder {
 
   /// Deletes a finished file. Harmless when it is gone.
   @internal
-  Future<void> delete(String path) => files.$deleteVoiceFile(path);
+  Future<void> delete(String path) => files.$deleteTakeFile(path);
 
   static RecordedTake _takeOf(CaptureOutput output) => RecordedTake(
     path: output.path,
@@ -153,20 +154,13 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   _RoundTakeSource(this._arbiter, this._policy)
     : _canSwitch = RoundTakeRecorder._maySwitch(_policy, null) {
     _started.future.ignore();
-    _granted.future.ignore();
   }
-
-  static const CaptureFailed _interrupted = CaptureFailed(
-    'the sound was taken',
-    code: CaptureFailed.interrupted,
-  );
 
   final SoundArbiter _arbiter;
   final RoundRecordPolicy _policy;
   final Completer<void> _started = Completer<void>();
-  final Completer<void> _granted = Completer<void>();
+  late final CaptureClaim _claim = CaptureClaim(_take);
   final Completer<void> _freed = Completer<void>();
-  SoundHandle? _handle;
   RoundVideoRecording? _recording;
 
   /// The opening of the camera, which cannot be taken back while it runs.
@@ -237,11 +231,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     Future<RoundVideoRecording> Function() open,
     Future<void> Function()? opensAfter,
   ) {
-    final handle = _handle = _arbiter.file(
-      const SoundClaim(SoundKind.roundRecording),
-      onVerdict: _onVerdict,
-    );
-    _onVerdict(handle.verdict);
+    _claim.file(_arbiter, const SoundClaim(SoundKind.roundRecording));
     _opening = _open(open, opensAfter);
   }
 
@@ -250,14 +240,14 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     Future<void> Function()? opensAfter,
   ) async {
     try {
-      await _granted.future;
+      await _claim.granted;
       await opensAfter?.call();
       if (_isOver) return;
-      if (_isTaken) throw _interrupted;
+      if (_isTaken) throw CaptureClaim.interrupted;
       final recording = await open();
       if (_isOver || _isTaken) await _cancelJob(recording);
       if (_isOver) return;
-      if (_isTaken) throw _interrupted;
+      if (_isTaken) throw CaptureClaim.interrupted;
       _recording = recording;
       final job = recording.job;
       job.progress.listen((_) {
@@ -365,7 +355,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     if (!_started.isCompleted) {
       _started.completeError(const CaptureCancelled(), StackTrace.current);
     }
-    if (!_granted.isCompleted) _granted.completeError(const CaptureCancelled());
+    _claim.cancel();
     await _opening;
     if (_recording case final recording?) await _cancelJob(recording);
     _free();
@@ -381,25 +371,9 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
 
   // --- The sound ---
 
-  void _onVerdict(SoundVerdict verdict) {
-    switch (verdict) {
-      case SoundVerdict$GoOn(playing: true) || SoundVerdict$GoOnAtLevel():
-        if (!_granted.isCompleted) _granted.complete();
-      case SoundVerdict$Refused(:final reason):
-        _take(CaptureRefused(reason));
-      case SoundVerdict$Pause() ||
-          SoundVerdict$Stop() ||
-          SoundVerdict$GoOn(playing: false):
-        _take(_interrupted);
-      case SoundVerdict$Wait():
-        break;
-    }
-  }
-
-  void _take(CaptureException error) {
+  void _take(CaptureException _) {
     if (_isTaken || _isOver) return;
     _isTaken = true;
-    if (!_granted.isCompleted) _granted.completeError(error);
     if (_recording != null) _go(TakeStand.stopped);
   }
 
@@ -413,9 +387,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   /// Gives the claim up: the camera and its microphone are closed.
   void _free() {
     if (_freed.isCompleted) return;
-    _handle
-      ?..answer(SoundAnswer.done)
-      ..dispose();
+    _claim.giveUp();
     _freed.complete();
   }
 }

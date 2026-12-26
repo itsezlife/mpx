@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mpx_dart_message.h"
 #include "mpx_pcm.h"
 #include "mpx_pcm_threads.h"
 #include "sonic.h"
@@ -40,21 +41,6 @@
 // A fall that is out before the output closes.
 // A device takes up to 85 ms at once.
 #define MOST_FALL_NS (100 * MS_NS)
-
-// --- Messages ---
-
-// `Dart_CObject` of Dart's dart_native_api.h, as far as it is used here. Its
-// layout is part of Dart's stable native interface.
-typedef struct {
-  int32_t type;
-  union {
-    int64_t as_int64;
-    // As large as the largest one there.
-    void* room[5];
-  } value;
-} dart_message;
-
-enum { DART_INT64 = 3 };
 
 // --- What is heard ---
 
@@ -176,8 +162,8 @@ int32_t mpx_pcm_abi_version(void) { return MPX_PCM_ABI_VERSION; }
 int64_t mpx_pcm_now(void) { return pcm_now(); }
 
 static void report(mpx_pcm_player* player, int64_t event) {
-  dart_message message;
-  message.type = DART_INT64;
+  mpx_dart_message message;
+  message.type = MPX_DART_INT64;
   message.value.as_int64 = event;
   player->post(player->port, &message);
 }

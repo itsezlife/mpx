@@ -17,7 +17,13 @@ final class VoiceRecordPolicy {
     this.fadeOut = Duration.zero,
     this.levelWindow = const Duration(milliseconds: 32),
     this.fullLevel = 3600 / 32768,
-  }) : assert(fullLevel > 0, 'fullLevel must be positive.');
+    this.waveformLength = AudioWaveform.standardLength,
+    this.waveformHeadroom = 1.8,
+    this.waveformFloor = 2500 / 32768,
+  }) : assert(fullLevel > 0, 'fullLevel must be positive.'),
+       assert(waveformLength > 0, 'A waveform has one peak at least.'),
+       assert(waveformHeadroom > 0, 'waveformHeadroom must be positive.'),
+       assert(waveformFloor >= 0, 'waveformFloor cannot be negative.');
 
   /// The preset of [platform].
   factory VoiceRecordPolicy.of(SoundPlatform platform) => switch (platform) {
@@ -82,24 +88,44 @@ final class VoiceRecordPolicy {
   /// level 1.
   final double fullLevel;
 
-  /// A copy with the given values replaced.
+  /// How many peaks the waveform of a recording has.
+  final int waveformLength;
+
+  /// How many average peaks high the waveform's full height is, so that one
+  /// shout does not flatten the rest.
+  final double waveformHeadroom;
+
+  /// The quietest sample the waveform's full height may stand for, 0 to 1, so
+  /// that noise is not drawn as speech.
+  final double waveformFloor;
+
+  /// A copy with the given values replaced. [startDelayAfterSound] is a
+  /// function, since null is a value of it.
   VoiceRecordPolicy copyWith({
     OggOpusSettings? encoder,
     Duration? startDelay,
-    Duration? startDelayAfterSound,
+    ValueGetter<Duration?>? startDelayAfterSound,
     Duration? silentHead,
     Duration? fadeIn,
     Duration? fadeOut,
     Duration? levelWindow,
     double? fullLevel,
+    int? waveformLength,
+    double? waveformHeadroom,
+    double? waveformFloor,
   }) => VoiceRecordPolicy(
     encoder: encoder ?? this.encoder,
     startDelay: startDelay ?? this.startDelay,
-    startDelayAfterSound: startDelayAfterSound ?? this.startDelayAfterSound,
+    startDelayAfterSound: startDelayAfterSound == null
+        ? this.startDelayAfterSound
+        : startDelayAfterSound(),
     silentHead: silentHead ?? this.silentHead,
     fadeIn: fadeIn ?? this.fadeIn,
     fadeOut: fadeOut ?? this.fadeOut,
     levelWindow: levelWindow ?? this.levelWindow,
     fullLevel: fullLevel ?? this.fullLevel,
+    waveformLength: waveformLength ?? this.waveformLength,
+    waveformHeadroom: waveformHeadroom ?? this.waveformHeadroom,
+    waveformFloor: waveformFloor ?? this.waveformFloor,
   );
 }

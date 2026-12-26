@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:meta/meta.dart';
+import 'package:mpx_core/src/audio/sample_time.dart';
 import 'package:mpx_core/src/sound/device/device_symbols.dart';
 import 'package:mpx_core/src/sound/device/sound_device_layer.dart';
 
@@ -263,7 +264,7 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
     Duration longest = const Duration(minutes: 10),
   }) async {
     if (_isDisposed) return null;
-    return _readApart(file, _Source._framesOf(longest));
+    return _readApart(file, SampleTime.samplesIn(longest));
   }
 
   // Static, so that what goes to the isolate holds no layer.
@@ -435,7 +436,7 @@ final class _Source implements SoundSource {
   @override
   void setGain(double gain, {Duration fade = Duration.zero}) {
     if (_ended.isCompleted || _isStopping) return;
-    soundSourceGain(_layer._handle, _id, gain, _framesOf(fade), 0);
+    soundSourceGain(_layer._handle, _id, gain, SampleTime.samplesIn(fade), 0);
   }
 
   @override
@@ -447,15 +448,10 @@ final class _Source implements SoundSource {
       _layer._handle,
       _id,
       0,
-      _framesOf(SoundDeviceLayer$VM._stopFade),
+      SampleTime.samplesIn(SoundDeviceLayer$VM._stopFade),
       1,
     );
   }
-
-  static int _framesOf(Duration duration) =>
-      duration.inMicroseconds *
-      SoundDeviceLayer.sampleRate ~/
-      Duration.microsecondsPerSecond;
 
   void _remove({required bool wasHeard}) {
     soundSourceRemove(_layer._handle, _id);
@@ -523,7 +519,9 @@ final class _Recording implements SoundRecording {
   void _end() {
     if (_isOver) return;
     _isOver = true;
-    unawaited(_layer._ask(soundDeviceClose(_layer._handle, 1)));
+    unawaited(
+      _layer._ask(soundDeviceClose(_layer._handle, SoundDeviceLayer$VM._input)),
+    );
     if (identical(_layer._recording, this)) _layer._recording = null;
     unawaited(_blocks.close());
   }

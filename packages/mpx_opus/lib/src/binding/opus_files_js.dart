@@ -11,7 +11,7 @@ import 'package:mpx_opus/src/libopus_web_files.dart';
 
 /// The WASM library in a worker, or null in a browser that has neither.
 OpusFiles? $opusFiles(LibopusWebFiles web) =>
-    OpusWorker.isSupported ? OpusFiles$JS(web) : null;
+    OpusWorker$JS.isSupported ? OpusFiles$JS(web) : null;
 
 /// Files written and read by the WASM library. The worker does all of it and
 /// answers in the order it was asked.
@@ -21,7 +21,7 @@ final class OpusFiles$JS implements OpusFiles {
 
   final LibopusWebFiles _web;
 
-  OpusWorker get _worker => OpusWorker.of(_web);
+  OpusWorker$JS get _worker => OpusWorker$JS.of(_web);
 
   @override
   Future<OggOpusEncoder> startEncoder(OggOpusSettings settings) async {
@@ -29,10 +29,7 @@ final class OpusFiles$JS implements OpusFiles {
     final answer = await worker.ask('startEncoder', {
       'bitrate': settings.bitrate,
       'forVoice': settings.tuning == OggOpusTuning.voice,
-      'pageSamples':
-          settings.pageDuration.inMicroseconds *
-          OggOpusCodec.sampleRate ~/
-          Duration.microsecondsPerSecond,
+      'pageSamples': SampleTime.samplesIn(settings.pageDuration),
       'serial': OpusSerial.next(),
     });
     return _Encoder(worker, answer._int('handle'));
@@ -117,11 +114,11 @@ abstract base class _Held {
     _dropped.attach(this, (_worker, _handle, _closing), detach: this);
   }
 
-  static final Finalizer<(OpusWorker, int, String)> _dropped = Finalizer(
+  static final Finalizer<(OpusWorker$JS, int, String)> _dropped = Finalizer(
     (held) => held.$1.tell(held.$3, {'handle': held.$2}),
   );
 
-  final OpusWorker _worker;
+  final OpusWorker$JS _worker;
   final int _handle;
   final String _closing;
   bool _isClosed = false;
@@ -150,7 +147,7 @@ abstract base class _Held {
 }
 
 final class _Encoder extends _Held implements OggOpusEncoder {
-  _Encoder(OpusWorker worker, int handle)
+  _Encoder(OpusWorker$JS worker, int handle)
     : super(worker, handle, 'closeEncoder');
 
   @override
@@ -170,7 +167,7 @@ final class _Encoder extends _Held implements OggOpusEncoder {
 
 final class _Decoder extends _Held implements OggOpusDecoder {
   _Decoder(
-    OpusWorker worker,
+    OpusWorker$JS worker,
     int handle, {
     required this.channels,
     required this.length,

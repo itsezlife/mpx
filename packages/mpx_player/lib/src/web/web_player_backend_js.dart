@@ -4,6 +4,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/audio/video_sound.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/no_frame_reader.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/source/player_source.dart';
 import 'package:mpx_player/src/web/web_media_loader_js.dart';
@@ -22,7 +23,7 @@ WebPlayerBackend? $webPlayerBackend({
 );
 
 /// What the browser's own element says.
-bool get $hasOpus => WebMediaLoader.plays('audio/ogg; codecs=opus');
+bool get $hasOpus => WebMediaLoader$JS.plays('audio/ogg; codecs=opus');
 
 /// The [WebPlayerBackend] over the elements of a page.
 final class WebPlayerBackend$JS implements WebPlayerBackend {
@@ -32,17 +33,17 @@ final class WebPlayerBackend$JS implements WebPlayerBackend {
     required IBytesResolver bytes,
     OggOpusCodec? codec,
   }) : _sourcesOf = sourcesOf,
-       _loader = WebMediaLoader(bytes),
-       _decoder = WebMediaLoader.decoding(bytes, codec) {
+       _loader = WebMediaLoader$JS(bytes),
+       _decoder = WebMediaLoader$JS.decoding(bytes, codec) {
     _lifecycle = AppLifecycleListener(onHide: _hidden);
   }
 
   final PlayerSourcesOf _sourcesOf;
-  final WebMediaLoader _loader;
-  final WebMediaLoader _decoder;
-  WebPlayerElement? _sound;
-  WebPlayerElement? _picture;
-  final Set<WebPlayerEngine> _engines = {};
+  final WebMediaLoader$JS _loader;
+  final WebMediaLoader$JS _decoder;
+  WebPlayerElement$JS? _sound;
+  WebPlayerElement$JS? _picture;
+  final Set<WebPlayerEngine$JS> _engines = {};
   PolicySoundArbiter? _arbiter;
   int _nextOutput = 1;
   bool _isDisposed = false;
@@ -66,12 +67,12 @@ final class WebPlayerBackend$JS implements WebPlayerBackend {
   PlayerEngine _create(
     MediaKey key,
     PlayerEngineUse use,
-    WebMediaLoader loader,
+    WebMediaLoader$JS loader,
   ) {
-    final engine = WebPlayerEngine(
+    final engine = WebPlayerEngine$JS(
       element: use.hasPicture
-          ? _picture ??= WebPlayerElement('video')
-          : _sound ??= WebPlayerElement('audio'),
+          ? _picture ??= WebPlayerElement$JS('video')
+          : _sound ??= WebPlayerElement$JS('audio'),
       key: key,
       use: use,
       output: _nextOutput++,
@@ -95,7 +96,7 @@ final class WebPlayerBackend$JS implements WebPlayerBackend {
   AdjustSupport get effects => AdjustSupport.none;
 
   @override
-  PlayerFrameReader openFrames(MediaKey key) => _NoFrames();
+  PlayerFrameReader openFrames(MediaKey key) => NoFrameReader();
 
   @override
   SoundArbiter get arbiter => _arbiter ??= VideoSound.arbiter();
@@ -144,15 +145,3 @@ final class _Decoded implements PlayerBackend {
 }
 
 /// No frame is read beside a player here.
-final class _NoFrames implements PlayerFrameReader {
-  @override
-  Future<VideoFrame?> frameAt(
-    Duration position, {
-    int? maxSide,
-    VideoFramePrecision precision = VideoFramePrecision.exact,
-    CancellationToken? cancellation,
-  }) => Future.error(const VideoFrameFailed(VideoFrameFailed.unreadable));
-
-  @override
-  void release() {}
-}

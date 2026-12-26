@@ -5,7 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'package:web/web.dart' as web;
 
 /// The page's lock on the screen, where the browser gives one.
-final class WebScreenLock {
+final class WebScreenLock$JS {
   bool _isOn = false;
   bool _isAsking = false;
   web.WakeLockSentinel? _lock;

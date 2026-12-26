@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
+import 'package:mpx_capture/src/voice/capture_claim.dart';
 import 'package:mpx_capture/src/voice/pcm_capture_hand.dart';
 import 'package:mpx_capture/src/voice/pcm_processor.dart';
 import 'package:mpx_capture/src/voice/voice_file.dart';
@@ -91,13 +93,13 @@ final class CodecVoiceRecorder implements VoiceRecorder {
       final bytes = await _keptPart(take);
       final made = file = await files.$createVoiceFile(outputPath);
       await made.add(bytes);
-      final builder = AudioWaveformBuilder();
+      final builder = _startWaveform();
       final length = await _read(bytes, builder);
       final (:path, :size) = await made.finish();
       return VoiceOutput(
         path: path,
         size: size,
-        duration: VoiceShaping.durationOf(length),
+        duration: SampleTime.durationOf(length),
         waveform: builder.waveform,
       );
     } on Object catch (error, stackTrace) {
@@ -107,7 +109,7 @@ final class CodecVoiceRecorder implements VoiceRecorder {
   }
 
   @override
-  Future<void> delete(String path) => files.$deleteVoiceFile(path);
+  Future<void> delete(String path) => files.$deleteTakeFile(path);
 
   /// The bytes of what [take] keeps.
   Future<Uint8List> _keptPart(RecordedTake take) async {
@@ -115,8 +117,8 @@ final class CodecVoiceRecorder implements VoiceRecorder {
     return switch (take.trim) {
       RecordTrim(:final start, :final end) => _codec.crop(
         whole,
-        start: VoiceShaping.samplesIn(start),
-        end: VoiceShaping.samplesIn(end),
+        start: SampleTime.samplesIn(start),
+        end: SampleTime.samplesIn(end),
       ),
       null => whole,
     };
@@ -140,6 +142,12 @@ final class CodecVoiceRecorder implements VoiceRecorder {
       await decoder.close();
     }
   }
+
+  AudioWaveformBuilder _startWaveform() => AudioWaveformBuilder(
+    length: _policy.waveformLength,
+    headroom: _policy.waveformHeadroom,
+    floor: _policy.waveformFloor,
+  );
 
   static bool _always() => true;
 }
@@ -172,7 +180,7 @@ final class _Recording implements VoiceRecording {
   final Duration _before;
   int _samples = 0;
 
-  final AudioWaveformBuilder _builder = AudioWaveformBuilder();
+  late final AudioWaveformBuilder _builder = _owner._startWaveform();
 
   /// The sound since, while the take recorded onto is still being read for its
   /// waveform; null once it is.
@@ -295,8 +303,14 @@ final class _Recording implements VoiceRecording {
     if (processor == null) return null;
     try {
       return work(processor);
-    } on Object {
+    } on Object catch (error, stackTrace) {
       _processor = null;
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.warning,
+        RecordOp.processorDropped,
+        error: error,
+        stackTrace: stackTrace,
+      );
       return null;
     }
   }
@@ -413,7 +427,7 @@ final class _Recording implements VoiceRecording {
             : await codec.join([prefix, await file.read()]);
         await file.replace(whole);
         final decoder = await codec.openDecoder(whole);
-        duration = VoiceShaping.durationOf(decoder.length);
+        duration = SampleTime.durationOf(decoder.length);
         await decoder.close();
       }
       if (_isDone) return;
@@ -466,7 +480,7 @@ final class _Recording implements VoiceRecording {
     return _released = opening._end();
   }
 
-  Duration get _elapsed => _before + VoiceShaping.durationOf(_samples);
+  Duration get _elapsed => _before + SampleTime.durationOf(_samples);
 
   void _emit(VoiceRecordingPhase phase, {double? level, VoicePause? pause}) {
     if (_isDone) return;
@@ -485,9 +499,8 @@ final class _Opening {
 
   final _Recording _recording;
   final Completer<void> _done = Completer<void>();
-  final Completer<void> _granted = Completer<void>();
+  late final CaptureClaim _claim = CaptureClaim(_interrupt);
   final Completer<void> _heard = Completer<void>();
-  SoundHandle? _handle;
   PcmFeed? _feed;
   Timer? _delay;
   Future<void>? _work;
@@ -510,18 +523,13 @@ final class _Opening {
     required Future<void> Function()? prepare,
   }) {
     _done.future.ignore();
-    _granted.future.ignore();
     final policy = _owner._policy;
     final delay = !delays
         ? Duration.zero
         : _owner._arbiter.holders.isEmpty
         ? policy.startDelay
         : policy.startDelayAfterSound ?? policy.startDelay;
-    final handle = _handle = _owner._arbiter.file(
-      _recording._claim,
-      onVerdict: _onVerdict,
-    );
-    _onVerdict(handle.verdict);
+    _claim.file(_owner._arbiter, _recording._claim);
     _work = _run(delay, opensAfter, prepare);
   }
 
@@ -532,7 +540,7 @@ final class _Opening {
   ) async {
     try {
       final waited = _wait(delay);
-      await _granted.future;
+      await _claim.granted;
       await prepare?.call();
       await waited;
       await Future.any([
@@ -567,30 +575,9 @@ final class _Opening {
     );
   }
 
-  void _onVerdict(SoundVerdict verdict) {
-    switch (verdict) {
-      case SoundVerdict$GoOn(playing: true) || SoundVerdict$GoOnAtLevel():
-        if (!_granted.isCompleted) _granted.complete();
-      case SoundVerdict$Refused(:final reason):
-        _interrupt(CaptureRefused(reason));
-      case SoundVerdict$Pause() ||
-          SoundVerdict$Stop() ||
-          SoundVerdict$GoOn(playing: false):
-        _interrupt(
-          const CaptureFailed(
-            'the sound was taken',
-            code: CaptureFailed.interrupted,
-          ),
-        );
-      case SoundVerdict$Wait():
-        break;
-    }
-  }
-
   void _interrupt(CaptureException error) {
     if (_isOver) return;
     if (!_done.isCompleted) _done.completeError(error, StackTrace.current);
-    if (!_granted.isCompleted) _granted.completeError(error);
     _lose(VoicePause.soundLost);
   }
 
@@ -610,7 +597,7 @@ final class _Opening {
     if (!_done.isCompleted) {
       _done.completeError(const CaptureCancelled(), StackTrace.current);
     }
-    if (!_granted.isCompleted) _granted.completeError(const CaptureCancelled());
+    _claim.cancel();
     try {
       await _work;
       if (_feed case final feed?) {
@@ -618,9 +605,7 @@ final class _Opening {
         if (_listens) await _heard.future;
       }
     } finally {
-      _handle
-        ?..answer(SoundAnswer.done)
-        ..dispose();
+      _claim.giveUp();
     }
   }
 }

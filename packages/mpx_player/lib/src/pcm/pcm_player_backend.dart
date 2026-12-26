@@ -8,6 +8,7 @@ import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/backend/player_engine_table.dart';
+import 'package:mpx_player/src/frames/no_frame_reader.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/native/native_player_backend.dart'
     show PlayerSourceWatch;
@@ -166,7 +167,7 @@ final class PcmPlayerBackend implements PlayerBackend {
   AdjustSupport get effects => AdjustSupport.none;
 
   @override
-  PlayerFrameReader openFrames(MediaKey key) => _NoFrames();
+  PlayerFrameReader openFrames(MediaKey key) => NoFrameReader();
 
   @override
   final PictureInPicture pictureInPicture = NoPictureInPicture();
@@ -235,25 +236,13 @@ final class _PcmPlayerEngine implements PlayerEngine {
   @override
   int? get soundOutput => _outlet?.id;
 
-  static int _toSamples(Duration time) =>
-      (time.inMicroseconds *
-              OggOpusCodec.sampleRate /
-              Duration.microsecondsPerSecond)
-          .round();
-
-  static Duration _toTime(int samples) => Duration(
-    microseconds:
-        (samples * Duration.microsecondsPerSecond / OggOpusCodec.sampleRate)
-            .round(),
-  );
-
   PcmPlayer? get _player => _outlet?.player;
 
   @override
   Duration get position => switch (_player) {
     // The last sounds are still on their way out then.
     _? when _phase == PlayerPhase.ended => _state.value.duration!,
-    final player? => _toTime(player.position),
+    final player? => SampleTime.durationOf(player.position),
     null => _at ?? Duration.zero,
   };
 
@@ -336,10 +325,10 @@ final class _PcmPlayerEngine implements PlayerEngine {
     player
       ..setSpeed(speed)
       ..setVolume(volume)
-      ..seek(_toSamples(_at!));
+      ..seek(SampleTime.samplesIn(_at!));
     if (_device case final device?) player.setDevice(device);
     if (playing) _sound();
-    final duration = _toTime(player.length);
+    final duration = SampleTime.durationOf(player.length);
     _state.value = _state.value.copyWith(
       phase: player.isWaiting ? PlayerPhase.buffering : PlayerPhase.ready,
       duration: duration,
@@ -446,7 +435,7 @@ final class _PcmPlayerEngine implements PlayerEngine {
       _at = to;
       return;
     }
-    player.seek(_toSamples(to));
+    player.seek(SampleTime.samplesIn(to));
     if (_phase != PlayerPhase.ended || to >= _state.value.duration!) return;
     // The end stopped it, not the host.
     if (_state.value.playing) _sound();
@@ -498,19 +487,3 @@ final class _PcmPlayerEngine implements PlayerEngine {
 }
 
 /// The frames of a file that has none.
-final class _NoFrames implements PlayerFrameReader {
-  bool _isReleased = false;
-
-  @override
-  Future<VideoFrame?> frameAt(
-    Duration position, {
-    int? maxSide,
-    VideoFramePrecision precision = VideoFramePrecision.exact,
-    CancellationToken? cancellation,
-  }) async => _isReleased
-      ? null
-      : throw const VideoFrameFailed(VideoFrameFailed.unreadable);
-
-  @override
-  void release() => _isReleased = true;
-}

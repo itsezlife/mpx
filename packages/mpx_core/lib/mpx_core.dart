@@ -78,6 +78,7 @@ export 'src/asset/svg_path_data.dart';
 export 'src/audio/audio_waveform.dart';
 export 'src/audio/native_sound_file.dart';
 export 'src/audio/ogg_opus_codec.dart';
+export 'src/audio/sample_time.dart';
 export 'src/diagnostics/asset_cache_op.dart';
 export 'src/diagnostics/binding_op.dart';
 export 'src/diagnostics/mpx_diagnostics.dart';

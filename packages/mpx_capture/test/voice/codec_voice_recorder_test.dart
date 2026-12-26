@@ -336,6 +336,71 @@ void main() {
       await rig.settle();
       expect(await rig.samplesOf(await recording.stop()), [0.5, 1]);
     });
+
+    test('and that is reported', () async {
+      final events = RecordingDiagnostics.install();
+      setRig(_Rig(createProcessor: _Broken.new));
+      final recording = await rig.start();
+      rig.hand.give(Float32List.fromList([0.5, 1]));
+      await rig.settle();
+      await recording.stop();
+      expect(events.events, [
+        isMpxEvent(
+          level: MpxEventLevel.warning,
+          op: RecordOp.processorDropped,
+          error: isStateError,
+        ),
+      ]);
+    });
+  });
+
+  group('the waveform is as the policy says', () {
+    // A shout and, twice as long, a tenth of it.
+    Future<VoiceOutput> speakUnder(VoiceRecordPolicy policy) async {
+      setRig(_Rig(policy: policy));
+      final recording = await rig.start();
+      await rig.speak(100, loudness: 1);
+      await rig.speak(200, loudness: 0.1);
+      return recording.stop();
+    }
+
+    final short = VoiceRecordPolicy.ios.copyWith(waveformLength: 3);
+
+    test('as long', () async {
+      final output = await speakUnder(short);
+      expect(output.waveform.peaks, hasLength(3));
+      final AudioWaveform(:peaks) = output.waveform;
+      expect(peaks.first, greaterThan(peaks.last));
+    });
+
+    test('as high', () async {
+      final low = (await speakUnder(short)).waveform.peaks.last;
+      final high = (await speakUnder(
+        short.copyWith(waveformHeadroom: 0.5),
+      )).waveform.peaks.last;
+      expect(high, greaterThan(low));
+    });
+
+    test('as quiet, after a cut too', () async {
+      final output = await speakUnder(
+        short.copyWith(waveformFloor: 1, waveformHeadroom: 0.5),
+      );
+      expect(output.waveform.peaks.last, 3);
+      final cut = await rig.recorder.cut(
+        RecordedTake(
+          path: output.path,
+          kind: RecordKind.voice,
+          duration: output.duration,
+          waveform: output.waveform.peaks,
+          trim: const RecordTrim(
+            Duration(milliseconds: 150),
+            Duration(milliseconds: 300),
+          ),
+        ),
+        outputPath: rig.nextPath(),
+      );
+      expect(cut.waveform.peaks, [3, 3, 3]);
+    });
   });
 
   test('one level scale: 1 is reached, silence is 0', () async {
