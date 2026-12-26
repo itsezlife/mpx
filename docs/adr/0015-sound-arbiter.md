@@ -375,8 +375,8 @@ commands on the main thread only, so its audio output is paused on the playback
 thread (`SilencedAudioSink`), whose clock the picture follows, and the player
 itself once the main thread is free. A video on Android with no sound track
 therefore stops only with the main thread. A player on Apple, main thread
-blocked, was seen to stop on the simulator, a Mac and an Android phone (66 ms of
-the video armed, 1041 ms unarmed, with a block of 800 ms).
+blocked, was seen to stop on the simulator, a Mac and an Android phone (50 to
+66 ms of the video armed, about a second unarmed, with a block of 800 ms).
 
 **One that sets the session outside the arbiter.** A capture session changed the
 app's category by itself for its microphone. With an arbiter it no longer does
@@ -546,9 +546,9 @@ leaves 96 to 101 ms later (median; 111 at worst): the output holds far more than
 Apple's 17 to 21, and no pause of ours shortens that.
 
 **The armed pause** (`AndroidSoundHands`, debug build, main thread blocked for
-300 ms, 20 losses): 4.4 ms from asking for the focus elsewhere to the pause
-(median), 7.8 at worst. A video under an 800 ms block played on for 66 ms armed
-and 1041 ms unarmed.
+300 ms, two runs of 20 losses): 4.3 to 4.4 ms from asking for the focus elsewhere
+to the pause (median), 7.9 at worst. A video under an 800 ms block played on for
+50 and 66 ms armed, 990 and 1041 ms unarmed.
 
 **The exit condition holds on this phone by these numbers**, with the armed
 pause: a stall no longer delays it. Without it the condition fails through a
