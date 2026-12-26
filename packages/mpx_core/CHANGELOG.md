@@ -6,7 +6,8 @@
 - `SoundAnswer.refused`: a holder whose player the platform does not let sound. Its
   claim ends as `SoundRefusal.activationFailed`.
 - `NativeSoundFiles`: a codec opens a sound file for native code to read, without
-  Dart in between.
+  Dart in between. `openStreamed` opens one whose bytes are still on their way
+  (`NativeSoundBytes`): where some are missing it says so instead of waiting.
 - `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records
   files a `SoundClaim`, does what the `SoundVerdict` says and disposes its
   handle. `PolicySoundArbiter` follows a replaceable `SoundPolicy` and works

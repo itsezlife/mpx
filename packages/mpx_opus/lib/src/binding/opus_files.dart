@@ -16,6 +16,10 @@ abstract interface class OpusFiles {
   /// Opens a file for native code to read.
   NativeSoundFile openNative(Uint8List file);
 
+  /// Opens a file for native code to read as its bytes come; null while its
+  /// opening waits for some.
+  NativeSoundFile? openStreamed(NativeSoundBytes bytes);
+
   /// The waveform of [file], with [length] peaks.
   Future<AudioWaveform> waveformOf(Uint8List file, {required int length});
 

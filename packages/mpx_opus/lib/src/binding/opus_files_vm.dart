@@ -51,35 +51,49 @@ final class OpusFiles$VM implements OpusFiles {
       _Decoder(_open(file));
 
   @override
-  NativeSoundFile openNative(Uint8List file) {
-    final decoder = _open(file);
-    return NativeSoundFile(
-      user: decoder.address,
-      read:
-          Native.addressOf<
-                NativeFunction<
-                  Int64 Function(
-                    Pointer<OpusDecoderHandle>,
-                    Pointer<Float>,
-                    Int64,
-                  )
-                >
-              >(opusDecoderRead)
-              .address,
-      seek:
-          Native.addressOf<
-                NativeFunction<
-                  Int32 Function(Pointer<OpusDecoderHandle>, Int64)
-                >
-              >(opusDecoderSeek)
-              .address,
-      close: Native.addressOf<NativeFunction<Void Function(Pointer<Void>)>>(
-        opusDecoderDestroy,
-      ).address,
-      channels: opusDecoderChannels(decoder),
-      length: opusDecoderLength(decoder),
-    );
-  }
+  NativeSoundFile openNative(Uint8List file) => _described(_open(file));
+
+  @override
+  NativeSoundFile? openStreamed(NativeSoundBytes bytes) => using((arena) {
+    final struct = arena<OpusBytesStruct>();
+    struct.ref
+      ..user = Pointer.fromAddress(bytes.user)
+      ..read = Pointer.fromAddress(bytes.read)
+      ..close = Pointer.fromAddress(bytes.close)
+      ..length = bytes.length;
+    final error = arena<Int32>();
+    final decoder = opusDecoderOpenBytes(struct, error);
+    if (decoder != nullptr) return _described(decoder);
+    if (error.value == OpusFailure.waits) return null;
+    throw OpusFailure.of(error.value);
+  });
+
+  static NativeSoundFile _described(
+    Pointer<OpusDecoderHandle> decoder,
+  ) => NativeSoundFile(
+    user: decoder.address,
+    read:
+        Native.addressOf<
+              NativeFunction<
+                Int64 Function(
+                  Pointer<OpusDecoderHandle>,
+                  Pointer<Float>,
+                  Int64,
+                )
+              >
+            >(opusDecoderRead)
+            .address,
+    seek:
+        Native.addressOf<
+              NativeFunction<Int32 Function(Pointer<OpusDecoderHandle>, Int64)>
+            >(opusDecoderSeek)
+            .address,
+    close: Native.addressOf<NativeFunction<Void Function(Pointer<Void>)>>(
+      opusDecoderDestroy,
+    ).address,
+    channels: opusDecoderChannels(decoder),
+    length: opusDecoderLength(decoder),
+  );
 
   // The three below go through a whole file, so they do it on an isolate of
   // their own.

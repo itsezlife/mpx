@@ -21,7 +21,7 @@ extern "C" {
 #endif
 
 /* Changes when a function here does. */
-#define MPX_OPUS_ABI_VERSION 2
+#define MPX_OPUS_ABI_VERSION 3
 
 enum {
   MPX_OPUS_ERR_MEMORY = -1,
@@ -33,6 +33,9 @@ enum {
   MPX_OPUS_ERR_EMPTY = -4,
   /* The sound cannot follow the one before it in one stream. */
   MPX_OPUS_ERR_MISMATCHED = -5,
+  /* No failure: bytes the call needs are not there yet. The same call is made
+   * again once they are. What the bytes of a file answer then, too. */
+  MPX_OPUS_WAITS = -100,
 };
 
 MPX_OPUS_API int32_t mpx_opus_abi_version(void);
@@ -79,13 +82,29 @@ MPX_OPUS_API mpx_opus_decoder *mpx_opus_decoder_open(const uint8_t *bytes,
                                                      int64_t length,
                                                      int32_t *error);
 
+/* The bytes of a file, some of which may still be on their way: mpx_core's
+ * NativeSoundBytes. */
+typedef struct {
+  void *user;
+  int64_t (*read)(void *user, int64_t offset, uint8_t *bytes, int64_t count);
+  void (*close)(void *user);
+  int64_t length;
+} mpx_opus_bytes;
+
+/* Opens a file over its bytes, which are the decoder's from then on. On failure
+ * they stay the caller's, and so while the opening waits. A decoder over them
+ * waits as well, in reading and in seeking. */
+MPX_OPUS_API mpx_opus_decoder *mpx_opus_decoder_open_bytes(
+    const mpx_opus_bytes *bytes, int32_t *error);
+
 /* 1 or 2. */
 MPX_OPUS_API int32_t mpx_opus_decoder_channels(const mpx_opus_decoder *decoder);
 
 MPX_OPUS_API int64_t mpx_opus_decoder_length(const mpx_opus_decoder *decoder);
 
 /* Reads the next count samples of each channel, interleaved, each held to
- * -1 to 1. Gives how many there were: fewer only at the end of the file. */
+ * -1 to 1. Gives how many there were: fewer only at the end of the file and
+ * where the next bytes are not there yet. */
 MPX_OPUS_API int64_t mpx_opus_decoder_read(mpx_opus_decoder *decoder,
                                            float *samples, int64_t count);
 

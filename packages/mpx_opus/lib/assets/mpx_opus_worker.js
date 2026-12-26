@@ -8,7 +8,7 @@
 'use strict';
 
 /** `MPX_OPUS_ABI_VERSION`: what the calls here are written for. */
-const ABI_VERSION = 2;
+const ABI_VERSION = 3;
 
 const ERR_MEMORY = -1;
 

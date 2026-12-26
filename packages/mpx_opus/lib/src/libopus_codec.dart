@@ -49,6 +49,10 @@ final class LibopusCodec implements OggOpusCodec, NativeSoundFiles {
   NativeSoundFile openNative(Uint8List file) => _library.openNative(file);
 
   @override
+  NativeSoundFile? openStreamed(NativeSoundBytes bytes) =>
+      _library.openStreamed(bytes);
+
+  @override
   Future<AudioWaveform> waveformOf(
     Uint8List file, {
     int length = AudioWaveform.standardLength,

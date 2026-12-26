@@ -17,6 +17,9 @@ abstract final class OpusFailure {
   /// `MPX_OPUS_ERR_MISMATCHED`.
   static const int mismatched = -5;
 
+  /// `MPX_OPUS_WAITS`, which is none.
+  static const int waits = NativeSoundBytes.waits;
+
   /// The failure for the number [error].
   static OggOpusFailed of(int error) => OggOpusFailed(switch (error) {
     unreadable => OggOpusFailed.unreadable,

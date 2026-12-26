@@ -21,8 +21,17 @@ final class OpusDecoderHandle extends Opaque {}
 /// The opaque `mpx_opus_editor`.
 final class OpusEditorHandle extends Opaque {}
 
+/// `mpx_opus_bytes`.
+final class OpusBytesStruct extends Struct {
+  external Pointer<Void> user;
+  external Pointer<Void> read;
+  external Pointer<Void> close;
+  @Int64()
+  external int length;
+}
+
 /// `MPX_OPUS_ABI_VERSION`: what these bindings are written for.
-const int opusAbiVersion = 2;
+const int opusAbiVersion = 3;
 
 @Native<Int32 Function()>(symbol: 'mpx_opus_abi_version')
 external int opusLibraryAbiVersion();
@@ -85,6 +94,14 @@ external void opusEncoderDestroy(Pointer<Void> encoder);
 external Pointer<OpusDecoderHandle> opusDecoderOpen(
   Pointer<Uint8> bytes,
   int length,
+  Pointer<Int32> error,
+);
+
+@Native<
+  Pointer<OpusDecoderHandle> Function(Pointer<OpusBytesStruct>, Pointer<Int32>)
+>(symbol: 'mpx_opus_decoder_open_bytes')
+external Pointer<OpusDecoderHandle> opusDecoderOpenBytes(
+  Pointer<OpusBytesStruct> bytes,
   Pointer<Int32> error,
 );
 
