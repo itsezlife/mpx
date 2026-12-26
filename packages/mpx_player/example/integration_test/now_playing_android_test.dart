@@ -257,10 +257,13 @@ void main() {
     }
     expect(isMoving, greaterThan(8), reason: 'it plays on out of sight');
 
-    await _System.press(const NowPlayingCommand.pause());
+    // As the lock screen and a headset do.
+    await _System.pause();
     expect(player.music.state.value, isA<PlaybackSlotState$Paused>());
+    final stood = player.music.position;
     expect((await _System.read())!.isPlaying, isFalse);
     expect(await _System.isInForeground(), isNull);
+    expect(player.music.position, stood, reason: 'its player stands too');
 
     // Gone out of sight, the service may not come again: what plays now plays
     // while the system lets the app live. That is what a look's staysFor is
@@ -378,6 +381,9 @@ abstract final class _System {
     expect(isThere, isTrue, reason: '$what $title: the entry has it');
     await settle();
   }
+
+  /// Pauses through the system's own media session service.
+  static Future<void> pause() => _finger('systemPause');
 
   /// Presses the entry itself.
   static Future<void> tap() => _finger('tap');

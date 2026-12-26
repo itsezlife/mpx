@@ -60,6 +60,15 @@ internal class NowPlayingProbe(private val activity: Activity, messenger: Binary
                 kept = tokenOf(entry())
                 result.success(before != null && before == kept)
             }
+            // The system's own controls: through its media session service, by no
+            // controller of the library's.
+            "systemPause" ->
+                result.success(
+                    tokenOf(entry())?.let {
+                        PlatformController(activity, it).transportControls.pause()
+                        true
+                    } ?: false,
+                )
             // What a finger on the notification does.
             "tap" -> result.success(send(entry()?.contentIntent))
             "swipe" -> result.success(send(entry()?.deleteIntent))
