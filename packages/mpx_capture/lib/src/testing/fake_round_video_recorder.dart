@@ -42,6 +42,16 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
   /// The cameras the device has.
   Set<CameraFacing> cameras;
 
+  /// Whether the person has not been asked yet; until the first
+  /// [requestPermission].
+  bool asks = false;
+
+  /// Completes when the person answers; null for at once.
+  Future<void>? answersAfter;
+
+  /// Whether [facts] are known.
+  bool tellsFacts = true;
+
   /// Completes when the next changes of the camera are done, or fails them;
   /// null for at once.
   Future<void>? switching;
@@ -73,8 +83,16 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
   final List<FakeRoundVideoRecording> recordings = [];
 
   @override
+  Future<RoundVideoFacts> facts() async => RoundVideoFacts(
+    asks: tellsFacts ? asks : null,
+    cameras: tellsFacts ? {...cameras} : null,
+  );
+
+  @override
   Future<bool> requestPermission() async {
     asked++;
+    if (asks) await answersAfter;
+    asks = false;
     return permitted;
   }
 

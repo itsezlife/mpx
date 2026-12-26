@@ -37,20 +37,64 @@ final class RoundTakeRecorder {
   @internal
   bool get cuts => _transcoder != null;
 
+  /// What is known before the camera is open.
+  @internal
+  Future<RoundVideoFacts> facts() => _recorder.facts();
+
+  /// What the camera a recording starts with will be able to do, by [facts] and
+  /// what [policy] offers; null when nothing is known of it.
+  @internal
+  static RecordCamera? cameraOf(
+    RoundVideoFacts facts,
+    RoundRecordPolicy policy,
+  ) => switch (facts.cameras) {
+    null || Set(isEmpty: true) => null,
+    final cameras => _describe(
+      policy,
+      cameras.contains(policy.config.camera)
+          ? policy.config.camera
+          : cameras.first,
+      canSwitch: _maySwitch(policy, cameras),
+    ),
+  };
+
+  static bool _maySwitch(
+    RoundRecordPolicy policy,
+    Set<CameraFacing>? cameras,
+  ) => policy.switchesCamera && (cameras == null || cameras.length > 1);
+
+  static RecordCamera _describe(
+    RoundRecordPolicy policy,
+    CameraFacing? facing, {
+    required bool canSwitch,
+    bool isSwitching = false,
+    bool isFlashOn = false,
+  }) {
+    final lights = policy.lightsScreen && facing == CameraFacing.front;
+    return RecordCamera(
+      canSwitch: canSwitch,
+      isSwitching: isSwitching,
+      hasFlash: lights,
+      isFlashOn: isFlashOn,
+      lightsScreen: lights,
+    );
+  }
+
   /// Asks for the camera and the microphone.
   @internal
   Future<bool> requestPermission() => _recorder.requestPermission();
 
   /// Starts recording into [outputPath]. The recording is there at once, so
   /// that a press that ends early can cancel it. [policy] has the encoding and
-  /// what the camera offers. [opensAfter] is called once the sound is given and
+  /// what the camera offers, [facts] which cameras there are. [opensAfter] is called once the sound is given and
   /// holds the camera back.
   @internal
   TakeSource start({
     required String outputPath,
     required RoundRecordPolicy policy,
+    RoundVideoFacts? facts,
     Future<void> Function()? opensAfter,
-  }) => _RoundTakeSource(_arbiter, policy)
+  }) => _RoundTakeSource(_arbiter, policy, facts?.cameras)
     .._begin(
       () => _recorder.start(outputPath: outputPath, config: policy.config),
       opensAfter,
@@ -100,8 +144,8 @@ final class RoundTakeRecorder {
 }
 
 final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
-  _RoundTakeSource(this._arbiter, this._policy)
-    : _canSwitch = _policy.switchesCamera {
+  _RoundTakeSource(this._arbiter, this._policy, Set<CameraFacing>? cameras)
+    : _canSwitch = RoundTakeRecorder._maySwitch(_policy, cameras) {
     _started.future.ignore();
     _granted.future.ignore();
   }
@@ -123,7 +167,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   Future<void> _opening = Future<void>.value();
   TakeStand _stand = TakeStand.still;
 
-  /// Until a change gives the same camera.
+  /// Until a change gives the same camera, where it was not known before.
   bool _canSwitch;
   bool _isSwitching = false;
   bool _isFlashOn = false;
@@ -167,17 +211,13 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   };
 
   @override
-  RecordCamera get camera {
-    final lights =
-        _policy.lightsScreen && _recording?.camera == CameraFacing.front;
-    return RecordCamera(
-      canSwitch: _canSwitch,
-      isSwitching: _isSwitching,
-      hasFlash: lights,
-      isFlashOn: _isFlashOn,
-      lightsScreen: lights,
-    );
-  }
+  RecordCamera get camera => RoundTakeRecorder._describe(
+    _policy,
+    _recording?.camera,
+    canSwitch: _canSwitch,
+    isSwitching: _isSwitching,
+    isFlashOn: _isFlashOn,
+  );
 
   void _go(TakeStand stand) {
     _stand = stand;

@@ -20,6 +20,9 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
   static CaptureChannel get _channel => CaptureChannel.instance;
 
   @override
+  Future<RoundVideoFacts> facts() async => const RoundVideoFacts();
+
+  @override
   Future<bool> requestPermission() async =>
       await _channel.invoke<bool>('permissions') ?? false;
 

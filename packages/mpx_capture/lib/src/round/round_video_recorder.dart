@@ -72,6 +72,36 @@ final class RoundVideoConfig {
       'audio $audioBitrate bps, max $maxDuration, $camera)';
 }
 
+/// What a [RoundVideoRecorder] knows before it opens a camera. A platform that
+/// cannot tell leaves the value null.
+@immutable
+final class RoundVideoFacts {
+  /// Creates the facts; without arguments nothing is known.
+  const RoundVideoFacts({this.asks, this.cameras});
+
+  /// Whether [RoundVideoRecorder.requestPermission] would put a question to the
+  /// person now, instead of answering at once.
+  final bool? asks;
+
+  /// The cameras a recording can start with and change to; empty without one.
+  final Set<CameraFacing>? cameras;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RoundVideoFacts &&
+      other.asks == asks &&
+      setEquals(other.cameras, cameras);
+
+  @override
+  int get hashCode => Object.hash(
+    asks,
+    cameras == null ? null : Object.hashAllUnordered(cameras!),
+  );
+
+  @override
+  String toString() => 'RoundVideoFacts(asks: $asks, cameras: $cameras)';
+}
+
 /// Records round video messages: a square crop of the camera with
 /// microphone audio, written as an MP4 while a preview shows.
 ///
@@ -81,6 +111,10 @@ final class RoundVideoConfig {
 /// AVAssetWriter on iOS and macOS) and the fake in `testing.dart`; both meet
 /// `RoundVideoRecorderContract`.
 abstract interface class RoundVideoRecorder {
+  /// What is known now, without a question to the person and without opening a
+  /// camera. Never fails: what cannot be told is null.
+  Future<RoundVideoFacts> facts();
+
   /// Asks for camera and microphone access; true when both are granted.
   Future<bool> requestPermission();
 
