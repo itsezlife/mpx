@@ -43,7 +43,7 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
             State.Builder()
                 .setAvailableCommands(commandsOf(shown.controls))
                 .setPlayWhenReady(shown.isOn, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-                .setPlaybackState(if (shown.status == "loading") STATE_BUFFERING else STATE_READY)
+                .setPlaybackState(if (shown.isLoading) STATE_BUFFERING else STATE_READY)
                 .setPlaybackParameters(PlaybackParameters(shown.speed))
                 .setRepeatMode(
                     when (shown.repeat) {
@@ -108,9 +108,9 @@ internal class NowPlayingPlayer(private val send: (String, Any?) -> ListenableFu
         when (seekCommand) {
             COMMAND_SEEK_TO_PREVIOUS -> send("previous", null)
             COMMAND_SEEK_TO_NEXT -> send("next", null)
-            COMMAND_SEEK_BACK -> send("skip", -(shown?.skipByMs ?: 0))
-            COMMAND_SEEK_FORWARD -> send("skip", shown?.skipByMs ?: 0)
-            else -> send("seekTo", if (positionMs == C.TIME_UNSET) 0L else positionMs)
+            COMMAND_SEEK_BACK -> send("skip", -(shown?.skipByMs ?: 0) * 1000)
+            COMMAND_SEEK_FORWARD -> send("skip", (shown?.skipByMs ?: 0) * 1000)
+            else -> send("seekTo", if (positionMs == C.TIME_UNSET) 0L else positionMs * 1000)
         }
 
     override fun handleSetRepeatMode(repeatMode: Int) =

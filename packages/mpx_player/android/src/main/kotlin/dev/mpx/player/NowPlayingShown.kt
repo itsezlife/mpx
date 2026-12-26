@@ -6,7 +6,8 @@ internal data class NowPlayingShown(
     val title: String,
     val performer: String?,
     val album: String?,
-    val status: String,
+    val isPlaying: Boolean,
+    val isLoading: Boolean,
     val positionMs: Long,
     val durationMs: Long?,
     val speed: Float,
@@ -15,10 +16,8 @@ internal data class NowPlayingShown(
     val repeat: String,
     val isShuffled: Boolean,
 ) {
-    val isPlaying get() = status == "playing"
-
     /** Whether it plays or is about to: what a button shows as "pause". */
-    val isOn get() = status != "paused"
+    val isOn get() = isPlaying || isLoading
 
     companion object {
         fun of(values: Map<*, *>) =
@@ -27,12 +26,13 @@ internal data class NowPlayingShown(
                 title = values["title"] as String,
                 performer = values["performer"] as String?,
                 album = values["album"] as String?,
-                status = values["status"] as String,
-                positionMs = (values["position"] as Number).toLong(),
-                durationMs = (values["duration"] as Number?)?.toLong(),
+                isPlaying = values["isPlaying"] as Boolean,
+                isLoading = values["isLoading"] as Boolean,
+                positionMs = msOf(values["position"]),
+                durationMs = values["duration"]?.let(::msOf),
                 speed = (values["speed"] as Number).toFloat(),
                 controls = (values["controls"] as List<*>).map { it as String }.toSet(),
-                skipByMs = (values["skipBy"] as Number).toLong(),
+                skipByMs = msOf(values["skipBy"]),
                 repeat = values["repeat"] as String,
                 isShuffled = values["isShuffled"] as Boolean,
             )
@@ -56,7 +56,10 @@ internal data class NowPlayingLook(
                 buttons = (values["buttons"] as List<*>).map { it as String },
                 compactButtons = (values["compactButtons"] as List<*>).map { it as String }.toSet(),
                 words = (values["words"] as Map<*, *>).entries.associate { "${it.key}" to "${it.value}" },
-                staysForMs = (values["staysFor"] as Number).toLong(),
+                staysForMs = msOf(values["staysFor"]),
             )
     }
 }
+
+/** Dart tells times in microseconds. */
+private fun msOf(us: Any?) = (us as Number).toLong() / 1000

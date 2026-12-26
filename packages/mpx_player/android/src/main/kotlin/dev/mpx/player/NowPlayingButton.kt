@@ -44,8 +44,8 @@ internal data class NowPlayingButton(
                     "next" -> listOf(button("next", CommandButton.ICON_NEXT, "next"))
                     "skip" ->
                         listOf(
-                            button("back", CommandButton.ICON_SKIP_BACK, "skip", -shown.skipByMs),
-                            button("forward", CommandButton.ICON_SKIP_FORWARD, "skip", shown.skipByMs),
+                            button("back", CommandButton.ICON_SKIP_BACK, "skip", -shown.skipByMs * 1000),
+                            button("forward", CommandButton.ICON_SKIP_FORWARD, "skip", shown.skipByMs * 1000),
                         )
                     "shuffle" ->
                         listOf(

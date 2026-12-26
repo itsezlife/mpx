@@ -259,7 +259,8 @@ Windows, Linux and the web. The tables are `test/now_playing/`.
 | Texts and cover | The host's, looked up by item and followed while the item is shown; a cover is a file, bytes or an address |
 | Locked app | Hidden on the desktop, by the policy; the host says when |
 | Background | The state names what is to stay awake, the app or the screen, by the kinds that are on in either slot, also while nothing is shown. The Android preset asks for the app, which its service answers; iOS and the web ask for nothing, their session and tab do it |
-| iOS and macOS | `AppleNowPlayingSurface`, over a method channel of its own; see below |
+| iOS and macOS | `AppleNowPlayingSurface`; see below |
+| Android | `AndroidNowPlayingSurface`; see below. Both share one channel and one Dart side, `ChannelNowPlayingSurface`, which is not public |
 | Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
 
 #### On iOS and macOS
@@ -280,6 +281,31 @@ command center its events. The simulator suspends no app, so a song that went on
 for a minute behind another app says nothing of the background mode. Not checked
 on an iPhone: the lock screen and Control Center as drawn, a headset's buttons,
 CarPlay, playback under a locked screen; nor the media keys of a Mac.
+
+#### On Android
+
+| Point | Built |
+| --- | --- |
+| The session | One Media3 session for the process (`MpxNowPlaying`), made at the first state and never released, whatever services and engines come and go: a session per item pauses other players and mutes the sound on some devices. With nothing shown it is idle and empty |
+| Its player | `NowPlayingPlayer` plays nothing: it holds the last state and counts the position on. A command is sent to Dart, and its state is told before the answer, since the session shows nothing new while a command is open; after 2 s it stops waiting |
+| Commands | Play, pause, stop, previous, next, position, skip, repeat, shuffle, speed, open. Shuffle, repeat, skip and stop are buttons of the app's own from Android 13 on, where the system draws the entry from the session |
+| The entry | Our own notification, not the library's: the library's follows a player in the service, and leaves with it. It is posted again only when something but the position changes, since the system drops the updates of an app that posts many. Put away it is `stop` |
+| The service | `MpxPlaybackService` is in the foreground while a state asks for the app to stay awake, and `staysFor` (10 minutes) after a pause: out of its user's sight an app may be refused a new one, so a song paused on the lock screen could not go on. With the entry gone it stops at once. `ServiceLife` decides, with tests of its own |
+| A service that is refused | The entry is shown without it; it is asked for again with the next state and when the app is back in sight |
+| Nothing shown but awake | The service shows the app's name alone (a kind the policy does not show, or a locked app) |
+| Not declared | The entry is shown, nothing keeps the app awake; the log says so once |
+| Open | The app's launch intent with a mark, so it works in every host; offered only with an `onOpen` |
+| The screen | A flag of the app's window, taken back only where it was set here |
+| The look | `AndroidNowPlayingLook`: icon, buttons and their order, words, channel, how long it stays |
+| Players of the pool | No longer attach themselves to the service: only the publisher feeds it |
+
+Checked on one phone with Android 16 through a controller of the session and the
+app's own notification. Not checked: the entry and the lock screen as drawn, a
+headset's and Bluetooth buttons, minutes with the screen off, a tap on the entry
+from out of sight, other makers' phones, older versions.
+
+A pause that comes back by itself keeps the app awake on every platform: an app
+asleep could not play on after a call.
 
 ### After the sound service was lost
 

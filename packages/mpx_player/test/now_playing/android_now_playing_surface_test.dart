@@ -108,7 +108,7 @@ void main() {
     expect(last(), containsPair('icon', 'ic_note'));
     expect(last(), containsPair('buttons', ['playPause', 'stop']));
     expect(last(), containsPair('compactButtons', ['stop']));
-    expect(last(), containsPair('staysFor', 5000));
+    expect(last(), containsPair('staysFor', 5000000));
     expect(last()['words'], containsPair('channel', 'Sound'));
     expect(last()['words'], containsPair('stop', 'End'));
     expect(last()['words'], containsPair('next', 'Next'));
@@ -132,12 +132,14 @@ void main() {
       'title': 'A song',
       'performer': 'A band',
       'album': 'An album',
-      'status': 'playing',
-      'position': 20000,
-      'duration': 180000,
+      'isPlaying': true,
+      'isLoading': false,
+      'position': 20000000,
+      'duration': 180000000,
       'speed': 1.5,
       'controls': ['playPause'],
-      'skipBy': 15000,
+      'skipBy': 15000000,
+      'speeds': [1, 1.2, 1.5],
       'repeat': 'all',
       'isShuffled': true,
     });
@@ -192,8 +194,8 @@ void main() {
     ('stop', null, const NowPlayingCommand.stop()),
     ('previous', null, const NowPlayingCommand.previous()),
     ('next', null, const NowPlayingCommand.next()),
-    ('seekTo', 40000, const NowPlayingCommand.seekTo(Duration(seconds: 40))),
-    ('skip', -15000, const NowPlayingCommand.skip(Duration(seconds: -15))),
+    ('seekTo', 40000000, const NowPlayingCommand.seekTo(Duration(seconds: 40))),
+    ('skip', -15000000, const NowPlayingCommand.skip(Duration(seconds: -15))),
     ('setRepeat', 'one', const NowPlayingCommand.setRepeat(PlaybackRepeat.one)),
     (
       'setShuffled',
@@ -224,7 +226,7 @@ void main() {
 
     onCommand = () => unawaited(tell());
     await press(last()['surface'], 'pause');
-    expect(shown()['status'], 'paused');
+    expect(shown()['isPlaying'], isFalse);
   });
 
   test('takes nothing that is not on offer', () async {

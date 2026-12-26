@@ -75,12 +75,13 @@ Tests of views use `FakeSharedPlayer`.
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a
 `NowPlayingSurface`, the system's controls of one platform. The package has
-`AppleNowPlayingSurface` for iOS and macOS.
+`AppleNowPlayingSurface` for iOS and macOS and `AndroidNowPlayingSurface`.
 
 ```dart
 final publisher = NowPlayingPublisher(
   player: player,
-  surface: AppleNowPlayingSurface.open()!, // null on other platforms
+  // Each is null on the platforms of others.
+  surface: AndroidNowPlayingSurface.open() ?? AppleNowPlayingSurface.open()!,
   // Title, performer and cover; it notifies when the cover comes later.
   detailsOf: (item) => library.detailsOf(item.key),
   onOpen: (item) => router.show(item.key),
@@ -105,6 +106,20 @@ final policy = NowPlayingPolicy.$IOS.copyWith(
 );
 ```
  A new surface runs `NowPlayingSurfaceContract` from `testing.dart`.
+
+On Android the entry is a notification, and an `AndroidNowPlayingLook` has its
+icon, buttons, words and channel, and how long the app is kept awake after a
+pause:
+
+```dart
+AndroidNowPlayingSurface.open(
+  look: const AndroidNowPlayingLook(
+    icon: 'ic_note', // a drawable of the app
+    staysFor: Duration(minutes: 5),
+  ),
+);
+```
+
 
 A `PlaybackList` plays the items it is given. A longer list comes from a
 `PlaybackQueueSource` the app implements over its data:
@@ -164,8 +179,13 @@ headers.
 ```
 
 - Android picture in picture needs
-  `android:supportsPictureInPicture="true"` on the activity. Background
-  audio needs the service declared in the app's manifest:
+  `android:supportsPictureInPicture="true"` on the activity.
+- Android keeps an app playing out of sight only with the service of
+  `AndroidNowPlayingSurface`, declared in the app's manifest. Its entry needs no
+  notification permission. What a tap on the entry opens reaches the app where its
+  activity is `singleTop`, as Flutter's template has it. The player lives in the
+  Flutter engine: an app that is to play on after it was swiped away keeps its
+  engine itself.
 
 ```xml
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
