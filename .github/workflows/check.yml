@@ -38,6 +38,7 @@ jobs:
           - mpx_lottie
           - mpx_video_decoder
           - mpx_opus
+          - mpx_cues
           - mpx_player
           - mpx_ui
           - mpx_editor

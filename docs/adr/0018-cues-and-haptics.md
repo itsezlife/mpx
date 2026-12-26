@@ -1,6 +1,6 @@
 # ADR 0018: Cues and haptics
 
-A small package over `mpx_core` (`mpx_cues`, a working name) plays short
+A small package over `mpx_core` (`mpx_cues`) plays short
 samples and haptics. The **sample player** uses each platform's own
 lightweight path, loads a sample from an asset or a file, has no playback
 rate, and never touches the session, focus or a route: every sample is a
@@ -9,8 +9,8 @@ or drop. Haptics are a closed set of eleven kinds. The player and the haptic
 player take no switches; a host gates them.
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25; nothing is built, measured or felt; `mpx_cues` is a working
-name)
+map, 2026-12-25; the seams are built, see [Built as](#built-as-the-seams);
+no platform side is, and nothing is measured or felt)
 **Relates to**: 0001 (amended: the package and its reason), 0015 (the
 passing claim, the resting state, recovery)
 
@@ -85,6 +85,46 @@ host points mpx's own UI at the same layer: `MpxHapticsScope`, over four
 moments (a swipe selects, an item is refused, lifted, dropped). The default
 plays the system's haptics as before.
 
+### Built as: the seams
+
+The package's name is `mpx_cues`. Its dependencies are Flutter and `mpx_core`.
+
+| Part | Is |
+| --- | --- |
+| `SamplePlayer`, `SamplePlayback` | The seam a host sees: load, play, unload; a play tells how it ended (finished, stopped, silent) and can be stopped, for a tone preview that has to end with its row |
+| `PolicySamplePlayer` | The player over the arbiter, a `SamplePolicy` and `SampleHands`; the host creates one per app |
+| `SamplePolicy` | How many samples sound at once, and what the ringer and the quiet mode silence |
+| `SampleHands` | The platform side: open a source, make it sound, tell the ringer |
+| `HapticPlayer`, `HapticKind` | Play and prepare one of the eleven kinds |
+
+- **One player in Dart over a narrow platform side**, as the arbiter is over
+  its hands. The claim, the ringer rule, the retry and the recovery are one
+  code with one test; a platform side opens samples and plays them.
+- **What a play is for** is one value of the play, not of the sample
+  (`SampleUse`): feedback, the sound of a notice, or asked for. The same tone
+  is a notice's sound and, in a picker, asked for. A notice files the in-app
+  notification sound's claim, the other two a short sound's.
+- **The ringer is read without waiting.** The platform side keeps the value up
+  to date, so a play has no round trip before it.
+- **A sample that is not loaded files no claim**: it would duck the desktop's
+  music for a silence. Its play starts the load, which is also the retry
+  after a failed one.
+- **An arbiter that says wait means silence**: a late tick is worse than none.
+- **Recovery** is `SoundArbiter.addResetListener`: every loaded sample is
+  opened anew.
+
+| Default | Android | iOS | Desktop | Web | Row |
+| --- | --- | --- | --- | --- | --- |
+| Samples at once | 3 | any | any | 1, the newest | V-46, S-10 |
+| Silent with the ringer on | vibrate, silent | the system's own switch | none | none | below |
+| Silent in the quiet mode | yes | no | no | no | below |
+
+The Android ringer default is the cue-only design's, which the map kept (only
+the normal ringer sounds, and Do Not Disturb silences). The reference's ticks
+check for silent alone (S-04); a host that wants that gives a `SamplePolicy`
+with `silentRingers: {RingerMode.silent}`. The voice count is the reference's
+until the Android side settles it.
+
 ## Why
 
 - A package of its own keeps the vibrate permission and the players' native
@@ -118,7 +158,7 @@ deactivates the session, and session calls stay off the main thread.
 
 ## Unverified
 
-Nothing was built. Latency from the Dart call to sound with the arbiter
+No platform side was built. Latency from the Dart call to sound with the arbiter
 asked first, which Android volume slider moves a short sound, and every
 haptic figure are to be measured or felt on devices (the arbiter
 milestone's first issue and this milestone's device checklist). Windows and
@@ -128,7 +168,9 @@ machine exists.
 ## Open in implementation
 
 - The Android tier figures for the four added kinds.
-- The voice count of the pool.
+- The voice count of the pool (3, the reference's, for now).
+- No vibration while the microphone records on iOS: the haptic player's iOS
+  side settles whether the rule is needed.
 - `mpx_editor` makes haptic calls of its own beside `mpx_ui`'s six (the crop
   wheel, the colour and the cutout panels). Only `mpx_ui`'s hook was decided;
   whether the editor takes the same one is not.
