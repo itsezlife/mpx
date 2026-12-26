@@ -17,6 +17,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import androidx.annotation.RequiresApi
+import dev.mpx.core.MpxSoundOutputs
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -86,6 +87,7 @@ internal class SoundProbe(private val activity: Activity, messenger: BinaryMesse
     fun close() {
         channel.setMethodCallHandler(null)
         activity.unregisterReceiver(noisy)
+        output?.let(MpxSoundOutputs::remove)
         tone.stop()
         calls.looper.quitSafely()
         events.looper.quitSafely()
@@ -119,6 +121,23 @@ internal class SoundProbe(private val activity: Activity, messenger: BinaryMesse
             }
             "platform" -> answer(result) { platform() }
             "background" -> background(result)
+            "post" -> answer(result) {
+                // Into a main thread that is blocked for so many milliseconds.
+                val stall = call.argument<Int>("stall") ?: 0
+                if (stall > 0) {
+                    main.post { Thread.sleep(stall.toLong()) }
+                    Thread.sleep(50)
+                }
+                post(call.argument<String>("event")!!, call.argument<Boolean>("began") != false)
+                null
+            }
+            "output" -> result.success(makeOutput())
+            "outputPaused" -> result.success(outputPausedAt != 0L)
+            "outputUsage" -> result.success(outputUsage)
+            "talksThrough" -> result.success(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.communicationDevice?.type else null,
+            )
+            "stalledTrip" -> answer(result) { stalledTrip() }
             "dispose" -> answer(result) {
                 tone.stop()
                 apply(false)
@@ -197,6 +216,54 @@ internal class SoundProbe(private val activity: Activity, messenger: BinaryMesse
             it.pausedAt = at
             it.silentAt = silentAt
         }
+    }
+
+    // The hand itself, from outside: another request of this app takes the
+    // focus from it, as another app's would.
+
+    private var output: Long? = null
+
+    @Volatile private var outputPausedAt = 0L
+
+    @Volatile private var outputUsage = ""
+    private val rivals = HashMap<String, AudioFocusRequest>()
+
+    private fun makeOutput(): Long {
+        output?.let(MpxSoundOutputs::remove)
+        outputPausedAt = 0L
+        return MpxSoundOutputs.add(pause = { outputPausedAt = now() }, attributes = { outputUsage = it.usage })
+            .also { output = it }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun post(event: String, began: Boolean) {
+        if (!began) {
+            rivals.remove(event)?.let(audio::abandonAudioFocusRequest)
+            return
+        }
+        val gain = when (event) {
+            "lostForGood" -> AudioManager.AUDIOFOCUS_GAIN
+            "lostBriefly" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            "duckRequest" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            else -> error("only the system can tell of $event")
+        }
+        val rival = rivals.getOrPut(event) { focusRequest(gain, AudioAttributes.USAGE_MEDIA) {} }
+        audio.requestAudioFocus(rival)
+    }
+
+    /** From a short loss to the armed pause while the main thread is blocked. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun stalledTrip(): Long? {
+        outputPausedAt = 0L
+        main.post { Thread.sleep(300) }
+        Thread.sleep(50)
+        val start = now()
+        post("lostBriefly", began = true)
+        waitFor(200) { outputPausedAt != 0L }
+        val took = if (outputPausedAt == 0L) null else outputPausedAt - start
+        post("lostBriefly", began = false)
+        Thread.sleep(400)
+        return took
     }
 
     // Focus

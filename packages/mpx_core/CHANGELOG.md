@@ -17,8 +17,7 @@
 - `WebSoundHands`: the platform side of the web. A start in one tab of the app
   pauses its other tabs, whoever is signed in to them, and a start the browser
   would refuse because the page was not touched yet is a refused claim.
-  `PlatformSoundHands.forPlatform` gives the platform's side, null where there
-  is none yet.
+  `PlatformSoundHands.forPlatform` gives the platform's side.
 - `DesktopSoundHands` and `SoundDeviceLayer`: Windows and Linux have one output
   that mixes everything the app plays, a choice of output and input device, and
   go on in the default device when theirs is unplugged. Not heard yet. macOS
@@ -31,9 +30,14 @@
   sound the session rests in the state the policy names, and after a lost sound
   service everything is set again. macOS has no session: they report an output
   that goes away.
+- `AndroidSoundHands`: Android. One audio focus request serves whatever sounds,
+  set as `AndroidSoundSetup` says for each decision, replaceable with `setupOf`.
+  They report a loss of the focus, a pulled headset and the phone at the ear,
+  and make no call on the main thread. No permission is asked. Not tried on a
+  phone yet.
 - `SoundReflexHands`: hands that can be told ahead which outputs to pause as an
-  event begins, before Dart hears of it. Off until asked for; the arbiter does
-  not use it.
+  event begins, before Dart hears of it. The arbiter arms them from its table,
+  for each handle that names its output (`SoundHandle.outputId`).
 - `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
   `videoOnly` for an app that plays only video. Change one cell with
   `SoundArbitrationPolicy.withCell`, or write your own policy.

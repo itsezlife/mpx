@@ -16,6 +16,7 @@ final class SoundHandsHarness {
     this.events = const {},
     this.refuseNext,
     this.output,
+    this.armedEvent = SoundSystemEvent.outputGone,
     this.dispose,
   });
 
@@ -39,6 +40,9 @@ final class SoundHandsHarness {
   /// Makes something that sounds and that [SoundReflexHands] can pause, for
   /// hands that are such. Null where a test has none.
   final FutureOr<SoundTestOutput> Function()? output;
+
+  /// The one of [events] that [output] is paused for.
+  final SoundSystemEvent armedEvent;
 
   /// Releases what the harness made besides [hands].
   final FutureOr<void> Function()? dispose;
@@ -136,10 +140,11 @@ abstract final class SoundHandsContract {
       group('armed', () {
         late SoundReflexHands hands;
         late SoundTestOutput output;
-        const event = SoundSystemEvent.outputGone;
+        late SoundSystemEvent event;
 
         /// Whether it can run here.
         Future<bool> prepare() async {
+          event = harness.armedEvent;
           final made = await harness.output?.call();
           if ((harness.hands, made) case (
             final SoundReflexHands able,
@@ -158,15 +163,15 @@ abstract final class SoundHandsContract {
           heard.clear();
           await harness.begin!(event);
           await pumpEventQueue();
-          return [...heard];
+          final signals = [...heard];
+          if (event.isLasting) await harness.end?.call(event);
+          await pumpEventQueue();
+          return signals;
         }
 
         test('nothing pauses by itself until it is asked for', () async {
           if (!await prepare()) return;
-          expect(
-            await provoke(event),
-            contains(const SoundSignal.began(event)),
-          );
+          expect(await provoke(event), contains(SoundSignal.began(event)));
           expect(await output.isPaused(), isFalse);
         });
 
@@ -191,14 +196,12 @@ abstract final class SoundHandsContract {
           });
           for (final other in harness.events.difference({event})) {
             await provoke(other);
-            if (other.isLasting) await harness.end?.call(other);
+            // One that took the sound for good left nothing to lose.
+            await hands.apply(music);
           }
           expect(await output.isPaused(), isFalse);
           await hands.arm(const {});
-          expect(
-            await provoke(event),
-            contains(const SoundSignal.began(event)),
-          );
+          expect(await provoke(event), contains(SoundSignal.began(event)));
           expect(await output.isPaused(), isFalse);
         });
       });

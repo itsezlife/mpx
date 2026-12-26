@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_state.dart';
@@ -35,10 +34,10 @@ abstract interface class PlayerBackend {
   /// it releases it.
   PlayerFrameReader openFrames(MediaKey key);
 
-  /// The platform's audio session, through which the pool's sound owner
-  /// asks for the right to play sound and hears calls, other apps and
-  /// outputs take it away. [NoAudioFocus] where the platform has none.
-  AudioFocus get audioFocus;
+  /// The arbiter of a pool that is given none: one for an app whose only sound
+  /// is these videos. Made the first time it is asked for, and never in an app
+  /// that has an arbiter of its own and gives it to its pool.
+  SoundArbiter get arbiter;
 
   /// The platform's picture in picture for this backend's engines;
   /// [NoPictureInPicture] where the platform has none.
@@ -57,6 +56,17 @@ abstract interface class PlayerEngine {
   /// The engine's state; see [PlayerState]. Starts idle with the default
   /// settings.
   ValueListenable<PlayerState> get state;
+
+  /// What the platform knows the engine's sound by, or null until it has one:
+  /// the id of its output there, which a claim carries
+  /// (`SoundHandle.outputId`). It is there once [state] has left
+  /// [PlayerPhase.preparing].
+  ///
+  /// Through it the platform pauses the sound by itself as a system event
+  /// comes. The playhead stands then and [PlayerState.playing] stays: it is
+  /// what the host asked for. [pause] or [play] follows, and [play] has it
+  /// sound again.
+  int? get soundOutput;
 
   /// The playhead now, read when painting. Between the engine's own reports a
   /// backend extrapolates it from the last report, the time since and the

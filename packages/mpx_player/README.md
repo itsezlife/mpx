@@ -111,10 +111,11 @@ warm neighbours (`state.lease`).
   trim strip, a cover or a paused picture, without moving its player
 - Picture in picture (`PlayerPool.startPictureInPicture`) and background
   audio
-- One sound owner app-wide: a new audible player pauses the previous;
-  calls, other apps and headphones go through the backend's `AudioFocus`
-- `FakePlayerBackend` and the `PlayerEngine`, `AudioFocus` and
-  `PictureInPicture` contracts in `testing.dart`
+- Sound under `mpx_core`'s `SoundArbiter`: a new audible player pauses the
+  previous, a call pauses it and gives it back. An app that also plays or
+  records in other ways gives the pool its own arbiter
+  (`PlayerPool(arbiter:)`); without one the pool has `VideoSound.arbiter`
+- `FakePlayerBackend` and the `PlayerEngine` and `PictureInPicture` contracts in `testing.dart`
 - `FeedPolicy`: the 25 feed knobs with defaults per mode;
   `FeedListPlanner` decides what a list plays, shows in view and preloads
 - `FeedPager`: the pager mode; the page shown plays with sound, neighbours

@@ -523,41 +523,6 @@ func sound(_ name: String) throws {
     try same(session.taken(), ["off"])
     try same(test.hold(.playback), false)
 
-  case "guests":
-    let owner = NSObject()
-    func guest(_ name: String) -> () -> Void { { session.note(name) } }
-    try same(test.rest(), true)
-    _ = session.taken()
-    // At rest the guest has the session, off the main thread.
-    MpxSoundGuests.enter(owner, guest("guest on"))
-    _ = test.heard()
-    try same(session.taken(), ["guest on"])
-    // The hand takes over, and does not give back what the guest still uses.
-    try same(test.hold(.recording), true)
-    MpxSoundGuests.enter(owner, guest("guest on"))
-    try same(test.rest(), true)
-    try same(
-      session.taken(), ["set playAndRecord ", "on", "speaker true", "input headset"])
-    // The last one out: the hand rests as it was told.
-    MpxSoundGuests.leave(owner, guest("guest off"))
-    _ = test.heard()
-    try same(session.taken(), ["off", "speaker false", "input system", "set ambient "])
-    // A guest that leaves takes nothing from who holds.
-    MpxSoundGuests.enter(owner, guest("guest on"))
-    try same(test.hold(.playback), true)
-    _ = session.taken()
-    MpxSoundGuests.leave(owner, guest("guest off"))
-    _ = test.heard()
-    try same(session.taken(), [])
-    try same(session.wasOnMain, false)
-    // With no hand there a guest does as it did, where it stands.
-    hand.close()
-    _ = session.taken()
-    MpxSoundGuests.enter(owner, guest("guest on"))
-    MpxSoundGuests.leave(owner, guest("guest off"))
-    try same(session.taken(), ["guest on", "guest off"])
-    try same(session.wasOnMain, true)
-
   case "devices":
     var watch = MpxSoundDeviceWatch(output: 1)
     try same(watch.changed(devices: [1, 2], output: 1, now: 0), false)

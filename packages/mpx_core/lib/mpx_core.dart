@@ -158,6 +158,8 @@ export 'src/recording/recorded_take.dart';
 export 'src/recording/spoken_text.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';
+export 'src/sound/android/android_sound_hands.dart';
+export 'src/sound/android/android_sound_setup.dart';
 export 'src/sound/apple/apple_sound_hands.dart';
 export 'src/sound/apple/apple_sound_setup.dart';
 export 'src/sound/device/desktop_sound_hands.dart';

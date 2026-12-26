@@ -18,7 +18,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
     private lateinit var context: Context
     private lateinit var textures: TextureRegistry
     private lateinit var flutter: PlayerFlutterApi
-    private lateinit var focus: MpxAudioFocus
     private lateinit var device: MpxDeviceProbe
     private lateinit var pictureInPicture: MpxPictureInPicture
     private lateinit var background: MpxBackgroundAudio
@@ -39,9 +38,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
                 flutter.onPictureInPictureChange(id, active, dismissed) {}
             }
         background = MpxBackgroundAudio(context)
-        // Focus callbacks and the noisy broadcast arrive on the main thread,
-        // where Pigeon's Flutter API must be called.
-        focus = MpxAudioFocus(context) { change -> flutter.onAudioFocusChange(change) {} }
         PlayerHostApi.setUp(binding.binaryMessenger, this)
         stills = MpxStillExtractor().also { PlayerStillHostApi.setUp(binding.binaryMessenger, it) }
         frames = MpxFrameReaders(context).also { PlayerFrameHostApi.setUp(binding.binaryMessenger, it) }
@@ -55,7 +51,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         stills = null
         reset()
         frames = null
-        focus.abandon()
         background.enabled = false
     }
 
@@ -77,8 +72,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         players.values.forEach { release(it) }
         players.clear()
         frames?.closeAll()
-        // A previous isolate's focus goes with its players.
-        focus.abandon()
     }
 
     override fun create(source: NativePlayerSource, settings: NativePlayerSettings): Long {
@@ -151,12 +144,6 @@ class MpxPlayerPlugin : FlutterPlugin, ActivityAware, PlayerHostApi {
         background.forget(player.player)
         player.dispose()
     }
-
-    // --- Audio focus --------------------------------------------------------
-
-    override fun requestAudioFocus(mode: NativeAudioFocusMode) = focus.request(mode)
-
-    override fun abandonAudioFocus() = focus.abandon()
 
     // --- Hardware probe -----------------------------------------------------
 

@@ -350,8 +350,8 @@ side only applies.
   `DesktopSoundHands` instead.
 
 **A reaction armed ahead** (`SoundReflexHands.arm`): "on this event pause these
-outputs at once, then tell". Nothing calls it: whether a pause must happen
-through a stall of the UI isolate is the maintainer's decision. On iOS the UI
+outputs at once, then tell". The maintainer decided 2026-12-26 that a pause must
+come through a stall of the UI isolate, so the arbiter arms it (below). On iOS the UI
 isolate runs on the main thread, and the system posts an interruption on the
 main thread too (its documentation), a route change on another. So through a
 stall arming helps with a pulled headset only; an interruption is not even heard
@@ -360,29 +360,88 @@ blocked for 300 ms, 20 events each, 2026-12-26, debug builds: paused 0.05 ms aft
 macOS (0.1 at worst), 0.09 to 0.15 ms on the simulator (0.2 to 0.9 at worst). A
 call of `arm` takes 0.12 to 0.14 ms (median), 0.8 at the 95th percentile at most.
 
-What using it needs: each engine registers its output (`MpxSoundOutputs.add`)
-with a pause that may run on any thread; a handle carries the output's id; the
-arbiter reads for each event the cells of all that sound and arms again when
-they, the switches or the cells' answers change; an engine paused this way tells
-its player, which must not take it for the user's pause.
+How it is used: an engine registers its output (`MpxSoundOutputs.add`) with a
+pause that may run on any thread, and the handle carries the output's id
+(`SoundHandle.outputId`). For each event the arbiter arms the outputs that sound
+and whose cell says pause or stop, and arms again when that set changes; a cell
+that lowers or lets go on arms nothing. The table stays in Dart: the hand holds
+its last answers. An engine paused this way stands still and keeps its wish to
+play, so its player does not take it for the user's pause; the verdict that
+follows is the pause. Should the table say "go on" by then, the arbiter says it
+again and the player starts its engine.
 
-**Two that set the session outside the arbiter:**
+The video engines: AVPlayer is paused from the hand's thread. ExoPlayer takes
+commands on the main thread only, so its audio output is paused on the playback
+thread (`SilencedAudioSink`), whose clock the picture follows, and the player
+itself once the main thread is free. A video on Android with no sound track
+therefore stops only with the main thread. A player on Apple, main thread
+blocked, was seen to stop on the simulator and a Mac; the Android side has run
+in JVM tests only.
 
-- A capture session changed the app's category by itself for its microphone.
-  With an arbiter it no longer does (`mpxLeaveSoundToArbiter`); without one all
-  is as before. **Then the microphone needs a claim.** The round recorder has one
-  through `RoundTakeRecorder`; the camera session has none, so its videos may
-  have no sound in an app with an arbiter until whoever opens it files one.
-- The pool's own session code stays until its players file claims. Until then it
-  is a guest (`MpxSoundGuests`): its calls run on the hand's queue, never while
-  a claim holds the sound, and the hand rests only once the pool is silent.
+**One that sets the session outside the arbiter.** A capture session changed the
+app's category by itself for its microphone. With an arbiter it no longer does
+(`mpxLeaveSoundToArbiter`); without one all is as before. **Then the microphone
+needs a claim.** The round recorder has one through `RoundTakeRecorder`; the
+camera session has none, so its videos may have no sound in an app with an
+arbiter until whoever opens it files one.
+
+The player pool sets no session: its players file claims (ADR 0004).
 
 Run 2026-12-26 on the iPhone 17 Pro Max simulator (iOS 26.4.1) and a Mac: the contract
-suite, the arbiter over the real session, the pool beside the hand; events and
+suite, the arbiter over the real session, a video of the pool under it; events and
 the refused activation were made up. **Not checked on a real iPhone**: a call,
 another app's sound, headsets and Bluetooth, the loudspeaker override, the
 earpiece and its sensor, the silent switch, the background, a real reset, a
 camera's microphone under a claim.
+
+### Built as: the hand on Android
+
+`AndroidSoundHands`, over a native hand in `mpx_core/android` (`MpxSoundHand`,
+Kotlin, without Android's types; `MpxAndroidSound` makes the platform's calls).
+Built from the platform's documentation: **provisional until it ran on a
+phone.**
+
+**What to set is decided in Dart**, as on iOS: `AndroidSoundSetup.of`,
+replaceable with `setupOf`. A rest gives everything back.
+
+| Decision | Focus | Usage | Device to talk through |
+| --- | --- | --- | --- |
+| Beside other apps | none is asked | media | the system's |
+| Others quieter; pause; stop | transient may duck; transient; gain | media | the system's |
+| Playback in the earpiece | by the stance | voice communication | the earpiece |
+| A recording | by the stance | media | a headset with a microphone, when the input is the headset's |
+| A call | by the stance | voice communication | the headset, else the earpiece or the loudspeaker |
+
+- **One focus request** with one listener serves whatever sounds; a new
+  decision replaces it. What stands and is still held is not asked for again.
+- **Two threads.** Every call of the platform is made on the first. The focus,
+  the noisy broadcast, the devices and the sensor are told on the second, where
+  an armed pause runs, so neither the UI nor a slow call holds it up. Before
+  Android 8 the focus is told on the main thread; the old call takes no other.
+- **Events**: loss is "lost for good", a transient loss "lost briefly", may duck
+  "duck request", each lasting one until the gain; `ACTION_AUDIO_BECOMING_NOISY`
+  is "output gone" and is heard with or without the focus. The app is told to
+  duck rather than turned down by the system (`setWillPauseWhenDucked`), so the
+  table decides. A sound given again ends a loss, as no gain follows then.
+- **Refused** is a request not granted at once; a delayed one is not accepted.
+- **What the sound is taken for** goes to each output that asks for it
+  (`MpxSoundOutputs.add`), since on Android the player's own usage decides
+  where it is heard.
+- **The earpiece** is reached by the usage and, from Android 12, by the
+  communication device; the app's audio mode is not touched. Before Android 12
+  the usage alone has to do. A Bluetooth headset's microphone is linked there
+  only in an app that declares `MODIFY_AUDIO_SETTINGS`, which asks the user
+  nothing; the package does not declare it.
+- **The sensor** counts once it told two different values: some are stuck.
+- **Not told**: another app's sound and a lost sound service, for which Android
+  has no public notice that leaves out the app itself. A phone call is a brief
+  loss; without the focus it is not told at all.
+
+Checked on the JVM (the hand over a made-up platform) and in Dart. **Not run on
+a phone**: the contract suite, a real loss, a pulled headset, Bluetooth, the
+earpiece, the sensor, the round trip's time. `sound_hands_test.dart` in
+`mpx_player`'s example is ready for the first, the earpiece's device and an
+armed pause through a stall.
 
 ### Exit condition and fallback
 
@@ -498,7 +557,7 @@ instead).
 - Every mpx host links the session code. The cost is accepted: it is light
   and asks for no permission.
 - `PlayerBackend.audioFocus`, `AudioFocus` and the session code of
-  `mpx_player` move into the arbiter's platform side; "a new audible player
+  `mpx_player` are gone, their work is the hands'; "a new audible player
   pauses the previous" becomes cells of the table (ADR 0004 amendment).
 - A host supplies the settings the table reads and may file a call claim.
 - The iOS reference's two open points (the category never set back on
@@ -515,10 +574,10 @@ Safari or Firefox refuses.
 
 ## Open in implementation
 
-- Whether the pause on a system event moves to the native side, for the case
-  of a stalled UI isolate ([Measured](#measured)).
-- Which earpiece path the Android hand takes: the measurement on a phone
-  tells.
+- How long the armed pause takes on an Android phone, whose main thread is busy
+  ([Measured](#measured) has the made-up event only on Apple).
+- Whether the Android hand's earpiece path (usage and communication device) is
+  the right one: the measurement on a phone tells.
 - How an engine in another package reaches the desktop's output. The layer takes
   a pull function's address (`SoundDeviceLayer.attach`), called on the device's
   thread; whether an engine also needs a clock or its own table is for the

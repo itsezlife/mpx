@@ -112,13 +112,6 @@ final class SimulatedHost implements PlayerHostApi {
   }
 
   @override
-  Future<void> requestAudioFocus(NativeAudioFocusMode mode) async =>
-      calls.add('requestAudioFocus ${mode.name}');
-
-  @override
-  Future<void> abandonAudioFocus() async => calls.add('abandonAudioFocus');
-
-  @override
   Future<NativeDeviceProbe> probe() async =>
       probeResult ??
       NativeDeviceProbe(
@@ -203,11 +196,22 @@ final class SimulatedPlayer {
     report();
   }
 
+  int get soundOutput => 1000 + id;
+
+  /// Whether the platform paused it by itself.
+  bool isPausedAhead = false;
+
+  void pauseAhead() {
+    isPausedAhead = true;
+    report();
+  }
+
   /// The frame its picture stands on, in the next reports.
   int? standingAtUs;
 
   void play() {
     playing = true;
+    isPausedAhead = false;
     if (phase == NativePlayerPhase.ended) {
       positionUs = 0;
       phase = NativePlayerPhase.ready;
@@ -217,6 +221,7 @@ final class SimulatedPlayer {
 
   void pause() {
     playing = false;
+    isPausedAhead = false;
     report();
   }
 
@@ -236,11 +241,13 @@ final class SimulatedPlayer {
         phase: phase,
         positionUs: positionUs,
         sampledAtUs: host.now(),
-        advancing: playing && phase == NativePlayerPhase.ready,
+        advancing:
+            playing && !isPausedAhead && phase == NativePlayerPhase.ready,
         quarterTurns: 0,
         firstFrameRendered: !failed,
         buffered: failed ? [] : [0, SimulatedHost.durationUs],
         seekId: seekId,
+        soundOutput: soundOutput,
         durationUs: failed ? null : SimulatedHost.durationUs,
         width: failed ? null : 640,
         height: failed ? null : 360,

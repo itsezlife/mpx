@@ -98,6 +98,14 @@ abstract final class PlayerEngineContract {
         expect(state.playing, isFalse);
       });
 
+      test('its sound has an output of its own once it is ready', () async {
+        final engine = await prepared();
+        final other = await prepared();
+        expect(engine.soundOutput, isNotNull);
+        expect(other.soundOutput, isNotNull);
+        expect(other.soundOutput, isNot(engine.soundOutput));
+      });
+
       test('passes through preparing', () {
         final engine = engineFor(harness.playable)..prepare();
 

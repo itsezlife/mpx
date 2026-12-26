@@ -80,12 +80,10 @@ public final class MpxSoundHand {
 
   /// Whether an arbiter owns the app's sound. While one does, nobody else
   /// sets the session.
-  public static var isOpen: Bool { open != nil }
-
-  fileprivate static var open: MpxSoundHand? {
+  public static var isOpen: Bool {
     openLock.lock()
     defer { openLock.unlock() }
-    return current
+    return current != nil
   }
 
   init(session: MpxSoundSession?, send: @escaping (MpxSoundSignal) -> Void) {
@@ -137,7 +135,7 @@ public final class MpxSoundHand {
   }
 
   private func rest(_ setup: MpxSoundSetup?) -> Bool {
-    guard let session, !MpxSoundGuests.areIn else { return true }
+    guard let session else { return true }
     if isOn {
       isOn = false
       MpxSoundOutputs.release()
@@ -186,7 +184,7 @@ public final class MpxSoundHand {
     guard !wasClosed else { return }
     queue.async { [self] in
       wanted = nil
-      if isOn, !MpxSoundGuests.areIn {
+      if isOn {
         MpxSoundOutputs.release()
         session?.deactivate()
       }
@@ -250,54 +248,5 @@ public final class MpxSoundHand {
     guard went else { return }
     first()
     send(.ended(event))
-  }
-
-  // MARK: Guests
-
-  fileprivate func guest(enters calls: @escaping () -> Void) {
-    queue.async { [self] in if wanted?.active != true { calls() } }
-  }
-
-  fileprivate func guestLeft(_ calls: @escaping () -> Void) {
-    queue.async { [self] in
-      guard let wanted else { return calls() }
-      guard !wanted.active else { return }
-      isOn = true
-      _ = rest(wanted.setup)
-    }
-  }
-}
-
-/// Whoever still sets the app's audio session without a claim, and how it
-/// keeps out of the arbiter's way. The player pool is the only one; this goes
-/// once its players file claims.
-public enum MpxSoundGuests {
-  private static let lock = NSLock()
-  private static var guests: Set<ObjectIdentifier> = []
-
-  static var areIn: Bool {
-    lock.lock()
-    defer { lock.unlock() }
-    return !guests.isEmpty
-  }
-
-  /// `guest` starts to sound; `calls` set the session for it. They run at
-  /// once when no arbiter is there; else on its hand's queue, or never while a
-  /// claim holds the sound.
-  public static func enter(_ guest: AnyObject, _ calls: @escaping () -> Void) {
-    lock.lock()
-    guests.insert(ObjectIdentifier(guest))
-    lock.unlock()
-    if let hand = MpxSoundHand.open { hand.guest(enters: calls) } else { calls() }
-  }
-
-  /// `guest` is silent; `calls` turn the session off for it. They run when no
-  /// arbiter is there; else its hand rests as it was told, unless a claim
-  /// holds the sound.
-  public static func leave(_ guest: AnyObject, _ calls: @escaping () -> Void) {
-    lock.lock()
-    guests.remove(ObjectIdentifier(guest))
-    lock.unlock()
-    if let hand = MpxSoundHand.open { hand.guestLeft(calls) } else { calls() }
   }
 }

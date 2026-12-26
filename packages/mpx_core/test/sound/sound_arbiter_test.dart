@@ -831,6 +831,116 @@ void main() {
       );
     },
   );
+
+  group('armed ahead:', () {
+    const gone = SoundSystemEvent.outputGone;
+    const briefly = SoundSystemEvent.lostBriefly;
+    const table = <SoundArrival, Map<SoundKind, SoundCell>>{
+      gone: {
+        SoundKind.music: _pause,
+        SoundKind.voiceRecording: SoundCell.stop(),
+      },
+      briefly: {
+        SoundKind.music: SoundCell.when(
+          SoundSwitch.pauseWhileRecording,
+          on: _pause,
+          off: SoundCell.duck(0.2),
+        ),
+      },
+      SoundKind.videoSound: {SoundKind.music: _pause},
+    };
+
+    test('what an event would pause, by the outputs that sound', () async {
+      var inputs = const SoundInputs();
+      final rig = _Rig(
+        table,
+        switches: const {SoundSwitch.pauseWhileRecording: true},
+        readInputs: () => inputs,
+      );
+      final music = await rig.file(SoundKind.music);
+      expect(rig.hands.armed, isEmpty);
+      music.handle.outputId = 7;
+      expect(rig.hands.armed, {
+        gone: {7},
+        briefly: {7},
+      });
+
+      // A cell that ducks pauses nothing.
+      inputs = const SoundInputs(
+        switches: {SoundSwitch.pauseWhileRecording: false},
+      );
+      rig.arbiter.inputsChanged();
+      expect(rig.hands.armed, {
+        gone: {7},
+      });
+
+      // Nor does one that is silent already.
+      final video = await rig.file(SoundKind.videoSound);
+      expect(rig.hands.armed, isEmpty);
+      video.handle.outputId = 8;
+      expect(rig.hands.armed, isEmpty);
+
+      final recording = await rig.file(SoundKind.voiceRecording);
+      recording.handle.outputId = 9;
+      expect(rig.hands.armed, {
+        gone: {9},
+      });
+      recording.handle.outputId = null;
+      expect(rig.hands.armed, isEmpty);
+    });
+
+    test('is not told to the hands again while it stays', () async {
+      final rig = _Rig(table);
+      final music = await rig.file(SoundKind.music);
+      music.handle.outputId = 7;
+      final armed = rig.hands.armings;
+      rig.arbiter.inputsChanged();
+      await rig.file(SoundKind.roundRecording);
+      expect(rig.hands.armings, armed);
+      await _leave(music);
+      expect(rig.hands.armings, armed + 1);
+    });
+
+    test('one paused ahead hears its pause as ever', () async {
+      final rig = _Rig(table);
+      final music = await rig.file(SoundKind.music);
+      music.handle.outputId = 7;
+      music.told.clear();
+      await rig.begin(gone);
+      expect(rig.hands.pausedOutputs, {7});
+      expect(music.told, [const SoundVerdict.pause()]);
+    });
+
+    test('one that may go on after all is told so once more', () async {
+      var inputs = const SoundInputs();
+      final rig = _Rig(
+        table,
+        switches: const {SoundSwitch.pauseWhileRecording: true},
+        readInputs: () => inputs,
+      );
+      final music = await rig.file(SoundKind.music);
+      music.handle.outputId = 7;
+      music.told.clear();
+      // The host's setting changed, and it has yet to say so.
+      inputs = const SoundInputs(
+        switches: {SoundSwitch.pauseWhileRecording: false},
+      );
+      await rig.begin(briefly);
+      expect(rig.hands.pausedOutputs, {7});
+      expect(music.told, [const SoundVerdict.goOnAtLevel(0.2)]);
+      await rig.end(briefly);
+
+      // Even when its verdict is the one it has.
+      music.told.clear();
+      rig.hands.report(const SoundSignal.began(gone, paused: {7}));
+      expect(music.told, [const SoundVerdict.pause()]);
+      final other = await rig.file(SoundKind.roundMessage);
+      other.handle.outputId = 8;
+      other.told.clear();
+      rig.hands.report(const SoundSignal.began(gone, paused: {8}));
+      expect(other.told, [_goOn]);
+    });
+  });
 }
 
 final class _BrokenHands implements SoundHands {

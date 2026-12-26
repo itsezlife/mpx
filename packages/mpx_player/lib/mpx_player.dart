@@ -19,7 +19,7 @@
 /// Single-threaded on the UI isolate; no static state.
 library;
 
-export 'src/audio/audio_focus.dart';
+export 'src/audio/video_sound.dart';
 export 'src/backend/picture_in_picture.dart';
 export 'src/backend/player_backend.dart';
 export 'src/budget/player_device.dart';

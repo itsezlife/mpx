@@ -92,6 +92,9 @@ final class PolicySoundArbiter implements SoundArbiter {
   bool _releaseDue = false;
   bool _lastWasCapture = false;
 
+  /// What the hands were told to pause by themselves.
+  Map<SoundSystemEvent, Set<int>> _armed = const {};
+
   bool _telling = false;
   bool _disposed = false;
 
@@ -404,8 +407,11 @@ final class PolicySoundArbiter implements SoundArbiter {
   void _onSignal(SoundSignal signal) {
     if (_disposed) return;
     switch (signal) {
-      case SoundSignal$Began(:final event):
+      case SoundSignal$Began(:final event, :final paused):
         _began(event);
+        for (final entry in _entries) {
+          if (paused.contains(entry.outputId)) entry.isPausedAhead = true;
+        }
       case SoundSignal$Ended(:final event):
         if (!_lasting.remove(event)) return;
         for (final entry in [..._entries]) {
@@ -523,6 +529,42 @@ final class PolicySoundArbiter implements SoundArbiter {
     );
   }
 
+  /// Tells the hands which outputs each event would pause now.
+  void _arm() {
+    final hands = _hands;
+    if (hands is! SoundReflexHands) return;
+    final sounding = {
+      for (final entry in _entries)
+        if (entry.maySound && !entry.isSilent) ?entry.outputId: entry,
+    };
+    final inputs = _inputs;
+    final pauses = <SoundSystemEvent, Set<int>>{};
+    for (final event in SoundSystemEvent.values) {
+      final outputs = {
+        for (final MapEntry(key: id, value: entry) in sounding.entries)
+          if (_cell(event, entry, inputs)
+              case SoundCell$Pause() || SoundCell$Stop())
+            id,
+      };
+      if (outputs.isNotEmpty) pauses[event] = outputs;
+    }
+    if (_sameArmed(pauses, _armed)) return;
+    _armed = pauses;
+    unawaited(hands.arm(pauses));
+  }
+
+  static bool _sameArmed(
+    Map<SoundSystemEvent, Set<int>> a,
+    Map<SoundSystemEvent, Set<int>> b,
+  ) =>
+      a.length == b.length &&
+      a.entries.every((entry) {
+        final other = b[entry.key];
+        return other != null &&
+            other.length == entry.value.length &&
+            other.containsAll(entry.value);
+      });
+
   /// Brings levels, the platform and what everyone was told in line with the
   /// state. Called after every change.
   void _settle({_Entry? filing}) {
@@ -533,6 +575,7 @@ final class PolicySoundArbiter implements SoundArbiter {
     _movePlatform();
     _setLevels();
     _tell(filing);
+    if (!_disposed && !_telling) _arm();
   }
 
   void _movePlatform() {
@@ -726,8 +769,11 @@ final class PolicySoundArbiter implements SoundArbiter {
   bool _tellOne() {
     for (final entry in [..._ended, ..._entries, ..._passing]) {
       if (_filing.contains(entry)) continue;
-      if (entry.verdict != entry.told) {
-        entry.told = entry.verdict;
+      if (entry.verdict != entry.told ||
+          (entry.isPausedAhead && entry.maySound && !entry.isSilent)) {
+        entry
+          ..told = entry.verdict
+          ..isPausedAhead = false;
         _ended.remove(entry);
         entry.onVerdict?.call(entry.verdict);
         return true;
@@ -800,6 +846,21 @@ final class _Entry implements SoundHandle {
   @override
   SoundOutput output = const SoundOutput.system();
   SoundOutput toldOutput = const SoundOutput.system();
+
+  int? _outputId;
+
+  @override
+  int? get outputId => _outputId;
+
+  @override
+  set outputId(int? id) {
+    if (id == _outputId) return;
+    _outputId = id;
+    if (!isOver) _arbiter._arm();
+  }
+
+  /// Whether the hands paused its output and it has not been told since.
+  bool isPausedAhead = false;
 
   @override
   bool isOver = false;

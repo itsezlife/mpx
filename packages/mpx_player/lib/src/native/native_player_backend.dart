@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_player/src/audio/audio_focus.dart';
+import 'package:mpx_player/src/audio/video_sound.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/budget/player_device.dart';
@@ -71,10 +71,11 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// Colour changes ([effects]) are drawn into the frames by a player created
 /// with a chain.
 ///
-/// Also brings the platform's audio session ([audioFocus]: Android audio
-/// focus and the noisy-output broadcast, Apple's audio session; macOS has
-/// none), taken as [audioFocusMode] says, its picture in picture ([pictureInPicture]) and the hardware
-/// probe ([device]). Without [backgroundAudio] every player pauses when the
+/// Its players leave the platform's sound state alone: the arbiter of their
+/// `PlayerPool` sees to it, or [arbiter] for a pool without one.
+///
+/// Also brings the platform's picture in picture ([pictureInPicture]) and the
+/// hardware probe ([device]). Without [backgroundAudio] every player pauses when the
 /// app goes to the background, unless it is in picture in picture.
 ///
 /// A player that has not played yet (a prepared neighbour in a viewer or a
@@ -100,7 +101,6 @@ final class NativePlayerBackend implements PlayerBackend {
     bool backgroundAudio = false,
     PreparedBuffer preparedBuffer = PreparedBuffer.standard,
     PlayerSourceWatch? watchSource,
-    PlayerAudioFocus? audioFocus,
   }) : this.over(
          host: PlayerHostApi(),
          publish: (request) async {
@@ -128,7 +128,6 @@ final class NativePlayerBackend implements PlayerBackend {
          loadPlaylist: (playlists ?? BytesResolver.shared()).resolve,
          backgroundAudio: backgroundAudio,
          preparedBuffer: preparedBuffer,
-         audioFocus: audioFocus,
        );
 
   /// Creates the backend over [host], a stand-in for the platform side in
@@ -147,10 +146,7 @@ final class NativePlayerBackend implements PlayerBackend {
     bool receive = true,
     Stopwatch? clock,
     Timer Function(void Function() check)? startWatchdog,
-    PlayerAudioFocus? audioFocus,
-  }) : audioFocusMode =
-           audioFocus ?? PlayerAudioFocus.forPlatform(defaultTargetPlatform),
-       _clock = clock ?? (Stopwatch()..start()),
+  }) : _clock = clock ?? (Stopwatch()..start()),
        _startWatchdog =
            startWatchdog ??
            ((check) => Timer.periodic(_watchdogPeriod, (_) => check())),
@@ -163,7 +159,6 @@ final class NativePlayerBackend implements PlayerBackend {
        _backgroundAudio = backgroundAudio {
     _receiver = _Receiver(this);
     if (receive) PlayerFlutterApi.setUp(_receiver);
-    _audioFocus = _NativeAudioFocus(this);
     _pictureInPicture = _NativePictureInPicture(this);
     // A hot restart leaves the previous isolate's players running natively;
     // they go before anything new is created.
@@ -216,15 +211,11 @@ final class NativePlayerBackend implements PlayerBackend {
   final PlayerPlaylistLoader _loadPlaylist;
   final bool _backgroundAudio;
 
-  /// How an audible player takes the platform's sound; by default the
-  /// platform's standard behaviour ([PlayerAudioFocus.forPlatform]).
-  final PlayerAudioFocus audioFocusMode;
-
   /// How far a player that has not played yet buffers ahead.
   final PreparedBuffer preparedBuffer;
 
   late final _Receiver _receiver;
-  late final _NativeAudioFocus _audioFocus;
+  PolicySoundArbiter? _arbiter;
   late final _NativePictureInPicture _pictureInPicture;
   late final Future<void> _ready;
   late final Future<PlayerDevice> _device;
@@ -252,8 +243,10 @@ final class NativePlayerBackend implements PlayerBackend {
   /// (`PlayerDevice.budget`) and to the choice of a quality.
   Future<PlayerDevice> get device => _device;
 
+  /// [VideoSound.arbiter], this backend's to dispose. The app has one sound:
+  /// once this is made it takes the place of any arbiter made before.
   @override
-  AudioFocus get audioFocus => _audioFocus;
+  SoundArbiter get arbiter => _arbiter ??= VideoSound.arbiter();
 
   @override
   PictureInPicture get pictureInPicture => _pictureInPicture;
@@ -329,7 +322,7 @@ final class NativePlayerBackend implements PlayerBackend {
     for (final reader in _frameReaders.toList()) {
       reader.release();
     }
-    _audioFocus.close();
+    if (_arbiter case final arbiter?) unawaited(arbiter.dispose());
     PlayerFlutterApi.setUp(null);
   }
 
@@ -465,17 +458,6 @@ final class _Receiver implements PlayerFlutterApi {
   }
 
   @override
-  void onAudioFocusChange(NativeAudioFocusChange change) {
-    if (_backend._disposed) return;
-    _backend._audioFocus._changes.add(switch (change) {
-      NativeAudioFocusChange.gained => AudioFocusChange.gained,
-      NativeAudioFocusChange.lost => AudioFocusChange.lost,
-      NativeAudioFocusChange.interrupted => AudioFocusChange.interrupted,
-      NativeAudioFocusChange.outputRemoved => AudioFocusChange.outputRemoved,
-    });
-  }
-
-  @override
   Future<NativeStreamPart> openStreamPart(
     int streamId,
     String url,
@@ -500,41 +482,6 @@ final class _Receiver implements PlayerFlutterApi {
     // Closing the window stops the video, as background sound would
     // otherwise play on with nothing to show it.
     if (dismissed) engine?.pause();
-  }
-}
-
-final class _NativeAudioFocus implements AudioFocus {
-  _NativeAudioFocus(this._backend);
-
-  final NativePlayerBackend _backend;
-  final StreamController<AudioFocusChange> _changes =
-      StreamController.broadcast();
-
-  @override
-  Stream<AudioFocusChange> get changes => _changes.stream;
-
-  void close() => unawaited(_changes.close());
-
-  @override
-  void request() {
-    if (!_backend._disposed) {
-      unawaited(
-        _backend._send(
-          _backend._host.requestAudioFocus(switch (_backend.audioFocusMode) {
-            PlayerAudioFocus.exclusive => NativeAudioFocusMode.exclusive,
-            PlayerAudioFocus.duck => NativeAudioFocusMode.duck,
-            PlayerAudioFocus.mix => NativeAudioFocusMode.mix,
-          }),
-        ),
-      );
-    }
-  }
-
-  @override
-  void abandon() {
-    if (!_backend._disposed) {
-      unawaited(_backend._send(_backend._host.abandonAudioFocus()));
-    }
   }
 }
 
@@ -643,6 +590,9 @@ final class _NativePlayerEngine implements PlayerEngine {
 
   @override
   ValueListenable<PlayerState> get state => _state;
+
+  @override
+  int? get soundOutput => _id == null ? null : _last?.soundOutput;
 
   Duration? get _duration => switch (_last?.durationUs) {
     final us? => Duration(microseconds: us),

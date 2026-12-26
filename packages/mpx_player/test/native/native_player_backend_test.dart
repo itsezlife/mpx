@@ -1121,69 +1121,41 @@ void main() {
     setUp(() => backend = backendOver(SimulatedHost()));
     tearDown(() => backend.dispose());
 
-    AudioFocusContract.run(() => backend.audioFocus);
-
     PictureInPictureContract.run(() => backend.pictureInPicture);
 
-    test('focus changes arrive as AudioFocusChange', () async {
-      final heard = <AudioFocusChange>[];
-      final listening = backend.audioFocus.changes.listen(heard.add);
-      host.receiver
-        ..onAudioFocusChange(NativeAudioFocusChange.interrupted)
-        ..onAudioFocusChange(NativeAudioFocusChange.gained)
-        ..onAudioFocusChange(NativeAudioFocusChange.outputRemoved)
-        ..onAudioFocusChange(NativeAudioFocusChange.lost);
-      await settle();
-      await listening.cancel();
-
-      expect(heard, [
-        AudioFocusChange.interrupted,
-        AudioFocusChange.gained,
-        AudioFocusChange.outputRemoved,
-        AudioFocusChange.lost,
-      ]);
+    test('an engine names the output of its platform player', () async {
+      final engine = backend.create(clip)..prepare();
+      expect(engine.soundOutput, isNull);
+      for (var i = 0; i < 10; i++) {
+        await settle();
+      }
+      expect(engine.state.value.phase, PlayerPhase.ready);
+      expect(engine.soundOutput, host.live.single.soundOutput);
     });
 
-    test('requests and abandons reach the platform', () async {
-      backend.audioFocus
-        ..request()
-        ..abandon();
+    test('a pause the platform made by itself is not the wish of the '
+        'host', () async {
+      final engine = backend.create(clip)
+        ..prepare()
+        ..play();
+      for (var i = 0; i < 10; i++) {
+        await settle();
+      }
+      expect(engine.state.value.phase, PlayerPhase.ready);
+      host.live.single.pauseAhead();
       await settle();
-
-      expect(
-        host.calls,
-        containsAllInOrder([
-          startsWith('requestAudioFocus'),
-          'abandonAudioFocus',
-        ]),
-      );
+      expect(engine.state.value.playing, isTrue);
+      final at = engine.position;
+      await settle();
+      expect(engine.position, at);
+      engine.play();
+      await settle();
+      expect(host.live.single.isPausedAhead, isFalse);
     });
 
-    test('the focus mode reaches the platform with each request', () async {
-      backend.dispose();
-      backend = NativePlayerBackend.over(
-        host: host = SimulatedHost(),
-        publish: (request) async => () async {},
-        readerApi: 0x1000,
-        sourcesOf: (key) => const [],
-        receive: false,
-        audioFocus: PlayerAudioFocus.duck,
-      );
-      backend.audioFocus.request();
-      await settle();
-      expect(host.calls, contains('requestAudioFocus duck'));
-    });
-
-    test('by default Android mixes with the sound that plays, Apple takes '
-        'it', () {
-      expect(
-        PlayerAudioFocus.forPlatform(TargetPlatform.android),
-        PlayerAudioFocus.mix,
-      );
-      expect(
-        PlayerAudioFocus.forPlatform(TargetPlatform.iOS),
-        PlayerAudioFocus.exclusive,
-      );
+    test('its arbiter is one, for videos alone', () async {
+      expect(backend.arbiter, same(backend.arbiter));
+      expect(backend.arbiter, isA<PolicySoundArbiter>());
     });
 
     test('picture in picture follows the platform', () async {

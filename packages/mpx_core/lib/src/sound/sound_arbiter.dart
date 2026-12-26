@@ -25,6 +25,9 @@ import 'package:mpx_core/src/sound/sound_verdict.dart';
 ///   starts or stops holding.
 /// - Single-threaded, on the UI isolate. A participant may file, answer and
 ///   dispose from inside a callback.
+/// - A verdict to go on may be told again although it stands: something paused
+///   the claim's output meanwhile ([SoundHandle.outputId]), and it is to sound
+///   on.
 ///
 /// `SoundArbiterContract` (in `testing.dart`) holds every implementation to
 /// this.
@@ -82,6 +85,16 @@ abstract interface class SoundHandle {
 
   /// Where the claim is heard, the phone at the ear included.
   SoundOutput get output;
+
+  /// What the claim sounds through, by the id the platform side gave it when
+  /// it was made known there, or null.
+  ///
+  /// With it the platform can pause the claim by itself as an event comes, for
+  /// the moment the UI isolate is too busy ([SoundReflexHands]). The verdict
+  /// follows as ever, and whoever filed the claim never takes such a pause for
+  /// its user's.
+  int? get outputId;
+  set outputId(int? id);
 
   /// Whether the claim is over: refused, stopped and answered, or disposed.
   bool get isOver;

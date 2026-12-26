@@ -15,7 +15,6 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
   private let flutter: PlayerFlutterApi
   private var players: [Int64: MpxPlayer] = [:]
   private var nextId: Int64 = 1
-  private var audioSession: MpxAudioSession!
   private var pictureInPicture: MpxPictureInPicture!
   // Whether the host keeps sound in the background. Nothing native follows
   // from it: frames go to a video output, not a layer, so AVFoundation does
@@ -31,9 +30,6 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     self.registry = registry
     flutter = PlayerFlutterApi(binaryMessenger: messenger)
     super.init()
-    audioSession = MpxAudioSession { [weak self] change in
-      self?.flutter.onAudioFocusChange(change: change) { _ in }
-    }
     pictureInPicture = MpxPictureInPicture { [weak self] id, active, dismissed in
       self?.flutter.onPictureInPictureChange(
         playerId: id, active: active, dismissed: dismissed
@@ -68,7 +64,6 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     for player in players.values { player.dispose() }
     players = [:]
     frames.closeAll()
-    audioSession.abandon()
   }
 
   func create(source: NativePlayerSource, settings: NativePlayerSettings) throws -> Int64 {
@@ -112,12 +107,6 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     pictureInPicture.playerDisposed(playerId)
     players.removeValue(forKey: playerId)?.dispose()
   }
-
-  // --- Audio session ---------------------------------------------------------
-
-  func requestAudioFocus(mode: NativeAudioFocusMode) throws { audioSession.request(mode) }
-
-  func abandonAudioFocus() throws { audioSession.abandon() }
 
   // --- Probe -----------------------------------------------------------------
 

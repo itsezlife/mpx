@@ -68,7 +68,7 @@ void main() {
     ).open(_take('/take'))..play();
     await pumpEventQueue();
     expect(backend.created.single.state.value.playing, isTrue);
-    expect(backend.audioFocus.requests, 0);
+    expect(backend.arbiter.handles, isEmpty);
     await track.close();
     expect(backend.live, isEmpty);
   });

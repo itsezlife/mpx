@@ -32,6 +32,9 @@ final class FakeSoundHands implements SoundReflexHands {
   /// What is armed now.
   Map<SoundSystemEvent, Set<int>> armed = const {};
 
+  /// How often [arm] was called.
+  int armings = 0;
+
   /// The outputs an armed event paused.
   final Set<int> pausedOutputs = {};
 
@@ -65,6 +68,7 @@ final class FakeSoundHands implements SoundReflexHands {
 
   @override
   Future<void> arm(Map<SoundSystemEvent, Set<int>> pauses) async {
+    armings++;
     armed = {...pauses};
   }
 
@@ -75,22 +79,23 @@ final class FakeSoundHands implements SoundReflexHands {
     if (_disposed) return;
     final paused = armed[event] ?? const {};
     pausedOutputs.addAll(paused);
-    _report(SoundSignal.began(event, paused: paused));
+    report(SoundSignal.began(event, paused: paused));
   }
 
   /// Reports the end of [event], if it goes on.
   void end(SoundSystemEvent event) {
-    if (_lasting.remove(event)) _report(SoundSignal.ended(event));
+    if (_lasting.remove(event)) report(SoundSignal.ended(event));
   }
 
   /// Reports the phone at the ear, or away from it.
-  void setNear({required bool near}) => _report(SoundSignal.near(near: near));
+  void setNear({required bool near}) => report(SoundSignal.near(near: near));
 
   /// Reports a headset connected, or gone.
   void setHeadset({required bool connected}) =>
-      _report(SoundSignal.headset(connected: connected));
+      report(SoundSignal.headset(connected: connected));
 
-  void _report(SoundSignal signal) {
+  /// Reports [signal] as it is.
+  void report(SoundSignal signal) {
     if (!_disposed) _signals.add(signal);
   }
 

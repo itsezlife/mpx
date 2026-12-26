@@ -170,6 +170,9 @@ final class FakeSoundHandle implements SoundHandle {
   SoundOutput get output => _output;
 
   @override
+  int? outputId;
+
+  @override
   bool get isOver => _isOver;
 
   bool get _sounds => switch (_verdict) {

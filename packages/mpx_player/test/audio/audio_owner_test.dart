@@ -1,13 +1,59 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 
+/// The platform's sound under the arbiter, as the tests speak of it.
+final class _System {
+  _System(SoundPlatform platform) {
+    arbiter = PolicySoundArbiter(
+      policy: SoundPolicies.videoOnly(platform),
+      hands: hands,
+    );
+  }
+
+  final FakeSoundHands hands = FakeSoundHands();
+  late final PolicySoundArbiter arbiter;
+
+  /// Whether a player holds the sound.
+  bool get held => arbiter.holders.isNotEmpty;
+
+  /// How often the platform was asked for the sound after a rest.
+  int get requests {
+    var count = 0;
+    SoundDecision? before;
+    for (final decision in hands.applied) {
+      if (decision is SoundDecision$Hold && before is! SoundDecision$Hold) {
+        count++;
+      }
+      before = decision;
+    }
+    return count;
+  }
+
+  void interrupt() => hands.begin(SoundSystemEvent.interruption);
+
+  void giveBack() => hands.end(SoundSystemEvent.interruption);
+
+  void lose() => hands.begin(SoundSystemEvent.lostForGood);
+
+  void removeOutput() => hands.begin(SoundSystemEvent.outputGone);
+}
+
+/// The pool under the preset of an app that plays only video.
 void main() {
+  for (final platform in SoundPlatform.values) {
+    group('on ${platform.name}:', () => _run(platform));
+  }
+}
+
+void _run(SoundPlatform platform) {
   const a = MediaKey.remote('a');
   const b = MediaKey.remote('b');
 
   late FakePlayerBackend backend;
+  late _System system;
   late PlayerPool pool;
   late List<MediaKey> leftScreen;
 
@@ -15,15 +61,20 @@ void main() {
 
   PlayerPool makePool({bool hostDecides = false}) => PlayerPool(
     backend: backend,
+    arbiter: system.arbiter,
     onSoundOwnerLeftScreen: hostDecides ? leftScreen.add : null,
   );
 
   setUp(() {
     backend = FakePlayerBackend();
+    system = _System(platform);
     leftScreen = [];
     pool = makePool();
   });
-  tearDown(() => pool.dispose());
+  tearDown(() async {
+    pool.dispose();
+    await system.arbiter.dispose();
+  });
 
   group('one audible player', () {
     test('a player that plays with sound owns it and takes focus', () async {
@@ -31,7 +82,7 @@ void main() {
       await settle();
 
       expect(pool.soundOwner, a);
-      expect(backend.audioFocus.held, isTrue);
+      expect(system.held, isTrue);
     });
 
     test('a muted player does not take the sound', () async {
@@ -41,7 +92,7 @@ void main() {
       await settle();
 
       expect(pool.soundOwner, isNull);
-      expect(backend.audioFocus.held, isFalse);
+      expect(system.held, isFalse);
     });
 
     test('a new audible player silences the previous', () async {
@@ -53,7 +104,7 @@ void main() {
 
       expect(pool.soundOwner, b);
       expect(first.state.value.playing, isFalse);
-      expect(backend.audioFocus.requests, 1);
+      expect(system.requests, 1);
     });
 
     test('a muted player plays beside the sound owner', () async {
@@ -88,7 +139,7 @@ void main() {
       await settle();
       lease.pause();
       expect(pool.soundOwner, isNull);
-      expect(backend.audioFocus.held, isFalse);
+      expect(system.held, isFalse);
 
       lease.play();
       await settle();
@@ -101,7 +152,7 @@ void main() {
       await settle();
       lease.release();
       expect(pool.soundOwner, isNull);
-      expect(backend.audioFocus.held, isFalse);
+      expect(system.held, isFalse);
     });
 
     test('the owner reaching its end gives focus back', () async {
@@ -111,7 +162,7 @@ void main() {
 
       expect(lease.state.value.phase, PlayerPhase.ended);
       expect(pool.soundOwner, isNull);
-      expect(backend.audioFocus.held, isFalse);
+      expect(system.held, isFalse);
     });
   });
 
@@ -120,12 +171,12 @@ void main() {
       final lease = pool.lease(a)..play();
       await settle();
 
-      backend.audioFocus.emit(AudioFocusChange.interrupted);
+      system.interrupt();
       await settle();
       expect(lease.state.value.playing, isFalse);
-      expect(backend.audioFocus.held, isTrue);
+      expect(system.held, isTrue);
 
-      backend.audioFocus.emit(AudioFocusChange.gained);
+      system.giveBack();
       await settle();
       expect(lease.state.value.playing, isTrue);
       expect(pool.soundOwner, a);
@@ -134,11 +185,11 @@ void main() {
     test('a player paused by the user is not resumed after a call', () async {
       final lease = pool.lease(a)..play();
       await settle();
-      backend.audioFocus.emit(AudioFocusChange.interrupted);
+      system.interrupt();
       await settle();
       lease.pause();
 
-      backend.audioFocus.emit(AudioFocusChange.gained);
+      system.giveBack();
       await settle();
       expect(lease.state.value.playing, isFalse);
     });
@@ -147,12 +198,12 @@ void main() {
       final lease = pool.lease(a)..play();
       await settle();
 
-      backend.audioFocus.emit(AudioFocusChange.lost);
+      system.lose();
       await settle();
       expect(lease.state.value.playing, isFalse);
       expect(pool.soundOwner, isNull);
 
-      backend.audioFocus.emit(AudioFocusChange.gained);
+      system.giveBack();
       await settle();
       expect(lease.state.value.playing, isFalse);
     });
@@ -161,10 +212,10 @@ void main() {
       final lease = pool.lease(a)..play();
       await settle();
 
-      backend.audioFocus.emit(AudioFocusChange.outputRemoved);
+      system.removeOutput();
       await settle();
       expect(lease.state.value.playing, isFalse);
-      expect(backend.audioFocus.held, isFalse);
+      expect(system.held, isFalse);
     });
 
     test('a muted player ignores focus changes', () async {
@@ -173,7 +224,7 @@ void main() {
         ..play();
       await settle();
 
-      backend.audioFocus.emit(AudioFocusChange.lost);
+      system.lose();
       await settle();
       expect(lease.state.value.playing, isTrue);
     });
