@@ -81,6 +81,16 @@ final class RoundVideoConfig {
 /// AVAssetWriter on iOS and macOS) and the fake in `testing.dart`; both meet
 /// `RoundVideoRecorderContract`.
 abstract interface class RoundVideoRecorder {
+  /// Whether [requestPermission] would put a question to the person now,
+  /// instead of answering at once. Asks nothing and never fails: null where the
+  /// platform does not tell.
+  Future<bool?> wouldAsk();
+
+  /// The cameras a recording can start with and change to; empty without one.
+  /// Asks nothing, opens nothing and never fails: null where the platform does
+  /// not tell. The first look may take some tenths of a second.
+  Future<Set<CameraFacing>?> listCameras();
+
   /// Asks for camera and microphone access; true when both are granted.
   Future<bool> requestPermission();
 

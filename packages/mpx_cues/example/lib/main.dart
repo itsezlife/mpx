@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/mpx_cues.dart';
+import 'package:mpx_cues_example/haptic_samples.dart';
 
 void main() => runApp(const MaterialApp(home: CuesPage()));
 
@@ -93,6 +94,12 @@ class _CuesPageState extends State<CuesPage> {
           ),
         for (final kind in HapticKind.values)
           ListTile(title: Text(kind.name), onTap: () => _haptic.play(kind)),
+        for (final MapEntry(key: what, value: pattern) in hapticSamples.entries)
+          ListTile(
+            title: Text('A pattern: $what'),
+            subtitle: Text(_haptic.patternSupport.name),
+            onTap: () => _haptic.playPattern(pattern),
+          ),
       ],
     ),
   );

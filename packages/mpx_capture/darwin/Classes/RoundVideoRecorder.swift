@@ -92,6 +92,17 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
       && AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
   }
 
+  /// Whether `requestPermissions` would put a question to the person.
+  static func asks(video: AVAuthorizationStatus, audio: AVAuthorizationStatus) -> Bool {
+    video == .notDetermined || (video == .authorized && audio == .notDetermined)
+  }
+
+  /// The cameras a recording can start with and change to. The first look may
+  /// take some tenths of a second, so not on the main thread.
+  static func cameras() -> [String] {
+    ["front", "back"].filter { camera($0, exact: true) != nil }
+  }
+
   static func requestPermissions(_ done: @escaping (Bool) -> Void) {
     AVCaptureDevice.requestAccess(for: .video) { video in
       guard video else { return done(false) }

@@ -99,6 +99,7 @@ The package's name is `mpx_cues`. Its dependencies are Flutter and `mpx_core`.
 | `SamplePolicy` | How many samples sound at once, and what the ringer and the quiet mode silence |
 | `SampleHands` | The platform side: open a source, make it sound, tell the ringer |
 | `HapticPlayer`, `HapticKind` | Play and prepare one of the eleven kinds |
+| `HapticPattern`, `HapticSegment` | A vibration of its own; see [Patterns](#built-as-patterns) |
 
 - **One player in Dart over a narrow platform side**, as the arbiter is over
   its hands. The claim, the ringer rule, the retry and the recovery are one
@@ -140,7 +141,7 @@ plays what came of it. Two are there, and a host may bring its own.
 | Reads | WAV, MP3, FLAC; Ogg/Opus where the host gives an `OggOpusCodec` | What the browser reads |
 | A file is | A path | A URL the page may read, as a `blob:` one |
 | Limits | 10 MB a file (V-46's row S-10); 10 minutes decoded, as a small file may be a long silence | 10 MB a file |
-| Haptics | None: `NoHapticPlayer` | None |
+| Haptics | None: `NoHapticPlayer` | Patterns only; see [Patterns](#built-as-patterns) |
 
 - **The layer stays its owner's.** The samples never open, choose or close a
   device; disposing them leaves it open for what else sounds.
@@ -308,6 +309,40 @@ its own, alarm on its own). The calls for haptics were accepted; **nobody judged
 how they feel, and nothing was heard**. Not checked: the ringer modes, Do Not
 Disturb, and what `--dart-define=ALOUD=true` adds: the latency, two plays 60 ms
 apart and a long sample, heard by the phone's own microphone.
+
+### Built as: patterns
+
+A notice may have a vibration of its own (N-07: two short, one long, or the
+web's), which no kind says. `HapticPlayer.playPattern` takes a `HapticPattern`:
+segments on or still, each with a length, a strength where one is wanted, and the
+kind `nearest` to the whole. It is played once; a new haptic ends it on Android
+and the web.
+
+| | `patternSupport` | Made of | Not possible |
+| --- | --- | --- | --- |
+| Android | `timed` | A waveform. No strength given is the device's usual one | Strengths before Android 8, or on a motor without them: on or still, and the caller is not told which |
+| iOS | `nearest` | The figure of the nearest kind | A length: the generators make touches |
+| Web | `timed` | The page's vibration, where the browser has it | Strengths; anything before the first touch of the page; knowing whether the device has a motor. Safari has none: `NoHapticPlayer` |
+| macOS, Windows, Linux | `none` | Nothing | |
+
+- **The same switch as the kinds.** On Android a pattern is touch feedback like
+  them: nothing with touch feedback off or without a motor, and the ringer is not
+  read. `HapticPolicy` stills both alike.
+- **The nearest kind is the pattern's, not the caller's branch.** A caller plays
+  one thing everywhere. `patternSupport` is for a setting that wants to offer
+  patterns only where they are felt.
+- **iOS would need another engine** (Core Haptics) for a length. It is not built:
+  it has a life of its own to look after (it stops with the app's audio and has
+  to be started again), and whether it obeys the user's haptics setting as the
+  generators do is an open question here, with no iPhone to answer it. A host that
+  wants the rhythm gives touches by `AppleHapticPlayer(patternFigureOf:)`.
+- **The web's kinds stay silent**: its references vibrate for a notice only, and a
+  browser's shortest buzz is no touch. `WebHapticPlayer.open(lengthsOf:)` gives
+  them lengths.
+- **Checked** by the contract on every hand, on the JVM over a made-up motor, and
+  in Chrome over a made-up vibration. **Nobody has felt one, and the Android side
+  has not run on a device since.** `HAPTICS_BY_HAND` in the example plays them all
+  for a hand.
 
 ## Why
 

@@ -40,8 +40,11 @@ import 'record/capture_record_session_speech_test.dart'
 import 'record/capture_record_session_test.dart' as capture_record_session_test;
 import 'record/capture_record_session_voice_test.dart'
     as capture_record_session_voice_test;
+import 'round/apple_round_facts_test.dart' as apple_round_facts_test;
 import 'round/fake_round_video_recorder_contract_test.dart'
     as fake_round_video_recorder_contract_test;
+import 'round/platform_round_video_recorder_test.dart'
+    as platform_round_video_recorder_test;
 import 'round/round_video_preview_test.dart' as round_video_preview_test;
 import 'transcode/capture_video_excerpts_test.dart'
     as capture_video_excerpts_test;
@@ -119,6 +122,11 @@ void main() {
     'fake_round_video_recorder_contract_test',
     fake_round_video_recorder_contract_test.main,
   );
+  group(
+    'platform_round_video_recorder_test',
+    platform_round_video_recorder_test.main,
+  );
+  group('apple_round_facts_test', apple_round_facts_test.main);
   group('round_video_preview_test', round_video_preview_test.main);
   group('capture_video_excerpts_test', capture_video_excerpts_test.main);
   group('fake_transcoder_contract_test', fake_transcoder_contract_test.main);

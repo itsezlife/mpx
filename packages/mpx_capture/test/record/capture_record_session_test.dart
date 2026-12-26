@@ -100,6 +100,7 @@ void main() {
     group('CaptureRecordSession, ${platform.name}', () {
       RecordSessionContract.run((host) {
         final voice = FakeVoiceRecorder();
+        late Completer<void> answered;
         final engine = FakeRecordPreviewEngine();
         final arbiter = FakeSoundArbiter();
         var files = 0;
@@ -118,6 +119,15 @@ void main() {
           ),
           record: (time) => voice.last.record(time),
           refuseNext: () => voice.failNext = const CaptureFailed('refused'),
+          askNext: () => voice
+            ..permission = MicrophonePermission.undecided
+            ..answersAfter = (answered = Completer<void>()).future,
+          answer: ({required allowed}) {
+            voice.answer = allowed
+                ? MicrophonePermission.granted
+                : MicrophonePermission.denied;
+            answered.complete();
+          },
           shortest: RecordSessionPolicy.of(platform).shortest,
         );
       });
@@ -302,6 +312,26 @@ void main() {
         expect(rig.state, 'idle');
         expect(rig.voice.recordings, isEmpty);
       });
+
+      for (final step in [RecordStartStep.asking, RecordStartStep.opening]) {
+        row('S-14', 'taken back as it is told of ${step.name}', () async {
+          if (step == RecordStartStep.asking) {
+            rig.voice.permission = MicrophonePermission.undecided;
+          }
+          rig.session.phase.addListener(() {
+            if (rig.phase case RecordPhase$Starting(
+              step: final now,
+            ) when now == step) {
+              rig.session.cancel();
+            }
+          });
+          await rig.reach('starting');
+          await pumpEventQueue();
+          expect(rig.state, 'idle');
+          expect(rig.voice.recordings, isEmpty);
+          expect(rig.voice.asked, 0);
+        });
+      }
 
       row('S-15 (R-39)', 'out of sight while it starts', () async {
         rig.voice.startsByItself = false;

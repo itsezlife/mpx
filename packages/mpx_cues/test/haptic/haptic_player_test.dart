@@ -23,6 +23,38 @@ void main() {
     expect(HapticKind.values, hasLength(11));
   });
 
+  const pattern = HapticPattern([
+    HapticSegment.on(Duration(seconds: 1)),
+  ], nearest: HapticKind.notification);
+
+  test('without haptics a pattern is nothing', () {
+    expect(const NoHapticPlayer().patternSupport, HapticPatternSupport.none);
+  });
+
+  test('the fake writes a pattern down, one that is never on not', () {
+    final player = FakeHapticPlayer()
+      ..playPattern(pattern)
+      ..playPattern(const HapticPattern([], nearest: HapticKind.light));
+    expect(player.patternSupport, HapticPatternSupport.timed);
+    expect(player.playedPatterns, [pattern]);
+    expect(player.played, isEmpty);
+  });
+
+  test('a fake that takes no patterns plays the nearest kind', () {
+    final player = FakeHapticPlayer(
+      patternSupport: HapticPatternSupport.nearest,
+    )..playPattern(pattern);
+    expect(player.playedPatterns, isEmpty);
+    expect(player.played, [HapticKind.notification]);
+  });
+
+  test('a fake without haptics plays nothing of a pattern', () {
+    final player = FakeHapticPlayer(patternSupport: HapticPatternSupport.none)
+      ..playPattern(pattern);
+    expect(player.playedPatterns, isEmpty);
+    expect(player.played, isEmpty);
+  });
+
   test('the fake tells what was played and announced', () {
     final player = FakeHapticPlayer()
       ..prepare(HapticKind.selection)

@@ -8,9 +8,12 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'web/web_haptic_player_browser_test.dart'
+    as web_haptic_player_browser_test;
 import 'web/web_sample_hands_browser_test.dart'
     as web_sample_hands_browser_test;
 
 void main() {
+  group('web_haptic_player_browser_test', web_haptic_player_browser_test.main);
   group('web_sample_hands_browser_test', web_sample_hands_browser_test.main);
 }

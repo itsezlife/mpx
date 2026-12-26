@@ -61,6 +61,18 @@ abstract final class RoundVideoRecorderContract {
         expect(await harness.recorder.requestPermission(), isTrue);
       });
 
+      test('tells its cameras before one is open', () async {
+        final wouldAsk = await harness.recorder.wouldAsk();
+        expect(wouldAsk, isNot(isTrue), reason: 'access is granted');
+        final cameras = await harness.recorder.listCameras();
+        expect(cameras, isNotNull);
+        final recording = await start();
+        expect(cameras, contains(recording.camera));
+        final before = recording.camera;
+        final after = await recording.switchCamera();
+        expect(after, cameras!.length > 1 ? isNot(before) : before);
+      });
+
       test('records a square file and reports it on stop', () async {
         final recording = await start();
         final reports = <CaptureProgress>[];

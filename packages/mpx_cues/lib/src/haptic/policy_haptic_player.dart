@@ -1,5 +1,6 @@
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/src/haptic/haptic_kind.dart';
+import 'package:mpx_cues/src/haptic/haptic_pattern.dart';
 import 'package:mpx_cues/src/haptic/haptic_player.dart';
 import 'package:mpx_cues/src/haptic/haptic_policy.dart';
 
@@ -32,4 +33,12 @@ final class PolicyHapticPlayer implements HapticPlayer {
   void play(HapticKind kind) {
     if (!_isStill) _player.play(kind);
   }
+
+  @override
+  void playPattern(HapticPattern pattern) {
+    if (!_isStill) _player.playPattern(pattern);
+  }
+
+  @override
+  HapticPatternSupport get patternSupport => _player.patternSupport;
 }

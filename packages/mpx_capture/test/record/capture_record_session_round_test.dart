@@ -221,6 +221,7 @@ void main() {
       RecordSessionContract.run((host) async {
         final directory = Directory.systemTemp.createTempSync('mpx_round_');
         final recorder = FakeRoundVideoRecorder(tick: null);
+        late Completer<void> answered;
         var files = 0;
         final session = CaptureRecordSession(
           voice: FakeVoiceRecorder(),
@@ -240,6 +241,14 @@ void main() {
           session: session,
           record: (time) => recorder.recordings.last.record(time),
           refuseNext: () => recorder.failNext = const CaptureFailed('refused'),
+          askNext: () => recorder
+            ..asks = true
+            ..answersAfter = (answered = Completer<void>()).future,
+          answer: ({required allowed}) {
+            recorder.permitted = allowed;
+            answered.complete();
+          },
+          knowsCamera: true,
           settle: _Rig.settle,
           shortest: RoundRecordPolicy.of(platform).shortest,
           dispose: () async => directory.deleteSync(recursive: true),
@@ -502,6 +511,82 @@ void main() {
           });
         }
 
+        row('S-86', 'the camera is described while it opens', () async {
+          final open = Completer<void>();
+          rig.recorder.opens = open.future;
+          rig.session.start(_Rig.owner);
+          await _Rig.settle();
+          RecordCamera? told() => (rig.phase as RecordPhase$Starting).camera;
+          const both = RecordCamera(
+            canSwitch: true,
+            hasFlash: true,
+            lightsScreen: true,
+          );
+          expect(told(), both);
+          rig.session.cancel();
+          open.complete();
+          await _Rig.settle();
+
+          rig.recorder.cameras = const {CameraFacing.back};
+          rig.recorder.opens = null;
+          rig.phases.clear();
+          await rig.reach('held');
+          expect(
+            rig.phases.whereType<RecordPhase$Starting>().last.camera,
+            const RecordCamera(),
+          );
+          expect(rig.recording!.camera, const RecordCamera());
+        });
+
+        row(
+          'S-86',
+          'a camera nobody knows is absent until it is open',
+          () async {
+            rig.recorder.tellsFacts = false;
+            await rig.reach('held');
+            final starts = rig.phases.whereType<RecordPhase$Starting>();
+            expect(starts.map((phase) => phase.camera), everyElement(isNull));
+            expect(starts.map((phase) => phase.step), [
+              RecordStartStep.checking,
+              RecordStartStep.opening,
+            ]);
+            expect(rig.recording!.camera!.canSwitch, isTrue);
+          },
+        );
+
+        row('S-86', 'the look at the cameras holds nothing back', () async {
+          final looked = Completer<void>();
+          final open = Completer<void>();
+          rig.recorder
+            ..cameras = const {CameraFacing.front}
+            ..listing = looked.future
+            ..opens = open.future;
+          rig.session.start(_Rig.owner);
+          await _Rig.settle();
+          final waiting = rig.phase as RecordPhase$Starting;
+          expect(waiting.step, RecordStartStep.opening);
+          expect(waiting.camera, isNull);
+          looked.complete();
+          await _Rig.settle();
+          const front = RecordCamera(hasFlash: true, lightsScreen: true);
+          expect(rig.phase, waiting.copyWith(camera: front));
+          open.complete();
+          await _Rig.settle();
+          expect(rig.recording!.camera, front);
+        });
+
+        row('S-86', 'cameras told of only while it records', () async {
+          final looked = Completer<void>();
+          rig.recorder
+            ..cameras = const {CameraFacing.front}
+            ..listing = looked.future;
+          await rig.reach('held');
+          expect(rig.recording!.camera!.canSwitch, isTrue);
+          looked.complete();
+          await _Rig.settle();
+          expect(rig.recording!.camera!.canSwitch, isFalse);
+        });
+
         row('S-90a', 'a device with one camera', () async {
           rig.recorder.cameras = const {CameraFacing.front};
           await rig.reach('held');
@@ -681,6 +766,7 @@ void main() {
 
       row('S-85 (V-18, R-24)', 'access asked and given', () async {
         rig.voice.permission = MicrophonePermission.undecided;
+        rig.recorder.asks = true;
         rig.session.start(_Rig.owner);
         await _Rig.settle();
         expect(rig.recorder.asked, 1);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:mpx_cues/src/android/android_haptic_figure.dart';
 import 'package:mpx_cues/src/channel/cue_channel.dart';
 import 'package:mpx_cues/src/haptic/haptic_kind.dart';
+import 'package:mpx_cues/src/haptic/haptic_pattern.dart';
 import 'package:mpx_cues/src/haptic/haptic_player.dart';
 
 /// The [HapticPlayer] of Android, over the device's motor.
@@ -12,15 +13,40 @@ import 'package:mpx_cues/src/haptic/haptic_player.dart';
 final class AndroidHapticPlayer implements HapticPlayer {
   /// Creates the player. [figureOf] gives the figure of each kind,
   /// [standardFigureOf] when not given. No tier better than [highest] is used,
-  /// which is how a lower one is felt on a device that has them all.
+  /// which is how a lower one is felt on a device that has them all; it is of
+  /// the kinds only.
+  ///
+  /// [waveformOf] gives the waveform of a pattern, [standardWaveformOf] when
+  /// not given. Its strengths count where the motor has them (Android 8 on);
+  /// elsewhere it is on or still.
   AndroidHapticPlayer({
     AndroidHapticFigure Function(HapticKind kind) figureOf = standardFigureOf,
     AndroidHapticTier highest = AndroidHapticTier.primitives,
+    List<AndroidHapticStep> Function(HapticPattern pattern) waveformOf =
+        standardWaveformOf,
   }) : _figureOf = figureOf,
-       _highest = highest;
+       _highest = highest,
+       _waveformOf = waveformOf;
 
   final AndroidHapticFigure Function(HapticKind kind) _figureOf;
   final AndroidHapticTier _highest;
+  final List<AndroidHapticStep> Function(HapticPattern pattern) _waveformOf;
+
+  /// The waveform of [pattern] unless a host gives another: its own steps, no
+  /// shorter than the millisecond the motor counts in.
+  static List<AndroidHapticStep> standardWaveformOf(HapticPattern pattern) => [
+    for (final HapticSegment(:length, :isOn, :strength) in pattern.steps)
+      switch (length < _shortest ? _shortest : length) {
+        final length when !isOn => AndroidHapticStep.pause(length),
+        final length when strength == null => AndroidHapticStep.usual(length),
+        final length => AndroidHapticStep(
+          length,
+          amplitude: (strength * 255).round().clamp(1, 255),
+        ),
+      },
+  ];
+
+  static const Duration _shortest = Duration(milliseconds: 1);
 
   /// The figure of [kind] unless a host gives another.
   static AndroidHapticFigure standardFigureOf(
@@ -179,4 +205,20 @@ final class AndroidHapticPlayer implements HapticPlayer {
       }),
     );
   }
+
+  @override
+  void playPattern(HapticPattern pattern) {
+    if (pattern.steps.isEmpty) return;
+    final waveform = _waveformOf(pattern);
+    if (waveform.isEmpty) return;
+    unawaited(
+      CueChannel.call<void>('hapticPattern', {
+        'timings': [for (final step in waveform) step.length.inMilliseconds],
+        'amplitudes': [for (final step in waveform) step.amplitude],
+      }),
+    );
+  }
+
+  @override
+  HapticPatternSupport get patternSupport => HapticPatternSupport.timed;
 }

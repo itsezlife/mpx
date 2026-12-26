@@ -20,6 +20,9 @@ internal interface MpxHapticMotor {
     fun waveform(timings: LongArray, amplitudes: IntArray)
 
     fun pulse(milliseconds: Long)
+
+    /** An amplitude of -1 is the usual strength; without strengths the motor is on or still. */
+    fun pattern(timings: LongArray, amplitudes: IntArray)
 }
 
 internal data class MpxHapticTouch(val primitive: String, val scale: Float, val after: Int)
@@ -51,11 +54,30 @@ internal class MpxHaptics(private val motor: MpxHapticMotor) {
         }
     }
 
+    /** Plays a pattern once, under the same switch as [play]. */
+    fun playPattern(timings: List<Int>, amplitudes: List<Int>) {
+        if (motor.isOn) motor.pattern(LongArray(timings.size) { timings[it].toLong() }, amplitudes.toIntArray())
+    }
+
     private fun describes(figure: MpxHapticFigure, tier: MpxHapticTier) = when (tier) {
         MpxHapticTier.primitives ->
             figure.primitives.isNotEmpty() && motor.has(figure.primitives.map { it.primitive })
         MpxHapticTier.predefined -> figure.predefined != null
         MpxHapticTier.waveform -> figure.timings.isNotEmpty()
         MpxHapticTier.pulse -> figure.pulse > 0
+    }
+}
+
+/** A pattern as Android 7 takes it. */
+internal object MpxOnOff {
+    /** Stillness and vibration in turn, stillness first, of whatever strength. */
+    fun of(timings: LongArray, amplitudes: IntArray): LongArray {
+        val turns = arrayListOf(0L)
+        for ((i, length) in timings.withIndex()) {
+            // Stillness stands at the even places.
+            val isTurn = (amplitudes[i] == 0) == (turns.lastIndex % 2 == 0)
+            if (isTurn) turns[turns.lastIndex] += length else turns += length
+        }
+        return turns.toLongArray()
     }
 }

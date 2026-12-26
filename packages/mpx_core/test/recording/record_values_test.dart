@@ -57,6 +57,34 @@ void main() {
     expect(picture.uprightSize, const MediaDimensions(480, 640));
   });
 
+  test('a starting recording differs by its step and by its camera', () {
+    const checking = RecordPhase.starting(
+      ownerKey: 'owner',
+      kind: RecordKind.round,
+    );
+    const asking = RecordPhase$Starting(
+      ownerKey: 'owner',
+      kind: RecordKind.round,
+      step: RecordStartStep.asking,
+    );
+    expect((checking as RecordPhase$Starting).step, RecordStartStep.checking);
+    expect(checking.camera, isNull);
+    expect(asking, isNot(checking));
+    const camera = RecordCamera(canSwitch: true);
+    final described = asking.copyWith(camera: camera);
+    expect(described, isNot(asking));
+    expect(described.step, RecordStartStep.asking);
+    expect(
+      described.copyWith(step: RecordStartStep.opening),
+      const RecordPhase.starting(
+        ownerKey: 'owner',
+        kind: RecordKind.round,
+        step: RecordStartStep.opening,
+        camera: camera,
+      ),
+    );
+  });
+
   test('a take keeps what its trim keeps', () {
     const take = RecordedTake(
       path: 'a',

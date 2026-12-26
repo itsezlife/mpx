@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 /// | `play` | `sample`, `voice`, `volume` | these and `usage` | when it is over: whether it began |
 /// | `stop` | the voice's number | the same | null |
 /// | `haptic` | a list of `touch`, `intensity`, `after` (µs) | `highest`, `primitives`, `predefined`, `timings`, `amplitudes`, `pulse` (ms) | null |
+/// | `hapticPattern` | none | `timings` (ms), `amplitudes` (0 still, -1 usual) | null |
 /// | `prepareHaptic` | a list of touches | none | null |
 /// | `watchRinger`, `leaveRinger` | none | none | `mode`, `quiet`, or null |
 ///

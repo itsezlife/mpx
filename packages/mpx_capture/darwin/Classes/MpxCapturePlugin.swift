@@ -124,6 +124,16 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       RoundVideoRecorder.requestPermissions { granted in
         DispatchQueue.main.async { result(granted) }
       }
+    case "roundAsks":
+      result(
+        RoundVideoRecorder.asks(
+          video: AVCaptureDevice.authorizationStatus(for: .video),
+          audio: AVCaptureDevice.authorizationStatus(for: .audio)))
+    case "roundCameras":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let cameras = RoundVideoRecorder.cameras()
+        DispatchQueue.main.async { result(cameras) }
+      }
     case "voiceAccess":
       voiceAccess(request: args["request"] as? Bool ?? false, result: result)
     case "voiceDevices":

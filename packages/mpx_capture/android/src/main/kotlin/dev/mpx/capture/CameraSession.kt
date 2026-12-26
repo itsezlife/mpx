@@ -693,6 +693,9 @@ class CameraSession(
         /** Set when the user refused the microphone since the app started. */
         @Volatile var microphoneRefused = false
 
+        /** Set when the user refused the camera since the app started. */
+        @Volatile var cameraRefused = false
+
         /** "granted", "denied" (refused since the app started) or "notDetermined". */
         fun microphoneAccess(context: Context) = when {
             hasMicrophone(context) -> "granted"

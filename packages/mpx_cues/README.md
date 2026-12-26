@@ -45,6 +45,13 @@ final samples = PolicySamplePlayer(
 await samples.load(sent); // after the first frame, not before it
 samples.play(sent, volume: 0.6);
 haptics.play(HapticKind.light);
+haptics.playPattern(
+  const HapticPattern([
+    HapticSegment.on(Duration(milliseconds: 200)),
+    HapticSegment.off(Duration(milliseconds: 100)),
+    HapticSegment.on(Duration(milliseconds: 200), strength: 0.5),
+  ], nearest: HapticKind.notification), // felt where patterns are not taken
+);
 
 // A tone the user is choosing: heard with the ringer off as well.
 const tone = SampleSource.file('/path/to/tone.wav');
@@ -87,8 +94,30 @@ preview.stop(); // another row was tapped
 - On iOS no haptic plays while the microphone records, a value of `HapticPolicy`.
   The system says the same of the session of a recording, so a host that turns
   the value off needs a session that allows them as well.
+- Patterns of your own (`HapticPattern`), once each. `patternSupport` tells what
+  becomes of them:
+
+  | | A pattern | Replaced with |
+  | --- | --- | --- |
+  | Android | As timed; strengths from Android 8 on, where the motor has them | `AndroidHapticPlayer(waveformOf:)` |
+  | iOS | The kind `nearest` to it: the system's generators hold no vibration | `AppleHapticPlayer(patternFigureOf:)` |
+  | Web | As timed, without strengths, once the page was touched; nothing in Safari | `WebHapticPlayer.open(patternOf:, lengthsOf:)` |
+  | macOS, Windows, Linux | Nothing | |
+
+- The eleven kinds are silent on the web unless `lengthsOf:` gives them lengths.
 - No on and off switch: an app gates its own calls.
 - `testing.dart` has a fake and a contract suite for each seam.
+
+## Feel the haptics
+
+The example plays every pattern and kind in turn and says on the screen which
+one comes:
+
+```shell
+cd example
+flutter run --profile --dart-define=HAPTICS_BY_HAND=true \
+  -t integration_test/haptics_by_hand_test.dart -d <device>
+```
 
 ## Docs
 

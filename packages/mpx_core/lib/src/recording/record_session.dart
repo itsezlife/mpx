@@ -70,6 +70,13 @@ enum RecordLeave {
 ///   is under way, and changes nothing.
 /// - A recording that is sent or stopped while it still starts was too short:
 ///   it is dropped, and the phase is idle at once.
+/// - A start says how far it is (`RecordPhase.starting`'s `step`), forward only:
+///   checking in the turn of [start], asking while the system is known to ask the
+///   person, opening once access is there. An answer that comes after the start
+///   was taken back starts nothing.
+/// - The camera of a round is described from the start on where it is known
+///   before it is open, and its recording begins as described. Where it is not
+///   known it is absent.
 /// - An intent the phase does not take is ignored. While the phase is
 ///   finishing every intent is, so a take is handed over once.
 /// - A refusal is the phase refused, then idle in the same turn. When going on

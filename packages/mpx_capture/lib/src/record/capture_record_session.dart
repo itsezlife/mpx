@@ -9,6 +9,7 @@ import 'package:mpx_capture/src/record/record_session_policy.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
 import 'package:mpx_capture/src/record/voice_take_source.dart';
 import 'package:mpx_capture/src/round/round_take_recorder.dart';
+import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/speech/dictation_recorder.dart';
 import 'package:mpx_capture/src/speech/speech_text.dart';
 import 'package:mpx_capture/src/voice/pcm_capture_hand.dart';
@@ -266,10 +267,15 @@ final class CaptureRecordSession implements RecordSession {
     required bool raised,
   }) async {
     RecordRefusal? refusal;
+    Future<Set<CameraFacing>?>? cameras;
     try {
       refusal = await _mayStart(ownerKey, kind);
       if (_isStale(turn)) return;
       if (refusal == null) {
+        if (kind == RecordKind.round) {
+          cameras = _round!.listCameras();
+          unawaited(_describeCamera(turn, cameras));
+        }
         switch (await _access(turn, kind)) {
           case _Access.granted:
             break;
@@ -282,6 +288,8 @@ final class CaptureRecordSession implements RecordSession {
         if (_isStale(turn)) return;
       }
       if (refusal == null) {
+        _step(RecordStartStep.opening);
+        if (_isStale(turn)) return;
         if (_last case final last?
             when last.kind == RecordKind.round || kind == RecordKind.round) {
           // Two recorders do not wait for each other's microphone.
@@ -291,6 +299,7 @@ final class CaptureRecordSession implements RecordSession {
         final live = _live = _record(
           kind,
           raised: raised,
+          cameras: cameras,
           transcript: kind == RecordKind.voice && _transcribes(ownerKey)
               ? _write(ownerKey)
               : null,
@@ -333,30 +342,60 @@ final class CaptureRecordSession implements RecordSession {
     };
   }
 
+  /// Tells how far the start under way is. One that turned into a locked
+  /// dictation has no steps any more.
+  void _step(RecordStartStep step) {
+    if (_phase.value case final RecordPhase$Starting starting) {
+      _go(starting.copyWith(step: step));
+    }
+  }
+
+  /// Tells of the camera while the start goes on: the first look at the
+  /// [cameras] can take as long as the opening of one.
+  Future<void> _describeCamera(
+    int turn,
+    Future<Set<CameraFacing>?> cameras,
+  ) async {
+    final camera = RoundTakeRecorder.cameraOf(await cameras, _policy.round);
+    if (camera == null || _isStale(turn)) return;
+    if (_phase.value case final RecordPhase$Starting starting) {
+      _go(starting.copyWith(camera: camera));
+    }
+  }
+
+  /// Whether [kind] may be recorded, after a question to the person where one
+  /// is due. The recorder of a round asks for the camera too.
   Future<_Access> _access(int turn, RecordKind kind) async {
-    // A round asks for the camera too, which only asking tells of.
-    Future<bool> ask() => switch (kind) {
+    final microphone = await _voice.access();
+    if (microphone == MicrophonePermission.denied) return _Access.denied;
+    if (kind == RecordKind.voice &&
+        microphone == MicrophonePermission.granted) {
+      return _Access.granted;
+    }
+    if (_isStale(turn)) return _Access.startAgain;
+    final asks =
+        (kind == RecordKind.round ? await _round!.wouldAsk() : null) ??
+        microphone == MicrophonePermission.undecided;
+    if (_isStale(turn)) return _Access.startAgain;
+    if (asks) {
+      _step(RecordStartStep.asking);
+      if (_isStale(turn)) return _Access.startAgain;
+    }
+    final isAllowed = await switch (kind) {
       RecordKind.voice => _voice.requestPermission(),
       RecordKind.round => _round!.requestPermission(),
     };
-    switch (await _voice.access()) {
-      case MicrophonePermission.granted:
-        if (kind == RecordKind.voice) return _Access.granted;
-        if (_isStale(turn)) return _Access.startAgain;
-        return await ask() ? _Access.granted : _Access.denied;
-      case MicrophonePermission.denied:
-        return _Access.denied;
-      case MicrophonePermission.undecided:
-        if (_isStale(turn)) return _Access.startAgain;
-        if (!await ask()) return _Access.denied;
-        return _policy.startsAfterPrompt ? _Access.granted : _Access.startAgain;
-    }
+    if (!isAllowed) return _Access.denied;
+    return asks && !_policy.startsAfterPrompt
+        ? _Access.startAgain
+        : _Access.granted;
   }
 
   _Live _record(
     RecordKind kind, {
     bool raised = false,
     RecordedTake? onto,
+    Future<Set<CameraFacing>?>? cameras,
     SpeechText? transcript,
   }) {
     final outputPath = _createPath(kind);
@@ -390,6 +429,7 @@ final class CaptureRecordSession implements RecordSession {
         RecordKind.round => _round!.start(
           outputPath: outputPath,
           policy: _policy.round,
+          cameras: cameras,
           opensAfter: opensAfter,
         ),
       },
@@ -1015,6 +1055,8 @@ final class CaptureRecordSession implements RecordSession {
     try {
       switch (await _access(turn, RecordKind.voice)) {
         case _Access.granted:
+          if (_isStale(turn)) return;
+          _step(RecordStartStep.opening);
           if (_isStale(turn)) return;
           await _openFor(source);
           if (_isStale(turn)) return;

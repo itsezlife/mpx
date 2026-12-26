@@ -21,6 +21,7 @@ import io.flutter.plugin.common.PluginRegistry
 import io.flutter.view.TextureRegistry
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.concurrent.thread
 
 /**
  * Native side of mpx_capture: one method channel for commands, one event
@@ -110,6 +111,12 @@ class MpxCapturePlugin :
         ) {
             CameraSession.microphoneRefused = true
         }
+        val askedCamera = permissions.indexOf(Manifest.permission.CAMERA)
+        if (askedCamera >= 0 &&
+            grantResults.getOrNull(askedCamera) != PackageManager.PERMISSION_GRANTED
+        ) {
+            CameraSession.cameraRefused = true
+        }
         if (requestCode == MICROPHONE_REQUEST) {
             microphoneWaiters.toList().forEach { it() }
             microphoneWaiters.clear()
@@ -137,6 +144,22 @@ class MpxCapturePlugin :
             PERMISSION_REQUEST,
         )
     }
+
+    private fun roundCameras(result: MethodChannel.Result) {
+        // A thread of its own: the executors may be busy with a long video.
+        thread(name = "mpx-round-cameras") {
+            // A camera service that fails now tells nothing: null.
+            val cameras = runCatching { RoundFacts.cameras(RoundFacts.lenses(context)) }.getOrNull()
+            main.post { result.success(cameras) }
+        }
+    }
+
+    private fun cameraAccess(): String = MicrophoneAccess.of(
+        granted = CameraSession.hasCamera(context),
+        refused = CameraSession.cameraRefused,
+        canAskAgain = activity?.activity
+            ?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ?: false,
+    )
 
     // --- Camera session ---
 
@@ -431,6 +454,10 @@ class MpxCapturePlugin :
                 if (recorder == null) result.success(null) else recorder.cancel { result.success(null) }
             }
             "permissions" -> requestPermissions(result)
+            "roundAsks" -> result.success(
+                activity != null && RoundFacts.asks(cameraAccess(), voiceAccess()),
+            )
+            "roundCameras" -> roundCameras(result)
             "cameraOpen", "cameraClose", "cameraCap", "cameraSwitch", "cameraFlash",
             "cameraZoomFactor", "cameraExposure", "cameraFocus", "cameraMicrophone",
             "cameraPrepareVideo", "cameraReleaseVideo",

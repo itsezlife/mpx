@@ -88,10 +88,13 @@ final class AndroidHapticStep {
   /// A step of stillness.
   const AndroidHapticStep.pause(this.length) : amplitude = 0;
 
+  /// A step at the strength the device vibrates with by itself.
+  const AndroidHapticStep.usual(this.length) : amplitude = -1;
+
   /// How long it is.
   final Duration length;
 
-  /// How strong it is.
+  /// How strong it is; -1 for the device's usual strength.
   final int amplitude;
 }
 
