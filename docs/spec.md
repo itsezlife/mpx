@@ -78,6 +78,7 @@ mpx_lottie               ---> mpx_core                    (+ build hook: Rust ov
 mpx_video_decoder        ---> mpx_core                    (+ build hook: FFmpeg + libvpx, decode-only)
 mpx_svg                  ---> mpx_core                    (SVG decoder: sanitizer, limits, worker compile)
 mpx_opus                 ---> mpx_core                    (+ build hook: libopus + libogg, Ogg/Opus files)
+mpx_cues                 ---> mpx_core                    (short samples and haptics under the sound arbiter)
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
@@ -215,6 +216,15 @@ sources in the package by a build hook for Android, iOS, macOS, Windows and
 Linux. It writes a page a second and ends one early at a flush; the length is a
 setting. The waveform of a file, crop, join and the web build are not there yet
 (ADR 0017).
+
+### mpx_cues
+
+Short samples and haptics. `PolicySamplePlayer` files a passing claim with the
+core's `SoundArbiter` for each play, follows a `SamplePolicy` (voices at once,
+what the ringer and the quiet mode silence) and works through `SampleHands`,
+the platform side. `HapticPlayer` plays the eleven haptic kinds. Windows and
+Linux play into the core's device layer, the web on one `AudioContext`; neither
+has haptics. Android, iOS and macOS have no side yet (ADR 0018).
 
 ### mpx_svg
 
@@ -593,7 +603,8 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
   `testing.dart`; `flutter_test` stays a regular dependency for it. Production
   code never downcasts to a fake or a concrete cache.
 - Native code lives in the package whose Dart calls it. Build hooks:
-  `mpx_lottie`, `mpx_video_decoder`. Plugins (`mpx_core`, `mpx_player`,
+  `mpx_lottie`, `mpx_video_decoder`, `mpx_opus`, and `mpx_core` for the desktop's
+  sound device layer. Plugins (`mpx_core`, `mpx_player`,
   `mpx_segmentation`, `mpx_library`, `mpx_capture`, `mpx_transfer`, `mpx`) are single, not federated, and support Swift Package
   Manager.
 - A new package needs a reason from ADR 0001's list (heavy native code,

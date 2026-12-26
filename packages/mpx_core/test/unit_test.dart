@@ -117,6 +117,9 @@ import 'recording/record_speech_test.dart' as record_speech_test;
 import 'recording/record_values_test.dart' as record_values_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
+import 'sound/device/desktop_sound_hands_test.dart' as desktop_sound_hands_test;
+import 'sound/device/device_layer_hook_test.dart' as device_layer_hook_test;
+import 'sound/device/sound_device_layer_test.dart' as sound_device_layer_test;
 import 'sound/sound_arbiter_test.dart' as sound_arbiter_test;
 import 'sound/sound_arbitration_table_test.dart'
     as sound_arbitration_table_test;
@@ -124,6 +127,7 @@ import 'sound/sound_contracts_test.dart' as sound_contracts_test;
 import 'sound/sound_holders_listenable_test.dart'
     as sound_holders_listenable_test;
 import 'sound/sound_policies_test.dart' as sound_policies_test;
+import 'sound/web_sound_hands_test.dart' as web_sound_hands_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
 import 'texture/frame_texture_pool_test.dart' as frame_texture_pool_test;
@@ -278,11 +282,15 @@ void main() {
   group('fake_video_surface_test', fake_video_surface_test.main);
   group('late_picture_test', late_picture_test.main);
   group('video_tone_test', video_tone_test.main);
+  group('desktop_sound_hands_test', desktop_sound_hands_test.main);
+  group('device_layer_hook_test', device_layer_hook_test.main);
+  group('sound_device_layer_test', sound_device_layer_test.main);
   group('sound_arbiter_test', sound_arbiter_test.main);
   group('sound_contracts_test', sound_contracts_test.main);
   group('sound_holders_listenable_test', sound_holders_listenable_test.main);
   group('sound_arbitration_table_test', sound_arbitration_table_test.main);
   group('sound_policies_test', sound_policies_test.main);
+  group('web_sound_hands_test', web_sound_hands_test.main);
   group('record_contracts_test', record_contracts_test.main);
   group('record_dictation_gesture_test', record_dictation_gesture_test.main);
   group('record_gesture_policy_test', record_gesture_policy_test.main);

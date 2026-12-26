@@ -41,7 +41,7 @@ hosted and SDK dependencies, and forbids unpublishing after 48 hours.
 | Plugins | Single packages: `mpx_core`, `mpx_player`, `mpx_library`, `mpx_segmentation`, `mpx_capture`, `mpx_transfer`, `mpx`; Swift Package Manager support |
 | Natives | Built by hooks inside the package that uses them: `mpx_lottie`, `mpx_video_decoder`, `mpx_opus` (compiled from C sources in the package, no prebuilts); no native-only packages |
 | Versioning | melos over the pub workspace; `melos version` bumps dependents |
-| Order | Publish in dependency order with hosted constraints, no path dependencies: `http_bytes_cache`, `mpx_core`, `mpx_lottie`, `mpx_video_decoder` and `mpx_opus`, `mpx_player`, `mpx_editor`, `mpx_segmentation`, `mpx_ui`, `mpx_capture`, `mpx_transfer`, `mpx`. `mpx_transfer` depends on nothing else in the set, so any place after `http_bytes_cache` and `mpx_core` holds |
+| Order | Publish in dependency order with hosted constraints, no path dependencies: `http_bytes_cache`, `mpx_core`, `mpx_lottie`, `mpx_video_decoder`, `mpx_opus` and `mpx_cues`, `mpx_player`, `mpx_editor`, `mpx_segmentation`, `mpx_ui`, `mpx_capture`, `mpx_transfer`, `mpx`. `mpx_transfer` depends on nothing else in the set, so any place after `http_bytes_cache` and `mpx_core` holds |
 | First release | Each package's first version by hand, then GitHub Actions OIDC publishing with one tag pattern per package |
 | LGPL in App Store apps | Waits on the maintainer's legal review before the native video packages publish |
 

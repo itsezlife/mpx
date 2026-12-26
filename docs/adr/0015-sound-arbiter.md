@@ -222,6 +222,94 @@ preset is null, as the reference: a dictation pauses nothing. The other
 presets say voice recording. They have no reference to follow, and on iOS
 only a claim may open the microphone. A host sets either value.
 
+### Built as: the web's hand
+
+`WebSoundHands`, over a small port (`SoundTabs`) whose browser fork holds the
+API calls and nothing else. Run in Chrome only.
+
+- **The tabs speak over a `BroadcastChannel`.** It reaches every tab, window
+  and frame of the origin that opened the same name, never the sender, and
+  needs no worker. The name is the app's, not the account's, so tabs of two
+  accounts pause each other. Two apps on one origin name their own.
+- **A tab tells of a start, not of a decision**: only when a kind sounds that
+  did not. Telling on every decision would let a recording that goes on beside
+  another tab's music pause it.
+- **What came from another tab ends what this one had told**: a claim filed
+  after it is a start again.
+- **A refused start is known beforehand.** The hand touches no media element,
+  so it cannot try one: it asks `navigator.getAutoplayPolicy` where the
+  browser has it, else whether the page was ever touched
+  (`navigator.userActivation.hasBeenActive`), and gives "activation failed".
+  Chrome may let a page sound untouched, for a site its user plays on often or
+  an installed app; there the hand refuses more than the browser would, and a
+  host answers for itself (`mayStart`). A recording is not asked about: the
+  browser puts its own question.
+- Two tabs that start within the same moment pause each other both. Nothing
+  breaks the tie; a user starts one at a time.
+
+Three tabs of two accounts in Chrome 2026-12-26: each start paused the tab that
+played, a recording was paused by nobody, an untouched tab was refused, and the
+console stayed empty. Safari and Firefox were not run.
+
+### Built as: the desktop's hand and its device layer
+
+Provisional: no sound of it was heard on any system. `DesktopSoundHands` sits
+over a seam, `SoundDeviceLayer`; the listening issue may put another library,
+or none, behind the same seam.
+
+- **Home.** `mpx_core`, in `native/device`, compiled by the core's build hook
+  for Windows and Linux only. A phone's build gets no asset. macOS gets it only
+  under a user define (`mpx_core: sound_device_layer: true`), which this repo
+  sets so that a Mac runs its tests; what macOS and iOS use for the PCM path
+  stays with the listening issue.
+- **Library.** miniaudio 0.11.26 (public domain or MIT-0), the candidate of the
+  backends research, vendored unchanged by `native/device/tool/vendor.sh` and
+  compiled without its encoders, graph and engine: WASAPI,
+  DirectSound and WinMM; PulseAudio and ALSA; CoreAudio; and its silent
+  devices for the tests. The system's libraries are opened at run time, so a
+  Linux build needs no sound headers.
+- **One output, mixed here.** 48 kHz stereo floats, up to 64 sources, each with
+  a gain that fades by the frame. A source is a copied buffer (`play`) or a
+  native pull function's address (`attach`), which is what an engine hands
+  over. The device's thread never waits for another: a slot that is just coming
+  or going is left out of one block.
+- **Opened when needed.** While the arbiter holds the sound or a source sounds,
+  and 500 ms beyond. A passing claim never reaches the hands, so a short sound
+  opens the output by playing.
+- **Opening, closing and listing run on the layer's own thread**, in the order
+  asked. Events are posted to a Dart port, not called back: a port outlives its
+  isolate without harm, which a hot restart needs.
+- **Events.** Output lost (`SoundSystemEvent.outputGone` for the arbiter; the
+  output reopens on the default device and the sources go on where they were),
+  output moved (the system's default changed and the output followed), input
+  lost (the recording ends; its recorder decides). A device id that is not there
+  opens the default one.
+- **Files.** `decode` reads a whole WAV, MP3 or FLAC file with the library's
+  decoders, resampled to 48 kHz, on an isolate of its own; more than two
+  channels are mixed down. It opens no device. It came with the samples of
+  ADR 0018 and added 174 KB on macOS arm64 (169 to 343 KB); the sizes below are
+  from before it, and Linux and Windows were not measured again.
+- **The capture entry**: 48 kHz mono floats, one recording at a time, blocks as
+  the device gives them.
+
+What was run, 2026-12-26:
+
+| | Library | Built | Run | Heard |
+| --- | --- | --- | --- | --- |
+| macOS arm64 | 169 KB | by the hook | contract suites over silent devices; the built-in output opened (140 ms) and played zeros | not heard |
+| Linux arm64 | 199 KB | gcc and clang 18 in a container, not by the hook | a C program over silent devices, also under the thread, address and undefined-behaviour sanitizers; with no sound system every open fails cleanly | not heard |
+| Linux x64 | - | by the `check` job, not run yet | - | not heard |
+| Windows x64 | 208 KB (MinGW) | cross-compiled with MinGW, not MSVC | not run; the `core-windows` job builds it with MSVC, not run yet | not heard |
+
+On the phones: the hook adds no asset (`device_layer_hook_test`), and an
+Android AOT build of `PlatformSoundHands.forPlatform` holds none of the layer's
+Dart code. On Linux that code is about 50 KB.
+
+Opening a conferencing app's virtual device on the Mac blocked inside the
+system's own call and never came back. The app stays responsive, but the layer
+answers nothing more: the listening issue decides whether an open needs a time
+limit.
+
 ### Exit condition and fallback
 
 The first issue of the arbiter's milestone measures on devices what a
@@ -284,12 +372,17 @@ milestone's first issue.
 
 - Whether any part of the core must move to the native side: the exit
   condition above.
-- The shape of the desktop device layer's hand-over to the player and the
-  recorder. The backends research proposes a function table's address, as
-  the bytes cache's reader is handed today; it is an inference there, not a
-  decision.
-- The mechanism of the cross-tab hand (the research names
-  `BroadcastChannel`; unverified).
+- How an engine in another package reaches the desktop's output. The layer takes
+  a pull function's address (`SoundDeviceLayer.attach`), called on the device's
+  thread; whether an engine also needs a clock or its own table is for the
+  first engine to show. No engine has used it.
+- The desktop's devices tell of no arrival: a chosen device that comes back is
+  used at the next open, not at once, and a device list on show is read anew by
+  its host.
+- A time limit for a device that does not open (above).
+- A play the browser refuses although the hand let it start: the media
+  element's rejection has no way into the arbiter yet, since a holder's answer
+  has no "failed". The web engine's issue meets it first.
 - The quiet modes of Windows and Linux reach the notification policy through
   a host seam, not the arbiter (chat_scroll_view ADR 058 amendment).
 

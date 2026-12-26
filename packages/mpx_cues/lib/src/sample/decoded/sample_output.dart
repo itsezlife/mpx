@@ -1,0 +1,49 @@
+import 'dart:typed_data';
+
+import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_cues/src/sample/desktop/mixed_sample_output.dart';
+import 'package:mpx_cues/src/sample/sample_hands.dart';
+import 'package:mpx_cues/src/sample/web/web_sample_output_vm.dart'
+    if (dart.library.js_interop) 'package:mpx_cues/src/sample/web/web_sample_output_js.dart'
+    as environment_specific;
+
+/// Where a platform with no pool of samples of its own plays them: a sound
+/// file is decoded whole, once, and what comes of it is played as often as
+/// asked. `DecodedSampleHands` does the rest.
+///
+/// ## Contract
+///
+/// - A [SampleVoice] always ends, on [dispose] at the latest.
+/// - [play] never throws and never waits. Where the platform does not let it
+///   sound, its voice ends with false.
+abstract interface class SampleOutput<S extends Object> {
+  /// The output of the desktop: samples are mixed into [layer], the one that
+  /// plays everything else of the app, so no second device is opened. The
+  /// layer stays its owner's.
+  ///
+  /// Reads WAV, MP3 and FLAC, and Ogg/Opus where [codec] is given and works.
+  /// A sound longer than [longest] is not read.
+  static SampleOutput<SoundSamples> mixed(
+    SoundDeviceLayer layer, {
+    OggOpusCodec? codec,
+    Duration longest = MixedSampleOutput.defaultLongest,
+  }) => MixedSampleOutput(layer, codec: codec, longest: longest);
+
+  /// The output of a browser: one `AudioContext`, opened and resumed when the
+  /// user first touches the page. Null off the web.
+  ///
+  /// Until then a sample is refused, with nothing in the console. A host that
+  /// knows better (an installed app whose sound is always allowed) answers
+  /// with [mayStart]. Reads what the browser reads.
+  static SampleOutput<Object>? inBrowser({bool Function()? mayStart}) =>
+      environment_specific.$openWebSampleOutput(mayStart: mayStart);
+
+  /// Decodes a whole sound [file], or answers null when it cannot be read.
+  Future<S?> decode(Uint8List file);
+
+  /// Plays [sample] at [volume], from 0 to 1, beside what else sounds.
+  SampleVoice play(S sample, {required double volume});
+
+  /// Ends every voice and gives back what it opened. Idempotent.
+  Future<void> dispose();
+}

@@ -1,0 +1,27 @@
+name: mpx_cues
+description: >
+  Short interface sounds and haptics for Flutter apps, played under the sound
+  arbiter of mpx_core so they never disturb what the app plays or records.
+version: 0.0.1
+homepage: https://github.com/itsezlife/mpx
+repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_cues
+issue_tracker: https://github.com/itsezlife/mpx/issues
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Only lib/testing.dart needs it: its contract suites are written with the
+  # test framework, and a library cannot import a dev dependency. Production
+  # entry points never import it.
+  flutter_test:
+    sdk: flutter
+  meta: ^1.17.0
+  # Edges fixed by ADR 0001: the core only.
+  mpx_core:
+    path: ../mpx_core

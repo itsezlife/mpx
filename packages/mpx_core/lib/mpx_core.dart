@@ -33,7 +33,8 @@
 /// Whatever sounds or records files a `SoundClaim` with the app's one
 /// `SoundArbiter` and does what the `SoundVerdict` says. `PolicySoundArbiter`
 /// follows a `SoundPolicy` (who interrupts whom, how long the sound is held,
-/// where it is heard) and works through `SoundHands`, the platform side.
+/// where it is heard) and works through `SoundHands`, the platform side
+/// (`PlatformSoundHands.forPlatform`).
 ///
 /// A record control draws a `RecordSession`: it calls the intents and paints
 /// the `RecordPhase`. The recorder behind it is another package's.
@@ -152,6 +153,9 @@ export 'src/recording/recorded_take.dart';
 export 'src/recording/spoken_text.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';
+export 'src/sound/device/desktop_sound_hands.dart';
+export 'src/sound/device/sound_device_layer.dart';
+export 'src/sound/platform/platform_sound_hands.dart';
 export 'src/sound/policy_sound_arbiter.dart';
 export 'src/sound/sound_arbiter.dart';
 export 'src/sound/sound_arbitration_policy.dart';
@@ -167,6 +171,8 @@ export 'src/sound/sound_policies.dart';
 export 'src/sound/sound_policy.dart';
 export 'src/sound/sound_route_policy.dart';
 export 'src/sound/sound_verdict.dart';
+export 'src/sound/web/sound_tabs.dart';
+export 'src/sound/web/web_sound_hands.dart';
 export 'src/texture/frame_texture_host.dart';
 export 'src/texture/frame_texture_pool.dart';
 export 'src/texture/platform/frame_texture_natives.dart';

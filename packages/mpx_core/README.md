@@ -77,6 +77,8 @@ AssetCacheProvider(
   `VideoEffectChain` and `SubjectSegmenter`.
 - `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
   everything in an app that sounds or records.
+- `SoundDeviceLayer`: on Windows and Linux, one mixed output, the choice of
+  devices and the microphone's samples.
 - `RecordSession`: the contract a record control draws, without a recorder.
 - `RecordGesturePolicy`: hold, slide, lock, click and keys as a pure function,
   with a preset per platform.
