@@ -68,18 +68,26 @@ final class PcmPlayer implements Finalizable {
   }
 
   /// A file of [samples] a test has drawn, each reading of which takes
-  /// [readsIn].
+  /// [readsIn]. It cannot be read from the sample [breaksAt] on.
   @visibleForTesting
   static NativeSoundFile drawn(
     Float32List samples, {
     int channels = 1,
     Duration readsIn = Duration.zero,
+    int? breaksAt,
   }) => using((arena) {
     final data = arena<Float>(samples.isEmpty ? 1 : samples.length);
     data.asTypedList(samples.length).setAll(0, samples);
     final file = arena<PcmFileStruct>();
     final length = samples.length ~/ channels;
-    if (pcmFileDraw(data, length, channels, readsIn.inMicroseconds, file) ==
+    if (pcmFileDraw(
+          data,
+          length,
+          channels,
+          readsIn.inMicroseconds,
+          breaksAt ?? length + 1,
+          file,
+        ) ==
         0) {
       throw StateError('no memory');
     }
@@ -144,6 +152,10 @@ final class PcmPlayer implements Finalizable {
   /// Whether it is to sound: not after the end, nor once native code has
   /// paused it.
   bool get isPlaying => !_isDisposed && pcmPlayerPlays(_handle) != 0;
+
+  /// Whether it stands at its end: not once it was sought, although its
+  /// [PcmPlayerEvent.ended] may come after that.
+  bool get isAtEnd => !_isDisposed && pcmPlayerIsAtEnd(_handle) != 0;
 
   /// The player for native code: what [pauser] and [reader] are called with.
   int get address => _handle.address;

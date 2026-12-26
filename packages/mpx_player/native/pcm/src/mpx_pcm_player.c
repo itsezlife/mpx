@@ -771,6 +771,15 @@ int32_t mpx_pcm_player_plays(const mpx_pcm_player* player) {
   return atomic_load(&player->plays);
 }
 
+int32_t mpx_pcm_player_is_at_end(mpx_pcm_player* player) {
+  hold(player);
+  const int32_t is_at_end =
+      !is_asked(player) && atomic_load(&player->is_over) &&
+      atomic_load(&player->taken) == atomic_load(&player->written);
+  let_go(player);
+  return is_at_end;
+}
+
 void mpx_pcm_player_seek(mpx_pcm_player* player, int64_t position) {
   if (position > player->file.length) position = player->file.length;
   if (position < 0) position = 0;
@@ -808,6 +817,7 @@ typedef struct {
   int64_t position;
   int32_t channels;
   int32_t reads_in;
+  int64_t breaks_at;
 } drawn_file;
 
 static int64_t drawn_read(void* user, float* samples, int64_t count) {
@@ -817,6 +827,7 @@ static int64_t drawn_read(void* user, float* samples, int64_t count) {
                                    file->reads_in % 1000000 * 1000};
     nanosleep(&pause, NULL);
   }
+  if (file->position >= file->breaks_at) return -1;
   const int64_t left = file->length - file->position;
   if (count > left) count = left;
   memcpy(samples, file->samples + file->position * file->channels,
@@ -837,7 +848,7 @@ static void drawn_close(void* user) {
 
 int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
                           int32_t channels, int32_t reads_in,
-                          mpx_pcm_file* file) {
+                          int64_t breaks_at, mpx_pcm_file* file) {
   const size_t size = (size_t)(frames * channels) * sizeof(float);
   drawn_file* drawn = (drawn_file*)calloc(1, sizeof(drawn_file));
   float* copy = (float*)malloc(size > 0 ? size : 1);
@@ -851,6 +862,7 @@ int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
   drawn->length = frames;
   drawn->channels = channels;
   drawn->reads_in = reads_in;
+  drawn->breaks_at = breaks_at;
   *file = (mpx_pcm_file){drawn,       drawn_read, drawn_seek,
                          drawn_close, channels,   frames};
   return 1;

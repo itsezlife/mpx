@@ -242,7 +242,10 @@ void main() {
           player.pull(_block);
         }
         player.seek(0);
-        expect(await ended.timeout(const Duration(seconds: 1)), PcmPlayerEvent.ended);
+        expect(
+          await ended.timeout(const Duration(seconds: 1)),
+          PcmPlayerEvent.ended,
+        );
       }
     });
 

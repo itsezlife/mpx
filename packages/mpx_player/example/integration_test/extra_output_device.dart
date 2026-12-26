@@ -38,8 +38,7 @@ final class ExtraOutputDevice {
 
   /// The core's sound device layer's id for it: the bytes of [uid] in hex.
   static final String layerId = [
-    for (final byte in utf8.encode(uid))
-      byte.toRadixString(16).padLeft(2, '0'),
+    for (final byte in utf8.encode(uid)) byte.toRadixString(16).padLeft(2, '0'),
   ].join();
 
   final int _id;
