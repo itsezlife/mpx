@@ -37,6 +37,19 @@ enum PlaybackQueueEnd {
   staysAtStart,
 }
 
+/// When a slot fetches the item after its own, so that it plays without a
+/// wait.
+enum PlaybackFetchAhead {
+  /// It does not.
+  never,
+
+  /// As its own comes to sound.
+  atOnce,
+
+  /// Once its own is here whole.
+  onceWhole,
+}
+
 /// Every choice of a shared player that differs from platform to platform or
 /// from app to app. What one sound does to another is not among them: that is
 /// the arbiter's (`SoundArbitrationPolicy`).
@@ -57,6 +70,7 @@ final class SharedPlayerPolicy {
     this.whenOwnerLeaves = const {},
     this.inBackground = _all,
     this.atQueueEnd = const {},
+    this.fetchesNext = const {},
     this.stopsWithItsDownload = false,
     this.stopsWhenLocked = const {},
   });
@@ -73,6 +87,17 @@ final class SharedPlayerPolicy {
     SoundKind.voiceMessage,
     SoundKind.roundMessage,
     SoundKind.music,
+  };
+
+  static const Map<SoundKind, PlaybackFetchAhead> _nextAtOnce = {
+    SoundKind.voiceMessage: PlaybackFetchAhead.atOnce,
+    SoundKind.roundMessage: PlaybackFetchAhead.atOnce,
+    SoundKind.music: PlaybackFetchAhead.atOnce,
+  };
+  static const Map<SoundKind, PlaybackFetchAhead> _nextOnceWhole = {
+    SoundKind.voiceMessage: PlaybackFetchAhead.onceWhole,
+    SoundKind.roundMessage: PlaybackFetchAhead.onceWhole,
+    SoundKind.music: PlaybackFetchAhead.onceWhole,
   };
 
   static const Duration _musicFade = Duration(milliseconds: 300);
@@ -106,6 +131,7 @@ final class SharedPlayerPolicy {
     silence: PlaybackSilenceNotice.systemPanel(every: Duration(seconds: 5)),
     volumeKey: PlaybackVolumeKeyRule.$Android,
     atQueueEnd: {PlaybackSlotKind.music: PlaybackQueueEnd.staysAtStart},
+    fetchesNext: _nextAtOnce,
     stopsWithItsDownload: true,
     stopsWhenLocked: {SoundKind.roundMessage},
   );
@@ -119,6 +145,7 @@ final class SharedPlayerPolicy {
     silence: PlaybackSilenceNotice.notice(lasts: Duration(seconds: 4)),
     volumeKey: PlaybackVolumeKeyRule.$IOS,
     atQueueEnd: {PlaybackSlotKind.music: PlaybackQueueEnd.staysAtStart},
+    fetchesNext: _nextOnceWhole,
   );
 
   /// The one of macOS, Windows and Linux.
@@ -171,6 +198,9 @@ final class SharedPlayerPolicy {
   /// What a slot does after its queue; see [atQueueEndOf].
   final Map<PlaybackSlotKind, PlaybackQueueEnd> atQueueEnd;
 
+  /// When the item after one of a kind is fetched; see [fetchesNextOf].
+  final Map<SoundKind, PlaybackFetchAhead> fetchesNext;
+
   /// Whether cancelling the download of the item a slot plays ends it, also
   /// when it plays as a stream.
   final bool stopsWithItsDownload;
@@ -186,6 +216,10 @@ final class SharedPlayerPolicy {
   PlaybackQueueEnd atQueueEndOf(PlaybackSlotKind slot) =>
       atQueueEnd[slot] ?? PlaybackQueueEnd.leaves;
 
+  /// When the item after one of [kind] is fetched; never when not set.
+  PlaybackFetchAhead fetchesNextOf(SoundKind kind) =>
+      fetchesNext[kind] ?? PlaybackFetchAhead.never;
+
   /// A copy with the given parts replaced. [volumeKey] is a function, since
   /// null is a value of it.
   SharedPlayerPolicy copyWith({
@@ -198,6 +232,7 @@ final class SharedPlayerPolicy {
     Map<SoundKind, PlaybackLeaving>? whenOwnerLeaves,
     Set<SoundKind>? inBackground,
     Map<PlaybackSlotKind, PlaybackQueueEnd>? atQueueEnd,
+    Map<SoundKind, PlaybackFetchAhead>? fetchesNext,
     bool? stopsWithItsDownload,
     Set<SoundKind>? stopsWhenLocked,
   }) => SharedPlayerPolicy(
@@ -210,6 +245,7 @@ final class SharedPlayerPolicy {
     whenOwnerLeaves: whenOwnerLeaves ?? this.whenOwnerLeaves,
     inBackground: inBackground ?? this.inBackground,
     atQueueEnd: atQueueEnd ?? this.atQueueEnd,
+    fetchesNext: fetchesNext ?? this.fetchesNext,
     stopsWithItsDownload: stopsWithItsDownload ?? this.stopsWithItsDownload,
     stopsWhenLocked: stopsWhenLocked ?? this.stopsWhenLocked,
   );

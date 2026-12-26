@@ -1167,4 +1167,73 @@ void main() {
     expect(slot.queue.value, isNull);
     expect(told, [queue, null]);
   });
+
+  group('S-39 the next item is fetched ahead', () {
+    SharedPlayerPolicy fetching(PlaybackFetchAhead when) =>
+        SharedPlayerPolicy(fetchesNext: {SoundKind.voiceMessage: when});
+    List<Object> fetched(SharedPlayerBench bench) => [
+      for (final download in bench.transfers.downloads)
+        (download.key, download.origin),
+    ];
+    final ofB = (b.media, TransferOrigin.auto);
+
+    row('never', (bench) {
+      bench.start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+    }, policy: fetching(PlaybackFetchAhead.never));
+
+    row(
+      'at once, by itself and only once',
+      (bench) {
+        bench.start(a, queue: PlaybackList([a, b, c]));
+        expect(fetched(bench), [ofB]);
+        bench.player.voice
+          ..pause()
+          ..play();
+        bench.settle();
+        expect(fetched(bench), [ofB]);
+        bench.player.voice.next();
+        bench.settle();
+        expect(fetched(bench), [ofB, (c.media, TransferOrigin.auto)]);
+      },
+      policy: fetching(PlaybackFetchAhead.atOnce),
+    );
+
+    row(
+      'not when it is here, is the item itself, or was cancelled',
+      (bench) {
+        bench.transfers.setFile(b.media, '/b');
+        bench.start(a, queue: PlaybackList([a, b, c]));
+        expect(fetched(bench), isEmpty);
+        bench.transfers.drive(c.media, const AssetTransfer.awaitingUser(9));
+        bench.player.voice.next();
+        bench.settle();
+        expect(fetched(bench), isEmpty);
+        bench.player.voice.setRepeat(PlaybackRepeat.one);
+        bench.player.voice.next();
+        bench.settle();
+        expect(bench.voice, holds<_Playing>(c));
+        expect(fetched(bench), isEmpty);
+      },
+      policy: fetching(PlaybackFetchAhead.atOnce),
+    );
+
+    row('not when the host says no', (bench) {
+      bench
+        ..mayFetchAhead = false
+        ..start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+    }, policy: fetching(PlaybackFetchAhead.atOnce));
+
+    row('once its own is here whole', (bench) {
+      final engine = bench.start(a, queue: PlaybackList([a, b]));
+      expect(fetched(bench), isEmpty);
+      bench.transfers.setFile(a.media, '/a');
+      engine
+        ..stall()
+        ..resume();
+      bench.settle();
+      expect(fetched(bench), [ofB]);
+    }, policy: fetching(PlaybackFetchAhead.onceWhole));
+  });
 }

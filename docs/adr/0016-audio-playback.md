@@ -130,7 +130,7 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
 | Position | Read while painting (`PlaybackSlot.position`). A state carries where it was as the state came, so a publisher needs no ticks |
 | Engines | The slots make their own through `PlayerBackends`; they are not the pool's and do not count in its budget |
 | Picture | `PlaybackSlot.picture`, shown by `PlayerPicture`, which `PlayerView` is built of |
-| Queue | `PlaybackQueue` answers one question, the neighbour for a step. `PlaybackList` is the simple one |
+| Queue | `PlaybackQueue` says which item is beside one, whether that is still being fetched, and hears where the slot is. `PlaybackList` is the simple one; see The queue |
 | Leaving | `SharedPlayer.leaveOwner` with `SharedPlayerPolicy.whenOwnerLeaves`. The pool's `onSoundOwnerLeftScreen` stays as it is, for the videos of the pool alone: a view tells that one, and a slot has no view |
 | Pitch (V-28) | `PlayerEngineUse.pitchWhenFaster`, applied by Media3 |
 | Voice boost (V-33) | The policy lets a voice on the web go to 2; an engine plays at 1 until the web's can do more |
@@ -146,6 +146,26 @@ one per platform in `shared_player_arbiter_test.dart`, over the real arbiter.
   happens at the end of the list (V-22, V-23, V-36 to V-38).
 - Two more seams the host fills: a **listened sink** (an item was played)
   and the store below.
+
+#### Built as
+
+Built 2026-12-26: `PlaybackQueueSource` (the seam), `PlaybackSourceQueue` (the
+queue), `PlaybackQueuePolicy` (rules per slot, a preset per platform),
+`PlaybackListenedSink`, `PlaybackScan`. The table is
+`test/shared/playback_source_queue_test.dart`, a case per row.
+
+| Point | Built |
+| --- | --- |
+| The source | One question, a page beside an item on one side, or from an end. Items stand in time order; the source says which of two is older, so an item that comes needs no neighbour named. One that comes past what the queue holds is left to the pages |
+| Paging | By the queue, never by a view: a page once fewer than the margin are left on a side. A page answered after the list changed is asked for again |
+| Waiting | At the end of an item whose next is still being fetched the slot is loading, silent, on its claim. The user's "next" waits too, and the item plays on meanwhile |
+| Going round | The other end of the list is fetched as its own end comes near, as a second part that joins the first when they meet |
+| Order and repeat | Of the slot, as its speed is: they hold for the coming queues and are asked with each step. Keeping them over a restart is the host's |
+| Shuffle | One order drawn from the item on; what comes joins its end, an item picked is put after the one left, and so "previous" needs no history |
+| Unlistened only | By how the queue was started; passed over, or the end. An item that was played from the queue is never left out |
+| Listened sink | Told three moments (asked, playing, progressed); which one counts is the host's |
+| Fetching ahead | `SharedPlayerPolicy.fetchesNext`, by the slot over the transfers seam, with a gate the host answers (a network rule). One the user cancelled is not started again |
+| Held "next" and "previous" | `PlaybackScan` over a slot, by the rule in the queue policy; back is silent |
 
 ### Speed, position, download
 

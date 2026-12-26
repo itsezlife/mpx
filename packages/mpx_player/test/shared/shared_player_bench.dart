@@ -29,6 +29,8 @@ final class SharedPlayerBench {
       policy: policy,
       routes: routes,
       transfers: transfers,
+      listened: listened,
+      mayFetchAhead: (_) => mayFetchAhead,
       isInForeground: () => isInForeground,
     );
   }
@@ -60,7 +62,14 @@ final class SharedPlayerBench {
   final FakePlayerBackend backend = FakePlayerBackend();
   final FakeSoundArbiter sound = FakeSoundArbiter(pausesOthers: false);
   final FakeTrackedTransfers transfers = FakeTrackedTransfers();
+  final FakePlaybackListenedSink listened = FakePlaybackListenedSink();
   bool isInForeground = true;
+  bool mayFetchAhead = true;
+
+  /// The moments told, oldest first.
+  List<(String, PlaybackMoment)> get moments => [
+    for (final (item, moment) in listened.told) (item.key.id, moment),
+  ];
   late final PolicySharedPlayer player;
 
   static const Duration length = Duration(seconds: 60);

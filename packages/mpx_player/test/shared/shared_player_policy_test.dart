@@ -27,6 +27,15 @@ void main() {
             {voice},
           ],
         ),
+        for (final (name, kind, expected) in [
+          ('voice', voice, ['atOnce', 'onceWhole', 'never', 'never']),
+          ('round', round, ['atOnce', 'onceWhole', 'never', 'never']),
+          ('music', music, ['atOnce', 'onceWhole', 'never', 'never']),
+        ])
+          'V-40 the item after $name is fetched': (
+            (policy) => policy.fetchesNextOf(kind).name,
+            expected,
+          ),
         'V-28 pitch when faster': (
           (policy) => policy.pitchWhenFaster,
           [0.98, 1.0, 1.0, 1.0],

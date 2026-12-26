@@ -7,6 +7,7 @@ import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/backend/player_engine_table.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
+import 'package:mpx_player/src/shared/playback_listened_sink.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
@@ -27,7 +28,9 @@ final class PolicySharedPlayer implements SharedPlayer {
   ///
   /// [arbiter] is the app's one arbiter and [routes] the route policy it was
   /// made with. [transfers] fetch the items that must be whole; without them
-  /// everything is played as it comes. [isInForeground] is asked before a
+  /// everything is played as it comes. [listened] hears how far each item got.
+  /// [mayFetchAhead] is asked before an item is fetched ahead of its turn
+  /// ([SharedPlayerPolicy.fetchesNext]). [isInForeground] is asked before a
   /// pause fades.
   PolicySharedPlayer({
     required PlayerBackends backends,
@@ -35,12 +38,18 @@ final class PolicySharedPlayer implements SharedPlayer {
     this.policy = const SharedPlayerPolicy(),
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     TrackedTransfers? transfers,
+    PlaybackListenedSink? listened,
+    bool Function(PlaybackItem next) mayFetchAhead = _always,
     bool Function() isInForeground = _isResumed,
   }) : _backends = backends,
        _arbiter = arbiter,
        _routes = routes,
        _transfers = transfers,
+       _listened = listened,
+       _mayFetchAhead = mayFetchAhead,
        _isInForeground = isInForeground;
+
+  static bool _always(PlaybackItem _) => true;
 
   static bool _isResumed() =>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -52,6 +61,8 @@ final class PolicySharedPlayer implements SharedPlayer {
   final SoundArbiter _arbiter;
   final SoundRoutePolicy _routes;
   final TrackedTransfers? _transfers;
+  final PlaybackListenedSink? _listened;
+  final bool Function(PlaybackItem next) _mayFetchAhead;
   final bool Function() _isInForeground;
 
   late final _Slot _voice = _Slot(this, PlaybackSlotKind.voice);
