@@ -12,6 +12,18 @@ flutter run -d macos
 flutter test integration_test -d macos
 ```
 
+## The sound arbiter's hands on iOS and macOS
+
+`integration_test/sound_hands_test.dart` holds `AppleSoundHands` to its
+contract on the real channel and, on iOS, on the app's real audio session. The
+events are made up, posted as the system posts them; nothing is heard. It says
+nothing of a call, another app's sound, a real headset, the earpiece's sensor
+or the silent switch.
+
+```shell
+flutter test integration_test/sound_hands_test.dart -d <simulator or macos>
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

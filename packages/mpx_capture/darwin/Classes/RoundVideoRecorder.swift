@@ -182,6 +182,7 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   private func configureSession() throws {
     session.beginConfiguration()
     defer { session.commitConfiguration() }
+    session.mpxLeaveSoundToArbiter()
     if session.canSetSessionPreset(.vga640x480) {
       session.sessionPreset = .vga640x480
     }

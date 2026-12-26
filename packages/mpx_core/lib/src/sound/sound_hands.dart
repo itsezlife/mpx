@@ -38,6 +38,22 @@ abstract interface class SoundHands {
   Future<void> dispose();
 }
 
+/// [SoundHands] that can be told ahead what to do when an event comes, for
+/// the moment the UI isolate is too busy to decide in time.
+///
+/// Off until [arm] is called, and no arbiter calls it yet. What is armed says
+/// only what pauses at once; the event is reported as ever, and the verdict
+/// that follows stands.
+abstract interface class SoundReflexHands implements SoundHands {
+  /// From now on [pauses] names, for each event, the outputs that pause on the
+  /// platform side as it begins, before it is told. It replaces all that was
+  /// armed and stays until the next call; an empty map arms nothing.
+  ///
+  /// An output's id is what the platform side gave it when it was made known
+  /// there. An id nobody has is left out.
+  Future<void> arm(Map<SoundSystemEvent, Set<int>> pauses);
+}
+
 /// How applying a [SoundDecision] went.
 enum SoundApplied {
   /// The platform is as decided.
@@ -168,8 +184,10 @@ final class SoundDecision$Rest extends SoundDecision {
 sealed class SoundSignal {
   const SoundSignal();
 
-  /// [event] happened, or began when it lasts.
-  const factory SoundSignal.began(SoundSystemEvent event) = SoundSignal$Began;
+  /// [event] happened, or began when it lasts. [paused] are the outputs the
+  /// platform side paused by itself; see [SoundReflexHands].
+  const factory SoundSignal.began(SoundSystemEvent event, {Set<int> paused}) =
+      SoundSignal$Began;
 
   /// The lasting [event] ended.
   const factory SoundSignal.ended(SoundSystemEvent event) = SoundSignal$Ended;
@@ -185,20 +203,29 @@ sealed class SoundSignal {
 /// See [SoundSignal.began].
 final class SoundSignal$Began extends SoundSignal {
   /// Creates the signal.
-  const SoundSignal$Began(this.event);
+  const SoundSignal$Began(this.event, {this.paused = const {}});
 
   /// What happened.
   final SoundSystemEvent event;
 
+  /// The outputs that are paused already, by id.
+  final Set<int> paused;
+
   @override
   bool operator ==(Object other) =>
-      other is SoundSignal$Began && other.event == event;
+      other is SoundSignal$Began &&
+      other.event == event &&
+      other.paused.length == paused.length &&
+      other.paused.containsAll(paused);
 
   @override
-  int get hashCode => Object.hash(SoundSignal$Began, event);
+  int get hashCode =>
+      Object.hash(SoundSignal$Began, event, Object.hashAllUnordered(paused));
 
   @override
-  String toString() => 'SoundSignal.began(${event.name})';
+  String toString() =>
+      'SoundSignal.began(${event.name}${paused.isEmpty ? '' : ', '
+                'paused: $paused'})';
 }
 
 /// See [SoundSignal.ended].

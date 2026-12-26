@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import mpx_core
 
 /// The app's audio session as the player pool's sound owner uses it (iOS).
 ///
@@ -45,13 +46,19 @@ final class MpxAudioSession {
         case .duck: [.duckOthers]
         case .mix: [.mixWithOthers]
         }
-      do {
-        try session.setCategory(.playback, mode: .moviePlayback, options: options)
-        try session.setActive(true)
-      } catch {
-        // Another app holds a session that cannot be interrupted (a call):
-        // the owner pauses for good, as when focus is lost.
-        report(.lost)
+      // Where a sound arbiter is, it goes before: these calls then run on its
+      // queue, or not at all while a claim holds the sound.
+      MpxSoundGuests.enter(self) { [report] in
+        do {
+          try session.setCategory(.playback, mode: .moviePlayback, options: options)
+          try session.setActive(true)
+        } catch {
+          // Another app holds a session that cannot be interrupted (a call):
+          // the owner pauses for good, as when focus is lost.
+          if Thread.isMainThread { report(.lost) } else {
+            DispatchQueue.main.async { report(.lost) }
+          }
+        }
       }
     #endif
   }
@@ -60,8 +67,10 @@ final class MpxAudioSession {
     guard held else { return }
     held = false
     #if os(iOS)
-      try? AVAudioSession.sharedInstance().setActive(
-        false, options: .notifyOthersOnDeactivation)
+      MpxSoundGuests.leave(self) {
+        try? AVAudioSession.sharedInstance().setActive(
+          false, options: .notifyOthersOnDeactivation)
+      }
     #endif
   }
 

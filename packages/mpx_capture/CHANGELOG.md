@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On iOS, in an app with a sound arbiter, the camera and the round recorder no
+  longer change the app's audio session by themselves: whoever records sound
+  with them files a `SoundClaim` first. `RoundTakeRecorder` does.
 - `VoiceRecorder` records a voice into an Ogg/Opus file, asking for the
   microphone alone: pause and resume into one file, recording on after an
   earlier take, one level scale and a live waveform. `CodecVoiceRecorder` works

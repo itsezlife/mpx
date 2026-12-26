@@ -263,6 +263,359 @@ func play(first: Int64, in folder: String) throws {
   try expect(back == 0, "back at the start shows \(String(describing: back))")
 }
 
+// MARK: The sound arbiter's hand
+
+/// A session that writes down what is asked of it, and by whom.
+final class TestSession: MpxSoundSession {
+  private let lock = NSLock()
+  private var log: [String] = []
+  private var set: MpxSoundSetup?
+  var refuses = false
+  var headset = false
+  var others = false
+  /// How long turning it on takes.
+  var takes: TimeInterval = 0
+  private(set) var wasOnMain = false
+
+  func note(_ entry: String) {
+    lock.lock()
+    defer { lock.unlock() }
+    log.append(entry)
+    wasOnMain = wasOnMain || Thread.isMainThread
+  }
+
+  /// What was asked since the last time.
+  func taken() -> [String] {
+    lock.lock()
+    defer { lock.unlock() }
+    defer { log = [] }
+    return log
+  }
+
+  /// The system lost its sound service: nothing is set any more.
+  func reset() { set = nil }
+
+  func isSet(to setup: MpxSoundSetup) -> Bool { set == setup }
+  func set(_ setup: MpxSoundSetup) throws {
+    note("set \(setup.category) \(setup.options.sorted().joined(separator: "+"))")
+    set = setup
+  }
+  func activate() throws {
+    note("on")
+    Thread.sleep(forTimeInterval: takes)
+    if refuses { throw Failed(message: "refused") }
+  }
+  func deactivate() { note("off") }
+  func overrideToSpeaker(_ speaker: Bool) throws { note("speaker \(speaker)") }
+  func prefer(_ input: MpxSoundInput) throws { note("input \(input)") }
+  var hasHeadset: Bool { headset }
+  var otherAppPlays: Bool { others }
+}
+
+final class TestHand {
+  let session = TestSession()
+  private let lock = NSLock()
+  private var signals: [String] = []
+  private(set) var hand: MpxSoundHand!
+
+  init() {
+    hand = MpxSoundHand(session: session) { [unowned self] signal in
+      lock.lock()
+      signals.append("\(signal)")
+      lock.unlock()
+    }
+    hand.settle()
+  }
+
+  func hold(_ setup: MpxSoundSetup?) -> Bool { decide(active: true, setup) }
+  func rest(_ setup: MpxSoundSetup? = .ambient) -> Bool { decide(active: false, setup) }
+
+  private func decide(active: Bool, _ setup: MpxSoundSetup?) -> Bool {
+    let done = DispatchSemaphore(value: 0)
+    var given = false
+    hand.apply(active: active, setup: setup) {
+      given = $0
+      done.signal()
+    }
+    done.wait()
+    return given
+  }
+
+  /// Once everything asked of the hand so far is done.
+  func heard() -> [String] {
+    hand.settle()
+    lock.lock()
+    defer { lock.unlock() }
+    defer { signals = [] }
+    return signals
+  }
+}
+
+extension MpxSoundSetup {
+  static let ambient = MpxSoundSetup(category: "ambient")
+  static let playback = MpxSoundSetup(category: "playback")
+  static let mixing = MpxSoundSetup(category: "playback", options: ["mixWithOthers"])
+  static let recording = MpxSoundSetup(
+    category: "playAndRecord", prefersSpeaker: true, input: .headset)
+}
+
+func same<T: Equatable>(_ value: T, _ expected: T, line: Int = #line) throws {
+  try expect(value == expected, "line \(line): \(value), not \(expected)")
+}
+
+func sound(_ name: String) throws {
+  let test = TestHand()
+  let (hand, session) = (test.hand!, test.session)
+  defer { hand.close() }
+  switch name {
+  case "hold":
+    try same(test.hold(.recording), true)
+    try same(
+      session.taken(), ["set playAndRecord ", "on", "speaker true", "input headset"])
+    // The same again sets nothing anew, but takes the sound again.
+    try same(test.hold(.recording), true)
+    try same(session.taken(), ["on", "speaker true", "input headset"])
+    // From one option to another without turning it off.
+    try same(test.hold(.playback), true)
+    try same(test.hold(.mixing), true)
+    try same(session.taken().contains("off"), false)
+    try same(session.wasOnMain, false)
+
+  case "rest":
+    let id = MpxSoundOutputs.add(pause: {}, release: { session.note("output stopped") })
+    defer { MpxSoundOutputs.remove(id) }
+    // Nothing was on yet, so nothing is turned off.
+    try same(test.rest(), true)
+    try same(session.taken(), ["set ambient "])
+    try same(test.hold(.playback), true)
+    _ = session.taken()
+    try same(test.rest(), true)
+    try same(
+      session.taken(),
+      ["output stopped", "off", "speaker false", "input system", "set ambient "])
+    try same(test.rest(), true)
+    try same(session.taken(), [])
+    // A rest that leaves the category as it is.
+    try same(test.hold(.playback), true)
+    _ = session.taken()
+    try same(test.rest(nil), true)
+    try same(
+      session.taken(), ["output stopped", "off", "speaker false", "input system"])
+    try same(session.wasOnMain, false)
+
+  case "refused":
+    session.refuses = true
+    try same(test.hold(.playback), false)
+    session.refuses = false
+    try same(test.hold(.playback), true)
+
+  case "interruption":
+    try same(test.hold(.playback), true)
+    hand.interrupted()
+    hand.interrupted()
+    try same(test.heard(), ["began interruption []"])
+    hand.interruptionEnded(resumes: true)
+    hand.interruptionEnded(resumes: true)
+    try same(test.heard(), ["ended interruption"])
+    hand.interrupted()
+    hand.interruptionEnded(resumes: false)
+    try same(
+      test.heard(),
+      ["began interruption []", "began lostForGood []", "ended interruption"])
+    // The end does not always come: the sound given again is one, and the
+    // next interruption is told.
+    hand.interrupted()
+    try same(test.hold(.playback), true)
+    _ = test.heard()
+    hand.interruptionEnded(resumes: true)
+    try same(test.heard(), [])
+    hand.interrupted()
+    try same(test.heard(), ["began interruption []"])
+
+  case "interrupted while asked":
+    // One that comes while the sound is being given is not over with it.
+    session.takes = 0.2
+    let done = DispatchSemaphore(value: 0)
+    hand.apply(active: true, setup: .playback) { _ in done.signal() }
+    Thread.sleep(forTimeInterval: 0.1)
+    hand.interrupted()
+    done.wait()
+    hand.interruptionEnded(resumes: true)
+    try same(test.heard(), ["began interruption []", "ended interruption"])
+
+  case "reset":
+    try same(test.hold(.recording), true)
+    _ = session.taken()
+    session.reset()
+    hand.servicesReset()
+    try same(test.heard(), ["began servicesReset []"])
+    try same(test.hold(.recording), true)
+    try same(
+      session.taken(), ["set playAndRecord ", "on", "speaker true", "input headset"])
+
+  case "headset":
+    try same(test.hold(.recording), true)
+    _ = session.taken()
+    session.headset = true
+    hand.routeChanged(outputGone: false)
+    hand.routeChanged(outputGone: false)
+    try same(test.heard(), ["headset true"])
+    try same(session.taken(), ["speaker false", "input headset"])
+    session.headset = false
+    hand.routeChanged(outputGone: true)
+    try same(test.heard(), ["began outputGone []", "headset false"])
+    try same(session.taken(), ["speaker true", "input headset"])
+    try same(test.rest(), true)
+    _ = session.taken()
+    session.headset = true
+    hand.routeChanged(outputGone: false)
+    try same(test.heard(), ["headset true"])
+    try same(session.taken(), [])
+
+  case "another app":
+    hand.otherApp(plays: true)
+    hand.otherApp(plays: true)
+    hand.otherApp(plays: false)
+    try same(test.heard(), ["began anotherApp []", "ended anotherApp"])
+    // Read again with each decision, since the system tells only an app that
+    // holds the sound.
+    session.others = true
+    try same(test.rest(), true)
+    try same(test.heard(), ["began anotherApp []"])
+
+  case "armed":
+    var pausedAt: UInt64 = 0
+    let id = MpxSoundOutputs.add(pause: { pausedAt = DispatchTime.now().uptimeNanoseconds })
+    defer { MpxSoundOutputs.remove(id) }
+    try same(test.hold(.playback), true)
+    hand.routeChanged(outputGone: true)
+    try same(test.heard(), ["began outputGone []"])
+    try same(pausedAt, 0)
+    // Neither the main thread nor the queue of the session has time for it.
+    hand.arm(["outputGone": [id, 99]])
+    session.takes = 0.3
+    hand.apply(active: true, setup: .playback) { _ in }
+    var heardAt: UInt64 = 0
+    DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) {
+      heardAt = DispatchTime.now().uptimeNanoseconds
+      hand.routeChanged(outputGone: true)
+    }
+    Thread.sleep(forTimeInterval: 0.15)
+    try expect(pausedAt != 0, "not paused by itself")
+    try expect(pausedAt - heardAt < 20_000_000, "after \(pausedAt - heardAt) ns")
+    try same(test.heard(), ["began outputGone [\(id)]"])
+    hand.arm([:])
+    pausedAt = 0
+    hand.routeChanged(outputGone: true)
+    try same(test.heard(), ["began outputGone []"])
+    try same(pausedAt, 0)
+
+  case "closed":
+    try same(MpxSoundHand.isOpen, true)
+    try same(test.hold(.playback), true)
+    _ = session.taken()
+    hand.close()
+    hand.close()
+    try same(MpxSoundHand.isOpen, false)
+    hand.interrupted()
+    hand.routeChanged(outputGone: true)
+    try same(test.heard(), [])
+    try same(session.taken(), ["off"])
+    try same(test.hold(.playback), false)
+
+  case "guests":
+    let owner = NSObject()
+    func guest(_ name: String) -> () -> Void { { session.note(name) } }
+    try same(test.rest(), true)
+    _ = session.taken()
+    // At rest the guest has the session, off the main thread.
+    MpxSoundGuests.enter(owner, guest("guest on"))
+    _ = test.heard()
+    try same(session.taken(), ["guest on"])
+    // The hand takes over, and does not give back what the guest still uses.
+    try same(test.hold(.recording), true)
+    MpxSoundGuests.enter(owner, guest("guest on"))
+    try same(test.rest(), true)
+    try same(
+      session.taken(), ["set playAndRecord ", "on", "speaker true", "input headset"])
+    // The last one out: the hand rests as it was told.
+    MpxSoundGuests.leave(owner, guest("guest off"))
+    _ = test.heard()
+    try same(session.taken(), ["off", "speaker false", "input system", "set ambient "])
+    // A guest that leaves takes nothing from who holds.
+    MpxSoundGuests.enter(owner, guest("guest on"))
+    try same(test.hold(.playback), true)
+    _ = session.taken()
+    MpxSoundGuests.leave(owner, guest("guest off"))
+    _ = test.heard()
+    try same(session.taken(), [])
+    try same(session.wasOnMain, false)
+    // With no hand there a guest does as it did, where it stands.
+    hand.close()
+    _ = session.taken()
+    MpxSoundGuests.enter(owner, guest("guest on"))
+    MpxSoundGuests.leave(owner, guest("guest off"))
+    try same(session.taken(), ["guest on", "guest off"])
+    try same(session.wasOnMain, true)
+
+  case "devices":
+    var watch = MpxSoundDeviceWatch(output: 1)
+    try same(watch.changed(devices: [1, 2], output: 1, now: 0), false)
+    // Another one chosen: nothing went away.
+    try same(watch.changed(devices: [1, 2], output: 2, now: 1), false)
+    try same(watch.changed(devices: [2], output: 2, now: 9), false)
+    // The one in use is gone, told once, in either order.
+    try same(watch.changed(devices: [1], output: 1, now: 10), true)
+    try same(watch.changed(devices: [1], output: 1, now: 10), false)
+    try same(watch.changed(devices: [1, 2], output: 2, now: 20), false)
+    try same(watch.changed(devices: [1, 2], output: 1, now: 30), false)
+    try same(watch.changed(devices: [1], output: 1, now: 30.1), true)
+
+  case "channel":
+    hand.close()
+    var told: [String] = []
+    let channel = MpxSoundChannel { method, arguments in
+      told.append("\(method) \(arguments["event"] ?? "") \(Thread.isMainThread)")
+    }
+    var answers: [String] = []
+    func ask(_ method: String, _ arguments: [String: Any]) {
+      let known = channel.handle(method, arguments: arguments) {
+        answers.append("\($0 ?? "nil") \(Thread.isMainThread)")
+      }
+      if !known { answers.append("unknown") }
+    }
+    func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+    let hold: [String: Any] = [
+      "active": true, "near": false, "category": "playback", "mode": "standard",
+      "options": [String](), "speaker": false, "headsetInput": false, "inputId": NSNull(),
+    ]
+    let gone = Notification.Name.mpxSoundOutputGone
+    ask("apply", hold.merging(["hand": 1]) { $1 })
+    ask("open", ["hand": 1])
+    ask("apply", hold.merging(["hand": 1]) { $1 })
+    ask("other", [:])
+    wait()
+    try same(answers.sorted(), ["false true", "nil true", "true true", "unknown"])
+    NotificationCenter.default.post(name: gone, object: nil)
+    wait()
+    try same(told, ["event outputGone true"])
+    // Another one opened: the one before has nothing to say or to close.
+    ask("open", ["hand": 2])
+    ask("close", ["hand": 1])
+    wait()
+    NotificationCenter.default.post(name: gone, object: nil)
+    wait()
+    try same(told.count, 2)
+    channel.detach()
+    NotificationCenter.default.post(name: gone, object: nil)
+    wait()
+    try same(told.count, 2)
+    try same(MpxSoundHand.isOpen, false)
+
+  default: throw Failed(message: "unknown: \(name)")
+  }
+}
+
 do {
   let arguments = Array(CommandLine.arguments.dropFirst())
   switch arguments.first {
@@ -278,6 +631,7 @@ do {
       first: Int64(try number(arguments[1])), cut: Int64(try number(arguments[2])),
       in: arguments[3])
   case "play": try play(first: Int64(try number(arguments[1])), in: arguments[2])
+  case "sound": try sound(arguments[1])
   default: throw Failed(message: "unknown: \(arguments)")
   }
 } catch {

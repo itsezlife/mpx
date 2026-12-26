@@ -549,6 +549,7 @@ final class CameraSession: NSObject, FlutterTexture,
   private func configure() throws {
     session.beginConfiguration()
     defer { session.commitConfiguration() }
+    session.mpxLeaveSoundToArbiter()
     if session.canSetSessionPreset(.high) { session.sessionPreset = .high }
     guard let device = Self.camera(facing, exact: false) else {
       throw CaptureError.failed("no camera")
