@@ -434,6 +434,8 @@ final class WebPlayerEngine implements PlayerEngine {
       case 'durationchange':
         _duration = _length;
       case 'playing' || 'seeked':
+        // The browser's own doing, as a pause may be.
+        if (type == 'playing' && !_media.paused) _playing = true;
         if (_playing && !_media.paused && !_media.seeking) _isMoving = true;
       case 'pause':
         // The browser's own doing: a key, or its page of players.

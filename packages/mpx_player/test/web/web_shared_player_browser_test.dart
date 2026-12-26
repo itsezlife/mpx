@@ -119,4 +119,37 @@ void main() {
     await moves(player.voice);
     expect(player.refusal.value, isNull);
   });
+
+  test('a pause the browser made by itself is the slot\'s, and play goes on '
+      'from there', () async {
+    final player = open();
+    player.play(item('voice'));
+    await moves(player.voice);
+    PageMedia.elements('audio').single.pause();
+    await until(
+      'the slot is paused',
+      () => player.voice.state.value is PlaybackSlotState$Paused,
+    );
+
+    final at = player.voice.position;
+    expect(at, greaterThan(Duration.zero));
+    player.voice.play();
+    await moves(player.voice);
+    expect(player.voice.position, greaterThan(at));
+  });
+
+  test('a play the browser made by itself is the slot\'s too', () async {
+    final player = open();
+    player.play(item('voice'));
+    await moves(player.voice);
+    player.voice.pause();
+    await until(
+      'the element stands',
+      () => PageMedia.elements('audio').single.paused,
+    );
+
+    PageMedia.elements('audio').single.play();
+    await moves(player.voice);
+    expect(PageMedia.elements('audio').single.paused, isFalse);
+  });
 }

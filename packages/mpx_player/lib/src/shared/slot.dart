@@ -461,6 +461,7 @@ final class _Playback {
   bool _watchesDownload = false;
   bool _wasHeard = false;
   bool _wasRefused = false;
+  bool _wasOn = false;
   bool _isOver = false;
 
   /// The moments the listened sink was told of.
@@ -992,6 +993,10 @@ final class _Playback {
         .toDouble();
   }
 
+  /// Whether the engine is to be on now.
+  bool get _isToSound =>
+      _wantsPlay && !_isHeld && _isHere && (claim?.maySound ?? false);
+
   /// Brings the engine to the volume of now, unless it is on its way out.
   void setVolume() {
     if (_pausing == null) _engine?.setVolume(_loudness);
@@ -1049,6 +1054,7 @@ final class _Playback {
     );
     if (!_wasHeard) _fadeIn = _fades.start;
     _speedSet = null;
+    _wasOn = false;
     setSpeed();
     engine
       ..setVolume(_loudness)
@@ -1077,6 +1083,15 @@ final class _Playback {
       return slot._ended(this);
     }
     if (_wantsPlay && state.playing) _comeIn();
+    final wasOn = _wasOn;
+    _wasOn = state.playing;
+    // The system paused or played it by itself, for a key or a button of its
+    // own: that is its user's, and sounds only with a verdict too.
+    if (wasOn && !state.playing && _isToSound) return slot.pause();
+    if (!wasOn && state.playing && !_isToSound) {
+      _stand();
+      return slot.play();
+    }
     slot._show();
   }
 }
