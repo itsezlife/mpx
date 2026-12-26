@@ -30,6 +30,9 @@
 /// as an editor sees it), `SubjectSegmenter` (the subjects of a still) and
 /// `MediaPreparation`, whose input carries the edits of a video.
 ///
+/// Sound is written and read through `OggOpusCodec`, a seam an optional package
+/// fills; `AudioWaveform` is the row of peaks drawn for it.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -64,6 +67,8 @@ export 'src/asset/radial_progress.dart';
 export 'src/asset/rect_placeholder.dart';
 export 'src/asset/soft_placeholder.dart';
 export 'src/asset/svg_path_data.dart';
+export 'src/audio/audio_waveform.dart';
+export 'src/audio/ogg_opus_codec.dart';
 export 'src/diagnostics/asset_cache_op.dart';
 export 'src/diagnostics/binding_op.dart';
 export 'src/diagnostics/mpx_diagnostics.dart';

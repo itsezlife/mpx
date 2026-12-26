@@ -144,7 +144,7 @@ On-device recognition is not built here.
 
 | Area | Decision |
 | --- | --- |
-| Seam | In `mpx_core`. The host hands the implementation to the recorder and to the player in its composition root, as it hands decoders today |
+| Seam | In `mpx_core`: `OggOpusCodec`, over samples and a file's bytes. The live waveform (`AudioWaveformBuilder`) and the 5-bit wire form (`AudioWaveformCodec`) are pure Dart beside it, the same for every implementation. The host hands the implementation to the recorder and to the player in its composition root, as it hands decoders today |
 | Package | `mpx_opus` (working name): a build hook over libopus and libogg; a WASM build for the web |
 | Does | Ogg/Opus encode and decode, the waveform from PCM and from a file, crop and join |
 | Web | The WASM build encodes every recording, fed by an `AudioWorklet` (the backends research's recommendation), and decodes Ogg where the browser cannot |

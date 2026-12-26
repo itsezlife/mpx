@@ -540,7 +540,7 @@ The composition root, a plugin.
 
 | Term | Meaning |
 | --- | --- |
-| Codec seam | The core seam for Ogg/Opus: encode, decode, waveform from PCM and from a file, crop and join |
+| Codec seam | The core seam for Ogg/Opus (`OggOpusCodec`): encode, decode, waveform from PCM and from a file, crop and join |
 | PCM capture hand | What a platform gives the voice recorder: permission, the device list and choice, 48 kHz mono blocks, "device lost" |
 | Voice recorder | The seam that turns the capture hand's blocks into a voice file with a level and a live waveform; pause and resume append to one file |
 | Record session | The one headless state machine per app for a recording: intents in, a sealed phase out, with the take's time, level and waveform. Its contract is in the core; the capture package implements it |

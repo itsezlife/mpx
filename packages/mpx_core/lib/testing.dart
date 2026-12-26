@@ -8,6 +8,8 @@ export 'src/asset/testing/asset_playback_contract.dart';
 export 'src/asset/testing/fake_asset_paintable.dart';
 export 'src/asset/testing/fake_asset_producer.dart';
 export 'src/asset/testing/manual_memory_pressure.dart';
+export 'src/audio/testing/fake_ogg_opus_codec.dart';
+export 'src/audio/testing/ogg_opus_codec_contract.dart';
 export 'src/diagnostics/testing/mpx_diagnostics_contract.dart';
 export 'src/diagnostics/testing/recording_diagnostics.dart';
 export 'src/edit/testing/enhance_reference.dart';
