@@ -75,7 +75,8 @@ Tests of views use `FakeSharedPlayer`.
 
 A `NowPlayingPublisher` shows the slot of `player.foremost` on a
 `NowPlayingSurface`, the system's controls of one platform. The package has
-`AppleNowPlayingSurface` for iOS and macOS.
+`AppleNowPlayingSurface` for iOS and macOS and `WebNowPlayingSurface` for a
+browser (`WebNowPlayingSurface.inBrowser()`).
 
 ```dart
 final publisher = NowPlayingPublisher(

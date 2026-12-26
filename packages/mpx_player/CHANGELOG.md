@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `WebNowPlayingSurface`: the browser's media controls and the media keys, for a
+  `NowPlayingPublisher`. Tried in Chrome only.
+- A pause or a play the system makes by itself (a media key in a browser, a
+  player that stops with the app in the background) is now the shared player's
+  too: its slot showed the state before.
 - `AppleNowPlayingSurface`: the system's media controls of iOS and macOS, for a
   `NowPlayingPublisher`.
 - `NativePlayerBackend(arbiter:)`: the arbiter of the app. After iOS lost its sound
