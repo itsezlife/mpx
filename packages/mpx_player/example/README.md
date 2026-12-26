@@ -75,6 +75,10 @@ flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
   integration_test/sound_engines_test.dart -d <simulator>
 ```
 
+`integration_test/streamed_sound_test.dart` plays an Ogg/Opus file that a local
+server holds back in parts, muted: it waits at a hole, goes on, and is sought
+into what is not there.
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

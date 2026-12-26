@@ -3,8 +3,9 @@
 ## Unreleased
 
 - `PcmPlayerBackend` (`native.dart`): players of Ogg/Opus files on iOS and macOS,
-  behind the same seam, over the codec the host gives (`mpx_opus`). A file is read
-  whole before it plays.
+  behind the same seam, over the codec the host gives (`mpx_opus`). With
+  `readers:` a file plays while it arrives: it buffers where bytes are missing
+  and can be sought into what is not fetched yet.
 - `NowPlayingPublisher` shows what a `SharedPlayer` plays in the system's media
   controls and brings their commands back, by a `NowPlayingPolicy` preset per
   platform. Titles and covers are the host's. No platform has a

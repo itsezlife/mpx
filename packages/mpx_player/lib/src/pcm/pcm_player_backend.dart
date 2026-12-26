@@ -32,8 +32,11 @@ typedef PcmSourceReader =
 /// a host asks is `PlayerEngineTable`'s to say. Any source is taken as an Ogg
 /// file, and media that is none fails.
 ///
-/// A file is read whole before it is ready: the reader of the files takes
-/// bytes, not a stream. What was read stays in the bytes cache.
+/// With the bytes cache's native readers a file is ready with its first bytes
+/// and its last: it plays from what is there, is `buffering` where something is
+/// missing, and is fetched where it is sought to. Bytes that do not come fail it
+/// once it stands at them. Without the readers, and from the device itself, a
+/// file is read whole first. What was read stays in the bytes cache.
 ///
 /// It leaves the platform's sound state alone, and what it is told by `arbiter`
 /// it does: after the platform's sound service was lost its players go on in
@@ -46,6 +49,10 @@ final class PcmPlayerBackend implements PlayerBackend {
   /// Creates the backend: [files] reads an Ogg/Opus file (`mpx_opus` brings
   /// one), [ranged] is the bytes cache, [sourcesOf] says where a content is and
   /// [arbiter] is the app's own, which stays the host's to dispose.
+  ///
+  /// [readers], over the same [ranged], let a file play while it arrives; leave
+  /// them out where every file is to be read whole, or where
+  /// `NativeRangedReaders.isAvailable` is false.
   ///
   /// [watchSource] is told of the bytes as they land, as a
   /// `NativePlayerBackend`'s is; [output] is for a test, or a host that wants

@@ -230,6 +230,7 @@ final class LocalMedia {
   }) => PcmPlayerBackend(
     files: files,
     ranged: _ranged,
+    readers: _readers,
     sourcesOf: _sourcesOf,
     arbiter: arbiter,
   );

@@ -98,7 +98,14 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`.
 | Resolver | `PlayerEngineTable`, an ordered list of rules with a preset per platform; the first rule about an item counts, and one without an engine says "no backend". `PlayerBackends` finds the backend by it |
 | The PCM path's output | `PcmSoundOutput` makes a player known to the arbiter's native side on iOS and macOS, so it is paused by an armed event and released before the session is turned off |
 | The PCM path's engine | `PcmPlayerBackend` (`native.dart`), given the codec (`NativeSoundFiles`), the bytes cache and the arbiter. The core part of the contract has run on macOS and the iOS simulator |
-| Whole files | It reads a file whole before `ready`, voice and music alike, because `NativeSoundFiles` takes bytes. V-21 and V-40 stream voice on the desktop and music everywhere: that needs a reader of ranges in the codec's seam |
+| A file on its way | `NativeSoundFiles.openStreamed` takes a `NativeSoundBytes`: native code asks for a range, gets what is there, and is told at once when its first byte is not (`waits`); it never blocks a thread. The PCM path fills it from the bytes cache's native reader, the video players' own, so there is one sparse file and one plan of fetching. Its thread stops at a hole and tries again only when told that bytes landed |
+| Buffering | The output takes silence at a hole, after a fade of 5 ms, and the position stands; the state is `buffering`, still wanting to play. It goes on once about a second of the file is there past the hole, by its average rate, so a slow connection gives no scraps |
+| A seek into what is not there | Fetches there and leaves the hole; Ogg has no index, so the search for the place asks for a few parts on its way. A seek back to what is there plays at once |
+| Bytes that do not come | A fetch that failed fails the engine only when the player stands at what is missing; what is there is played out first. A file that became another one on the server fails it at once. Playing it again is a new engine, over the bytes that are kept |
+| What opening reads | The start, and the last 64 KB, where the length is: a voice under some 100 KB is nearly whole by then |
+| Slow connections | The cache writes what came every quarter of a second, not only in pieces of 64 or 256 KB: a piece can be a whole voice |
+| "Must be whole" | `SharedPlayerPolicy.needsWhole` says when the slot makes the engine, not how the engine reads: it streams whatever it is given, and a file that is whole opens from the cache at once. A file on the device, and one whose host gives the backend no `NativeRangedReaders`, is read whole into memory |
+| What is buffered | The shares of the bytes that are there, as shares of the length |
 | Pitch above 1× | The PCM path takes no `pitchWhenFaster`: its voice has the pitch it was recorded with |
 | Position at a change of speed | Never goes back; it can go ahead by what the output still holds at that moment (some 20 ms) |
 | After a pause | The position goes on by what was on its way out (some 20 ms), then stands |
@@ -360,7 +367,9 @@ ask for the microphone. The stretch's sound is unheard, and so is a song on
 AVPlayer. On Windows and Linux
 the PCM path is neither built nor measured, and PipeWire through the PulseAudio
 client is unverified. Safari's autoplay rule is read from old posts; playback of an
-element never attached to the document is unverified. The bytes cache's
+element never attached to the document is unverified. Streaming on the PCM path
+ran on macOS and the iOS simulator against a local server that holds bytes back,
+muted, and on no slow network. The bytes cache's
 native reader is not built for Windows (voice is read whole there), and the
 web has no ranged resources.
 
