@@ -9,6 +9,9 @@
   `SoundRefusal`; `holders` says who sounds now (`SoundHoldersListenable` for
   widgets). `FakeSoundArbiter`, `FakeSoundHands`, `SoundArbiterContract` and
   `SoundHandsContract` in `testing.dart`.
+- `SoundMeasurement` and `SoundProbe` in `testing.dart` measure the arbiter on a
+  device: from a system event to a silent player, and the latency of a sample.
+  The probe's native side is in `mpx_player`'s example.
 - `WebSoundHands`: the platform side of the web. A start in one tab of the app
   pauses its other tabs, whoever is signed in to them, and a start the browser
   would refuse because the page was not touched yet is a refused claim.

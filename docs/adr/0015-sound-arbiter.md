@@ -12,10 +12,9 @@ hands that apply a decision and report normalised system events. It lives
 whole in `mpx_core`. The player pool becomes one of its clients.
 
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
-map, 2026-12-25). Provisional: nothing is built or measured, and it is final
-only after the arbiter milestone's first issue reports the device
-measurements (chat_scroll_view `.scratch/audio/issues/03`; see
-[Exit condition and fallback](#exit-condition-and-fallback))
+map, 2026-12-25). Provisional until the exit condition is measured on an
+Android phone and heard on both phones: measured so far on macOS and the iOS
+simulator, see [Measured](#measured)
 **Relates to**: 0001 (amended: the arbiter in the core), 0004 (amended: the
 pool is a client), 0007 (amended: the microphone's claim), 0016, 0017, 0018
 
@@ -327,6 +326,77 @@ on Android 15; the latency of a short sample with the arbiter asked first.
 
 The measuring code stays as the milestone's first tests.
 
+### Measured
+
+2026-12-26, two runs each, debug builds where not said: a Mac (macOS 26.6.1, built-in
+speakers) and the iPhone 17 Pro Max simulator (iOS 26.4.1). **Not measured:
+Android. Not checked on a real iPhone. Not heard by anyone**: the output ran
+muted, and the times are the output's own time stamps.
+
+`SoundMeasurement` (`testing.dart`) runs the real arbiter over bare hands; the
+native side and the commands are in the README of `mpx_player`'s example. The
+events were made up: posted to the observer the system posts to on iOS, handed
+to the same code on macOS, which ran under the iOS preset because the desktop's
+pauses for no event. "Paused" is when the pause reached the player, in
+milliseconds after the event was heard; a native pause is there at once.
+Ranges are over both runs and both events (interruption, output gone), 40 of
+each.
+
+| The UI isolate | macOS: median | p95 | worst | iOS simulator: median | p95 | worst |
+| --- | --- | --- | --- | --- | --- | --- |
+| idle | 0.5 to 0.8 | 2.2 to 3.7 | 15.1 | 0.8 to 1.0 | 1.2 to 2.9 | 3.8 |
+| 12 ms of work in every 16 | 4.6 to 5.2 | 11.6 to 12.5 | 12.6 | 2.9 to 5.8 | 11.2 to 12.3 | 20.8 |
+| 48 ms in every 50 | 49 to 54 | 82 to 85 | 88 | 28 to 34 | 46 to 76 | 88 |
+| one block of 300 ms | 262 to 266 | 288 to 290 | 293 | 263 to 264 | 288 to 290 | 291 |
+
+A profile build on the Mac, two runs more: idle 0.2 to 0.3, 0.4 to 1.1 and
+1.5 at worst; the busy rows as above, since the wait is the work's.
+
+After a native pause what the output had already taken still sounds: 17 to
+21 ms (median), 25 at most. After a verdict the same follows its pause.
+
+**Verdict on the exit condition**
+
+| Half | macOS | iOS simulator | Android | Real iPhone |
+| --- | --- | --- | --- | --- |
+| The round trip | Met while the UI isolate keeps up with its frames; not met through a stall | The same | Open | Open |
+| Activation off the main thread | No session | Met | n/a | Open |
+
+- The way through Dart costs about a millisecond, less than what the output
+  still holds. Beside it stands only what the isolate is busy with: the pause
+  waits for the rest of the running frame or block. No limit in milliseconds
+  was agreed before the measurement, so "met" is a reading of these numbers;
+  the ear has the last word.
+- **A stall is the open risk**, and a pulled headset is where it would be
+  heard: the sound moves to the speaker and goes on until the isolate is free.
+  The fallback removes exactly this case. It was not started: whether a stall
+  at that moment is worth it is the maintainer's decision.
+- From its own queue, turning play and record on takes 189 to 194 ms and off
+  70 to 142 ms (medians), and the main thread never stood still longer than
+  10 ms. The same calls on the main thread stop it for 321 to 338 ms.
+
+Also measured:
+
+- **Mixing is switched under the active session**, without a deactivation:
+  accepted and read back in 40 of 40 switches on the simulator. Whether
+  another app's sound comes back without a deactivation was not to be seen:
+  the simulator's apps do not notice each other's sound (a second app that
+  took the session interrupted nobody).
+- **Rest comes 1003 to 1004 ms after the last holder left** (median); the
+  platform's calls for it take about 11 ms on the simulator. A sample asked
+  for before it and one after it both sounded, 22 and 32 ms (median) after the
+  call; the 10 ms more are the output starting again.
+- **A sample does not pay for asking the arbiter**: 18 to 22 ms (median) from
+  the call to its first frame, asked or not, at rest or beside music.
+- The simulator does not tell the truth about the other categories: turning
+  them on takes under 0.1 ms there, and a switch between playback and play and
+  record left no hole in the tone. Both are open for a real iPhone.
+
+Ready to run on an Android phone, never run: the round trip with a real focus
+loss, one focus request serving two kinds, the earpiece by usage, by mode and
+by the communication device API, the volume slider of each usage, focus from
+the background.
+
 ## Why
 
 - One table gives one logic for six platforms, a fake without a device, and
@@ -363,15 +433,17 @@ instead).
 
 ## Unverified
 
-Nothing was built or run. The cost of a verdict over the channel, iOS
-activation time, the reaction to an interruption, the Android earpiece path
-across API levels and the web's refused start are all to be measured in the
-milestone's first issue.
+On a real iPhone: activation time, a real interruption and a pulled headset,
+what a switch to play and record does to the sound, another app's sound after
+mixing is switched on. On Android: everything the measurement lists. A start
+Safari or Firefox refuses.
 
 ## Open in implementation
 
-- Whether any part of the core must move to the native side: the exit
-  condition above.
+- Whether the pause on a system event moves to the native side, for the case
+  of a stalled UI isolate ([Measured](#measured)).
+- Which earpiece path the Android hand takes: the measurement on a phone
+  tells.
 - How an engine in another package reaches the desktop's output. The layer takes
   a pull function's address (`SoundDeviceLayer.attach`), called on the device's
   thread; whether an engine also needs a clock or its own table is for the

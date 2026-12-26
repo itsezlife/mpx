@@ -11,3 +11,23 @@ flutter run -d macos
 # The PlayerEngine contract on the real backend:
 flutter test integration_test -d macos
 ```
+
+## Measuring the sound arbiter
+
+`integration_test/sound_measurement_test.dart` measures, over a native probe
+that is in this example alone, how long after a system event a player is silent
+when the arbiter in Dart decides and when the platform's side pauses by itself;
+the platform's own calls; the latency of a short sample. The output runs muted:
+nothing is heard. Each number is taken in two runs, printed as tables after
+`SOUND`.
+
+```shell
+# Installs the example and removes it, with its data, when it is done.
+flutter test integration_test/sound_measurement_test.dart -d <device>
+# A profile build, which stays installed; end it with q after "All tests passed".
+flutter run --profile -t integration_test/sound_measurement_test.dart -d <device>
+# Real events made by hand; the log says when: interrupt the app, pull the
+# headset out, and on Android go to the home screen.
+flutter run --profile --dart-define=SOUND_BY_HAND=true \
+  -t integration_test/sound_measurement_test.dart -d <device>
+```
