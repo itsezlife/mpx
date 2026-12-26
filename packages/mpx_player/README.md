@@ -72,7 +72,8 @@ Tests of views use `FakeSharedPlayer`.
 
 ### Platform setup
 
-- Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet).
+- Apple plays progressive MP4 and QuickTime (no WebM, no HLS yet), and MP3, M4A
+  and FLAC.
   Android also plays WebM, Matroska and HLS.
   Background audio needs the `audio` background mode in `Info.plist`.
 - Android picture in picture needs

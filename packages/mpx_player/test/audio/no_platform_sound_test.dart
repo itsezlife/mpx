@@ -13,10 +13,17 @@ void main() {
     );
     final sources =
         [
-          for (final folder in ['lib', 'pigeons', 'android/src', 'darwin'])
+          for (final folder in [
+            'lib',
+            'pigeons',
+            'android/src',
+            'darwin',
+            'native',
+          ])
             ...Directory(folder).listSync(recursive: true).whereType<File>(),
         ].where(
-          (file) => RegExp(r'\.(dart|kt|java|swift|m|h)$').hasMatch(file.path),
+          (file) =>
+              RegExp(r'\.(dart|kt|java|swift|m|h|c)$').hasMatch(file.path),
         );
     expect(sources, isNotEmpty);
     expect([

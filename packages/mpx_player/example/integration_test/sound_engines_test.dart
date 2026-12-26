@@ -13,8 +13,9 @@ import 'package:mpx_player_example/local_media.dart';
 import 'extra_output_device.dart';
 
 /// The engines of files that are sound alone, each on this device's real output
-/// and reading through the bytes cache: Ogg/Opus on the PCM path. The files are
-/// too quiet to be heard; see the README.
+/// and reading through the bytes cache: MP3, M4A and FLAC on the platform's own
+/// player, Ogg/Opus on the PCM path. The files are too quiet to be heard; see the
+/// README.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -84,6 +85,88 @@ void main() {
     );
     expect(engine.state.value.playing, isTrue);
   }
+
+  group("the platform's own player", () {
+    for (final (name, key) in [
+      ('MP3', LocalMedia.mp3),
+      ('M4A', LocalMedia.m4a),
+      ('FLAC', LocalMedia.flac),
+    ]) {
+      group(name, () {
+        PlayerEngineContract.core(
+          () => PlayerEngineHarness(
+            backend: media.backend,
+            playable: key,
+            unplayable: LocalMedia.garbage,
+            use: PlayerEngineUse.sound,
+            settle: () =>
+                Future<void>.delayed(const Duration(milliseconds: 50)),
+          ),
+        );
+
+        testWidgets('plays, seeks, ends and loops', (_) async {
+          await plays(media.backend, key);
+        });
+      });
+    }
+
+    testWidgets('plays files by each name of their type', (_) async {
+      for (final (key, names) in [
+        (LocalMedia.mp3, ['audio/mp3']),
+        (LocalMedia.m4a, ['audio/m4a', 'audio/x-m4a']),
+        (LocalMedia.flac, ['audio/x-flac']),
+      ]) {
+        for (final name in names) {
+          final engine = media.backend.create(
+            LocalMedia.typed(key, name),
+            use: PlayerEngineUse.sound,
+          )..prepare();
+          addTearDown(engine.dispose);
+          await until(
+            engine,
+            () => switch (engine.state.value.phase) {
+              PlayerPhase.ready || PlayerPhase.failed => true,
+              _ => false,
+            },
+          );
+          expect(engine.state.value.error, isNull, reason: name);
+          engine.play();
+          await moves(engine);
+          engine.dispose();
+        }
+      }
+    });
+
+    for (final (name, id) in [
+      ("the system's id", ExtraOutputDevice.uid),
+      ("the device layer's id", ExtraOutputDevice.layerId),
+    ]) {
+      testWidgets(
+        'plays in a device it is sent to by $name, and on when that is taken '
+        'away',
+        (_) async {
+          final device = ExtraOutputDevice.add();
+          var isThere = true;
+          addTearDown(() {
+            if (isThere) device.remove();
+          });
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          final engine = await ready(media.backend, LocalMedia.mp3);
+          engine
+            ..setOutput(SoundOutput.device(id))
+            ..play();
+          await moves(engine);
+          expect(device.isRunning, isTrue);
+
+          device.remove();
+          isThere = false;
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          await moves(engine);
+        },
+        skip: !Platform.isMacOS,
+      );
+    }
+  });
 
   group('the PCM path', () {
     late PolicySoundArbiter arbiter;

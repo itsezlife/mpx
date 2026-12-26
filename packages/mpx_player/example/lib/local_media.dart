@@ -75,11 +75,16 @@ final class LocalMedia {
   /// The like as FLAC.
   static const MediaKey$Remote flac = MediaKey$Remote('song.flac');
 
+  /// [song] with another of its MIME types, [mimeType].
+  static MediaKey$Remote typed(MediaKey$Remote song, String mimeType) =>
+      MediaKey$Remote('${song.id}?$mimeType');
+
   /// The MIME type [key] is served and played as.
   static String mimeTypeOf(MediaKey key) =>
       _mimeTypeOf((key as MediaKey$Remote).id);
 
   static String _mimeTypeOf(String path) => switch (path.split('.').last) {
+    final name when name.contains('?') => name.split('?').last,
     'm3u8' => 'application/vnd.apple.mpegurl',
     'ts' => 'video/mp2t',
     'ogg' => 'audio/ogg',
@@ -178,15 +183,16 @@ final class LocalMedia {
         ),
       ],
       MediaKey$Remote(id: 'file') => [PlayerSource.local(turnedFile.uri)],
-      MediaKey$Remote(:final id) when files.containsKey(id) => [
-        PlayerSource(
-          RangedRequest(
-            url: origin.resolve('/$id'),
-            cacheKey: BytesCacheKey('player-$id'),
+      MediaKey$Remote(:final id) when files.containsKey(id.split('?').first) =>
+        [
+          PlayerSource(
+            RangedRequest(
+              url: origin.resolve('/$id'),
+              cacheKey: BytesCacheKey('player-$id'),
+            ),
+            mimeType: _mimeTypeOf(id),
           ),
-          mimeType: _mimeTypeOf(id),
-        ),
-      ],
+        ],
       _ => const [],
     };
     final backend = NativePlayerBackend(

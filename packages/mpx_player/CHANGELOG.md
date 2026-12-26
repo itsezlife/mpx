@@ -21,8 +21,9 @@
 - `PlayerState.isRefused`: the platform refused the last play.
 - `PlayerEngineTable` and `PlayerBackends` pick what plays an item by its kind and
   MIME type, with a preset per platform.
-- iOS and macOS: sources with an audio MIME type are no longer skipped. Which
-  files play is not tried yet.
+- iOS and macOS: sources with an audio MIME type are no longer skipped. MP3, M4A
+  and FLAC play and seek through the bytes cache; files named `audio/m4a` or
+  `audio/x-flac` too.
 - **Breaking** for other backends: `PlayerEngineContract` is in two parts, `core`
   and `picture`; `run` is both. `PlayerBackend.create`, `PlayerEngine.setVolume` and
   `PlayerEngine.setOutput` changed as above.

@@ -104,7 +104,9 @@ Built 2026-12-26 in `mpx_core` and `mpx_player`.
 | After a pause | The position goes on by what was on its way out (some 20 ms), then stands |
 | A reset of the sound service | The backend listens to the arbiter's reset, told once the session is set up again, and every player opens a new output and goes on in it. The old one dies without a word |
 | A lost output | The output's word names it by an id that is used once, looked up under a lock, and closing takes the id away first. A word that comes late finds nothing: neither freed memory nor a newer output at the same address |
-| A device's id | The PCM path takes the system's id and the device layer's (its bytes in hex) alike |
+| A device's id | On macOS both engines take the system's id and the device layer's (its bytes in hex) alike |
+| Sound alone on AVPlayer | MP3, M4A and FLAC of 12 s pass the core part of the contract, play, seek both ways, end and loop through the bytes cache's reader, on macOS and the iOS simulator. The system makes up a type for `audio/m4a` and `audio/x-flac` that no player opens, so they are read as `audio/mp4` and `audio/flac` |
+| A reset under AVPlayer | Not handled: the system wants its players made anew, which no engine does yet |
 
 ### The shared player
 
