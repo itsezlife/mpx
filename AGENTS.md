@@ -24,16 +24,21 @@ versioning and publishing only.
 Each package has one test entrypoint, `test/unit_test.dart`. It imports every
 `*_test.dart` and calls each `main` inside a group of its own, in one process.
 A new test file is added there; a test restores any global state it changes.
+`mpx_core` has a second one for what needs a browser, `test/web_test.dart`
+(`flutter test --platform chrome test/web_test.dart`), and so have `mpx_opus`
+and `mpx_cues`, whose Chrome has to let a page sound untouched: run it with
+`CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
 
 ## Packages
 
 | Package | Role | ADR |
 | --- | --- | --- |
 | `packages/http_bytes_cache` | HTTP bytes cache: resolve ladder, middlewares, disk store, ranged resources; a hook-built C native reader | [0002](docs/adr/0002-bytes-cache.md) |
-| `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder | [0003](docs/adr/0003-media-core-and-decoders.md) |
+| `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder; the sound arbiter and the desktop's sound device layer (miniaudio vendored in `native/device/third_party`, refreshed by `native/device/tool/vendor.sh`, never edited; a build hook compiles it for Windows and Linux, here also for macOS) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_lottie` | Vector animation decoder + native library (build hook) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_video_decoder` | Software video decoder for silent loops + native library | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook; the web's `lib/assets/mpx_opus.wasm` is the artifact of the *Opus for the web* workflow, never a local build | [0017](docs/adr/0017-voice-recording.md) |
+| `packages/mpx_cues` | Optional: short samples and haptics; the sample player asks the core's `SoundArbiter` for each play and works through `SampleHands` (Windows and Linux into the core's device layer, the web on one `AudioContext`); no asset, no switch, no session call | [0018](docs/adr/0018-cues-and-haptics.md) |
 | `packages/mpx_svg` | SVG decoder: sanitizer and limits for untrusted SVG, compile off the UI isolate, raster at the spec | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_player` | Plugin: player pool, leases, audio owner, feed modes | [0004](docs/adr/0004-player.md), [0005](docs/adr/0005-feed.md) |
 | `packages/mpx_ui` | Optional: fullscreen viewer, feed widgets, library grid, the picker with its editor, file browser | [0006](docs/adr/0006-viewer.md), [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
@@ -49,6 +54,7 @@ Dependency direction (arrows point at the dependency; ADR 0001):
 ```
 mpx_lottie, mpx_video_decoder, mpx_svg -> mpx_core
 mpx_opus                      -> mpx_core
+mpx_cues                      -> mpx_core
 mpx_player                    -> mpx_core, http_bytes_cache
 mpx_library                   -> mpx_core
 mpx_editor                    -> mpx_core
@@ -63,7 +69,7 @@ mpx_transfer                  -> mpx_core, http_bytes_cache
 There are no workspace lints; review holds these:
 
 - Edges exactly as above. `mpx_core` and `http_bytes_cache` never depend on
-  each other; `mpx` never depends on the decoders (`mpx_svg` included), `mpx_opus`, the player, the UI,
+  each other; `mpx` never depends on the decoders (`mpx_svg` included), `mpx_opus`, `mpx_cues`, the player, the UI,
   the editor, segmentation, the library, capture or transfer. Optional packages meet at
   seams in `mpx_core` (`MediaPreparation`, `TrackedTransfers`), never through an edge
   between them (`mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor` are the two

@@ -38,6 +38,7 @@ jobs:
           - mpx_lottie
           - mpx_video_decoder
           - mpx_opus
+          - mpx_cues
           - mpx_player
           - mpx_ui
           - mpx_editor
@@ -98,6 +99,23 @@ jobs:
           find lib test -name "*.dart" ! -name "*.*.dart" -print0
           | xargs -0 dart format --set-exit-if-changed --line-length 80 -o none
 
+  # Tests against the browser's own API, in the runner's Chrome.
+  core-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_core
+        run: flutter test --platform chrome test/web_test.dart
+
   # The codec's library is compiled on the host that runs the tests: Linux
   # above, Windows here.
   opus-windows:
@@ -114,4 +132,59 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Test
         working-directory: packages/mpx_opus
+        run: flutter test test/unit_test.dart
+
+  # The desktop's sound device layer, compiled by the core's build hook: Linux
+  # above, Windows here. Its devices are silent ones.
+  core-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_core
+        run: flutter test test/sound/device
+
+  # Samples against the browser's own API. The script lets a page sound without
+  # a touch, which no test can give it.
+  cues-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_cues
+        env:
+          CHROME_EXECUTABLE: ${{ github.workspace }}/packages/mpx_cues/tool/chrome.sh
+        run: flutter test --platform chrome test/web_test.dart
+
+  # Samples through the desktop's device layer: Linux above, Windows here.
+  cues-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: Test
+        working-directory: packages/mpx_cues
         run: flutter test test/unit_test.dart

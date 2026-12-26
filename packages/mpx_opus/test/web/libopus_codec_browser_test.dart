@@ -1,9 +1,4 @@
-/// The WASM build in its worker, in a real browser. Not a part of
-/// `unit_test.dart`, which runs on the VM:
-///
-/// ```shell
-/// flutter test --platform chrome test/browser/libopus_codec_browser_test.dart
-/// ```
+/// The WASM build in its worker, in a real browser.
 @TestOn('browser')
 library;
 

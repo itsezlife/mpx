@@ -49,6 +49,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_video_decoder` | Flutter + build hook | Software video `Decoder` for silent loops, FFmpeg + libvpx library, decode-only |
 | `mpx_svg` | Flutter | SVG `Decoder` for `MediaKind.vectorImage`: a sanitizer and limits for untrusted SVG, a compile on a worker isolate, a raster at the spec |
 | `mpx_opus` | Flutter + build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: the core's `OggOpusCodec` seam (ADR 0017) |
+| `mpx_cues` | Flutter, optional; a plugin with its first platform side | The sample player and the haptic player: short samples from an asset or a file, each a passing claim with the core's arbiter, and eleven haptic kinds (ADR 0018) |
 | `mpx_player` | Plugin | Player pool, leases, audio owner (ADR 0004); Media3 ExoPlayer and AVPlayer backends reading through the bytes cache's native reader; feed modes, knobs and preload staging (ADR 0005) |
 | `mpx_ui` | Flutter, optional | Fullscreen viewer with its own tokens (ADR 0006); feed list and pager widgets (ADR 0005) |
 | `mpx_library` | Plugin, optional | The device media library (access, albums, paged assets, changes, originals) and the file intake (system file dialog, system camera, drop, paste); library keys and their fetcher (ADR 0011) |
@@ -67,6 +68,7 @@ mpx_lottie         -> mpx_core
 mpx_video_decoder  -> mpx_core
 mpx_svg            -> mpx_core
 mpx_opus           -> mpx_core
+mpx_cues           -> mpx_core
 mpx_player         -> mpx_core, http_bytes_cache
 mpx_library        -> mpx_core
 mpx_editor         -> mpx_core
@@ -87,7 +89,7 @@ mpx                -> mpx_core, http_bytes_cache
 
 `mpx_core` and `http_bytes_cache` never depend on each other; `mpx` joins
 them. `mpx` never depends on `mpx_lottie`, `mpx_video_decoder`, `mpx_svg`, `mpx_opus`,
-`mpx_player`, `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`,
+`mpx_cues`, `mpx_player`, `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`,
 `mpx_capture` or `mpx_transfer`: the
 host passes decoders into the stack and wires the optional packages itself,
 so taking `mpx` never links FFmpeg, Media3, camera or transfer code.
@@ -266,12 +268,12 @@ mpx_ui             -> mpx_editor   (new edge)
 ## Amendment: audio (2026-12-26, proposed)
 
 ADR 0015 to 0018 add two optional packages; no edge appears between optional
-packages. The tables above change as each part is created: `mpx_opus` is in
-them, `mpx_cues` is a working name until it is.
+packages. The tables above change as each part is created: `mpx_opus` and
+`mpx_cues` are in them.
 
 | Package | Kind | Owns |
 | --- | --- | --- |
-| `mpx_cues` (working name) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
+| `mpx_cues` (the seams, the desktop and the web built; no phone or macOS side yet) | Plugin, optional | The sample player and the haptic player: short samples from an asset or a file per platform, eleven haptic kinds; every sample a passing claim with the arbiter (ADR 0018) |
 | `mpx_opus` (built) | Build hook, optional | The Ogg/Opus codec over libopus, libogg and opusfile: encode, decode, the waveform from PCM and from a file, crop and join; a WASM build for the web; implements the core's codec seam (ADR 0017) |
 
 ```
@@ -343,17 +345,16 @@ FFI, with no plugin class.
 
 ### Consequences
 
-- The desktop device layer is native code in the core. Compiling it only for
-  the desktop targets keeps the phones' core unchanged (the research's
-  proposal; not decided by a ticket).
+- The desktop device layer is native code in the core, built by a hook of the
+  core's own for Windows and Linux only (macOS on request). The phones' core is
+  unchanged (ADR 0015, "Built as").
 - `mpx_ui` gains a hook for its own haptic calls (ADR 0018); no edge.
 
 ### Open
 
-- The package name `mpx_cues`.
 - Where the PCM path's output layer lives on iOS and macOS (ADR 0016).
-- Whether vendoring the device layer into the core holds its "light" claim
-  on desktop builds: unmeasured.
+- Whether a desktop app that plays no sound should be able to leave the device
+  layer out: it is about 200 KB.
 
 ## Settled in implementation
 

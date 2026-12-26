@@ -55,7 +55,7 @@ jobs:
         working-directory: .
         run: flutter pub get --enforce-lockfile
       - name: Contract in Chrome
-        run: flutter test --platform chrome test/browser/libopus_codec_browser_test.dart
+        run: flutter test --platform chrome test/web_test.dart
       # The recorder over the real codec, native: no package's own tests have
       # both.
       - name: Voice recorder over the codec
