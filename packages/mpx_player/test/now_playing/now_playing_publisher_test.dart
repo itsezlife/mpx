@@ -32,9 +32,8 @@ void main() {
     final publisher = NowPlayingPublisher(
       player: player,
       surface: surface,
-      detailsOf: (item) => details[item.key] ??= _Details(
-        NowPlayingDetails(title: item.key.id),
-      ),
+      detailsOf: (item) =>
+          details[item.key] ??= _Details(NowPlayingDetails(title: item.key.id)),
       policy: policy,
       onOpen: opens ? opened.add : null,
       clock: () => now,
@@ -128,11 +127,7 @@ void main() {
     (
       'N-07',
       'failed',
-      PlaybackSlotState$Failed(
-        song,
-        PlaybackProblem.unplayable,
-        speed: 1.5,
-      ),
+      PlaybackSlotState$Failed(song, PlaybackProblem.unplayable, speed: 1.5),
       NowPlayingStatus.paused,
       0,
     ),
@@ -230,7 +225,10 @@ void main() {
     publish(
       policy: const NowPlayingPolicy(
         controls: {
-          SoundKind.music: {NowPlayingControl.playPause, NowPlayingControl.seek},
+          SoundKind.music: {
+            NowPlayingControl.playPause,
+            NowPlayingControl.seek,
+          },
         },
       ),
       controls: {NowPlayingControl.playPause, NowPlayingControl.stop},
@@ -370,14 +368,19 @@ void main() {
     expect(player.music.position, Duration.zero);
   });
 
-  test('N-26 a short seek from outside is answered with the position', () async {
-    publish();
-    player.play(song);
-    await pumpEventQueue();
-    surface.press(const NowPlayingCommand.seekTo(Duration(milliseconds: 400)));
-    await pumpEventQueue();
-    expect(shown().position, const Duration(milliseconds: 400));
-  });
+  test(
+    'N-26 a short seek from outside is answered with the position',
+    () async {
+      publish();
+      player.play(song);
+      await pumpEventQueue();
+      surface.press(
+        const NowPlayingCommand.seekTo(Duration(milliseconds: 400)),
+      );
+      await pumpEventQueue();
+      expect(shown().position, const Duration(milliseconds: 400));
+    },
+  );
 
   test('N-27 a skip goes from where the item is now', () async {
     publish(policy: NowPlayingPolicy.$MacOS);
@@ -391,28 +394,35 @@ void main() {
     expect(player.music.position, Duration.zero);
   });
 
-  test('N-28 repeat, speed and volume are the slot’s and the player’s', () async {
-    publish(
-      policy: NowPlayingPolicy(
-        controls: {SoundKind.music: NowPlayingControl.values.toSet()},
-        speeds: const [1, 3],
-      ),
-    );
-    player.play(song);
-    await pumpEventQueue();
-    expect(shown().speeds, [1, 3]);
-    expect(
-      surface.press(const NowPlayingCommand.setRepeat(PlaybackRepeat.all)),
-      isTrue,
-    );
-    expect(player.music.state.value.repeat, PlaybackRepeat.all);
-    expect(surface.press(const NowPlayingCommand.setSpeed(3)), isTrue);
-    expect(player.music.state.value.speed, 3);
-    player.setMuted(muted: true);
-    expect(surface.press(const NowPlayingCommand.setVolume(0.4)), isTrue);
-    expect(player.volume.value.level, 0.4);
-    expect(player.volume.value.isMuted, isFalse);
-  });
+  test(
+    'N-28 repeat, speed and volume are the slot’s and the player’s',
+    () async {
+      player = FakeSharedPlayer(
+        policy: const SharedPlayerPolicy(
+          speeds: PlaybackSpeeds(offered: [1, 3], fastest: 3),
+        ),
+      );
+      publish(
+        policy: NowPlayingPolicy(
+          controls: {SoundKind.music: NowPlayingControl.values.toSet()},
+        ),
+      );
+      player.play(song);
+      await pumpEventQueue();
+      expect(shown().speeds, [1, 3]);
+      expect(
+        surface.press(const NowPlayingCommand.setRepeat(PlaybackRepeat.all)),
+        isTrue,
+      );
+      expect(player.music.state.value.repeat, PlaybackRepeat.all);
+      expect(surface.press(const NowPlayingCommand.setSpeed(3)), isTrue);
+      expect(player.music.state.value.speed, 3);
+      player.setMuted(muted: true);
+      expect(surface.press(const NowPlayingCommand.setVolume(0.4)), isTrue);
+      expect(player.volume.value.level, 0.4);
+      expect(player.volume.value.isMuted, isFalse);
+    },
+  );
 
   test('N-29 the host is asked to open the item', () async {
     publish();
@@ -422,18 +432,21 @@ void main() {
     expect(opened, [voice]);
   });
 
-  test('N-15, N-16 a locked app hides the entry until it is unlocked', () async {
-    final publisher = publish(policy: NowPlayingPolicy.$Linux);
-    player.play(song);
-    await pumpEventQueue();
-    publisher.setLocked(locked: true);
-    await pumpEventQueue();
-    expect(surface.state, isA<NowPlayingState$Hidden>());
-    expect(surface.send(const NowPlayingCommand.pause()), isFalse);
-    publisher.setLocked(locked: false);
-    await pumpEventQueue();
-    expect(shown().item, song);
-  });
+  test(
+    'N-15, N-16 a locked app hides the entry until it is unlocked',
+    () async {
+      final publisher = publish(policy: NowPlayingPolicy.$Linux);
+      player.play(song);
+      await pumpEventQueue();
+      publisher.setLocked(locked: true);
+      await pumpEventQueue();
+      expect(surface.state, isA<NowPlayingState$Hidden>());
+      expect(surface.send(const NowPlayingCommand.pause()), isFalse);
+      publisher.setLocked(locked: false);
+      await pumpEventQueue();
+      expect(shown().item, song);
+    },
+  );
 
   test('N-15 the entry stays over the lock where the policy says so', () async {
     final publisher = publish();
@@ -486,6 +499,72 @@ void main() {
     await pumpEventQueue();
     expect(details, isNot(contains(voice.key)));
     publisher.dispose();
+  });
+
+  test('N-28 shuffle goes back to the order there was before', () async {
+    publish();
+    player
+      ..play(song)
+      ..music.setOrder(PlaybackOrder.reversed);
+    await pumpEventQueue();
+    expect(shown().isShuffled, isFalse);
+    surface.press(const NowPlayingCommand.setShuffled(shuffled: true));
+    expect(player.music.state.value.order, PlaybackOrder.shuffled);
+    await pumpEventQueue();
+    expect(shown().isShuffled, isTrue);
+    surface.press(const NowPlayingCommand.setShuffled(shuffled: false));
+    expect(player.music.state.value.order, PlaybackOrder.reversed);
+  });
+
+  test('a speed is offered for an item that takes one', () async {
+    player = FakeSharedPlayer(
+      policy: const SharedPlayerPolicy(
+        speeds: PlaybackSpeeds(
+          from: {PlaybackSlotKind.music: Duration(minutes: 10)},
+        ),
+      ),
+    );
+    publish(
+      policy: const NowPlayingPolicy(
+        controls: {
+          SoundKind.music: {NowPlayingControl.speed},
+        },
+      ),
+    );
+    player.play(song);
+    await pumpEventQueue();
+    expect(shown().controls, isEmpty);
+    player.music.show(
+      PlaybackSlotState$Playing(song, duration: const Duration(minutes: 11)),
+    );
+    await pumpEventQueue();
+    expect(shown().controls, {NowPlayingControl.speed});
+  });
+
+  test('N-28 shuffle chosen in the app goes back to the order before '
+      'too', () async {
+    publish();
+    player
+      ..play(song)
+      ..music.setOrder(PlaybackOrder.reversed);
+    await pumpEventQueue();
+    player.play(voice);
+    await pumpEventQueue();
+    player.voice.close();
+    player.music.setOrder(PlaybackOrder.shuffled);
+    await pumpEventQueue();
+    surface.press(const NowPlayingCommand.setShuffled(shuffled: false));
+    expect(player.music.state.value.order, PlaybackOrder.reversed);
+  });
+
+  test('a publisher without a policy has the preset of its platform', () {
+    final publisher = NowPlayingPublisher(
+      player: player,
+      surface: FakeNowPlayingSurface(),
+      detailsOf: (item) => ValueNotifier(const NowPlayingDetails(title: '')),
+    );
+    addTearDown(publisher.dispose);
+    expect(publisher.policy, NowPlayingPolicy.of(defaultTargetPlatform));
   });
 }
 

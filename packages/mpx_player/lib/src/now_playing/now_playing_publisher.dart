@@ -7,24 +7,41 @@ import 'package:mpx_player/src/now_playing/now_playing_policy.dart';
 import 'package:mpx_player/src/now_playing/now_playing_state.dart';
 import 'package:mpx_player/src/now_playing/now_playing_surface.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
+import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
 import 'package:mpx_player/src/shared/shared_player.dart';
+import 'package:mpx_player/src/shared/shared_player_policy.dart';
 
 /// Shows what a [SharedPlayer] plays in the system's media controls, and brings
 /// their commands back to it.
+///
+/// It shows [SharedPlayer.foremost], the slot a bar shows, and every command
+/// acts on that slot as a view's would. The surface is told once per change and
+/// nothing while an item merely plays on; the position only when it jumps.
+///
+/// A host creates one per app, beside its shared player, and disposes it before
+/// the player. What is its own to choose: the texts and the cover (the lookup),
+/// the kinds and controls ([policy]), what opening does, and the whole
+/// [NowPlayingSurface].
 final class NowPlayingPublisher {
   /// Creates the app's publisher.
+  ///
+  /// It shows on [surface], and owns it. [detailsOf] says what an item is
+  /// called; [policy] is the platform's preset when null. [onOpen] is asked to
+  /// show an item in the app; without it that is not offered. [clock] tells the
+  /// time since any moment, for tests.
   NowPlayingPublisher({
     required SharedPlayer player,
     required NowPlayingSurface surface,
     required NowPlayingLookup detailsOf,
-    this.policy = const NowPlayingPolicy(),
+    NowPlayingPolicy? policy,
     void Function(PlaybackItem item)? onOpen,
     Duration Function()? clock,
   }) : _player = player,
        _surface = surface,
        _detailsOf = detailsOf,
+       policy = policy ?? NowPlayingPolicy.of(defaultTargetPlatform),
        _onOpen = onOpen,
        _clock = clock ?? _elapsedOf(Stopwatch()..start()) {
     _surface.attach(_obey);
@@ -56,6 +73,9 @@ final class NowPlayingPublisher {
   Duration _shownAt = Duration.zero;
   PlaybackItem? _followed;
   ValueListenable<NowPlayingDetails>? _details;
+
+  // The last order of each slot that is not a shuffle.
+  final Map<PlaybackSlotKind, PlaybackOrder> _orders = {};
   bool _isLocked = false;
   bool _isDisposed = false;
   bool _isPending = false;
@@ -64,7 +84,8 @@ final class NowPlayingPublisher {
   // hear where it is.
   bool _wasMoved = false;
 
-  /// Says whether the app is locked.
+  /// Says whether the app is locked; see [NowPlayingPolicy.hidesWhenLocked].
+  /// `SharedPlayer.lock` is told besides.
   void setLocked({required bool locked}) {
     _isLocked = locked;
     _changed();
@@ -125,6 +146,7 @@ final class NowPlayingPublisher {
         details == null) {
       return NowPlayingState.hidden(wakes: _wakes);
     }
+    if (state.order != PlaybackOrder.shuffled) _orders[slot.kind] = state.order;
     final volume = _player.volume.value;
     final offered = {
       for (final control in controls)
@@ -143,9 +165,10 @@ final class NowPlayingPublisher {
       position: slot.position,
       duration: state.duration,
       speed: state.speed,
-      speeds: policy.speeds,
+      speeds: _player.policy.speeds.offered,
       skipBy: policy.skipBy,
       repeat: state.repeat,
+      isShuffled: state.order == PlaybackOrder.shuffled,
       volume: switch (volume) {
         _ when !offered.contains(NowPlayingControl.volume) => null,
         PlaybackVolume(isMuted: true) => 0,
@@ -184,6 +207,10 @@ final class NowPlayingPublisher {
         NowPlayingControl.next => state.hasNext || !policy.stepsNeedNeighbour,
         NowPlayingControl.previous =>
           state.hasPrevious || !policy.stepsNeedNeighbour,
+        NowPlayingControl.speed => _player.policy.speeds.appliesTo(
+          PlaybackSlotKind.of(state.item.kind),
+          state.duration,
+        ),
         NowPlayingControl.open => _onOpen != null,
         _ => true,
       };
@@ -218,6 +245,12 @@ final class NowPlayingPublisher {
         _seek(slot, state.position + amount, state.duration);
       case NowPlayingCommand$SetRepeat(:final repeat):
         slot.setRepeat(repeat);
+      case NowPlayingCommand$SetShuffled(:final shuffled):
+        slot.setOrder(
+          shuffled
+              ? PlaybackOrder.shuffled
+              : _orders[slot.kind] ?? PlaybackOrder.normal,
+        );
       case NowPlayingCommand$SetSpeed(:final speed):
         slot.setSpeed(speed);
       case NowPlayingCommand$SetVolume(:final level):

@@ -14,7 +14,6 @@ final class NowPlayingPolicy {
     this.controls = const {},
     this.stepsNeedNeighbour = false,
     this.skipBy = const Duration(seconds: 15),
-    this.speeds = const [1, 1.5, 2],
     this.hidesWhenLocked = false,
     this.keepsAppAwake = const {},
     this.keepsScreenOn = const {},
@@ -55,6 +54,7 @@ final class NowPlayingPolicy {
         NowPlayingControl.previous,
         NowPlayingControl.next,
         NowPlayingControl.repeat,
+        NowPlayingControl.shuffle,
       },
     },
     keepsAppAwake: _all,
@@ -130,7 +130,11 @@ final class NowPlayingPolicy {
     controls: {
       SoundKind.voiceMessage: _linux,
       SoundKind.roundMessage: _linux,
-      SoundKind.music: {..._linux, NowPlayingControl.repeat},
+      SoundKind.music: {
+        ..._linux,
+        NowPlayingControl.repeat,
+        NowPlayingControl.shuffle,
+      },
     },
     stepsNeedNeighbour: true,
     hidesWhenLocked: true,
@@ -159,10 +163,6 @@ final class NowPlayingPolicy {
   /// How far a skip goes where the system does not say.
   final Duration skipBy;
 
-  /// The speeds to choose from, for kinds that offer
-  /// [NowPlayingControl.speed].
-  final List<double> speeds;
-
   /// Whether nothing is shown while the app is locked.
   final bool hidesWhenLocked;
 
@@ -177,7 +177,6 @@ final class NowPlayingPolicy {
     Map<SoundKind, Set<NowPlayingControl>>? controls,
     bool? stepsNeedNeighbour,
     Duration? skipBy,
-    List<double>? speeds,
     bool? hidesWhenLocked,
     Set<SoundKind>? keepsAppAwake,
     Set<SoundKind>? keepsScreenOn,
@@ -185,7 +184,6 @@ final class NowPlayingPolicy {
     controls: controls ?? this.controls,
     stepsNeedNeighbour: stepsNeedNeighbour ?? this.stepsNeedNeighbour,
     skipBy: skipBy ?? this.skipBy,
-    speeds: speeds ?? this.speeds,
     hidesWhenLocked: hidesWhenLocked ?? this.hidesWhenLocked,
     keepsAppAwake: keepsAppAwake ?? this.keepsAppAwake,
     keepsScreenOn: keepsScreenOn ?? this.keepsScreenOn,

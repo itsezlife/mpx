@@ -5,8 +5,8 @@ import 'package:mpx_player/src/shared/playback_item.dart';
 /// item has no title and no cover.
 ///
 /// It answers at once with what it has, and notifies when it has more: a title
-/// first, the cover once it is loaded. It is listened to only while the item is
-/// shown.
+/// first, the cover once it is loaded, be it from a `PlaybackCoverResolver`. It
+/// is listened to only while the item is shown.
 typedef NowPlayingLookup =
     ValueListenable<NowPlayingDetails> Function(PlaybackItem item);
 

@@ -90,6 +90,7 @@ abstract final class NowPlayingSurfaceContract {
     NowPlayingControl.seek: NowPlayingCommand.seekTo(Duration(seconds: 40)),
     NowPlayingControl.skip: NowPlayingCommand.skip(Duration(seconds: -15)),
     NowPlayingControl.repeat: NowPlayingCommand.setRepeat(PlaybackRepeat.one),
+    NowPlayingControl.shuffle: NowPlayingCommand.setShuffled(shuffled: true),
     NowPlayingControl.speed: NowPlayingCommand.setSpeed(1.5),
     NowPlayingControl.volume: NowPlayingCommand.setVolume(0.25),
     NowPlayingControl.open: NowPlayingCommand.open(),

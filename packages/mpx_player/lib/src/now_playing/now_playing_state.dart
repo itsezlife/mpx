@@ -69,6 +69,7 @@ final class NowPlayingState$Shown extends NowPlayingState {
     this.speeds = const [],
     this.skipBy = Duration.zero,
     this.repeat = PlaybackRepeat.off,
+    this.isShuffled = false,
     this.volume,
     super.wakes,
   });
@@ -104,6 +105,9 @@ final class NowPlayingState$Shown extends NowPlayingState {
   /// What repeats.
   final PlaybackRepeat repeat;
 
+  /// Whether the queue is shuffled.
+  final bool isShuffled;
+
   /// The app's own volume, with [NowPlayingControl.volume] only.
   final double? volume;
 
@@ -122,6 +126,7 @@ final class NowPlayingState$Shown extends NowPlayingState {
       listEquals(other.speeds, speeds) &&
       other.skipBy == skipBy &&
       other.repeat == repeat &&
+      other.isShuffled == isShuffled &&
       other.volume == volume &&
       setEquals(other.wakes, wakes);
 
@@ -137,5 +142,5 @@ final class NowPlayingState$Shown extends NowPlayingState {
   @override
   String toString() =>
       'NowPlayingState.shown($item, $details, ${status.name}, $position of '
-      '$duration, x$speed, ${repeat.name}, $volume, $controls, $wakes)';
+      '$duration, x$speed, ${repeat.name}, shuffled: $isShuffled, $volume, $controls, $wakes)';
 }

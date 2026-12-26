@@ -77,6 +77,11 @@ void main() {
         [false, false, false, false, false, false],
       ),
       (
+        NowPlayingControl.shuffle,
+        [true, false, false, false, true, false],
+        [false, false, false, false, false, false],
+      ),
+      (
         NowPlayingControl.speed,
         [false, false, false, false, false, false],
         [false, false, false, false, false, false],
@@ -145,6 +150,5 @@ void main() {
     expect(own.keepsScreenOn, preset.keepsScreenOn);
     expect(own.stepsNeedNeighbour, preset.stepsNeedNeighbour);
     expect(own.skipBy, preset.skipBy);
-    expect(own.speeds, preset.speeds);
   });
 }

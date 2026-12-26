@@ -193,7 +193,7 @@ Built 2026-12-26: `PlaybackSpeeds`, `PlaybackPositionRule` and
 | The other speed | The last that is not 1, kept beside the speed, for a control that only turns "faster" on and off |
 | A place | Kept while the item plays, or only as another takes its slot, by the rule. Forgotten at the end, on deletion and outside the rule's band. A place asked for goes before it |
 | Heard ranges | In the item's own time, in the order heard; a seek, a pause, a stall or a verdict ends one, and a scan is not heard. Reported as the item leaves, ends or repeats, or after a minute of silence, from three seconds on. All kinds are reported: the host picks |
-| Cover resolver | The seam alone; the now-playing publisher is to ask it |
+| Cover resolver | The seam alone; the host's lookup for the now-playing publisher asks it |
 
 ### Round video on Windows and Linux
 
@@ -213,6 +213,26 @@ Which kinds publish, which commands exist and what keeps playing in the
 background are policy values per platform with capability flags (V-34,
 V-35; Windows has no seek). A pause from outside is mirrored into the
 slot's wish.
+
+#### Built as
+
+Built 2026-12-26, without a platform: `NowPlayingPublisher` over the seam
+`NowPlayingSurface`, `NowPlayingPolicy` with a preset for Android, iOS, macOS,
+Windows, Linux and the web. The tables are `test/now_playing/`.
+
+| Point | Built |
+| --- | --- |
+| The slot | `SharedPlayer.foremost`, for the texts and for the commands alike. A voice that stands keeps the entry from music that sounds (desktop), so a second press of a key acts on the same item |
+| The surface | Is given one state, hidden or shown; it offers what the state lists and brings commands back. It never moves a player and never touches the app's sound |
+| Once per change | One start moves both slots several times; they are read once it is over, in a microtask |
+| Position | Told with a change and when it jumps by more than a second (any amount while the item stands, or after a seek from outside); the surface counts on by the rate, which is the real speed and 0 while nothing sounds |
+| Controls offered | The policy's for the item's kind, and what the surface says its system can do; next and previous go without a neighbour on the desktop |
+| Commands | Checked against the player as it is when they come. One that is not offered does nothing and is answered so |
+| Stop | Closes the slot on every platform that has it; on Android it is also the entry swiped away |
+| Texts and cover | The host's, looked up by item and followed while the item is shown; a cover is a file, bytes or an address |
+| Locked app | Hidden on the desktop, by the policy; the host says when |
+| Background | The state names what is to stay awake, the app or the screen, by the kinds that are on in either slot, also while nothing is shown. The Android preset asks for the app, which its service answers; iOS and the web ask for nothing, their session and tab do it |
+| Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
 
 ### Background
 

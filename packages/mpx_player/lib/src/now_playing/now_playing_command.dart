@@ -24,6 +24,9 @@ enum NowPlayingControl {
   /// Choose what repeats.
   repeat,
 
+  /// Shuffle the queue.
+  shuffle,
+
   /// Choose the speed.
   speed,
 
@@ -70,6 +73,10 @@ sealed class NowPlayingCommand {
   const factory NowPlayingCommand.setRepeat(PlaybackRepeat repeat) =
       NowPlayingCommand$SetRepeat;
 
+  /// Shuffle the queue, or put it back in the order it had before.
+  const factory NowPlayingCommand.setShuffled({required bool shuffled}) =
+      NowPlayingCommand$SetShuffled;
+
   /// Play at [speed].
   const factory NowPlayingCommand.setSpeed(double speed) =
       NowPlayingCommand$SetSpeed;
@@ -92,6 +99,7 @@ sealed class NowPlayingCommand {
     NowPlayingCommand$SeekTo() => NowPlayingControl.seek,
     NowPlayingCommand$Skip() => NowPlayingControl.skip,
     NowPlayingCommand$SetRepeat() => NowPlayingControl.repeat,
+    NowPlayingCommand$SetShuffled() => NowPlayingControl.shuffle,
     NowPlayingCommand$SetSpeed() => NowPlayingControl.speed,
     NowPlayingCommand$SetVolume() => NowPlayingControl.volume,
     NowPlayingCommand$Open() => NowPlayingControl.open,
@@ -101,6 +109,7 @@ sealed class NowPlayingCommand {
     NowPlayingCommand$SeekTo(:final position) => position,
     NowPlayingCommand$Skip(:final amount) => amount,
     NowPlayingCommand$SetRepeat(:final repeat) => repeat,
+    NowPlayingCommand$SetShuffled(:final shuffled) => shuffled,
     NowPlayingCommand$SetSpeed(:final speed) => speed,
     NowPlayingCommand$SetVolume(:final level) => level,
     _ => null,
@@ -180,6 +189,15 @@ final class NowPlayingCommand$SetRepeat extends NowPlayingCommand {
 
   /// What to repeat.
   final PlaybackRepeat repeat;
+}
+
+/// See [NowPlayingCommand.setShuffled].
+final class NowPlayingCommand$SetShuffled extends NowPlayingCommand {
+  /// Creates the command.
+  const NowPlayingCommand$SetShuffled({required this.shuffled});
+
+  /// Whether to.
+  final bool shuffled;
 }
 
 /// See [NowPlayingCommand.setSpeed].
