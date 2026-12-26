@@ -983,6 +983,7 @@ final class _Playback {
 
   void _moveTo(SoundOutput output) {
     _engine?.setOutput(output);
+    if (_player._routes.earGain != 0) setVolume();
     if (output is SoundOutput$Earpiece &&
         position < _player._routes.restartsUnder) {
       seekTo(Duration.zero);
@@ -998,10 +999,15 @@ final class _Playback {
     final rule = _player.policy.volume;
     final loudest = rule.loudestOf(item.kind);
     final level = volume.level > loudest ? loudest : volume.level;
-    return (rule.gainOf(level) * (claim?.level ?? 1))
-        .clamp(0, loudest)
-        .toDouble();
+    final claim = this.claim;
+    final share = (rule.gainOf(level) * (claim?.level ?? 1)).clamp(0, loudest);
+    if (claim == null) return share.toDouble();
+    return share * _player._routes.gainOf(claim.handle.output);
   }
+
+  double get _loudest =>
+      math.max(1, _player.policy.volume.loudestOf(item.kind)) *
+      math.max(1, _player._routes.gainOf(const SoundOutput.earpiece()));
 
   /// Whether the engine is to be on now.
   bool get _isToSound =>
@@ -1059,7 +1065,7 @@ final class _Playback {
         hasPicture: item.kind == SoundKind.roundMessage,
         playsInBackground: policy.inBackground.contains(item.kind),
         pitchWhenFaster: policy.pitchWhenFaster,
-        loudest: math.max(1, policy.volume.loudestOf(item.kind)),
+        loudest: _loudest,
       ),
     );
     if (!_wasHeard) _fadeIn = _fades.start;

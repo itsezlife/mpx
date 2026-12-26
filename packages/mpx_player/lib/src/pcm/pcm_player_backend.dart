@@ -449,7 +449,7 @@ final class _PcmPlayerEngine implements PlayerEngine {
   @override
   void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_isDisposed) return;
-    final to = volume.clamp(0, 1).toDouble();
+    final to = volume.clamp(0, use.loudest).toDouble();
     _player?.setVolume(to, over: over);
     _state.value = _state.value.copyWith(volume: to);
   }

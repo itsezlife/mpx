@@ -948,6 +948,22 @@ void main() {
     routes: SoundPolicies.android.routes,
   );
 
+  row(
+    'P-41 at the ear: louder there by the one value, and only there',
+    (bench) {
+      final engine = bench.start(a);
+      expect(engine.state.value.volume, 1);
+      bench.sound.last.moveTo(const SoundOutput.earpiece());
+      expect(engine.state.value.volume, closeTo(1.778, .001));
+      bench.sound.last.moveTo(const SoundOutput.system());
+      expect(engine.state.value.volume, 1);
+      bench.sound.last.moveTo(const SoundOutput.earpiece());
+      bench.player.setMuted(muted: true);
+      expect(engine.state.value.volume, 0);
+    },
+    routes: SoundPolicies.ios.routes,
+  );
+
   row('S-34 the output changes: the engine is sent there', (bench) {
     final engine = bench.start(a);
     bench.sound.last.moveTo(const SoundOutput.device('desk'));

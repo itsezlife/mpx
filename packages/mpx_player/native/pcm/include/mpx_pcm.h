@@ -168,7 +168,7 @@ MPX_PCM_EXPORT void mpx_pcm_player_seek(mpx_pcm_player* player,
 // is taken next.
 MPX_PCM_EXPORT void mpx_pcm_player_speed(mpx_pcm_player* player, float speed);
 
-// Goes evenly to `volume`, 0 to 1, over `frames` of what is taken; at least
+// Goes evenly to `volume`, 0 to 8, over `frames` of what is taken; at least
 // over a moment too short to be heard, so that nothing clicks.
 MPX_PCM_EXPORT void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
                                           int32_t frames);

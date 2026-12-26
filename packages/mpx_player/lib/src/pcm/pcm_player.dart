@@ -254,7 +254,7 @@ final class PcmPlayer implements Finalizable {
     pcmPlayerSpeed(_handle, _speed);
   }
 
-  /// Goes evenly to [volume], 0 to 1, [over] a time, natively: a fade or a duck
+  /// Goes evenly to [volume], 0 to 8, [over] a time, natively: a fade or a duck
   /// goes on while Dart is busy.
   void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_isDisposed) return;

@@ -114,6 +114,7 @@ abstract final class SoundPolicies {
         SoundKind.voiceRecording: SoundSwitch.raiseToRecord,
       },
       restartsUnder: Duration(milliseconds: 1500),
+      earGain: 5,
       raiseStarts: _raiseStarts,
     ),
     switches: {

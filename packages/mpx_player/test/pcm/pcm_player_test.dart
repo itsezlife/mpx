@@ -389,6 +389,16 @@ void main() {
       expect(heard.last, 0);
     });
 
+    test('P-41 goes over the level of the file, and is cut off nowhere '
+        'before the device', () async {
+      final player = constant()..play();
+      await pull(player, _block);
+      player.setVolume(1.8);
+      expect((await pull(player, _block)).last, closeTo(1.8, .001));
+      player.setVolume(100);
+      expect((await pull(player, _block)).last, 8);
+    });
+
     test('goes on while it stands still', () async {
       final player = constant()
         ..setVolume(.5, over: const Duration(milliseconds: 100));

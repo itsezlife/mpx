@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 import 'package:mpx_core/src/sound/sound_claim.dart';
 import 'package:mpx_core/src/sound/sound_inputs.dart';
@@ -20,6 +22,7 @@ final class SoundRoutePolicy {
     this.pausesWhenAway = true,
     this.restartsUnder = Duration.zero,
     this.raiseStarts = const {},
+    this.earGain = 0,
   });
 
   /// Where a claim without a wish of its own is heard.
@@ -59,6 +62,16 @@ final class SoundRoutePolicy {
   /// nothing sounds; empty where a raise never does. A host that asks its user
   /// one question sets them all by it.
   final Set<SoundSwitch> raiseStarts;
+
+  /// How much louder, in decibels, what is heard at the ear plays than the same
+  /// on the loudspeaker; 0 leaves it as it is. A player that cannot go over
+  /// the file's own level plays at that.
+  final double earGain;
+
+  /// What [output] multiplies the volume of a player by, for [earGain].
+  double gainOf(SoundOutput output) => output is SoundOutput$Earpiece
+      ? math.pow(10, earGain / 20).toDouble()
+      : 1;
 
   /// Whether a raise may start something while nothing sounds.
   bool startsByRaise(SoundInputs inputs, {bool headset = false}) =>
@@ -122,6 +135,7 @@ final class SoundRoutePolicy {
     bool? pausesWhenAway,
     Duration? restartsUnder,
     Set<SoundSwitch>? raiseStarts,
+    double? earGain,
   }) => SoundRoutePolicy(
     output: output ?? this.output,
     followsChosenOutput: followsChosenOutput ?? this.followsChosenOutput,
@@ -133,5 +147,6 @@ final class SoundRoutePolicy {
     pausesWhenAway: pausesWhenAway ?? this.pausesWhenAway,
     restartsUnder: restartsUnder ?? this.restartsUnder,
     raiseStarts: raiseStarts ?? this.raiseStarts,
+    earGain: earGain ?? this.earGain,
   );
 }

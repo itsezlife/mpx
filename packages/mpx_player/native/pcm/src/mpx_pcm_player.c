@@ -33,6 +33,8 @@
 // of the old speed meanwhile.
 #define MADE (ENOUGH * 4 + STEP)
 #define NO_VOLUME UINT64_MAX
+// The highest volume it takes: 18 dB over the file.
+#define LOUDEST 8.0f
 // How often the thread looks at a player that plays.
 #define LOOK_NS (10 * 1000 * 1000)
 #define MS_NS (1000 * 1000)
@@ -926,7 +928,7 @@ void mpx_pcm_player_speed(mpx_pcm_player* player, float speed) {
 
 void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
                            int32_t frames) {
-  if (volume > 1) volume = 1;
+  if (volume > LOUDEST) volume = LOUDEST;
   if (!(volume >= 0)) volume = 0;
   if (frames < FADE) frames = FADE;
   uint32_t bits;

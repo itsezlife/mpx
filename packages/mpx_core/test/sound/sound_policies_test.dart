@@ -11,6 +11,7 @@ import 'package:mpx_core/src/sound/sound_kind.dart';
 import 'package:mpx_core/src/sound/sound_output.dart';
 import 'package:mpx_core/src/sound/sound_policies.dart';
 import 'package:mpx_core/src/sound/sound_policy.dart';
+import 'package:mpx_core/src/sound/sound_route_policy.dart';
 import 'package:mpx_core/src/sound/sound_verdict.dart';
 import 'package:mpx_core/src/sound/testing/fake_sound_hands.dart';
 import 'package:test/test.dart';
@@ -170,6 +171,32 @@ void main() {
           SoundPlatform.desktop: const SoundOutput.device('desk'),
           SoundPlatform.web: const SoundOutput.system(),
         },
+      );
+    });
+
+    test('P-41 how much louder at the ear', () {
+      expect(
+        {
+          for (final platform in SoundPlatform.values)
+            platform: (
+              SoundPolicies.of(platform).routes.earGain,
+              SoundPolicies.of(
+                platform,
+              ).routes.gainOf(const SoundOutput.system()),
+            ),
+        },
+        {
+          SoundPlatform.android: (0.0, 1.0),
+          SoundPlatform.ios: (5.0, 1.0),
+          SoundPlatform.desktop: (0.0, 1.0),
+          SoundPlatform.web: (0.0, 1.0),
+        },
+      );
+      const twice = SoundRoutePolicy(earGain: 6);
+      expect(twice.gainOf(const SoundOutput.earpiece()), closeTo(2, .01));
+      expect(
+        const SoundRoutePolicy().gainOf(const SoundOutput.earpiece()),
+        1,
       );
     });
 
