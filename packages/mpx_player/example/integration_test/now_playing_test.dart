@@ -12,8 +12,7 @@ import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 import 'package:mpx_player_example/local_media.dart';
 
-/// Run with BACKGROUND, the app has to be sent out of sight by hand; see the
-/// README.
+/// Whether to run what needs the app sent out of sight by hand; see the README.
 const bool _background = bool.fromEnvironment('BACKGROUND');
 
 /// The media controls of iOS and macOS, read and pressed from the system's side;
@@ -63,6 +62,13 @@ void main() {
       expect(offered['skip'], [15]);
       expect(offered['repeat'], 0);
       expect(offered['shuffle'], 0);
+    });
+
+    test('leaves no command disabled for who comes after it', () async {
+      surface.show(_shown(controls: {NowPlayingControl.playPause}));
+      expect((await _System.offered())['disabled'], contains('next'));
+      surface.dispose();
+      expect((await _System.offered())['disabled'], isEmpty);
     });
 
     group('a cover', () {

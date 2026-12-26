@@ -94,6 +94,7 @@ final class MpxNowPlaying {
   func close() {
     setCover(nil)
     show(nil)
+    for button in buttons { button.leave() }
     keepAwake([])
   }
 
@@ -236,5 +237,12 @@ final class MpxNowPlayingButton {
       command.removeTarget(target)
       self.target = nil
     }
+  }
+
+  /// Leaves the command, not offered, as the app found it: the center is shared
+  /// with whatever else the app has.
+  func leave() {
+    offer(false)
+    command.isEnabled = true
   }
 }

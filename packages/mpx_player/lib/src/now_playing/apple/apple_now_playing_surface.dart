@@ -12,6 +12,18 @@ import 'package:mpx_player/src/shared/playback_queue.dart';
 /// the media keys and a headset's buttons, through the system's info and
 /// command centers.
 ///
+/// Its system offers every control but the volume and opening the app, which the
+/// system does by itself where it can. Which of them are there is the
+/// `NowPlayingPolicy`'s.
+///
+/// A picture is scaled down to 640 pixels; one of a `NowPlayingCover.uri` is
+/// fetched by the platform's own HTTP client, without the app's cookies and
+/// headers.
+///
+/// What plays goes on behind other apps and with the screen locked by the app's
+/// sound, which the arbiter keeps, and by the `audio` background mode the host
+/// declares. Awake it keeps a Mac, and the screen of both.
+///
 /// The app has one entry there, so the surface attached last works, and any
 /// before it shows and hears nothing more.
 final class AppleNowPlayingSurface implements NowPlayingSurface {

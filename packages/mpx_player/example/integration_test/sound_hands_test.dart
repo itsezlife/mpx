@@ -327,6 +327,38 @@ void main() {
     });
   });
 
+  test(
+    "after the sound service was lost the system's player is another, and "
+    'goes on',
+    () async {
+      final media = await LocalMedia.start();
+      final pool = PlayerPool(backend: media.backend);
+      addTearDown(() async {
+        pool.dispose();
+        await media.close();
+      });
+      final lease = pool.lease(LocalMedia.clip)
+        ..setVolume(0.001)
+        ..play();
+      await until(() => lease.position > const Duration(seconds: 1));
+      final texture = lease.state.value.textureId;
+      expect(texture, isNotNull);
+      await post(SoundSystemEvent.servicesReset);
+      await until(
+        () => switch (lease.state.value) {
+          PlayerState(:final textureId?, playing: true) => textureId != texture,
+          _ => false,
+        },
+      );
+      final at = lease.position;
+      expect(at, greaterThan(const Duration(seconds: 1)));
+      await until(
+        () => lease.position > at + const Duration(milliseconds: 500),
+      );
+    },
+    skip: !isIOS,
+  );
+
   group('a player armed ahead', skip: !isApple && !isAndroid, () {
     final event = isAndroid
         ? SoundSystemEvent.lostBriefly

@@ -88,6 +88,7 @@ final class NowPlayingProbe {
   private func offered() -> [String: Any] {
     [
       "commands": commands.filter { isOffered($0.value) }.map(\.key),
+      "disabled": commands.filter { !$0.value.isEnabled }.map(\.key),
       "skip": center.skipForwardCommand.preferredIntervals,
       "speeds": center.changePlaybackRateCommand.supportedPlaybackRates,
       "repeat": center.changeRepeatModeCommand.currentRepeatType.rawValue,

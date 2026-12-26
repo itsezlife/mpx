@@ -29,6 +29,10 @@ final class MpxNowPlayingChannel {
   }
 
   private func heard(_ name: String, _ value: Any?) {
+    // The system promises no thread.
+    guard Thread.isMainThread else {
+      return DispatchQueue.main.async { [weak self] in self?.heard(name, value) }
+    }
     guard let surface else { return }
     var command: [String: Any] = ["surface": surface, "name": name]
     command["value"] = value

@@ -242,7 +242,35 @@ Windows, Linux and the web. The tables are `test/now_playing/`.
 | Texts and cover | The host's, looked up by item and followed while the item is shown; a cover is a file, bytes or an address |
 | Locked app | Hidden on the desktop, by the policy; the host says when |
 | Background | The state names what is to stay awake, the app or the screen, by the kinds that are on in either slot, also while nothing is shown. The Android preset asks for the app, which its service answers; iOS and the web ask for nothing, their session and tab do it |
+| iOS and macOS | `AppleNowPlayingSurface`, over a method channel of its own; see below |
 | Not here | A video that takes the controls over (a viewer, picture in picture): videos are the pool's |
+
+#### On iOS and macOS
+
+| Point | Built |
+| --- | --- |
+| The entry | The system's now-playing info: texts, length, position, the real rate and the speed beside it. macOS is told the state as well, since it has no session to tell it by; loading is told as paused |
+| Commands | The system's command center: play, pause, toggle, stop, previous, next, position, skip, repeat, shuffle and speed. What a state does not offer has no handler and is disabled; at the end every command is left enabled and without a handler |
+| The system's answer | A command is answered as taken at once, since the system wants it there and then: the publisher decides after |
+| A speed | The system has it in single precision; it comes back as the offered one it means |
+| The cover | Goes over the channel only when it is another one. It is read and scaled to 640 pixels off the main thread; one that comes late neither moves the position back nor shows with another item |
+| Awake | macOS: an activity for the app and one for the screen. iOS: the screen's idle timer; nothing can be asked for the app, which its sound keeps going |
+| The session | Not touched, and a test reads the sources for it |
+| Several | The surface attached last has the entry, also after a hot restart |
+
+Checked on macOS and an iOS simulator by reading both centers and handing the
+command center its events. The simulator suspends no app, so a song that went on
+for a minute behind another app says nothing of the background mode. Not checked
+on an iPhone: the lock screen and Control Center as drawn, a headset's buttons,
+CarPlay, playback under a locked screen; nor the media keys of a Mac.
+
+### After the sound service was lost
+
+iOS may lose its sound service, and every player made before is dead. The
+arbiter tells it once the session is set again. The players of the PCM path open
+new outputs; those of the system are made anew at their position, with their
+wishes. `NativePlayerBackend` hears it from the arbiter the host gives it, or from
+its own.
 
 ### Background
 

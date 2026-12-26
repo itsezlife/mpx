@@ -75,6 +75,24 @@ flutter test --plain-name "by ear" --dart-define=SONG=<path of the song> \
   integration_test/sound_engines_test.dart -d <simulator>
 ```
 
+## The system's media controls
+
+`integration_test/now_playing_test.dart` holds `AppleNowPlayingSurface` to its
+contract. A probe in this example alone reads what the system's info and command
+centers hold and gives the command center a command as the system does, by a call
+that is not public; no other app is told. Then a real song is moved the same way.
+Nothing is heard. The lock screen, Control Center, media keys and a headset's
+buttons are left to try by hand.
+
+```shell
+flutter test integration_test/now_playing_test.dart -d <simulator or macos>
+# A song for a minute behind another app. When the log says so, open another one
+# (xcrun simctl launch booted com.apple.Preferences). A simulator suspends no app,
+# so there it says nothing of whether iOS lets the app live.
+flutter test --dart-define=BACKGROUND=true --plain-name "out of sight" \
+  integration_test/now_playing_test.dart -d <iOS device>
+```
+
 ## Measuring the sound arbiter
 
 `integration_test/sound_measurement_test.dart` measures, over a native probe

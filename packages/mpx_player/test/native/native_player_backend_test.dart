@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/native.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
@@ -39,6 +40,7 @@ void main() {
     Stopwatch? clock,
     void Function()? Function(void Function() check)? watchdog,
     PreparedBuffer preparedBuffer = PreparedBuffer.standard,
+    SoundArbiter? arbiter,
   }) {
     host = simulated;
     final made = NativePlayerBackend.over(
@@ -63,6 +65,7 @@ void main() {
       backgroundAudio: backgroundAudio,
       preparedBuffer: preparedBuffer,
       receive: false,
+      arbiter: arbiter,
       clock: clock,
       startWatchdog: watchdog == null
           ? null
@@ -812,6 +815,64 @@ void main() {
       expect(engine.position, const Duration(milliseconds: 900));
       clock.advance(const Duration(seconds: 1));
       expect(engine.position, const Duration(milliseconds: 900));
+    });
+  });
+
+  group('under the arbiter of the host', () {
+    late FakeSoundArbiter arbiter;
+    setUp(() {
+      arbiter = FakeSoundArbiter();
+      backend = backendOver(
+        SimulatedHost(),
+        arbiter: arbiter,
+        clock: Stopwatch(),
+      );
+    });
+    tearDown(() => backend.dispose());
+
+    Future<void> settled() async {
+      for (var i = 0; i < 20; i++) {
+        await settle();
+      }
+    }
+
+    test('it is the one of a pool without its own', () {
+      expect(backend.arbiter, same(arbiter));
+    });
+
+    test('after the sound service was lost an engine goes on in a new '
+        'player', () async {
+      final engine = backend.create(clip)
+        ..setSpeed(1.5)
+        ..prepare();
+      final idle = backend.create(broken);
+      await settled();
+      engine
+        ..play()
+        ..seekTo(const Duration(seconds: 7));
+      await settled();
+      final before = host.live.single;
+
+      arbiter.reset();
+      await settled();
+      final after = host.live.single;
+      expect(after, isNot(same(before)));
+      expect(after.settings.startAtUs, 7000000);
+      expect(after.settings.playing, isTrue);
+      expect(after.settings.speed, 1.5);
+      expect(engine.state.value.phase, PlayerPhase.ready);
+      expect(engine.state.value.playing, isTrue);
+      expect(engine.position, const Duration(seconds: 7));
+      expect(idle.state.value.phase, PlayerPhase.idle);
+    });
+
+    test('once disposed it hears of no reset', () async {
+      backend.create(clip).prepare();
+      await settled();
+      backend.dispose();
+      arbiter.reset();
+      await settled();
+      expect(host.live, isEmpty);
     });
   });
 
