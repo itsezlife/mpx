@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_cues/mpx_cues.dart';
 import 'package:mpx_cues/testing.dart';
@@ -10,7 +8,7 @@ const _tick = SampleSource.asset('tick.wav');
 
 void main() {
   test('what a play is for reaches the output', () async {
-    final output = _Output();
+    final output = FakeSampleOutput();
     final hands = DecodedSampleHands(
       output,
       assets: TestAssets({'tick.wav': TestSamples.wav()}),
@@ -20,13 +18,16 @@ void main() {
     for (final use in SampleUse.values) {
       hands.play(_tick, volume: 0, use: use);
     }
-    expect(output.uses, [SampleUse.feedback, ...SampleUse.values]);
+    expect(output.voices.map((voice) => voice.use), [
+      SampleUse.feedback,
+      ...SampleUse.values,
+    ]);
     await hands.dispose();
   });
 
   test('any output may stand under a ringer, which goes with it', () async {
     final ringer = FakeDeviceRinger();
-    final hands = DecodedSampleHands(_Output(), ringer: ringer);
+    final hands = DecodedSampleHands(FakeSampleOutput(), ringer: ringer);
     expect(hands.ringer, RingerMode.normal);
     expect(hands.isQuiet, isFalse);
     ringer
@@ -40,32 +41,9 @@ void main() {
   });
 
   test('without one it rings and nothing is quiet', () async {
-    final hands = DecodedSampleHands(_Output());
+    final hands = DecodedSampleHands(FakeSampleOutput());
     expect(hands.ringer, RingerMode.normal);
     expect(hands.isQuiet, isFalse);
     await hands.dispose();
   });
-}
-
-final class _Output implements SampleOutput<Uint8List> {
-  final List<SampleUse> uses = [];
-
-  @override
-  Future<Uint8List?> decode(Uint8List file) async => file;
-
-  @override
-  SampleVoice play(
-    Uint8List sample, {
-    required double volume,
-    SampleUse use = SampleUse.feedback,
-  }) {
-    uses.add(use);
-    return const SampleVoice.silent();
-  }
-
-  @override
-  void release(Uint8List sample) {}
-
-  @override
-  Future<void> dispose() async {}
 }

@@ -5,6 +5,11 @@ import 'package:flutter/services.dart';
 
 /// Sound files made by the tests.
 abstract final class TestSamples {
+  /// No sound file.
+  static final Uint8List text = Uint8List.fromList(
+    'not a sound at all'.codeUnits,
+  );
+
   /// A WAV file: a tone of [frames] 16-bit samples in one channel, 48 000 a
   /// second. A twentieth of a second unless told otherwise.
   static Uint8List wav({int frames = 2400}) {
