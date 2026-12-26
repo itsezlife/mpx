@@ -549,7 +549,11 @@ had been loaded, the same as in 0018. Android's hand passes its JVM tests, and
 on a Samsung SM-S938B (Android 16) its contract and the recorder's over silence;
 over the real microphone it gave sound and one voice, a few seconds in all, heard
 by nobody. It opened in 57 ms and closed in 63 (medians of 10, a debug build). The
-headset's microphone has not run. Not checked
+headset's microphone has not run. What is known before a round's camera is open ran
+on that phone with no access, with the camera's or the microphone's alone and with
+both: whether a question is due in under 4 ms, both cameras in 14 to 17 ms at the
+first look. A session's steps followed it (`record_start_test`), a stand-in giving
+the person's answer: the system's own question was not put. Not checked
 on a real iPhone: routes, Bluetooth, a call, levels. The
 worklet path ran in Chrome: on a Linux runner with the browser's made-up device,
 on a Mac with a stream made in the page. Safari, Firefox and a real

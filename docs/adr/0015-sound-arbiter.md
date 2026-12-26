@@ -573,6 +573,15 @@ stall, as on Apple. A real pulled headset and the ear are open.
 
 Focus from the background was not measured: somebody has to leave the app.
 
+**Run again on the same phone the same evening**, after the packages above the
+arbiter were built, two runs as before. Medians: a verdict pauses after 1.2 to 1.5 ms
+idle, 3.3 to 5.1 with 12 ms of work in every 16, 24 to 26 with 48 in every 50, 264
+to 265 under one block of 300; the last sound leaves 97 to 101 ms after a native
+pause; a sample after 35 to 36 ms (59 to 64 at p95). Armed, under that block: 4.0 and
+4.4 ms, 8.0 at worst; a video plays on for 54 and 57 ms armed, 917 and 998
+unarmed. What a stall costs is as before. The idle pause and the sample are
+quicker; why was not looked into, so neither number is a promise.
+
 ## Why
 
 - One table gives one logic for six platforms, a fake without a device, and

@@ -507,7 +507,9 @@ system says it leaves the device:
 | Seek while playing: first sound from there | 113 (128) | 113 (122) | 111 (120) |
 
 Each file played to its end, in its own length, with no surface, and at 2× twice
-as fast.
+as fast. Run twice more on that phone later the same day: open and play 134 to 162 ms
+(median), play after a pause 90 to 98, a seek 108 to 115 as before. The first two are
+quicker with no change to this path in the package; the cause is not known.
 
 | Exit condition | Verdict |
 | --- | --- |

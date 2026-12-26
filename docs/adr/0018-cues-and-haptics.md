@@ -305,7 +305,8 @@ example. `example/integration_test/android_cues_test.dart` then ran on a Samsung
 SM-S938B (Android 16) at volume 0: the contracts on the real system, each haptic
 tier, a sample beside a recording and a call, and the usage and stream of each
 use as the system lists them (sonification on the system volume, notification on
-its own, alarm on its own). The calls for haptics were accepted; **nobody judged
+its own, alarm on its own). The ringer and Do Not Disturb are read as the system
+has them (it rang and was not quiet). The calls for haptics were accepted; **nobody judged
 how they feel, and nothing was heard**. Not checked: the ringer modes, Do Not
 Disturb, and what `--dart-define=ALOUD=true` adds: the latency, two plays 60 ms
 apart and a long sample, heard by the phone's own microphone.
@@ -340,8 +341,8 @@ and the web.
   browser's shortest buzz is no touch. `WebHapticPlayer.open(lengthsOf:)` gives
   them lengths.
 - **Checked** by the contract on every hand, on the JVM over a made-up motor, and
-  in Chrome over a made-up vibration. **Nobody has felt one, and the Android side
-  has not run on a device since.** `HAPTICS_BY_HAND` in the example plays them all
+  in Chrome over a made-up vibration. On the Android phone above the contract
+  ran on every tier and its calls were accepted. **Nobody has felt one.** `HAPTICS_BY_HAND` in the example plays them all
   for a hand.
 
 ## Why
