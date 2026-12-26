@@ -55,6 +55,7 @@ export 'src/recording/testing/record_take_store_contract.dart';
 export 'src/recording/testing/record_text_sink_contract.dart';
 export 'src/segmentation/testing/fake_subject_segmenter.dart';
 export 'src/segmentation/testing/subject_segmenter_contract.dart';
+export 'src/sound/testing/fake_ear_sensors.dart';
 export 'src/sound/testing/fake_sound_arbiter.dart';
 export 'src/sound/testing/fake_sound_device_layer.dart';
 export 'src/sound/testing/fake_sound_hands.dart';

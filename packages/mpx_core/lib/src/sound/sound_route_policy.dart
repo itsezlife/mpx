@@ -19,6 +19,7 @@ final class SoundRoutePolicy {
     this.headsetBlocksNear = true,
     this.pausesWhenAway = true,
     this.restartsUnder = Duration.zero,
+    this.raiseStarts = const {},
   });
 
   /// Where a claim without a wish of its own is heard.
@@ -53,6 +54,17 @@ final class SoundRoutePolicy {
   /// A player that has played less than this when the phone comes to the ear
   /// starts over. Read by the player, not by the arbiter.
   final Duration restartsUnder;
+
+  /// The switches that all have to be on for a raise to start something while
+  /// nothing sounds; empty where a raise never does. A host that asks its user
+  /// one question sets them all by it.
+  final Set<SoundSwitch> raiseStarts;
+
+  /// Whether a raise may start something while nothing sounds.
+  bool startsByRaise(SoundInputs inputs, {bool headset = false}) =>
+      raiseStarts.isNotEmpty &&
+      raiseStarts.every(inputs.isOn) &&
+      !(headset && headsetBlocksNear);
 
   /// Whether the phone at the ear matters to [claim]. A recording follows it
   /// only when it was started there and so wishes for the earpiece: one held
@@ -109,6 +121,7 @@ final class SoundRoutePolicy {
     bool? headsetBlocksNear,
     bool? pausesWhenAway,
     Duration? restartsUnder,
+    Set<SoundSwitch>? raiseStarts,
   }) => SoundRoutePolicy(
     output: output ?? this.output,
     followsChosenOutput: followsChosenOutput ?? this.followsChosenOutput,
@@ -119,5 +132,6 @@ final class SoundRoutePolicy {
     headsetBlocksNear: headsetBlocksNear ?? this.headsetBlocksNear,
     pausesWhenAway: pausesWhenAway ?? this.pausesWhenAway,
     restartsUnder: restartsUnder ?? this.restartsUnder,
+    raiseStarts: raiseStarts ?? this.raiseStarts,
   );
 }

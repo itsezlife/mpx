@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:mpx_core/src/sound/ear/raise_detector.dart';
 import 'package:mpx_core/src/sound/sound_arbiter.dart';
 import 'package:mpx_core/src/sound/sound_arbitration_policy.dart';
 import 'package:mpx_core/src/sound/sound_cell.dart';
@@ -25,29 +26,39 @@ final class PolicySoundArbiter implements SoundArbiter {
   /// rule needs them; call [inputsChanged] when one that a standing claim
   /// depends on changed (a chosen device). [startTimer] makes the release
   /// timer.
+  ///
+  /// [ear] tells when the phone is at the ear, and is owned by the arbiter
+  /// too; the hands then read no sensor. Without it the hands' own is taken at
+  /// its word: near is at the ear, a raise at rest starts nothing and the
+  /// screen is left alone.
   PolicySoundArbiter({
     required SoundPolicy policy,
     required SoundHands hands,
+    RaiseDetector? ear,
     SoundInputs Function() readInputs = _noInputs,
     Timer Function(Duration delay, void Function() callback) startTimer =
         Timer.new,
   }) : _policy = policy,
        _hands = hands,
+       _ear = ear,
        _readInputs = readInputs,
        _startTimer = startTimer {
     _signals = _hands.signals.listen(_onSignal);
+    _ear?.addEarListener(_earMoved);
     // A short sound may come before the first holder and must already find
     // the platform at rest.
     if (_hasResting) {
       _needsRest = true;
       _releaseIn(Duration.zero);
     }
+    _ear?.use(_raiseUse());
   }
 
   static SoundInputs _noInputs() => const SoundInputs();
 
   final SoundPolicy _policy;
   final SoundHands _hands;
+  final RaiseDetector? _ear;
   final SoundInputs Function() _readInputs;
   final Timer Function(Duration, void Function()) _startTimer;
   late final StreamSubscription<SoundSignal> _signals;
@@ -155,7 +166,10 @@ final class PolicySoundArbiter implements SoundArbiter {
     _passing.clear();
     _holders = const [];
     _toldMicrophone = false;
+    // First, as it may keep the screen dark.
+    final ear = _ear?.dispose();
     await _signals.cancel();
+    await ear;
     await _hands.dispose();
   }
 
@@ -478,6 +492,41 @@ final class PolicySoundArbiter implements SoundArbiter {
     }
   }
 
+  void _earMoved() => _onSignal(SoundSignal.near(near: _ear!.isAtEar));
+
+  /// What the phone at the ear is for now.
+  RaiseUse _raiseUse() {
+    final use = _wantedUse();
+    // What took the sound may be a phone call: nothing comes to the ear then,
+    // and what was there already is there afterwards.
+    final isTaken = _lasting.any((event) => event.takesSound);
+    if (!isTaken) return use;
+    return use != RaiseUse.start && _near ? use : RaiseUse.none;
+  }
+
+  RaiseUse _wantedUse() {
+    final inputs = _inputs;
+    final live = [
+      for (final entry in _entries)
+        if (entry.stage != _Stage.queued && entry.verdict is! SoundVerdict$Stop)
+          entry,
+    ];
+    if (live.isEmpty) {
+      return _policy.routes.startsByRaise(inputs, headset: _headset)
+          ? RaiseUse.start
+          : RaiseUse.none;
+    }
+    bool follows(_Entry entry) =>
+        _policy.routes.followsNear(entry.claim, inputs, headset: _headset);
+    // What sounds, else what is paused and would sound there.
+    final sounding = live.where((entry) => !entry.isPaused && !entry.isSilent);
+    final now = sounding.isEmpty
+        ? live.where(follows).lastOrNull
+        : sounding.last;
+    if (now == null || !follows(now)) return RaiseUse.none;
+    return now.claim.kind.isRecording ? RaiseUse.record : RaiseUse.listen;
+  }
+
   void _leftEar() {
     final inputs = _inputs;
     for (final entry in [..._entries]) {
@@ -524,9 +573,12 @@ final class PolicySoundArbiter implements SoundArbiter {
       outlivesForeground: sounding.any(
         (entry) => entry.claim.outlivesForeground,
       ),
-      watchesNear: sounding.any(
-        (entry) => routes.followsNear(entry.claim, inputs, headset: _headset),
-      ),
+      watchesNear:
+          _ear == null &&
+          sounding.any(
+            (entry) =>
+                routes.followsNear(entry.claim, inputs, headset: _headset),
+          ),
       pausesOtherTabs: arbitration.pausesOtherTabs,
     );
   }
@@ -577,7 +629,9 @@ final class PolicySoundArbiter implements SoundArbiter {
     _movePlatform();
     _setLevels();
     _tell(filing);
-    if (!_disposed && !_telling) _arm();
+    if (_disposed || _telling) return;
+    _arm();
+    _ear?.use(_raiseUse());
   }
 
   void _movePlatform() {

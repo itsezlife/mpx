@@ -72,6 +72,7 @@ abstract final class SoundPolicies {
         SoundKind.voiceRecording: SoundSwitch.raiseToRecord,
       },
       restartsUnder: Duration(seconds: 1),
+      raiseStarts: _raiseStarts,
     ),
     switches: {
       SoundSwitch.pauseWhileRecording: true,
@@ -113,6 +114,7 @@ abstract final class SoundPolicies {
         SoundKind.voiceRecording: SoundSwitch.raiseToRecord,
       },
       restartsUnder: Duration(milliseconds: 1500),
+      raiseStarts: _raiseStarts,
     ),
     switches: {
       SoundSwitch.pauseWhileRecording: true,
@@ -149,6 +151,11 @@ abstract final class SoundPolicies {
     ),
     routes: SoundRoutePolicy(followsChosenInput: true),
   );
+
+  static const Set<SoundSwitch> _raiseStarts = {
+    SoundSwitch.raiseToListen,
+    SoundSwitch.raiseToRecord,
+  };
 
   static const Duration _fade = Duration(milliseconds: 500);
 
