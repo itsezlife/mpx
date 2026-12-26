@@ -77,6 +77,7 @@ AssetCacheProvider(
   `VideoEffectChain` and `SubjectSegmenter`.
 - `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
   everything in an app that sounds or records.
+- `RecordSession`: the contract a record control draws, without a recorder.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 

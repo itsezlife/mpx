@@ -6,11 +6,13 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'core/record_control_test.dart' as record_control_test;
 import 'segmenter/platform_subject_segmenter_test.dart'
     as platform_subject_segmenter_test;
 import 'web_compile_test.dart' as web_compile_test;
 
 void main() {
+  group('record_control_test', record_control_test.main);
   group(
     'platform_subject_segmenter_test',
     platform_subject_segmenter_test.main,

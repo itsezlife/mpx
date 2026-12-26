@@ -105,6 +105,8 @@ import 'preparation/preparation_fixture_test.dart' as preparation_fixture_test;
 import 'preparation/video_output_test.dart' as video_output_test;
 import 'preset/asset_picture_preset_test.dart' as asset_picture_preset_test;
 import 'preset/asset_presets_test.dart' as asset_presets_test;
+import 'recording/record_contracts_test.dart' as record_contracts_test;
+import 'recording/record_values_test.dart' as record_values_test;
 import 'segmentation/fake_subject_segmenter_test.dart'
     as fake_subject_segmenter_test;
 import 'sound/sound_arbiter_test.dart' as sound_arbiter_test;
@@ -273,4 +275,6 @@ void main() {
   group('sound_holders_listenable_test', sound_holders_listenable_test.main);
   group('sound_arbitration_table_test', sound_arbitration_table_test.main);
   group('sound_policies_test', sound_policies_test.main);
+  group('record_contracts_test', record_contracts_test.main);
+  group('record_values_test', record_values_test.main);
 }

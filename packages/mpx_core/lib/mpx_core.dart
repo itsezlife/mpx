@@ -35,6 +35,9 @@
 /// follows a `SoundPolicy` (who interrupts whom, how long the sound is held,
 /// where it is heard) and works through `SoundHands`, the platform side.
 ///
+/// A record control draws a `RecordSession`: it calls the intents and paints
+/// the `RecordPhase`. The recorder behind it is another package's.
+///
 /// Every package of mpx reports what it does as structured events
 /// (`MpxEvent`, an operation from the reporting package's own
 /// `DiagnosticOp` enum) through one process-wide policy,
@@ -127,6 +130,13 @@ export 'src/preparation/prepared_media.dart';
 export 'src/preparation/source_video.dart';
 export 'src/preparation/video_excerpts.dart';
 export 'src/preparation/video_output.dart';
+export 'src/recording/growing_output.dart';
+export 'src/recording/record_phase.dart';
+export 'src/recording/record_picture.dart';
+export 'src/recording/record_seams.dart';
+export 'src/recording/record_session.dart';
+export 'src/recording/record_skin_policy.dart';
+export 'src/recording/recorded_take.dart';
 export 'src/segmentation/segmented_still.dart';
 export 'src/segmentation/subject_segmenter.dart';
 export 'src/sound/policy_sound_arbiter.dart';

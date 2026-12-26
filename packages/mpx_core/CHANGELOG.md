@@ -12,6 +12,11 @@
 - `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
   `videoOnly` for an app that plays only video. Change one cell with
   `SoundArbitrationPolicy.withCell`, or write your own policy.
+- `RecordSession`: what a record control draws and calls, for voice and round
+  video, with no recorder behind it yet. A sealed `RecordPhase`, cue events,
+  the `RecordedTake`, and the host's `RecordTakeStore`, `RecordSender` and
+  `RecordRules`. A fake and a contract suite for each seam in
+  `testing.dart`.
 - A surface that does not loop (`AssetProfile.loop` false) and takes over an
   entry another surface looped goes on from the frame on show, plays that pass
   to its end and holds its rest frame. `AssetPlaybackContract` checks it.

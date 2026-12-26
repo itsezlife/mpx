@@ -74,6 +74,44 @@ input class; both mobile clients upload a round video while it records.
   texture handle a skin paints. The preview widgets of `mpx_capture` stay
   for a host with its own UI over the recorder.
 
+### Built as: the contract
+
+In `mpx_core`, `src/recording`. It uses foundation's `ValueListenable`, as
+the rest of the package does; it has no channel and no permission.
+
+| Part | Is |
+| --- | --- |
+| `RecordSession` | The ten intents, and `restore` / `leave` for an owner that comes and goes; `phase`, `cues`, `skin` |
+| `RecordPhase` | Eight sealed phases. Held, locked and paused carry a `LiveRecording` (owner, kind, elapsed, level, waveform, view once, picture); preview carries the `RecordedTake` |
+| `RecordRefusal` | The arbiter's `SoundRefusal`, or a permission, the host's no, a failure |
+| `RecordTakeStore`, `RecordSender`, `GrowingOutput` | The host's seams |
+| `RecordRules` | "May start", "may send" (yes, no, or stop and wait for a decision), "offers view once" |
+| `RecordCue` | What happened, with no sound's name |
+
+- **Refused is passed through.** The session goes on to idle in the same
+  turn, so a failed start ends in idle (B-93) and no build draws a refusal.
+  A control hears it as a listener or as a cue.
+- **Paused and preview differ**: a paused recording is still open; a preview
+  is a take that can be heard and cut. Both can be recorded on, locked.
+- **A sender gets a cut file.** The trim is a range only while the take is in
+  its preview or in the store.
+- **A take the host does not take** goes back to its preview.
+
+**The camera picture is a value**, `RecordPicture`: a texture id, the size of
+the frames as the texture holds them, quarter turns, mirrored, still (the
+camera changes or comes back from a pause), and the interface's shape the
+turns are for. A camera session's value maps to it field by field; the round
+recorder fills the first two. A skin paints it with `Texture` alone. The
+recorded picture of a round's preview has the same type.
+
+**Which answers a skin reads, and which the host passes:**
+
+| Answer | From | Why |
+| --- | --- | --- |
+| A player bar shows the preview (V-16) | `RecordSession.skin` | A platform's rule; a control and a bar must agree |
+| Which hints there are and how often (V-55) | `RecordSession.skin` | A platform's rule. The host counts how often each was shown, and words them |
+| View once is offered (V-17) | The host, through `RecordRules`; a skin reads it from the phase | It depends on whom the owner key stands for |
+
 ### One session, the host keeps the take
 
 | Area | Decision |
@@ -212,10 +250,6 @@ binary size is an estimate.
 - Where the recorded preview's small player lives: `mpx_capture` has no
   edge to `mpx_player` (ADR 0001) and no ticket names its engine. Settled
   by the preview issue, with how the phase carries its play state.
-- The shape of the camera picture's handle in the core: the camera session
-  reports a texture id, a size and quarter turns today. And which policy
-  answers a skin reads through the contract (V-16, V-17, V-55). Settled by
-  the contract issue.
 - The names of the three dictation phases and intents, and the session's
   own stream entry to a recogniser (mpx imports no host package). Settled
   by the dictation issue.
