@@ -10,6 +10,8 @@ it; Apple falls back to the MP4).
 flutter run -d macos
 # The PlayerEngine contract on the real backend:
 flutter test integration_test -d macos
+# The same without a sound to be heard:
+flutter test --dart-define=MUTED=true integration_test/player_engine_test.dart -d <device>
 ```
 
 ## The sound arbiter's hands
@@ -64,7 +66,7 @@ that is in this example alone, how long after a system event a player is silent
 when the arbiter in Dart decides and when the platform's side pauses by itself;
 the platform's own calls; the latency of a short sample. The output runs muted:
 nothing is heard. Each number is taken in two runs, printed as tables after
-`SOUND`.
+`SOUND`; the screen says which step of the run it is.
 
 ```shell
 # Installs the example and removes it, with its data, when it is done.

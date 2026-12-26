@@ -230,7 +230,7 @@ microphone and the encoder; none is built in.
 | --- | --- | --- |
 | Windows, Linux | `SoundDeviceCaptureHand(desktopSoundHands.layer)` | not heard: run on silent devices only |
 | Web | `WebCaptureHand.create()`, null elsewhere | run in Chrome with a made-up device; Safari and Firefox not tried |
-| Android, iOS, macOS | `PlatformCaptureHand.create()`, null elsewhere | not heard: run over silence on macOS and an iOS simulator, not run on a phone |
+| Android, iOS, macOS | `PlatformCaptureHand.create()`, null elsewhere | not heard: run over silence on macOS, an iOS simulator and an Android phone; on the phone's real microphone for a few seconds |
 
 A host takes the first there is:
 

@@ -177,6 +177,12 @@ void main() {
       expect(report.figures.single.median, const Duration(milliseconds: 2));
     });
 
+    test('a whole run tells each of its steps before it begins', () async {
+      final steps = <(int, int)>[];
+      await measurement().run(onStep: (step, of) => steps.add((step, of)));
+      expect(steps, [for (var step = 1; step <= 19; step++) (step, 19)]);
+    });
+
     test('is not there where nothing answers', () async {
       native.close();
       expect(await probe.isThere, isFalse);
