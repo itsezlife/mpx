@@ -49,7 +49,7 @@ final class RecordSessionHarness {
   /// Lets this much be recorded while the session records.
   final FutureOr<void> Function(Duration time) record;
 
-  /// Makes the recorder fail the next start.
+  /// Makes the recorder fail the next start or resume.
   final void Function() refuseNext;
 
   /// The shortest recording the session keeps; null when it keeps any.
@@ -230,6 +230,76 @@ abstract final class RecordSessionContract {
         expect(recording.elapsed, some * 2);
         expect(cues, [RecordCue.started, RecordCue.paused, RecordCue.resumed]);
       });
+
+      for (final from in ['paused', 'preview']) {
+        test('going on from $from may be refused, and loses nothing', () async {
+          await startLocked();
+          from == 'paused' ? session.pause() : session.stopToPreview();
+          await harness.settle();
+          final before = session.phase.value;
+          phases.clear();
+          harness.refuseNext();
+          session.resume();
+          await harness.settle();
+
+          expect(phases.whereType<RecordPhase$Refused>(), hasLength(1));
+          expect(phases.last, before);
+          expect(cues.last, RecordCue.refused);
+          session.send();
+          await harness.settle();
+          expect(host.sender.sent.single.$2.duration, some);
+        });
+
+        for (final end in ['pause', 'send']) {
+          test('a $end right after going on from $from holds', () async {
+            await startLocked();
+            from == 'paused' ? session.pause() : session.stopToPreview();
+            await harness.settle();
+            session.resume();
+            phaseAs<RecordPhase$RecordingLocked>();
+            end == 'pause' ? session.pause() : session.send();
+            await harness.settle();
+            if (end == 'pause') {
+              expect(session.phase.value.ownerKey, owner);
+              expect(
+                session.phase.value,
+                anyOf(isA<RecordPhase$Paused>(), isA<RecordPhase$Preview>()),
+              );
+              session.send();
+              await harness.settle();
+            }
+            expect(host.sender.sent.single.$2.duration, some);
+          });
+        }
+      }
+
+      for (final then in ['sent', 'thrown away', 'recorded on']) {
+        test('one just stopped can be $then at once', () async {
+          await startLocked();
+          session.stopToPreview();
+          switch (then) {
+            case 'sent':
+              session.send();
+              await harness.settle();
+              expect(host.sender.sent.single.$2.duration, some);
+            case 'thrown away':
+              session.cancel();
+              await harness.settle();
+              phaseAs<RecordPhase$Idle>();
+              expect(host.sender.sent, isEmpty);
+              expect(host.store.takes, isEmpty);
+            default:
+              session.resume();
+              await harness.settle();
+              await harness.record(some);
+              await harness.settle();
+              expect(
+                phaseAs<RecordPhase$RecordingLocked>().recording.elapsed,
+                some * 2,
+              );
+          }
+        });
+      }
 
       test('ends into a preview that can be cut and recorded on', () async {
         final take = await toPreview();
@@ -424,12 +494,15 @@ abstract final class RecordSessionContract {
         expect(host.store.kinds[owner], next);
         expect(cues, [RecordCue.kindSwitched]);
 
-        session.start(owner);
+        session
+          ..switchKind(owner, kind)
+          ..start(owner);
         await harness.settle();
-        session.switchKind(owner, kind);
+        session.switchKind(owner, next);
         await harness.settle();
-        expect(session.phase.value.kind, next);
-        expect(host.store.kinds[owner], next);
+        phaseAs<RecordPhase$RecordingHeld>();
+        expect(session.phase.value.kind, kind);
+        expect(host.store.kinds[owner], kind);
       });
 
       test('an owner that comes back has its kind', () async {
@@ -476,13 +549,29 @@ abstract final class RecordSessionContract {
 
         final answer = session.leave(owner);
         await harness.settle();
-        if (answer == RecordLeave.asksToDiscard) {
+        if (answer != RecordLeave.mayLeave) {
           expect(session.phase.value.ownerKey, owner);
           expect(host.store.takes, isEmpty);
           return;
         }
         phaseAs<RecordPhase$Idle>();
         expect(host.store.takes[owner]?.duration, some);
+      });
+
+      test('an owner that cannot be asked leaves: its take is kept or thrown '
+          'away', () async {
+        await startLocked();
+        final asks = session.leave(owner);
+        if (asks != RecordLeave.mayLeave) {
+          expect(session.leave(owner, mayAsk: false), RecordLeave.mayLeave);
+        }
+        phaseAs<RecordPhase$Idle>();
+        await harness.settle();
+        phaseAs<RecordPhase$Idle>();
+        expect(host.sender.sent, isEmpty);
+        if (asks != RecordLeave.asksToDiscard) {
+          expect(host.store.takes[owner]?.duration, some);
+        }
       });
 
       test(
@@ -495,6 +584,7 @@ abstract final class RecordSessionContract {
           if (session.leave(owner) == RecordLeave.asksToDiscard) {
             return markTestSkipped('keeps no take');
           }
+          session.leave(owner, mayAsk: false);
           await harness.settle();
           await session.restore(other);
           phaseAs<RecordPhase$Idle>();

@@ -13,6 +13,10 @@ Future<Uint8List> $readVoiceFile(String path) async {
   return (await response.arrayBuffer().toDart).toDart.asUint8List();
 }
 
+/// Frees the object URL [path].
+Future<void> $deleteVoiceFile(String path) async =>
+    web.URL.revokeObjectURL(path);
+
 final class _WebVoiceFile implements VoiceFile {
   final BytesBuilder _bytes = BytesBuilder();
   String? _url;

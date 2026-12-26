@@ -39,7 +39,7 @@ final class _Rig {
 
   VoiceRecording begin({
     RecordedTake? onto,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
   }) => recorder.start(
     outputPath: nextPath(),
@@ -244,7 +244,7 @@ void main() {
 
     test('lost before it began, it does not start', () async {
       setRig(_Rig());
-      final recording = rig.begin(opensAfter: Completer<void>().future);
+      final recording = rig.begin(opensAfter: () => Completer<void>().future);
       await rig.settle();
       rig.arbiter.last.give(const SoundVerdict.stop());
       await expectLater(
@@ -480,7 +480,7 @@ void main() {
         'of it is recorded', () async {
       setRig(_Rig());
       final over = Completer<void>();
-      final recording = rig.begin(opensAfter: over.future);
+      final recording = rig.begin(opensAfter: () => over.future);
       await rig.settle();
       expect(rig.arbiter.holding, hasLength(1));
       expect(rig.hand.isOpen, isFalse);

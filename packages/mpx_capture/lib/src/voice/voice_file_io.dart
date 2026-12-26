@@ -10,6 +10,15 @@ Future<VoiceFile> $createVoiceFile(String path) async =>
 /// The bytes of the finished file at [path].
 Future<Uint8List> $readVoiceFile(String path) => File(path).readAsBytes();
 
+/// Deletes the finished file at [path]; nothing when it is gone.
+Future<void> $deleteVoiceFile(String path) async {
+  try {
+    await File(path).delete();
+  } on PathNotFoundException {
+    // Gone already.
+  }
+}
+
 final class _IoVoiceFile implements VoiceFile {
   _IoVoiceFile(this._file, this._open);
 
@@ -40,11 +49,7 @@ final class _IoVoiceFile implements VoiceFile {
   @override
   Future<void> delete() async {
     await _close();
-    try {
-      await _file.delete();
-    } on PathNotFoundException {
-      // Gone already.
-    }
+    await $deleteVoiceFile(_file.path);
   }
 
   Future<void> _close() async {

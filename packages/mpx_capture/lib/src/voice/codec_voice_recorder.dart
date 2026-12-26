@@ -72,13 +72,75 @@ final class CodecVoiceRecorder implements VoiceRecorder {
     required String outputPath,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
     RecordedTake? onto,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
   }) {
     assert(onto?.path != outputPath, 'A take is not recorded into itself.');
     final before = _last?._released;
     return _last = _Recording(this, claim, onto)
       .._start(outputPath, before: before, opensAfter: opensAfter);
   }
+
+  @override
+  Future<VoiceOutput> cut(
+    RecordedTake take, {
+    required String outputPath,
+  }) async {
+    VoiceFile? file;
+    try {
+      final bytes = await _keptPart(take);
+      final made = file = await files.$createVoiceFile(outputPath);
+      await made.add(bytes);
+      final builder = AudioWaveformBuilder();
+      final length = await _read(bytes, builder);
+      final (:path, :size) = await made.finish();
+      return VoiceOutput(
+        path: path,
+        size: size,
+        duration: VoiceShaping.durationOf(length),
+        waveform: builder.waveform,
+      );
+    } on Object catch (error, stackTrace) {
+      await file?.delete();
+      Error.throwWithStackTrace(_Recording._typed(error), stackTrace);
+    }
+  }
+
+  @override
+  Future<void> delete(String path) => files.$deleteVoiceFile(path);
+
+  /// The bytes of what [take] keeps.
+  Future<Uint8List> _keptPart(RecordedTake take) async {
+    final whole = await files.$readVoiceFile(take.path);
+    return switch (take.trim) {
+      RecordTrim(:final start, :final end) => _codec.crop(
+        whole,
+        start: VoiceShaping.samplesIn(start),
+        end: VoiceShaping.samplesIn(end),
+      ),
+      null => whole,
+    };
+  }
+
+  /// Adds the sound of [file] to [builder]; its length in samples.
+  Future<int> _read(
+    Uint8List file,
+    AudioWaveformBuilder builder, {
+    bool Function() goesOn = _always,
+  }) async {
+    final decoder = await _codec.openDecoder(file);
+    try {
+      while (goesOn()) {
+        final samples = await decoder.read(OggOpusCodec.sampleRate);
+        if (samples.isEmpty) break;
+        builder.add(samples);
+      }
+      return decoder.length;
+    } finally {
+      await decoder.close();
+    }
+  }
+
+  static bool _always() => true;
 }
 
 final class _Recording implements VoiceRecording {
@@ -153,7 +215,7 @@ final class _Recording implements VoiceRecording {
   void _start(
     String path, {
     required Future<void>? before,
-    required Future<void>? opensAfter,
+    required Future<void> Function()? opensAfter,
   }) {
     if (_onto != null) _unread = [];
     unawaited(() async {
@@ -182,17 +244,7 @@ final class _Recording implements VoiceRecording {
 
   /// Makes the file and the encoder ready, and reads the take recorded onto.
   Future<void> _prepare(String path) async {
-    if (_onto case final onto?) {
-      final whole = await files.$readVoiceFile(onto.path);
-      _prefix = switch (onto.trim) {
-        RecordTrim(:final start, :final end) => await _owner._codec.crop(
-          whole,
-          start: VoiceShaping.samplesIn(start),
-          end: VoiceShaping.samplesIn(end),
-        ),
-        null => whole,
-      };
-    }
+    if (_onto case final onto?) _prefix = await _owner._keptPart(onto);
     final encoder = await _owner._codec.startEncoder(_owner._policy.encoder);
     if (_isDone) return encoder.close();
     _encoder = encoder;
@@ -205,16 +257,7 @@ final class _Recording implements VoiceRecording {
   /// Puts the take recorded onto before the sound since.
   Future<void> _readWaveform(Uint8List prefix) async {
     try {
-      final decoder = await _owner._codec.openDecoder(prefix);
-      try {
-        while (!_isDone) {
-          final samples = await decoder.read(OggOpusCodec.sampleRate);
-          if (samples.isEmpty) break;
-          _builder.add(samples);
-        }
-      } finally {
-        await decoder.close();
-      }
+      await _owner._read(prefix, _builder, goesOn: () => !_isDone);
       _unread?.forEach(_builder.add);
       _unread = null;
     } on Object catch (error, stackTrace) {
@@ -225,7 +268,7 @@ final class _Recording implements VoiceRecording {
 
   _Opening _open({
     required bool delays,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
     Future<void> Function()? prepare,
   }) =>
       _opening = _Opening(this)
@@ -239,7 +282,8 @@ final class _Recording implements VoiceRecording {
     _record(sound);
     final level = _meter.add(sound);
     if (_phase != VoiceRecordingPhase.recording) return;
-    if (level != null) _emit(VoiceRecordingPhase.recording, level: level);
+    // The time moves with every block, the level once a window is full.
+    _emit(VoiceRecordingPhase.recording, level: level ?? _state.value.level);
   }
 
   /// What the processor makes of its sound; null without one, or when it broke
@@ -459,7 +503,7 @@ final class _Opening {
 
   void _begin({
     required bool delays,
-    required Future<void>? opensAfter,
+    required Future<void> Function()? opensAfter,
     required Future<void> Function()? prepare,
   }) {
     _done.future.ignore();
@@ -480,7 +524,7 @@ final class _Opening {
 
   Future<void> _run(
     Duration delay,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
     Future<void> Function()? prepare,
   ) async {
     try {
@@ -488,7 +532,10 @@ final class _Opening {
       await _granted.future;
       await prepare?.call();
       await waited;
-      await Future.any([opensAfter ?? Future<void>.value(), _ending.future]);
+      await Future.any([
+        opensAfter?.call() ?? Future<void>.value(),
+        _ending.future,
+      ]);
       if (_isOver) return;
       _feed = await _owner._hand.open(input: _owner._readInput());
       if (!_done.isCompleted) _done.complete();

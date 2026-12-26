@@ -27,14 +27,22 @@ abstract interface class VoiceRecorder {
   ///
   /// [claim] is filed with the sound arbiter, and again on each resume. With
   /// [onto] the recording goes on after the kept part of that take; its file
-  /// is another one than [outputPath] and is left as it is. [opensAfter] holds
-  /// the microphone back, as until a start sound is over.
+  /// is another one than [outputPath] and is left as it is. [opensAfter] is
+  /// called once the sound is given and holds the microphone back, as until a
+  /// start sound is over.
   VoiceRecording start({
     required String outputPath,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
     RecordedTake? onto,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
   });
+
+  /// Writes the kept part of [take] into [outputPath], a file of its own. The
+  /// sound is copied, not encoded again. Fails with a [CaptureException].
+  Future<VoiceOutput> cut(RecordedTake take, {required String outputPath});
+
+  /// Deletes a finished file. Harmless when it is gone.
+  Future<void> delete(String path);
 }
 
 /// One voice being recorded.
@@ -45,7 +53,7 @@ abstract interface class VoiceRecording {
   /// does not start.
   Future<void> get started;
 
-  /// Where it stands. It changes with each level.
+  /// Where it stands. It changes with each block of sound.
   ValueListenable<VoiceRecordingState> get state;
 
   /// The waveform so far, the one of the take recorded onto included. Computed

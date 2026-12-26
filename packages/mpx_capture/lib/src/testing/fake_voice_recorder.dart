@@ -38,6 +38,9 @@ final class FakeVoiceRecorder implements VoiceRecorder {
   /// The error the next stop fails with; used up by it.
   CaptureException? failNextStop;
 
+  /// The error the next cut fails with; used up by it.
+  CaptureException? failNextCut;
+
   /// How often the user was asked.
   int asked = 0;
 
@@ -47,7 +50,7 @@ final class FakeVoiceRecorder implements VoiceRecorder {
   /// The latest recording.
   FakeVoiceRecording get last => recordings.last;
 
-  /// The paths of the finished files that were not cancelled.
+  /// The paths of the finished files there are.
   final Set<String> files = {};
 
   @override
@@ -73,13 +76,34 @@ final class FakeVoiceRecorder implements VoiceRecorder {
     required String outputPath,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
     RecordedTake? onto,
-    Future<void>? opensAfter,
+    Future<void> Function()? opensAfter,
   }) {
     final recording = FakeVoiceRecording._(this, outputPath, claim, onto);
     recordings.add(recording);
     unawaited(recording._begin(opensAfter));
     return recording;
   }
+
+  @override
+  Future<VoiceOutput> cut(
+    RecordedTake take, {
+    required String outputPath,
+  }) async {
+    if (failNextCut case final error?) {
+      failNextCut = null;
+      throw error;
+    }
+    files.add(outputPath);
+    return VoiceOutput(
+      path: outputPath,
+      size: take.keptDuration.inMilliseconds * 4,
+      duration: take.keptDuration,
+      waveform: AudioWaveform(take.waveform),
+    );
+  }
+
+  @override
+  Future<void> delete(String path) async => files.remove(path);
 }
 
 /// A recording of a [FakeVoiceRecorder], driven by the test.
@@ -125,10 +149,10 @@ final class FakeVoiceRecording implements VoiceRecording {
     List.filled(AudioWaveform.standardLength, _recorded.inMilliseconds ~/ 100),
   );
 
-  Future<void> _begin(Future<void>? opensAfter) async {
+  Future<void> _begin(Future<void> Function()? opensAfter) async {
     try {
       await Future<void>.value();
-      await opensAfter;
+      await opensAfter?.call();
       if (_owner.permission != MicrophonePermission.granted) {
         throw const CapturePermissionDenied('no access to the microphone');
       }

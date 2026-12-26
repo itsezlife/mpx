@@ -17,6 +17,9 @@
   the `RecordedTake`, and the host's `RecordTakeStore`, `RecordSender` and
   `RecordRules`. A fake and a contract suite for each seam in
   `testing.dart`.
+- `RecordSession.leave` takes `mayAsk`, and may answer `asksToPause`. A resume
+  that is refused goes back to what was there; a recording sent or stopped while
+  it starts is too short. `RecordSkinPolicies` has the hints of each platform.
 - `RecordGesturePolicy`: how pointers and keys become the intents of a
   recording, as a pure function a control steps with raw events. It also gives
   the progress toward cancel and toward the lock. `RecordGesturePolicies` has a

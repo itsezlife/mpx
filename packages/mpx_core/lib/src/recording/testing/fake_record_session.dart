@@ -22,7 +22,7 @@ final class FakeRecordSession implements RecordSession {
     this.rules = const RecordRules(),
     this.skin = const RecordSkinPolicy(),
     this.minimum = Duration.zero,
-    this.asksOnLeave = false,
+    this.onLeave = RecordLeave.mayLeave,
     this.holdsStart = false,
   }) : store = store ?? FakeRecordTakeStore(),
        sender = sender ?? FakeRecordSender();
@@ -42,13 +42,14 @@ final class FakeRecordSession implements RecordSession {
   /// The shortest recording that is kept.
   final Duration minimum;
 
-  /// Whether [leave] asks to discard, or keeps the take.
-  bool asksOnLeave;
+  /// What [leave] answers while there is something to lose. Takes are kept
+  /// unless it is [RecordLeave.asksToDiscard].
+  RecordLeave onLeave;
 
   /// Whether a start waits in starting for [open].
   bool holdsStart;
 
-  /// The reason the next start is refused with; used up by it.
+  /// The reason the next start or resume is refused with; used up by it.
   RecordRefusal? refuseNext;
 
   final ValueNotifier<RecordPhase> _phase = ValueNotifier(
@@ -193,7 +194,22 @@ final class FakeRecordSession implements RecordSession {
 
   @override
   void resume() {
-    switch (_phase.value) {
+    final before = _phase.value;
+    if (before case RecordPhase$Paused() || RecordPhase$Preview()) {
+      if (refuseNext case final reason?) {
+        refuseNext = null;
+        _go(
+          RecordPhase.refused(
+            ownerKey: before.ownerKey!,
+            kind: before.kind,
+            reason: reason,
+          ),
+          RecordCue.refused,
+        );
+        return _go(before);
+      }
+    }
+    switch (before) {
       case RecordPhase$Paused(:final recording):
         _go(RecordPhase.recordingLocked(recording), RecordCue.resumed);
       case RecordPhase$Preview(
@@ -344,9 +360,18 @@ final class FakeRecordSession implements RecordSession {
   }
 
   @override
-  RecordLeave leave(Object ownerKey) {
+  RecordLeave leave(Object ownerKey, {bool mayAsk = true}) {
     final before = _phase.value;
     if (before.ownerKey != ownerKey) return RecordLeave.mayLeave;
+    if (before is! RecordPhase$Starting &&
+        before is! RecordPhase$Finishing &&
+        onLeave != RecordLeave.mayLeave) {
+      if (mayAsk) return onLeave;
+      if (onLeave == RecordLeave.asksToDiscard) {
+        cancel();
+        return RecordLeave.mayLeave;
+      }
+    }
     final RecordedTake take;
     switch (before) {
       case RecordPhase$Idle() ||
@@ -359,11 +384,9 @@ final class FakeRecordSession implements RecordSession {
       case RecordPhase$RecordingHeld(:final recording) ||
           RecordPhase$RecordingLocked(:final recording) ||
           RecordPhase$Paused(:final recording):
-        if (asksOnLeave) return RecordLeave.asksToDiscard;
         if (_dropsShort(recording)) return RecordLeave.mayLeave;
         take = _takeOf(recording);
       case RecordPhase$Preview():
-        if (asksOnLeave) return RecordLeave.asksToDiscard;
         take = before.take;
     }
     unawaited(store.write(ownerKey, take));

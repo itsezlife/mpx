@@ -227,6 +227,34 @@ of an earlier take, in a new file. A `PcmProcessor` stands between the
 microphone and the encoder; none is built in. The package has the seam of the
 platform's microphone and its fake, and no platform's implementation yet.
 
+### The record session
+
+One per app: `mpx_core`'s `RecordSession` over the voice recorder. A record
+control takes it as that type and needs nothing of this package.
+
+```dart
+final RecordSession session = CaptureRecordSession(
+  voice: recorder,
+  store: store, // keeps the take of an owner that left
+  sender: sender, // takes a finished take
+  rules: rules, // may start, may send, offers view once
+  policy: RecordSessionPolicy.of(SoundPlatform.android),
+  createPath: (kind) => '${tempDir.path}/${uuid.v4()}.ogg',
+  lifecycle: WidgetsPlaybackLifecycleSource(),
+);
+```
+
+| Policy | `android` | `ios` | `desktop` | `web` |
+| --- | --- | --- | --- | --- |
+| Shortest take | 700 ms | 500 ms | 1 s | 500 ms |
+| Longest take | any | any | 100 min | any |
+| Leaving | keeps the take; asks when locked | asks to pause, keeps the take | asks to discard | asks to discard |
+| Out of sight | ends into the preview | ends into the preview | goes on | goes on |
+| After the permission prompt | press again | records if still held | records | records |
+
+The session deletes the files it has no use for; one that was sent is the
+host's. It records voices: a round video is refused for now.
+
 ### Into the cache
 
 The sender's own item plays at once from the store, before any upload:

@@ -23,6 +23,8 @@ export 'src/prepare/preparation_policy.dart';
 export 'src/prepare/web_preparation_codec_stub.dart'
     if (dart.library.js_interop) 'src/prepare/web_preparation_codec.dart';
 export 'src/preset/compression_preset.dart';
+export 'src/record/capture_record_session.dart';
+export 'src/record/record_session_policy.dart';
 export 'src/round/platform_round_video_recorder.dart';
 export 'src/round/round_video_preview.dart';
 export 'src/round/round_video_recorder.dart';

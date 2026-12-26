@@ -78,7 +78,7 @@ abstract final class VoiceRecorderContract {
       VoiceRecording begin({
         String? path,
         RecordedTake? onto,
-        Future<void>? opensAfter,
+        Future<void> Function()? opensAfter,
       }) {
         final recording = harness.recorder.start(
           outputPath: path ?? nextPath(),
@@ -123,7 +123,7 @@ abstract final class VoiceRecorderContract {
 
       test('it is held back until what it opens after is over', () async {
         final over = Completer<void>();
-        final recording = begin(opensAfter: over.future);
+        final recording = begin(opensAfter: () => over.future);
         await pumpEventQueue();
         expect(recording.state.value.phase, VoiceRecordingPhase.starting);
         over.complete();
@@ -268,6 +268,31 @@ abstract final class VoiceRecorderContract {
         final output = await second.stop();
         expect(output.duration.inMilliseconds, lasts(_part + trim.duration));
       });
+
+      test(
+        'it cuts a take into a file of its own, and deletes files',
+        () async {
+          final recording = await start();
+          await harness.record(_part);
+          final whole = await recording.stop();
+          const trim = RecordTrim(
+            Duration(milliseconds: 50),
+            Duration(milliseconds: 250),
+          );
+          final cut = await harness.recorder.cut(
+            takeOf(whole, trim: trim),
+            outputPath: nextPath(),
+          );
+          expect(cut.duration.inMilliseconds, lasts(trim.duration));
+          expect(cut.path, isNot(whole.path));
+          expect(harness.exists(whole.path), isTrue);
+          for (final path in [cut.path, whole.path]) {
+            await harness.recorder.delete(path);
+            await harness.recorder.delete(path);
+            expect(harness.exists(path), isFalse);
+          }
+        },
+      );
 
       for (final reason in SoundRefusal.values) {
         test(

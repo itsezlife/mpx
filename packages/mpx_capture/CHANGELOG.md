@@ -8,6 +8,10 @@
   over a `PcmCaptureHand`, the codec and the sound arbiter the host hands in;
   `VoiceRecordPolicy` has a preset per platform. No platform's hand is built in
   yet.
+- `CaptureRecordSession`: `mpx_core`'s `RecordSession` over the voice recorder,
+  with a `RecordSessionPolicy` per platform (shortest and longest take, leaving,
+  the background, the permission prompt). It records voices; a round video is
+  refused for now.
 - `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive
   switches over `CaptureException` need a case for it.
 - An excerpt has no sound, which was made for nothing.

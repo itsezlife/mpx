@@ -144,6 +144,7 @@ export 'src/recording/record_phase.dart';
 export 'src/recording/record_picture.dart';
 export 'src/recording/record_seams.dart';
 export 'src/recording/record_session.dart';
+export 'src/recording/record_skin_policies.dart';
 export 'src/recording/record_skin_policy.dart';
 export 'src/recording/recorded_take.dart';
 export 'src/segmentation/segmented_still.dart';
