@@ -41,7 +41,7 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
   void attach(NowPlayingCommandHandler onCommand) {
     _onCommand = onCommand;
     _channel.setMethodCallHandler(heard);
-    _tell('open', opening);
+    tell('open', opening);
   }
 
   @override
@@ -55,8 +55,8 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
     // A picture is large: it goes over once, not with every pause.
     final isOther = cover != _cover;
     _cover = cover;
-    _tell('show', {
-      if (isOther) 'cover': _valuesOf(cover),
+    tell('show', {
+      if (isOther) 'cover': valuesOf(cover),
       'wakes': [for (final wake in state.wakes) wake.name],
       'shown': switch (state) {
         NowPlayingState$Hidden() => null,
@@ -79,7 +79,9 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
     });
   }
 
-  static Map<String, Object?>? _valuesOf(NowPlayingCover? cover) =>
+  /// What the platform side takes for [cover].
+  @protected
+  static Map<String, Object?>? valuesOf(NowPlayingCover? cover) =>
       switch (cover) {
         null => null,
         NowPlayingCover$Bytes(:final bytes) => {'bytes': bytes},
@@ -92,12 +94,22 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
     if (_isDisposed) return;
     _isDisposed = true;
     _onCommand = null;
-    _tell('close');
+    tell('close');
   }
+
+  /// Whether the platform side means this surface with [call].
+  @protected
+  bool isMeant(MethodCall call) =>
+      !_isDisposed && (call.arguments as Map)['surface'] == _id;
+
+  /// Tells the platform side [method].
+  @protected
+  void tell(String method, [Map<String, Object?>? arguments]) =>
+      unawaited(_call(method, {...?arguments, 'surface': _id}));
 
   /// Takes [call], a command of the platform side.
   @protected
-  Future<void> heard(MethodCall call) async {
+  Future<Object?> heard(MethodCall call) async {
     if (call.arguments case {
       'surface': final int id,
       'name': final String name,
@@ -134,6 +146,7 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
         _onCommand?.call(command!);
       }
     }
+    return null;
   }
 
   // The system keeps speeds in single precision: 1.2 comes back as another.
@@ -144,9 +157,6 @@ abstract base class ChannelNowPlayingSurface implements NowPlayingSurface {
     ),
     NowPlayingState$Hidden() => speed,
   };
-
-  void _tell(String method, [Map<String, Object?>? arguments]) =>
-      unawaited(_call(method, {...?arguments, 'surface': _id}));
 
   Future<void> _call(String method, Map<String, Object?> arguments) async {
     try {
