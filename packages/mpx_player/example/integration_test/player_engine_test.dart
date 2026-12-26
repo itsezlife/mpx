@@ -10,6 +10,11 @@ import 'package:mpx_player_example/local_media.dart';
 import 'extra_output_device.dart';
 import 'muted_backend.dart';
 
+/// Whether the app runs on an iOS simulator: its files are in a folder of the
+/// Mac's. Dart's environment is empty on iOS, so it cannot tell.
+final bool _isSimulator =
+    Platform.isIOS && Platform.resolvedExecutable.contains('/CoreSimulator/');
+
 /// The PlayerEngine contract on the platform's own player, reading the clip
 /// through the bytes cache's native reader from a loopback origin. The clip is
 /// heard; with `--dart-define=MUTED=true` it plays too low to hear.
@@ -190,7 +195,10 @@ void main() {
     testWidgets('the probe lists the decoders and containers', (_) async {
       final device = await media.backend.device;
 
-      expect(device.canDecode('video/avc'), isTrue);
+      expect(
+        device.decoders.map((decoder) => decoder.mimeType),
+        contains('video/avc'),
+      );
       expect(device.opensContainer('video/mp4'), isTrue);
       // Media3 opens WebM; Apple's players do not.
       expect(device.opensContainer('video/webm'), Platform.isAndroid);
@@ -198,7 +206,19 @@ void main() {
       expect(device.instanceCountsKnown, Platform.isAndroid);
     });
 
+    testWidgets('the probe finds a hardware decoder for H.264', (_) async {
+      if (_isSimulator) {
+        return markTestSkipped('an iOS simulator decodes in software only');
+      }
+      final device = await media.backend.device;
+
+      expect(device.canDecode('video/avc'), isTrue);
+    });
+
     testWidgets('picture in picture opens and closes', (_) async {
+      if (_isSimulator) {
+        return markTestSkipped('an iPhone simulator has no picture in picture');
+      }
       final pip = media.backend.pictureInPicture;
       // The window takes the platform's own engine only.
       final engine = await ready(LocalMedia.clip, media.backend);
