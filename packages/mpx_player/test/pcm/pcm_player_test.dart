@@ -402,6 +402,181 @@ void main() {
     });
   });
 
+  group('a file still on its way', () {
+    final sound = _voice(_second * 4);
+    late NativeSoundFile file;
+    late PcmPlayer player;
+    late List<PcmPlayerEvent> events;
+
+    setUp(() {
+      file = PcmPlayer.drawn(sound, arrives: true);
+      player = PcmPlayer.pulled(file);
+      players.add(player);
+      events = [];
+      player.events.listen(events.add);
+    });
+
+    /// The samples from [start] up to [end] are there, and the player knows.
+    void land(int start, int end) {
+      PcmPlayer.land(file, start, end);
+      player.landed();
+    }
+
+    test('sounds up to where it is, says that it waits, and goes on there '
+        'once more came', () async {
+      await _settle();
+      expect(events, [PcmPlayerEvent.waits]);
+      land(0, 24000);
+      await _settle();
+      expect(events, [PcmPlayerEvent.waits, PcmPlayerEvent.goesOn]);
+      events.clear();
+      player.play();
+      final heard = await pull(player, _second);
+      await _settle();
+      for (var i = 240; i < 24000 - 240; i++) {
+        expect(heard[i], sound[i], reason: 'sample $i');
+      }
+      expect(heard.sublist(24000), everyElement(0));
+      expect(events, [PcmPlayerEvent.waits]);
+      expect(player.position, 24000);
+      expect(player.isPlaying, isTrue);
+
+      land(24000, _second * 2);
+      await _settle();
+      expect(events, [PcmPlayerEvent.waits, PcmPlayerEvent.goesOn]);
+      final next = await pull(player, 4800);
+      for (var i = 240; i < next.length; i++) {
+        expect(next[i], sound[24000 + i], reason: 'sample $i');
+      }
+      expect(player.stats.underruns, 0);
+    });
+
+    test('falls silent without a click where the rest is missing', () async {
+      final even = PcmPlayer.drawn(
+        Float32List(_second)..fillRange(0, _second, 1),
+        arrives: true,
+      );
+      final player = PcmPlayer.pulled(even);
+      players.add(player);
+      PcmPlayer.land(even, 0, 10000);
+      player
+        ..landed()
+        ..play();
+      expect(_steepest(await pull(player, 14400)), lessThan(.01));
+      PcmPlayer.land(even, 10000);
+      player.landed();
+      await _settle();
+      final heard = await pull(player, 9600);
+      expect(heard.first, lessThan(.01));
+      expect(_steepest(heard), lessThan(.01));
+      expect(heard.last, 1);
+    });
+
+    test('a seek to what is missing silences it and waits there', () async {
+      land(0, 48000);
+      player.play();
+      await pull(player, 9600);
+      events.clear();
+      player.seek(96000);
+      expect(player.position, 96000);
+      final heard = await pull(player, 9600);
+      expect(heard.sublist(480), everyElement(0));
+      expect(_steepest(heard), lessThan(_steepest(sound) * 1.1));
+      expect(player.position, 96000);
+      expect(events, [PcmPlayerEvent.waits]);
+
+      // What came is elsewhere.
+      land(48000, 60000);
+      await _settle();
+      expect(events, [PcmPlayerEvent.waits]);
+      land(96000, 120000);
+      await _settle();
+      final next = await pull(player, 4800);
+      for (var i = 240; i < next.length; i++) {
+        expect(next[i], sound[96000 + i], reason: 'sample $i');
+      }
+      expect(events, [PcmPlayerEvent.waits, PcmPlayerEvent.goesOn]);
+    });
+
+    test('while it waits it can be sought to what is there', () async {
+      land(0, 48000);
+      player
+        ..seek(96000)
+        ..play();
+      await _settle();
+      player.seek(4800);
+      final heard = await pull(player, 4800);
+      expect(heard[500], sound[5300]);
+      expect(events.last, PcmPlayerEvent.goesOn);
+    });
+
+    test('a change of speed while it waits keeps its place', () async {
+      land(0, 24000);
+      player.play();
+      await pull(player, 28800);
+      player.setSpeed(2);
+      await _settle();
+      expect(player.position, 24000);
+      player
+        ..seek(96000)
+        ..setSpeed(1.5);
+      await _settle();
+      expect(player.position, 96000);
+      land(96000, 192000);
+      await pull(player, 4800);
+      expect(player.position, 96000 + 7200);
+    });
+
+    test('at another speed it waits and goes on as well', () async {
+      land(0, 48000);
+      player
+        ..setSpeed(2)
+        ..play();
+      await pull(player, 28800);
+      expect(player.position, closeTo(48000, 4800));
+      expect(events.last, PcmPlayerEvent.waits);
+      final at = player.position;
+      land(48000, sound.length);
+      await pull(player, 4800);
+      expect(player.position, closeTo(at + 9600, 2));
+      expect(events.last, PcmPlayerEvent.goesOn);
+    });
+
+    test('paused while it waits it stays silent when more comes', () async {
+      land(0, 24000);
+      player.play();
+      await pull(player, 28800);
+      player.pause();
+      land(24000, 96000);
+      expect(await pull(player, 4800), everyElement(0));
+      expect(player.position, 24000);
+      player.play();
+      expect((await pull(player, 4800))[500], sound[24500]);
+    });
+
+    test('its end is one although it waited', () async {
+      land(0, 48000);
+      player
+        ..seek(sound.length - 4800)
+        ..play();
+      await pull(player, 960);
+      expect(events, isNot(contains(PcmPlayerEvent.ended)));
+      land(sound.length - 4800, sound.length);
+      await pull(player, 9600);
+      await _settle();
+      expect(events.last, PcmPlayerEvent.ended);
+      expect(player.position, sound.length);
+    });
+
+    test('one that waits for ever is let go of', () async {
+      player.play();
+      await pull(player, 4800);
+      expect(player.isPlaying, isTrue);
+      await player.dispose();
+      await _settle();
+    });
+  });
+
   test('a file read too slowly is counted, and rises again', () async {
     // 20 ms of sound take 30 ms to read.
     final player = open(

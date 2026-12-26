@@ -18,8 +18,12 @@
 extern "C" {
 #endif
 
-#define MPX_PCM_ABI_VERSION 2
+#define MPX_PCM_ABI_VERSION 3
 #define MPX_PCM_RATE 48000
+
+// What a file answers when it needs bytes that are not there yet, and bytes
+// when they are not: the same call is made again later.
+#define MPX_PCM_WAITS (-100)
 
 typedef struct mpx_pcm_player mpx_pcm_player;
 
@@ -45,6 +49,11 @@ enum {
   // The output's device is gone. The player goes on in the system's default
   // one.
   MPX_PCM_EVENT_OUTPUT_LOST = 4,
+  // Nothing is left to hear until more of the file is there; see
+  // mpx_pcm_player_landed.
+  MPX_PCM_EVENT_WAITS = 5,
+  // It no longer waits.
+  MPX_PCM_EVENT_GOES_ON = 6,
 };
 
 // Who takes a player's sound.
@@ -150,6 +159,10 @@ MPX_PCM_EXPORT void mpx_pcm_player_speed(mpx_pcm_player* player, float speed);
 MPX_PCM_EXPORT void mpx_pcm_player_volume(mpx_pcm_player* player, float volume,
                                           int32_t frames);
 
+// More of the file is there: a player that waits for it tries again. It does
+// not try by itself.
+MPX_PCM_EXPORT void mpx_pcm_player_landed(mpx_pcm_player* player);
+
 // The sample that is heard now; after a seek the one asked for.
 MPX_PCM_EXPORT int64_t mpx_pcm_player_position(mpx_pcm_player* player);
 
@@ -176,11 +189,16 @@ MPX_PCM_EXPORT void mpx_pcm_player_break(mpx_pcm_player* player);
 
 // Makes a file of a copy of `frames` drawn samples, each reading of which
 // takes `reads_in` microseconds and which cannot be read from the sample
-// `breaks_at` on; for tests. 0 when there is no memory.
+// `breaks_at` on; for tests. Of one that `arrives` nothing is there until
+// mpx_pcm_file_land. 0 when there is no memory.
 MPX_PCM_EXPORT int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
                                          int32_t channels, int32_t reads_in,
-                                         int64_t breaks_at,
+                                         int64_t breaks_at, int32_t arrives,
                                          mpx_pcm_file* file);
+
+// The samples from `start` up to `end` of a drawn file are there from now on.
+// For as long as nobody has closed it.
+MPX_PCM_EXPORT void mpx_pcm_file_land(void* file, int64_t start, int64_t end);
 
 #ifdef __cplusplus
 }

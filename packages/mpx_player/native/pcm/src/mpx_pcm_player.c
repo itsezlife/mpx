@@ -101,6 +101,12 @@ struct mpx_pcm_player {
 
   // The player's thread alone.
   int32_t is_drained;
+  // Where the file still has to go before it is read, -1 when it is there.
+  int64_t seeks_to;
+  // What `landings` was when the file was last tried, and whether the wait for
+  // more of it is told.
+  uint32_t tried_landings;
+  int32_t told_wait;
   // Null at the speed of the file, whose samples are handed over as they are.
   sonicStream stretch;
   float block[STEP * CHANNELS];
@@ -115,6 +121,10 @@ struct mpx_pcm_player {
   _Atomic uint64_t taken;
   // Nothing comes after `written`.
   _Atomic int32_t is_over;
+  // What comes after `written` is not there yet.
+  _Atomic int32_t waits;
+  // How often more of the file came. Written under the mutex.
+  _Atomic uint32_t landings;
   // Whether what is ready is enough to go on.
   int32_t is_ready;
   // How far the sound has risen, up to FADE.
@@ -226,6 +236,8 @@ static void take(mpx_pcm_player* player, float* out, int32_t frames,
   if (atomic_flag_test_and_set_explicit(&player->busy, memory_order_acquire)) {
     return;
   }
+  // Before `written`: one that no longer waits has written since.
+  const int32_t waits = atomic_load(&player->waits);
   const uint64_t written =
       atomic_load_explicit(&player->written, memory_order_acquire);
   const int32_t is_over = atomic_load(&player->is_over);
@@ -256,7 +268,7 @@ static void take(mpx_pcm_player* player, float* out, int32_t frames,
           atomic_store(&player->has_ended, 1);
           atomic_store(&player->plays, 0);
         }
-      } else {
+      } else if (!waits) {
         atomic_fetch_add(&player->underruns, 1);
       }
       player->is_ready = 0;
@@ -264,6 +276,10 @@ static void take(mpx_pcm_player* player, float* out, int32_t frames,
       break;
     }
     if (player->rise == 0) player->from = next_sample(player, taken);
+    // It falls towards what is missing, as before a pause.
+    if (waits && written - taken < (uint64_t)player->rise) {
+      player->rise = (int32_t)(written - taken);
+    }
     if (first < 0) first = i;
     last = i;
     const float* from = &player->ring[(taken % RING) * CHANNELS];
@@ -334,28 +350,45 @@ void mpx_pcm_player_stats(mpx_pcm_player* player, mpx_pcm_stats* stats) {
 
 // --- Making ---
 
-// Puts the next samples of the file into the stretch.
-static void feed(mpx_pcm_player* player) {
-  const int64_t count =
-      player->file.read(player->file.user, player->block, STEP);
+// The next samples of the file, into `block`: as the file's own reading, from
+// where it was sent last.
+static int64_t read_file(mpx_pcm_player* player) {
+  if (player->seeks_to >= 0) {
+    const int32_t status =
+        player->file.seek(player->file.user, player->seeks_to);
+    if (status == MPX_PCM_WAITS) return MPX_PCM_WAITS;
+    player->seeks_to = -1;
+    if (status < 0) report(player, MPX_PCM_EVENT_UNREADABLE);
+  }
+  return player->file.read(player->file.user, player->block, STEP);
+}
+
+// Puts the next samples of the file into the stretch. 0 when they are not there
+// yet.
+static int32_t feed(mpx_pcm_player* player) {
+  const int64_t count = read_file(player);
+  if (count == MPX_PCM_WAITS) return 0;
   const int is_taken =
       count > 0 ? sonicWriteFloatToStream(player->stretch, player->block,
                                           (int)count)
                 : sonicFlushStream(player->stretch);
   player->is_drained = count <= 0 || !is_taken;
   if (count < 0 || !is_taken) report(player, MPX_PCM_EVENT_UNREADABLE);
+  return 1;
 }
 
-// Writes the next frames to `out`, up to STEP. 0 when there are no more.
+// Writes the next frames to `out`, up to STEP. 0 when there are no more,
+// MPX_PCM_WAITS when they are not there yet.
 static int32_t produce(mpx_pcm_player* player, float* out) {
   int64_t count = 0;
   if (player->stretch != NULL) {
     while (sonicSamplesAvailable(player->stretch) == 0 && !player->is_drained) {
-      feed(player);
+      if (!feed(player)) return MPX_PCM_WAITS;
     }
     count = sonicReadFloatFromStream(player->stretch, player->block, STEP);
   } else if (!player->is_drained) {
-    count = player->file.read(player->file.user, player->block, STEP);
+    count = read_file(player);
+    if (count == MPX_PCM_WAITS) return MPX_PCM_WAITS;
     player->is_drained = count <= 0;
     if (count < 0) report(player, MPX_PCM_EVENT_UNREADABLE);
   }
@@ -368,8 +401,16 @@ static int32_t produce(mpx_pcm_player* player, float* out) {
   return (int32_t)count;
 }
 
+// Whether nothing of the file came since it was last tried in vain.
+static int is_waiting(mpx_pcm_player* player) {
+  return atomic_load(&player->waits) &&
+         atomic_load(&player->landings) == player->tried_landings;
+}
+
 static void fill(mpx_pcm_player* player) {
   float made[STEP * CHANNELS];
+  if (is_waiting(player)) return;
+  player->tried_landings = atomic_load(&player->landings);
   for (;;) {
     const uint64_t written = atomic_load(&player->written);
     const uint64_t taken =
@@ -377,14 +418,31 @@ static void fill(mpx_pcm_player* player) {
     if (written - taken >= AHEAD) return;
     const int32_t count = produce(player, made);
     if (count == 0) break;
+    if (count == MPX_PCM_WAITS) {
+      atomic_store(&player->waits, 1);
+      return;
+    }
     for (int32_t i = 0; i < count; i++) {
       memcpy(&player->ring[((written + (uint64_t)i) % RING) * CHANNELS],
              &made[i * CHANNELS], CHANNELS * sizeof(float));
     }
     atomic_store_explicit(&player->written, written + (uint64_t)count,
                           memory_order_release);
+    atomic_store(&player->waits, 0);
   }
   atomic_store(&player->is_over, 1);
+  atomic_store(&player->waits, 0);
+}
+
+// Tells when there is nothing left to hear for want of more of the file, and
+// when there is again.
+static void tell_wait(mpx_pcm_player* player) {
+  const int32_t waits =
+      atomic_load(&player->waits) &&
+      atomic_load(&player->written) - atomic_load(&player->taken) < ENOUGH;
+  if (waits == player->told_wait) return;
+  player->told_wait = waits;
+  report(player, waits ? MPX_PCM_EVENT_WAITS : MPX_PCM_EVENT_GOES_ON);
 }
 
 // Goes on at the sample `asked`, or where it is when that is negative. All that takes time is done while what sounds still
@@ -396,9 +454,8 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   const uint64_t taken_before = atomic_load(&player->taken);
   const int64_t position =
       asked >= 0 ? asked : (int64_t)next_sample(player, taken_before);
-  if (player->file.seek(player->file.user, position) < 0) {
-    report(player, MPX_PCM_EVENT_UNREADABLE);
-  }
+  player->seeks_to = position;
+  player->tried_landings = atomic_load(&player->landings);
   player->is_drained = 0;
   if (player->stretch != NULL) sonicDestroyStream(player->stretch);
   player->stretch = NULL;
@@ -410,8 +467,11 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   const int32_t wanted = asked >= 0 ? ENOUGH : MADE - STEP;
   int32_t made = 0;
   int32_t is_over = 0;
+  int32_t waits = 0;
   while (made < wanted && !is_over) {
     const int32_t count = produce(player, &player->made[made * CHANNELS]);
+    waits = count == MPX_PCM_WAITS;
+    if (waits) break;
     is_over = count == 0;
     made += count;
   }
@@ -440,6 +500,7 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   }
   atomic_store(&player->taken, skipped);
   atomic_store(&player->is_over, is_over);
+  atomic_store(&player->waits, waits);
   // An end that is not told yet has stopped it all the same.
   const int32_t has_ended = atomic_exchange(&player->has_ended, 0);
   player->is_ready = 0;
@@ -609,6 +670,7 @@ static void* run(void* data) {
     pthread_mutex_unlock(&player->mutex);
     if (is_asked(player)) start_anew(player, atomic_load(&player->asked));
     fill(player);
+    tell_wait(player);
     if (atomic_exchange(&player->has_ended, 0)) {
       report(player, MPX_PCM_EVENT_ENDED);
     }
@@ -618,6 +680,7 @@ static void* run(void* data) {
     pthread_mutex_lock(&player->mutex);
     if (player->quits) break;
     if (is_asked(player)) continue;
+    if (atomic_load(&player->waits) && !is_waiting(player)) continue;
     // Whoever takes the sound may not wake a thread, so it looks by itself.
     if (atomic_load(&player->plays) || atomic_load(&player->has_ended) ||
         atomic_load(&player->wants_output)) {
@@ -661,6 +724,7 @@ mpx_pcm_player* mpx_pcm_player_create(const mpx_pcm_file* file,
                                               QOS_CLASS_USER_INITIATED, 0));
   atomic_flag_clear(&player->busy);
   atomic_store(&player->asked, -1);
+  player->seeks_to = -1;
   atomic_store(&player->asked_speed, 1);
   atomic_store(&player->asked_volume, NO_VOLUME);
   player->volume = 1;
@@ -767,6 +831,13 @@ void mpx_pcm_player_break(mpx_pcm_player* player) {
   });
 }
 
+void mpx_pcm_player_landed(mpx_pcm_player* player) {
+  pthread_mutex_lock(&player->mutex);
+  atomic_fetch_add(&player->landings, 1);
+  pthread_cond_signal(&player->wake);
+  pthread_mutex_unlock(&player->mutex);
+}
+
 int32_t mpx_pcm_player_plays(const mpx_pcm_player* player) {
   return atomic_load(&player->plays);
 }
@@ -818,6 +889,8 @@ typedef struct {
   int32_t channels;
   int32_t reads_in;
   int64_t breaks_at;
+  // Whether a sample is there; null where all are.
+  _Atomic char* is_here;
 } drawn_file;
 
 static int64_t drawn_read(void* user, float* samples, int64_t count) {
@@ -830,6 +903,14 @@ static int64_t drawn_read(void* user, float* samples, int64_t count) {
   if (file->position >= file->breaks_at) return -1;
   const int64_t left = file->length - file->position;
   if (count > left) count = left;
+  if (file->is_here != NULL && count > 0) {
+    int64_t here = 0;
+    while (here < count && atomic_load(&file->is_here[file->position + here])) {
+      here++;
+    }
+    if (here == 0) return MPX_PCM_WAITS;
+    count = here;
+  }
   memcpy(samples, file->samples + file->position * file->channels,
          (size_t)(count * file->channels) * sizeof(float));
   file->position += count;
@@ -837,18 +918,25 @@ static int64_t drawn_read(void* user, float* samples, int64_t count) {
 }
 
 static int32_t drawn_seek(void* user, int64_t position) {
-  ((drawn_file*)user)->position = position;
+  drawn_file* file = (drawn_file*)user;
+  if (file->is_here != NULL && position < file->length &&
+      !atomic_load(&file->is_here[position])) {
+    return MPX_PCM_WAITS;
+  }
+  file->position = position;
   return 0;
 }
 
 static void drawn_close(void* user) {
   free(((drawn_file*)user)->samples);
+  free((void*)((drawn_file*)user)->is_here);
   free(user);
 }
 
 int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
                           int32_t channels, int32_t reads_in,
-                          int64_t breaks_at, mpx_pcm_file* file) {
+                          int64_t breaks_at, int32_t arrives,
+                          mpx_pcm_file* file) {
   const size_t size = (size_t)(frames * channels) * sizeof(float);
   drawn_file* drawn = (drawn_file*)calloc(1, sizeof(drawn_file));
   float* copy = (float*)malloc(size > 0 ? size : 1);
@@ -863,7 +951,20 @@ int32_t mpx_pcm_file_draw(const float* samples, int64_t frames,
   drawn->channels = channels;
   drawn->reads_in = reads_in;
   drawn->breaks_at = breaks_at;
+  if (arrives) {
+    drawn->is_here = (_Atomic char*)calloc((size_t)frames + 1, 1);
+    if (drawn->is_here == NULL) {
+      drawn_close(drawn);
+      return 0;
+    }
+  }
   *file = (mpx_pcm_file){drawn,       drawn_read, drawn_seek,
                          drawn_close, channels,   frames};
   return 1;
+}
+
+void mpx_pcm_file_land(void* file, int64_t start, int64_t end) {
+  drawn_file* drawn = (drawn_file*)file;
+  if (end > drawn->length) end = drawn->length;
+  for (int64_t i = start; i < end; i++) atomic_store(&drawn->is_here[i], 1);
 }

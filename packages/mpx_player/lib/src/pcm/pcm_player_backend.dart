@@ -281,6 +281,8 @@ final class _PcmPlayerEngine implements PlayerEngine {
         _fail('The file of $key cannot be read any further');
       case PcmPlayerEvent.noOutput:
       case PcmPlayerEvent.outputLost:
+      case PcmPlayerEvent.waits:
+      case PcmPlayerEvent.goesOn:
         break;
     }
   }

@@ -70,7 +70,7 @@ abstract final class PcmOutputNumber {
 typedef PcmPostNative = Int8 Function(Int64, Pointer<Dart_CObject>);
 
 /// `MPX_PCM_ABI_VERSION`: what these bindings are written for.
-const int pcmAbiVersion = 2;
+const int pcmAbiVersion = 3;
 
 /// `MPX_PCM_EVENT_*`.
 abstract final class PcmEventNumber {
@@ -78,6 +78,8 @@ abstract final class PcmEventNumber {
   static const int unreadable = 2;
   static const int noOutput = 3;
   static const int outputLost = 4;
+  static const int waits = 5;
+  static const int goesOn = 6;
 }
 
 @Native<Int32 Function()>(symbol: 'mpx_pcm_abi_version')
@@ -197,6 +199,7 @@ external int pcmPlayerRead(
     Int32,
     Int32,
     Int64,
+    Int32,
     Pointer<PcmFileStruct>,
   )
 >(symbol: 'mpx_pcm_file_draw')
@@ -206,5 +209,14 @@ external int pcmFileDraw(
   int channels,
   int readsIn,
   int breaksAt,
+  int arrives,
   Pointer<PcmFileStruct> file,
 );
+
+@Native<Void Function(Pointer<Void>, Int64, Int64)>(symbol: 'mpx_pcm_file_land')
+external void pcmFileLand(Pointer<Void> file, int start, int end);
+
+@Native<Void Function(Pointer<PcmPlayerHandle>)>(
+  symbol: 'mpx_pcm_player_landed',
+)
+external void pcmPlayerLanded(Pointer<PcmPlayerHandle> player);

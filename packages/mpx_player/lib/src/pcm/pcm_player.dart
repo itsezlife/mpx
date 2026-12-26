@@ -68,13 +68,15 @@ final class PcmPlayer implements Finalizable {
   }
 
   /// A file of [samples] a test has drawn, each reading of which takes
-  /// [readsIn]. It cannot be read from the sample [breaksAt] on.
+  /// [readsIn]. It cannot be read from the sample [breaksAt] on. Of one that
+  /// [arrives] nothing is there until [land].
   @visibleForTesting
   static NativeSoundFile drawn(
     Float32List samples, {
     int channels = 1,
     Duration readsIn = Duration.zero,
     int? breaksAt,
+    bool arrives = false,
   }) => using((arena) {
     final data = arena<Float>(samples.isEmpty ? 1 : samples.length);
     data.asTypedList(samples.length).setAll(0, samples);
@@ -86,6 +88,7 @@ final class PcmPlayer implements Finalizable {
           channels,
           readsIn.inMicroseconds,
           breaksAt ?? length + 1,
+          arrives ? 1 : 0,
           file,
         ) ==
         0) {
@@ -100,6 +103,12 @@ final class PcmPlayer implements Finalizable {
       length: length,
     );
   });
+
+  /// Has the samples of a [drawn] file from [start] up to [end] be there; not
+  /// once its player is disposed, which [landed] is told of it.
+  @visibleForTesting
+  static void land(NativeSoundFile file, int start, [int? end]) =>
+      pcmFileLand(Pointer.fromAddress(file.user), start, end ?? file.length);
 
   /// Whether the app has the native side: on iOS and macOS alone.
   static bool get isAvailable {
@@ -196,6 +205,13 @@ final class PcmPlayer implements Finalizable {
     pcmPlayerSeek(_handle, position);
   }
 
+  /// Has it try again where it waits for more of its file; it does not try by
+  /// itself.
+  void landed() {
+    if (_isDisposed) return;
+    pcmPlayerLanded(_handle);
+  }
+
   /// How fast it plays, 1 for the file's own speed.
   double get speed => _speed;
   double _speed = 1;
@@ -275,6 +291,10 @@ final class PcmPlayer implements Finalizable {
         _events.add(PcmPlayerEvent.noOutput);
       case PcmEventNumber.outputLost:
         _events.add(PcmPlayerEvent.outputLost);
+      case PcmEventNumber.waits:
+        _events.add(PcmPlayerEvent.waits);
+      case PcmEventNumber.goesOn:
+        _events.add(PcmPlayerEvent.goesOn);
     }
   }
 
@@ -304,6 +324,13 @@ enum PcmPlayerEvent {
   /// The device of its output is gone. It goes on in the system's default
   /// one.
   outputLost,
+
+  /// Nothing is left to hear until more of its file is there and it is told so
+  /// ([PcmPlayer.landed]). It goes on by itself then.
+  waits,
+
+  /// It no longer waits.
+  goesOn,
 }
 
 /// The output of a [PcmPlayer]: the system's audio unit.
