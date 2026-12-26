@@ -14,7 +14,9 @@ final class SharedPlayerBench {
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     SoundArbiter? arbiter,
     bool hasPictures = true,
-  }) {
+    Duration duration = length,
+    this.store,
+  }) : backend = FakePlayerBackend(duration: duration) {
     player = PolicySharedPlayer(
       backends: PlayerBackends(
         table: hasPictures
@@ -30,6 +32,7 @@ final class SharedPlayerBench {
       routes: routes,
       transfers: transfers,
       listened: listened,
+      store: store,
       mayFetchAhead: (_) => mayFetchAhead,
       isInForeground: () => isInForeground,
     );
@@ -42,6 +45,8 @@ final class SharedPlayerBench {
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     SoundArbiter Function()? arbiter,
     bool hasPictures = true,
+    Duration duration = length,
+    PlaybackStore? store,
   }) => fakeAsync((async) {
     final bench = SharedPlayerBench(
       async,
@@ -49,6 +54,8 @@ final class SharedPlayerBench {
       routes: routes,
       arbiter: arbiter?.call(),
       hasPictures: hasPictures,
+      duration: duration,
+      store: store,
     );
     body(bench);
     bench.player.dispose();
@@ -59,7 +66,8 @@ final class SharedPlayerBench {
 
   final FakeAsync async;
   final SharedPlayerPolicy policy;
-  final FakePlayerBackend backend = FakePlayerBackend();
+  final PlaybackStore? store;
+  final FakePlayerBackend backend;
   final FakeSoundArbiter sound = FakeSoundArbiter(pausesOthers: false);
   final FakeTrackedTransfers transfers = FakeTrackedTransfers();
   final FakePlaybackListenedSink listened = FakePlaybackListenedSink();

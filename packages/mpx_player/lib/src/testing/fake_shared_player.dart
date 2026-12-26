@@ -169,6 +169,7 @@ final class FakePlaybackSlot implements PlaybackSlot {
   Duration _position = Duration.zero;
   double? _rate;
   double _speed = 1;
+  double? _other;
   PlaybackRepeat _repeat = PlaybackRepeat.off;
   PlaybackOrder _order = PlaybackOrder.normal;
   PlaybackStep? _awaited;
@@ -311,9 +312,13 @@ final class FakePlaybackSlot implements PlaybackSlot {
 
   @override
   void setSpeed(double speed) {
-    _speed = speed;
+    _speed = _player.policy.speeds.round(speed);
+    if (_speed != 1) _other = _speed;
     _settingChanged();
   }
+
+  @override
+  double get otherSpeed => _other ?? _player.policy.speeds.other;
 
   @override
   void scan(double? rate) => _rate = _state.value.isOn ? rate : null;

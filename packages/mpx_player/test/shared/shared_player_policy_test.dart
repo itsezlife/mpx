@@ -36,6 +36,103 @@ void main() {
             (policy) => policy.fetchesNextOf(kind).name,
             expected,
           ),
+        'V-25 speeds offered': (
+          (policy) => policy.speeds.offered,
+          [
+            [0.5, 1, 1.2, 1.5, 1.7, 2],
+            [0.5, 1, 1.5, 2],
+            [0.5, 1, 1.2, 1.5, 1.7, 2],
+            [0.5, 1, 1.5, 2],
+          ],
+        ),
+        'V-25 a speed below and above the range': (
+          (policy) => '${policy.speeds.round(0)} ${policy.speeds.round(9)}',
+          ['0.2 3.0', '0.2 2.5', '0.5 2.5', '0.5 2.0'],
+        ),
+        'V-25 a slider near to 0.8 and 2.2': (
+          (policy) =>
+              '${policy.speeds.snap(0.76)} ${policy.speeds.snap(2.24)}'
+              ' ${policy.speeds.snap(1.9)}',
+          ['0.76 2.24 1.9', '0.76 2.24 1.9', '0.8 2.2 1.9', '0.76 2.24 1.9'],
+        ),
+        'V-27 the other speed at first': (
+          (policy) => policy.speeds.other,
+          [1.8, 1.5, 1.7, 1.5],
+        ),
+        'V-27 music takes a speed from, in minutes': (
+          (policy) => policy.speeds.from[PlaybackSlotKind.music]?.inMinutes,
+          [10, 10, 20, null],
+        ),
+        'V-27 a voice of a second takes one': (
+          (policy) => policy.speeds.appliesTo(
+            PlaybackSlotKind.voice,
+            const Duration(seconds: 1),
+          ),
+          [true, true, true, true],
+        ),
+        for (final (name, kind, expected) in [
+          ('voice', voice, [5, 5, 20, null]),
+          ('round', round, [null, 5, 20, null]),
+          ('music', music, [10, 10, 20, null]),
+        ])
+          'V-31 a place in $name is kept from, in minutes': (
+            (policy) => policy.positions[kind]?.from.inMinutes,
+            expected,
+          ),
+        'V-31 when a place is kept': (
+          (policy) => switch (policy.positions[music]) {
+            null => null,
+            PlaybackPositionRule(keeping: PlaybackKeeping.whenReplaced) =>
+              'replaced',
+            final rule => rule.every.inSeconds,
+          },
+          [1, 2, 'replaced', null],
+        ),
+        for (final (name, kind, seconds, expected) in [
+          ('the start', music, 0, [false, false, false, null]),
+          ('4 s', music, 4, [true, false, true, null]),
+          ('5 s', music, 5, [true, true, true, null]),
+          ('half', music, 600, [true, true, true, null]),
+          ('6 s before the end', music, 1194, [true, true, true, null]),
+          ('4 s before the end', music, 1196, [true, false, true, null]),
+          ('1 s before the end', music, 1199, [false, false, true, null]),
+          ('the end', music, 1200, [false, false, false, null]),
+          (
+            '13 s before the end of a voice',
+            voice,
+            1187,
+            [true, true, true, null],
+          ),
+          (
+            '11 s before the end of a voice',
+            voice,
+            1189,
+            [false, true, true, null],
+          ),
+        ])
+          'V-31 of twenty minutes, is $name kept': (
+            (policy) => policy.positions[kind]?.keeps(
+              Duration(seconds: seconds),
+              const Duration(minutes: 20),
+            ),
+            expected,
+          ),
+        'V-31 half of a song a second too short': (
+          (policy) => switch (policy.positions[music]) {
+            null => null,
+            final rule => rule.keeps(
+              rule.from ~/ 2,
+              rule.from - const Duration(seconds: 1),
+            ),
+          },
+          [false, false, false, null],
+        ),
+        'M-40 a report: at least, after a silence': (
+          (policy) =>
+              '${policy.reports.atLeast.inSeconds}'
+              ' ${policy.reports.afterSilence.inSeconds}',
+          ['3 60', '3 60', '3 60', '3 60'],
+        ),
         'V-28 pitch when faster': (
           (policy) => policy.pitchWhenFaster,
           [0.98, 1.0, 1.0, 1.0],
@@ -218,6 +315,31 @@ void main() {
         PlaybackVolumeKeyRule.$Android,
       );
       expect(SharedPlayerPolicy.$IOS.volumeKey, PlaybackVolumeKeyRule.$IOS);
+    });
+  });
+
+  group('PlaybackSpeeds', () {
+    const speeds = PlaybackSpeeds(
+      from: {PlaybackSlotKind.music: Duration(minutes: 10)},
+    );
+
+    test('B-33 rounds to its step, exactly', () {
+      expect(speeds.round(1.2345), 1.2);
+      expect(speeds.round(1.7000000001), 1.7);
+      expect(speeds.round(1.25), anyOf(1.2, 1.3));
+      expect(const PlaybackSpeeds(step: 0.25).round(1.3), 1.25);
+    });
+
+    test('M-21 the gate counts at its length, not below or unknown', () {
+      const ten = Duration(minutes: 10);
+      const slot = PlaybackSlotKind.music;
+      expect(speeds.appliesTo(slot, ten), isTrue);
+      expect(
+        speeds.appliesTo(slot, ten - const Duration(milliseconds: 1)),
+        isFalse,
+      );
+      expect(speeds.appliesTo(slot, null), isFalse);
+      expect(speeds.appliesTo(PlaybackSlotKind.voice, null), isTrue);
     });
   });
 }

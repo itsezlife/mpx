@@ -106,8 +106,14 @@ abstract interface class PlaybackSlot {
   /// any case when [plays].
   void releasePosition({bool plays = false});
 
-  /// Plays this item and the coming ones at [speed].
+  /// Plays this item and the coming ones at [speed], as
+  /// [SharedPlayerPolicy.speeds] rounds it. An item too short to take a speed
+  /// plays at 1, and the choice waits for the next that does.
   void setSpeed(double speed);
+
+  /// The speed chosen last that is not 1: what a control that only turns
+  /// "faster" on and off goes to.
+  double get otherSpeed;
 
   /// Runs through its playing item at [rate] until it is null again. The
   /// chosen speed stays.

@@ -10,6 +10,7 @@ import 'package:mpx_player/src/shared/playback_item.dart';
 import 'package:mpx_player/src/shared/playback_listened_sink.dart';
 import 'package:mpx_player/src/shared/playback_queue.dart';
 import 'package:mpx_player/src/shared/playback_slot_state.dart';
+import 'package:mpx_player/src/shared/playback_store.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
 import 'package:mpx_player/src/shared/shared_player.dart';
 import 'package:mpx_player/src/shared/shared_player_policy.dart';
@@ -29,6 +30,8 @@ final class PolicySharedPlayer implements SharedPlayer {
   /// [arbiter] is the app's one arbiter and [routes] the route policy it was
   /// made with. [transfers] fetch the items that must be whole; without them
   /// everything is played as it comes. [listened] hears how far each item got.
+  /// [store] remembers speeds and places over a restart; without it they last
+  /// as long as the player.
   /// [mayFetchAhead] is asked before an item is fetched ahead of its turn
   /// ([SharedPlayerPolicy.fetchesNext]). [isInForeground] is asked before a
   /// pause fades.
@@ -39,6 +42,7 @@ final class PolicySharedPlayer implements SharedPlayer {
     SoundRoutePolicy routes = const SoundRoutePolicy(),
     TrackedTransfers? transfers,
     PlaybackListenedSink? listened,
+    PlaybackStore? store,
     bool Function(PlaybackItem next) mayFetchAhead = _always,
     bool Function() isInForeground = _isResumed,
   }) : _backends = backends,
@@ -46,6 +50,7 @@ final class PolicySharedPlayer implements SharedPlayer {
        _routes = routes,
        _transfers = transfers,
        _listened = listened,
+       _store = store,
        _mayFetchAhead = mayFetchAhead,
        _isInForeground = isInForeground;
 
@@ -62,6 +67,7 @@ final class PolicySharedPlayer implements SharedPlayer {
   final SoundRoutePolicy _routes;
   final TrackedTransfers? _transfers;
   final PlaybackListenedSink? _listened;
+  final PlaybackStore? _store;
   final bool Function(PlaybackItem next) _mayFetchAhead;
   final bool Function() _isInForeground;
 

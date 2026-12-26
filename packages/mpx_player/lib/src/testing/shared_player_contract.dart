@@ -177,6 +177,16 @@ abstract final class SharedPlayerContract {
       expect(voice().item, b);
     });
 
+    test('a speed is rounded, and the last other than 1 known', () {
+      expect(player.voice.otherSpeed, player.policy.speeds.other);
+      player.voice.setSpeed(1.4999);
+      expect(voice().speed, 1.5);
+      player.voice.setSpeed(1);
+      expect(voice().speed, 1);
+      expect(player.voice.otherSpeed, 1.5);
+      expect(player.music.otherSpeed, player.policy.speeds.other);
+    });
+
     test('shows the queue it plays from, and tells it where it is', () async {
       expect(player.voice.queue.value, isNull);
       final queue = _FollowedQueue([a, b, c]);

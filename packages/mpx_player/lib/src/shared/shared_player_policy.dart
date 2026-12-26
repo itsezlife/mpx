@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_player/src/shared/playback_memory_policy.dart';
 import 'package:mpx_player/src/shared/playback_volume.dart';
 
 /// The two slots of a shared player.
@@ -73,6 +74,9 @@ final class SharedPlayerPolicy {
     this.fetchesNext = const {},
     this.stopsWithItsDownload = false,
     this.stopsWhenLocked = const {},
+    this.speeds = const PlaybackSpeeds(),
+    this.positions = const {},
+    this.reports = const PlaybackReportRule(),
   });
 
   /// The preset of [platform].
@@ -99,6 +103,19 @@ final class SharedPlayerPolicy {
     SoundKind.roundMessage: PlaybackFetchAhead.onceWhole,
     SoundKind.music: PlaybackFetchAhead.onceWhole,
   };
+
+  static const List<double> _sixSpeeds = [0.5, 1, 1.2, 1.5, 1.7, 2];
+  static const Duration _tenMinutes = Duration(minutes: 10);
+  static const PlaybackPositionRule _onSwitch = PlaybackPositionRule(
+    from: Duration(minutes: 20),
+    keeping: PlaybackKeeping.whenReplaced,
+  );
+  static const PlaybackPositionRule _iosVoice = PlaybackPositionRule(
+    from: Duration(minutes: 5),
+    after: Duration(seconds: 5),
+    before: Duration(seconds: 5),
+    every: Duration(seconds: 2),
+  );
 
   static const Duration _musicFade = Duration(milliseconds: 300);
   static const Duration _toggleFade = Duration(milliseconds: 250);
@@ -134,6 +151,20 @@ final class SharedPlayerPolicy {
     fetchesNext: _nextAtOnce,
     stopsWithItsDownload: true,
     stopsWhenLocked: {SoundKind.roundMessage},
+    speeds: PlaybackSpeeds(
+      offered: _sixSpeeds,
+      slowest: 0.2,
+      fastest: 3,
+      other: 1.8,
+      from: {PlaybackSlotKind.music: _tenMinutes},
+    ),
+    positions: {
+      SoundKind.voiceMessage: PlaybackPositionRule(
+        from: Duration(minutes: 5),
+        under: 0.99,
+      ),
+      SoundKind.music: PlaybackPositionRule(from: _tenMinutes, under: 0.999),
+    },
   );
 
   /// The one of iOS.
@@ -146,6 +177,20 @@ final class SharedPlayerPolicy {
     volumeKey: PlaybackVolumeKeyRule.$IOS,
     atQueueEnd: {PlaybackSlotKind.music: PlaybackQueueEnd.staysAtStart},
     fetchesNext: _nextOnceWhole,
+    speeds: PlaybackSpeeds(
+      slowest: 0.2,
+      from: {PlaybackSlotKind.music: _tenMinutes},
+    ),
+    positions: {
+      SoundKind.voiceMessage: _iosVoice,
+      SoundKind.roundMessage: _iosVoice,
+      SoundKind.music: PlaybackPositionRule(
+        from: _tenMinutes,
+        after: Duration(seconds: 5),
+        before: Duration(seconds: 5),
+        every: Duration(seconds: 2),
+      ),
+    },
   );
 
   /// The one of macOS, Windows and Linux.
@@ -158,6 +203,17 @@ final class SharedPlayerPolicy {
         SoundKind.music: _desktop,
       },
     ),
+    speeds: PlaybackSpeeds(
+      offered: _sixSpeeds,
+      snaps: [0.8, 1, 1.2, 1.5, 1.7, 2, 2.2],
+      other: 1.7,
+      from: {PlaybackSlotKind.music: Duration(minutes: 20)},
+    ),
+    positions: {
+      SoundKind.voiceMessage: _onSwitch,
+      SoundKind.roundMessage: _onSwitch,
+      SoundKind.music: _onSwitch,
+    },
   );
 
   /// A browser's.
@@ -167,6 +223,7 @@ final class SharedPlayerPolicy {
       isOwn: true,
       loudest: {SoundKind.voiceMessage: 2, SoundKind.roundMessage: 2},
     ),
+    speeds: PlaybackSpeeds(fastest: 2),
   );
 
   /// The kinds that play only once their file is here whole. An item may ask
@@ -208,6 +265,15 @@ final class SharedPlayerPolicy {
   /// The kinds that end once the app is locked.
   final Set<SoundKind> stopsWhenLocked;
 
+  /// The speeds.
+  final PlaybackSpeeds speeds;
+
+  /// Which places of a kind are kept; none of a kind that is not set.
+  final Map<SoundKind, PlaybackPositionRule> positions;
+
+  /// When what was heard is reported.
+  final PlaybackReportRule reports;
+
   /// What [kind] does once its owner is left; it goes on when not set.
   PlaybackLeaving whenOwnerLeavesOf(SoundKind kind) =>
       whenOwnerLeaves[kind] ?? PlaybackLeaving.goesOn;
@@ -235,6 +301,9 @@ final class SharedPlayerPolicy {
     Map<SoundKind, PlaybackFetchAhead>? fetchesNext,
     bool? stopsWithItsDownload,
     Set<SoundKind>? stopsWhenLocked,
+    PlaybackSpeeds? speeds,
+    Map<SoundKind, PlaybackPositionRule>? positions,
+    PlaybackReportRule? reports,
   }) => SharedPlayerPolicy(
     needsWhole: needsWhole ?? this.needsWhole,
     pitchWhenFaster: pitchWhenFaster ?? this.pitchWhenFaster,
@@ -248,5 +317,8 @@ final class SharedPlayerPolicy {
     fetchesNext: fetchesNext ?? this.fetchesNext,
     stopsWithItsDownload: stopsWithItsDownload ?? this.stopsWithItsDownload,
     stopsWhenLocked: stopsWhenLocked ?? this.stopsWhenLocked,
+    speeds: speeds ?? this.speeds,
+    positions: positions ?? this.positions,
+    reports: reports ?? this.reports,
   );
 }

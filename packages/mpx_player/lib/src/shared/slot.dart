@@ -8,8 +8,8 @@ final class _Slot implements PlaybackSlot {
   @override
   final PlaybackSlotKind kind;
 
-  final ValueNotifier<PlaybackSlotState> _state = ValueNotifier(
-    const PlaybackSlotState$Empty(),
+  late final ValueNotifier<PlaybackSlotState> _state = ValueNotifier(
+    PlaybackSlotState$Empty(speed: _speeds.speed),
   );
   final ValueNotifier<PlayerState?> _picture = ValueNotifier(null);
   _Playback? _now;
@@ -22,7 +22,10 @@ final class _Slot implements PlaybackSlot {
   /// The item last fetched ahead.
   PlaybackItemKey? _fetched;
   bool _isFetching = false;
-  double _speed = 1;
+
+  /// The speeds chosen; an item may be too short for them.
+  late PlaybackKeptSpeed _speeds =
+      _player._store?.speedOf(kind) ?? const PlaybackKeptSpeed(1);
   double? _scan;
   PlaybackRepeat _repeat = PlaybackRepeat.off;
   PlaybackOrder _order = PlaybackOrder.normal;
@@ -101,10 +104,18 @@ final class _Slot implements PlaybackSlot {
 
   @override
   void setSpeed(double speed) {
-    _speed = speed;
+    final chosen = _policy.speeds.round(speed);
+    _speeds = PlaybackKeptSpeed(
+      chosen,
+      other: chosen == 1 ? _speeds.other : chosen,
+    );
+    _player._store?.keepSpeed(kind, _speeds);
     _now?.setSpeed();
     _show();
   }
+
+  @override
+  double get otherSpeed => _speeds.other ?? _policy.speeds.other;
 
   @override
   void scan(double? rate) {
@@ -328,7 +339,11 @@ final class _Slot implements PlaybackSlot {
     final now = _now;
     final next =
         now?.state ??
-        PlaybackSlotState$Empty(speed: _speed, repeat: _repeat, order: _order);
+        PlaybackSlotState$Empty(
+          speed: _speeds.speed,
+          repeat: _repeat,
+          order: _order,
+        );
     _picture.value = now?.picture;
     if (next == before) return;
     if (next is PlaybackSlotState$Playing) _player._refusal.value = null;
@@ -413,6 +428,10 @@ final class _Playback {
   // The way in that is still to be made.
   Duration _fadeIn = Duration.zero;
 
+  // What the engine said of its length, and the speed it was given.
+  Duration? _length;
+  double? _speedSet;
+
   bool _wantsPlay = true;
   bool _comesBack = false;
   bool _isHeld = false;
@@ -456,11 +475,11 @@ final class _Playback {
       item.kind == SoundKind.roundMessage ? _engineState : null;
 
   PlaybackSlotState get state {
-    final speed = slot._speed;
+    final speed = this.speed;
     final repeat = slot._repeat;
     final order = slot._order;
     final position = this.position;
-    final duration = _engineState?.duration ?? item.duration;
+    final duration = this.duration;
     final buffered = _engineState?.buffered ?? const <PlayerTimeRange>[];
     final hasNext = slot._leads(PlaybackStep.next);
     final hasPrevious = slot._leads(PlaybackStep.previous);
@@ -591,7 +610,20 @@ final class _Playback {
     _sound();
   }
 
-  void setSpeed() => _engine?.setSpeed(slot._scan ?? slot._speed);
+  /// How long it is, as far as anyone knows.
+  Duration? get duration => _engineState?.duration ?? _length ?? item.duration;
+
+  /// The speed chosen, or 1 while the item is not one to take it.
+  double get speed => _player.policy.speeds.appliesTo(slot.kind, duration)
+      ? slot._speeds.speed
+      : 1;
+
+  void setSpeed() {
+    final next = slot._scan ?? speed;
+    if (next == _speedSet) return;
+    _speedSet = next;
+    _engine?.setSpeed(next);
+  }
 
   // --- How far it got ---
 
@@ -908,6 +940,7 @@ final class _Playback {
       ),
     );
     if (!_wasHeard) _fadeIn = _fades.start;
+    _speedSet = null;
     setSpeed();
     engine
       ..setVolume(_loudness)
@@ -921,6 +954,10 @@ final class _Playback {
     final state = _engineState;
     if (state == null || _isOver) return;
     claim?.handle.outputId = _engine!.soundOutput;
+    if (state.duration case final length? when length != _length) {
+      _length = length;
+      setSpeed();
+    }
     final isNewRefusal = state.isRefused && !_wasRefused;
     _wasRefused = state.isRefused;
     if (isNewRefusal) return claim?.handle.answer(SoundAnswer.refused);
