@@ -16,6 +16,16 @@ void main() {
     expect(names, {'flutter', 'flutter_test', 'meta', 'mpx_core'});
   });
 
+  test('Android takes its vibrate permission and no other', () {
+    final manifest = File(
+      'android/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    final names = RegExp(
+      '<uses-permission android:name="([^"]+)"',
+    ).allMatches(manifest).map((match) => match[1]);
+    expect(names, ['android.permission.VIBRATE']);
+  });
+
   test("the native side leaves the app's audio session alone", () {
     final sources = [
       for (final folder in ['darwin', 'ios', 'macos', 'android', 'native'])
@@ -25,10 +35,15 @@ void main() {
                 RegExp(r'\.(swift|m|mm|h|kt|java|c|cpp)$').hasMatch(file.path))
               file,
     ];
-    expect(sources, isNotEmpty);
+    for (final language in ['.swift', '.kt']) {
+      expect(sources.where((file) => file.path.endsWith(language)), isNotEmpty);
+    }
     final calls = RegExp(
       'setCategory|setActive|setMode|setPreferred|overrideOutputAudioPort|'
-      'requestAudioFocus|setCommunicationDevice',
+      'requestAudioFocus|AudioFocusRequest|setCommunicationDevice|'
+      'clearCommunicationDevice|startBluetoothSco|isSpeakerphoneOn|'
+      r'setRingerMode|ringerMode = |setStreamVolume|adjust\w*Volume|'
+      r'\.mode = ',
     );
     for (final file in sources) {
       expect(

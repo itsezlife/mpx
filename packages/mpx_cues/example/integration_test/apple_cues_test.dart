@@ -74,7 +74,7 @@ void main() {
     );
   });
 
-  HapticPlayerContract.run(() => PlatformHapticPlayer.forPlatform()!);
+  HapticPlayerContract.run(PlatformHapticPlayer.forPlatform);
 
   group('under the arbiter', () {
     late PolicySoundArbiter arbiter;

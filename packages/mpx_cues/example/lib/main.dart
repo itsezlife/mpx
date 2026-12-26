@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_cues/mpx_cues.dart';
@@ -18,19 +19,31 @@ class CuesPage extends StatefulWidget {
 class _CuesPageState extends State<CuesPage> {
   static const SampleSource _tick = SampleSource.asset('assets/tick.wav');
 
+  static final SoundPlatform _platform =
+      defaultTargetPlatform == TargetPlatform.android
+      ? SoundPlatform.android
+      : SoundPlatform.ios;
+
   final PolicySoundArbiter _arbiter = PolicySoundArbiter(
-    policy: SoundPolicies.ios,
-    hands: AppleSoundHands(),
+    policy: SoundPolicies.of(_platform),
+    hands: AndroidSoundHands.open() ?? AppleSoundHands(),
   );
   late final PolicySamplePlayer _samples = PolicySamplePlayer(
     arbiter: _arbiter,
     hands: PlatformSampleHands.forPlatform()!,
-    policy: SamplePolicies.ios,
+    policy: SamplePolicies.of(_platform),
   );
   late final HapticPlayer _haptics = PlatformHapticPlayer.forPlatform(
     arbiter: _arbiter,
-  )!;
+  );
   SoundHandle? _recording;
+
+  /// The best tier of Android's haptics to use, so that each can be felt.
+  AndroidHapticTier _highest = AndroidHapticTier.primitives;
+
+  HapticPlayer get _haptic => defaultTargetPlatform == TargetPlatform.android
+      ? AndroidHapticPlayer(highest: _highest)
+      : _haptics;
 
   @override
   void initState() {
@@ -63,12 +76,23 @@ class _CuesPageState extends State<CuesPage> {
           value: _recording != null,
           onChanged: _record,
         ),
-        ListTile(
-          title: const Text('A sample'),
-          onTap: () => _samples.play(_tick),
-        ),
+        for (final use in SampleUse.values)
+          ListTile(
+            title: Text('A sample: ${use.name}'),
+            onTap: () => _samples.play(_tick, use: use),
+          ),
+        if (defaultTargetPlatform == TargetPlatform.android)
+          SegmentedButton(
+            segments: [
+              for (final tier in AndroidHapticTier.values)
+                ButtonSegment(value: tier, label: Text(tier.name)),
+            ],
+            selected: {_highest},
+            onSelectionChanged: (tiers) =>
+                setState(() => _highest = tiers.single),
+          ),
         for (final kind in HapticKind.values)
-          ListTile(title: Text(kind.name), onTap: () => _haptics.play(kind)),
+          ListTile(title: Text(kind.name), onTap: () => _haptic.play(kind)),
       ],
     ),
   );

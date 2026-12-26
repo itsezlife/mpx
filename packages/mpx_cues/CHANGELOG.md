@@ -19,5 +19,12 @@
 - `HapticPolicy` and `PolicyHapticPlayer`: no haptic while the microphone records
   on iOS. `PlatformHapticPlayer.forPlatform(arbiter:)` follows it.
 - `SampleOutput.release` gives back what a sample holds on the platform.
-- A fake and a contract suite for each seam in `testing.dart`. No Android
-  side yet.
+- Samples on Android: `SampleOutput.pooled` with an `AndroidSampleSetup`, the
+  system's pool for short ones and a player for longer ones, each use on a volume
+  of its own. No audio focus. `AndroidDeviceRinger` tells the ringer and Do Not
+  Disturb; `DecodedSampleHands(ringer:)` takes any `DeviceRinger`.
+- `SampleHands.play` and `SampleOutput.play` are told the `SampleUse`.
+- Haptics on Android: `AndroidHapticPlayer`, a replaceable figure per kind on
+  each of the device's tiers. The package declares the `VIBRATE` permission.
+  `PlatformHapticPlayer.forPlatform` never gives null.
+- A fake and a contract suite for each seam in `testing.dart`.
