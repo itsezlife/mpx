@@ -145,6 +145,36 @@ recorded picture of a round's preview has the same type.
 | Claims | Its own claims with the arbiter (voice recording, round recording), beside the camera's claim |
 | Processing | The capture pipeline keeps a place for a processor; noise suppression is not built |
 
+### Built as: the voice recorder
+
+In `mpx_capture`, `src/voice`.
+
+| Part | Is |
+| --- | --- |
+| `PcmCaptureHand` | The microphone's access and its request, the device list, `open(input)` giving a feed of 48 kHz mono blocks. A device that is gone is replaced by the default one; a lost one ends the feed with `deviceLost` |
+| `VoiceRecorder` | Access, devices, `start` giving a `VoiceRecording`: `started`, `state`, `waveform`, `output`, and pause, resume, stop, cancel |
+| `CodecVoiceRecorder` | The one implementation, in Dart, over the hand, the codec seam and the arbiter |
+| `VoiceRecordPolicy` | Encoder (V-13), the delay before the microphone opens, the silent head and the fades (V-14), the level's scale; a preset per platform |
+| `PcmProcessor` | The slot between the microphone and the encoder. One that throws is dropped |
+
+- **A recording is there at once**, unlike the round recorder's, which comes
+  once frames flow: a press can end before the microphone opens, and the
+  recording under it has to be cancelled, or the next press is refused as
+  "microphone taken". It has its own output: a `CaptureJob`'s has the size of
+  a picture.
+- **The claim lives as long as the microphone is open.** A pause closes the
+  microphone and gives the claim up; a resume files it again and may be
+  refused, which leaves the recording paused. A verdict that takes the sound
+  is a pause with a reason; it is answered once the device is free.
+- **Which microphone (V-19)** is the sound policy's `inputOf`, not a second
+  rule here.
+- **Recording on after a take** writes a new file: the kept packets of the
+  old one, joined with the new ones at the end. The old file is left alone.
+- **The waveform** is computed from what is encoded. A finished file is not
+  read again for it; measured through the real codec, a few of the
+  100 peaks were one step off.
+- **Pages are one second** on every platform, as the codec package settled.
+
 ### Preview
 
 The paused take plays through its own small player that files the "recorded

@@ -1,6 +1,6 @@
 /// Optional media capture for mpx: compression before send against a shared
 /// preset table, media preparation by a per-platform policy, a live camera
-/// session with a minimal capture surface, round video recording, and
+/// session with a minimal capture surface, round video and voice recording, and
 /// capture output kept in the bytes cache under a local media key.
 library;
 
@@ -30,3 +30,8 @@ export 'src/transcode/capture_video_excerpts.dart';
 export 'src/transcode/platform_transcoder.dart';
 export 'src/transcode/transcode_plan.dart';
 export 'src/transcode/transcoder.dart';
+export 'src/voice/codec_voice_recorder.dart';
+export 'src/voice/pcm_capture_hand.dart';
+export 'src/voice/pcm_processor.dart';
+export 'src/voice/voice_record_policy.dart';
+export 'src/voice/voice_recorder.dart';

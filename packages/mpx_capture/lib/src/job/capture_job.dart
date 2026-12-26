@@ -152,11 +152,12 @@ sealed class CaptureException implements Exception {
 
   /// The diagnostics-safe reason this stands for: `unreadable` for a file
   /// the platform could not read or write (or [CaptureFailed]'s own code),
-  /// `permissionDenied`, `cancelled`.
+  /// `permissionDenied`, `cancelled`, or the name of a [SoundRefusal].
   String get failureCode => switch (this) {
     CaptureFailed(:final code) => code,
     CapturePermissionDenied() => 'permissionDenied',
     CaptureCancelled() => 'cancelled',
+    CaptureRefused(:final reason) => reason.name,
   };
 }
 
@@ -178,11 +179,29 @@ final class CapturePermissionDenied extends CaptureException {
   String toString() => 'CapturePermissionDenied: $message';
 }
 
+/// The sound arbiter did not give the microphone; nothing was started.
+final class CaptureRefused extends CaptureException {
+  /// Creates the refusal for [reason].
+  const CaptureRefused(this.reason) : super('the sound was refused');
+
+  /// Why.
+  final SoundRefusal reason;
+
+  @override
+  String toString() => 'CaptureRefused(${reason.name})';
+}
+
 /// The platform could not read the source, or could not encode or write the
 /// output; the output file is gone.
 final class CaptureFailed extends CaptureException {
   /// Creates the error with the platform's [message].
   const CaptureFailed(super.message, {this.code = 'unreadable'});
+
+  /// The [code] of a microphone that was unplugged or taken away.
+  static const String deviceLost = 'deviceLost';
+
+  /// The [code] of a recording whose sound was taken before it began.
+  static const String interrupted = 'interrupted';
 
   /// The short, stable reason, free of user content.
   final String code;

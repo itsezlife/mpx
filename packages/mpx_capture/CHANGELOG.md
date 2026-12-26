@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `VoiceRecorder` records a voice into an Ogg/Opus file, asking for the
+  microphone alone: pause and resume into one file, recording on after an
+  earlier take, one level scale and a live waveform. `CodecVoiceRecorder` works
+  over a `PcmCaptureHand`, the codec and the sound arbiter the host hands in;
+  `VoiceRecordPolicy` has a preset per platform. No platform's hand is built in
+  yet.
+- `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive
+  switches over `CaptureException` need a case for it.
 - An excerpt has no sound, which was made for nothing.
 - iOS and macOS: a finished export lets go of its file and of the encoder. They
   were kept until the app ended, and each next export was slower.

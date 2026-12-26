@@ -44,6 +44,11 @@ import 'transcode/transcode_plan_encoder_test.dart'
     as transcode_plan_encoder_test;
 import 'transcode/transcode_plan_test.dart' as transcode_plan_test;
 import 'transcode/transcoder_release_test.dart' as transcoder_release_test;
+import 'voice/codec_voice_recorder_test.dart' as codec_voice_recorder_test;
+import 'voice/fake_pcm_capture_hand_contract_test.dart'
+    as fake_pcm_capture_hand_contract_test;
+import 'voice/fake_voice_recorder_contract_test.dart'
+    as fake_voice_recorder_contract_test;
 
 void main() {
   group('capture_cache_test', capture_cache_test.main);
@@ -91,4 +96,13 @@ void main() {
   group('transcode_plan_encoder_test', transcode_plan_encoder_test.main);
   group('transcode_plan_test', transcode_plan_test.main);
   group('transcoder_release_test', transcoder_release_test.main);
+  group('codec_voice_recorder_test', codec_voice_recorder_test.main);
+  group(
+    'fake_pcm_capture_hand_contract_test',
+    fake_pcm_capture_hand_contract_test.main,
+  );
+  group(
+    'fake_voice_recorder_contract_test',
+    fake_voice_recorder_contract_test.main,
+  );
 }

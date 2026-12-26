@@ -1,6 +1,6 @@
 # mpx_capture
 
-Optional media capture for mpx: compression before send against a shared preset table, media preparation by a per-platform policy, a live camera session with a minimal capture surface, round video messages, and capture output kept in the bytes cache.
+Optional media capture for mpx: compression before send against a shared preset table, media preparation by a per-platform policy, a live camera session with a minimal capture surface, round video messages, voices, and capture output kept in the bytes cache.
 
 ## Install
 
@@ -201,6 +201,32 @@ The recording finishes by itself at `RoundVideoConfig.maxDuration`. Paused
 time is cut out of the file. The front camera is mirrored in the preview and
 in the file.
 
+### Voice
+
+```dart
+final recorder = CodecVoiceRecorder(
+  hand: hand, // a PcmCaptureHand: the platform's microphone
+  codec: codec, // mpx_core's OggOpusCodec, from an optional package
+  arbiter: arbiter, // the app's SoundArbiter
+  policy: VoiceRecordPolicy.of(SoundPlatform.android),
+  readInput: () => soundPolicy.routes.inputOf(readInputs()),
+);
+if (!await recorder.requestPermission()) return;
+final recording = recorder.start(outputPath: '${tempDir.path}/voice.ogg');
+await recording.started; // or a CaptureRefused, when a call is on
+// recording.state: the phase, the time, the level from 0 to 1
+await recording.pause();
+await recording.resume();
+final output = await recording.stop(); // or recording.cancel()
+// output.path, .duration, .waveform
+```
+
+A call or a lost microphone pauses the recording and loses nothing of it
+(`state.value.pause` says which). `start(onto: take)` goes on after the kept part
+of an earlier take, in a new file. A `PcmProcessor` stands between the
+microphone and the encoder; none is built in. The package has the seam of the
+platform's microphone and its fake, and no platform's implementation yet.
+
 ### Into the cache
 
 The sender's own item plays at once from the store, before any upload:
@@ -314,8 +340,8 @@ activity.
 ## Testing
 
 `package:mpx_capture/testing.dart` has `FakeTranscoder`,
-`FakePreparationCodec`, `FakeCameraSessions`, `FakeRoundVideoRecorder` and
-their contract suites. The example app runs
+`FakePreparationCodec`, `FakeCameraSessions`, `FakeRoundVideoRecorder`,
+`FakePcmCaptureHand`, `FakeVoiceRecorder` and their contract suites. The example app runs
 them against the platform:
 
 ```shell
@@ -335,4 +361,5 @@ flutter test integration_test/round_video_test.dart -d macos # asks for access
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
 - [Capture (ADR 0007)](../../docs/adr/0007-capture.md)
 - [Library, intake, preparation and picking (ADR 0011)](../../docs/adr/0011-library-and-picking.md)
+- [Voice recording (ADR 0017)](../../docs/adr/0017-voice-recording.md)
 - [Bytes cache, local keys and alias (ADR 0002)](../../docs/adr/0002-bytes-cache.md)
