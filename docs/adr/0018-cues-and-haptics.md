@@ -11,7 +11,8 @@ player take no switches; a host gates them.
 **Status**: Proposed (2026-12-26; decided with the maintainer in the audio
 map, 2026-12-25; built: the seams, see [Built as](#built-as-the-seams), and
 [Windows, Linux and the web](#built-as-windows-linux-and-the-web), not heard on
-Windows or Linux; no phone or macOS side is, and nothing is felt)
+Windows or Linux, and [iOS and macOS](#built-as-ios-and-macos); no Android side
+is, and nothing is felt)
 **Relates to**: 0001 (amended: the package and its reason), 0015 (the
 passing claim, the resting state, recovery)
 
@@ -164,6 +165,73 @@ What was run, 2026-12-26:
 | Chrome, headless | Contract suites (autoplay allowed by a flag); without the flag, a real click: silent before it with an empty console, played inside it and after | not heard |
 | Safari, Firefox | Not run | not heard |
 
+### Built as: iOS and macOS
+
+`SampleOutput.prepared` behind the same `DecodedSampleHands` as the desktop and
+the web: Dart reads the file and hands the bytes over once, a sample is the
+number it is open by, and a play is a call answered when it is over. The
+interface got `release`, as a sample now holds something outside of Dart.
+
+- **A player per voice.** One `AVAudioPlayer` waits ahead for each open sample;
+  one whose voice is over is used again, four kept at most. All of it on one
+  queue.
+- **The session is never set.** The system turns it on, as it stands, for a
+  player that plays *or gets ready*. So a player is made ready only while the
+  session mixes; in any other a sample loaded at start would silence another
+  app's music. It then starts unprepared.
+- **Before the arbiter turns the session off** every voice stops: the samples are
+  one entry of `MpxSoundOutputs`. A sample caught by the rest is cut, and the
+  next one sounds at rest.
+- **An interruption and a lost sound service end every voice**; none would end by
+  itself. The players of before are dropped with the service, and the arbiter's
+  reset has every sample opened anew.
+- **Where a host has a device layer on macOS**, that comes first.
+
+| Kind | The system's generator |
+| --- | --- |
+| selection | selection |
+| light, medium, heavy, soft, rigid | the impact of that name |
+| long press | medium impact |
+| success, warning, error | the notification of that name |
+| notification | none exists: a soft impact, then a light one 80 ms later, each at 0.6 (own figure, not felt) |
+
+`AppleHapticPlayer(figureOf:)` replaces any of them. macOS has no haptics here,
+as the desktop reference.
+
+**No haptic while the microphone records.** The rule of the design holds, as a
+value of `HapticPolicy` (on for iOS only) that `PolicyHapticPlayer` reads against
+`SoundArbiter.microphoneRecords`. The system says the same: it lets no haptic
+through while a session takes input unless
+`allowHapticsAndSystemSoundsDuringRecording` is set; it is off by default, the
+arbiter's hand does not set it, and it read back off under a recording's claim.
+What follows for the feature table's iOS rows:
+
+| Row | Moment | Felt |
+| --- | --- | --- |
+| S-11 | light as the recorder starts | No, if fired once the claim is granted |
+| S-12 | selection on send, error when too short | Yes, once the recording's claim is given up |
+
+Turning the value off is not enough for S-11: the session has to allow it, and
+`AppleSoundSetup` has no field for that yet. By the documentation and the value
+read back, not by hand: that is the device checklist's.
+
+What was run, 2026-12-26, at volume 0, so **not heard**:
+
+| | Run | Latency, call to first frame: median, p95, worst (40 plays) |
+| --- | --- | --- |
+| macOS 26.6.1 | Contract suites, two at once | at rest 33.0, 40.5, 44.2 ms; beside a claim for music 34.0, 41.3, 44.7 |
+| iPhone 17 Pro Max simulator, iOS 26.4 | The same, and in the real session: rest, a made-up reset and interruption | at rest 30.0, 34.5, 35.1 ms; beside a claim for music 34.1, 42.8, 43.5 |
+
+Debug builds. The first frame is reckoned from the player's own position and the
+output's latency. Beside music means a claim alone, with nothing playing.
+
+**Not checked on a real iPhone**: any haptic (the simulator has no engine), the
+silent switch, another app's music beside a sample, a real reset or interruption.
+**Open on the simulator**: a recording's claim after a sample. That day turning
+play and record on never came back once anything had sounded, a bare
+`AVAudioEngine` included: the Mac did not answer for its microphone. The checks
+are in the example's `recording_test.dart`.
+
 ## Why
 
 - A package of its own keeps the vibrate permission and the players' native
@@ -197,7 +265,7 @@ deactivates the session, and session calls stay off the main thread.
 
 ## Unverified
 
-No phone or macOS side was built. Latency from the Dart call to sound with the arbiter
+No Android side was built. There the latency from the Dart call to sound with the arbiter
 asked first, which Android volume slider moves a short sound, and every
 haptic figure are to be measured or felt on devices (the arbiter
 milestone's first issue and this milestone's device checklist). Windows and
@@ -212,8 +280,8 @@ machine exists.
   layer with a holder's decision, and a passing claim makes none. The arbiter or
   its desktop hand has to tell the layer; the samples may not choose a device.
 - The voice count of the pool (3, the reference's, for now).
-- No vibration while the microphone records on iOS: the haptic player's iOS
-  side settles whether the rule is needed.
+- Whether a host may have haptics while it records on iOS: `AppleSoundSetup`
+  would need to carry the session's own switch for it.
 - `mpx_editor` makes haptic calls of its own beside `mpx_ui`'s six (the crop
   wheel, the colour and the cutout panels). Only `mpx_ui`'s hook was decided;
   whether the editor takes the same one is not.

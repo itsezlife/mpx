@@ -1,15 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_cues/src/apple/prepared_sample_output.dart';
 import 'package:mpx_cues/src/sample/desktop/mixed_sample_output.dart';
 import 'package:mpx_cues/src/sample/sample_hands.dart';
 import 'package:mpx_cues/src/sample/web/web_sample_output_vm.dart'
     if (dart.library.js_interop) 'package:mpx_cues/src/sample/web/web_sample_output_js.dart'
     as environment_specific;
 
-/// Where a platform with no pool of samples of its own plays them: a sound
-/// file is decoded whole, once, and what comes of it is played as often as
-/// asked. `DecodedSampleHands` does the rest.
+/// Where samples are played: a sound file is read whole, once, and what comes
+/// of it is played as often as asked. `DecodedSampleHands` does the rest.
 ///
 /// ## Contract
 ///
@@ -38,11 +38,23 @@ abstract interface class SampleOutput<S extends Object> {
   static SampleOutput<Object>? inBrowser({bool Function()? mayStart}) =>
       environment_specific.$openWebSampleOutput(mayStart: mayStart);
 
+  /// The output of iOS and macOS: a player of the system's for each voice,
+  /// prepared ahead. A sample is the number its file is open by there.
+  ///
+  /// It never sets the app's audio session. At rest the arbiter's resting
+  /// state is what lets a sample sound; under a holder it sounds in the
+  /// holder's session. Reads what the system reads.
+  static SampleOutput<int> prepared() => PreparedSampleOutput();
+
   /// Decodes a whole sound [file], or answers null when it cannot be read.
   Future<S?> decode(Uint8List file);
 
   /// Plays [sample] at [volume], from 0 to 1, beside what else sounds.
   SampleVoice play(S sample, {required double volume});
+
+  /// Gives back what [sample] holds outside of Dart, if anything. It is not
+  /// played again; a voice that sounds goes on.
+  void release(S sample);
 
   /// Ends every voice and gives back what it opened. Idempotent.
   Future<void> dispose();

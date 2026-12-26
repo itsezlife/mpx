@@ -51,10 +51,19 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   Future<bool> load(SampleSource source) => _enqueue(() async {
     if (_isDisposed) return false;
     final sample = await _decode(source);
-    if (sample == null || _isDisposed) return false;
+    if (sample == null) return false;
+    if (_isDisposed) {
+      _output.release(sample);
+      return false;
+    }
+    _release(source);
     _samples[source] = sample;
     return true;
   });
+
+  void _release(SampleSource source) {
+    if (_samples.remove(source) case final sample?) _output.release(sample);
+  }
 
   Future<S?> _decode(SampleSource source) async {
     try {
@@ -79,12 +88,12 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
 
   @override
   void unload(SampleSource source) {
-    _samples.remove(source);
+    _release(source);
     for (final MapEntry(key: voice, value: played) in [..._voices.entries]) {
       if (played == source) voice.stop();
     }
     // Also what is being opened, or waits to be.
-    unawaited(_enqueue(() async => _samples.remove(source)));
+    unawaited(_enqueue(() async => _release(source)));
   }
 
   @override
@@ -107,7 +116,7 @@ final class DecodedSampleHands<S extends Object> implements SampleHands {
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
-    _samples.clear();
+    [..._samples.keys].forEach(_release);
     await _output.dispose();
   }
 }
