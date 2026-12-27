@@ -82,7 +82,8 @@ enum RecordLeave {
 /// - A refusal is the phase refused, then idle in the same turn. When going on
 ///   is refused nothing is lost: refused is followed by what it was before.
 /// - The camera of a round is changed and lit while it records, one change at a
-///   time. Its light is out after a change, a pause and the end. A change that
+///   time. Its light is out after a pause and the end, and after a change
+///   unless the platform's goes on with the other camera. A change that
 ///   fails leaves the camera and the recording as they were.
 /// - Pausing and going on append to one take; going on is always locked, and
 ///   at once. A pause or a stop while the microphone is still opening takes it
@@ -181,6 +182,14 @@ abstract interface class RecordSession {
   /// Turns the light of a round that records on or off, where its `camera` has
   /// one.
   void setFlash({required bool on});
+
+  /// The fingers of a pinch are [scale] times as far apart as when it began:
+  /// the camera of a round that records comes nearer by the platform's rule,
+  /// where it can. A change of the camera and a pause put it back.
+  void zoom(double scale);
+
+  /// The pinch is over: the camera goes back to its own width.
+  void endZoom();
 
   /// Keeps only [range] of the take in the preview; null keeps all of it.
   ///

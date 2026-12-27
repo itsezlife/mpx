@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- On Android the front camera of a round video was turned left to right against
+  the mirror. It is as in a mirror again, in the preview and in the file;
+  `RoundVideoConfig.mirrorsFront` turns that off.
+- A round video changes its camera without a black or frozen moment
+  (`RoundVideoConfig.change`): both cameras stay open where an Android device can,
+  else the last picture blurs into the next one. On iOS and macOS the next one
+  fades in.
+- A back camera has a light: `RoundVideoRecording.setTorch`,
+  `RoundRecordPolicy.lightsTorch` and `keepsFlash`.
+- A pinch brings the camera of a round nearer: `RoundVideoRecording.setZoom` and
+  `RoundRecordPolicy.zoom` (`RoundZoomRules`).
+- `CaptureOutput.cover`: the first picture of a round. Its preview texture keeps
+  the last one for `RoundVideoConfig.holdsPicture`.
+- `RecordOp.cameraOpened`, `cameraChanged` and `cameraZoomed` tell how long a
+  camera took.
+- A round video records on a Mac or an iPhone with a wireless microphone. It
+  failed with "nothing was recorded" or had a wrong length.
 - A take that is being sent when the session is disposed is kept in the host's
   store where the policy keeps takes, and forgotten there once it was sent after
   all. It was lost, or left a file behind.

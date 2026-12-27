@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
 import 'package:mpx_capture/src/round/round_record_policy.dart';
@@ -52,16 +53,19 @@ final class RoundTakeRecorder {
   static RecordCamera? cameraOf(
     Set<CameraFacing>? cameras,
     RoundRecordPolicy policy,
-  ) => switch (cameras) {
-    null || Set(isEmpty: true) => null,
-    final cameras => _describe(
+  ) {
+    if (cameras == null || cameras.isEmpty) return null;
+    final facing = cameras.contains(policy.config.camera)
+        ? policy.config.camera
+        : cameras.first;
+    return _describe(
       policy,
-      cameras.contains(policy.config.camera)
-          ? policy.config.camera
-          : cameras.first,
+      facing,
       canSwitch: _maySwitch(policy, cameras),
-    ),
-  };
+      // Nearly every back camera has a light; an open one tells.
+      hasTorch: facing == CameraFacing.back,
+    );
+  }
 
   static bool _maySwitch(
     RoundRecordPolicy policy,
@@ -72,16 +76,21 @@ final class RoundTakeRecorder {
     RoundRecordPolicy policy,
     CameraFacing? facing, {
     required bool canSwitch,
+    bool hasTorch = false,
+    double largestZoom = double.infinity,
     bool isSwitching = false,
-    bool isFlashOn = false,
+    bool wantsFlash = false,
   }) {
-    final lights = policy.lightsScreen && facing == CameraFacing.front;
+    final screen = policy.lightsScreen && facing == CameraFacing.front;
+    // A front camera's own light is rare, and the screen's is softer.
+    final hasFlash = screen || (policy.lightsTorch && hasTorch);
     return RecordCamera(
       canSwitch: canSwitch,
       isSwitching: isSwitching,
-      hasFlash: lights,
-      isFlashOn: isFlashOn,
-      lightsScreen: lights,
+      hasFlash: hasFlash,
+      isFlashOn: hasFlash && wantsFlash,
+      lightsScreen: screen,
+      canZoom: policy.zoom != null && largestZoom > 1,
     );
   }
 
@@ -136,7 +145,9 @@ final class RoundTakeRecorder {
           ),
         )
         .output;
-    return _takeOf(output).withViewOnce(viewOnce: take.viewOnce);
+    return _takeOf(
+      output,
+    ).withViewOnce(viewOnce: take.viewOnce).withCover(take.cover);
   }
 
   /// Deletes a finished file. Harmless when it is gone.
@@ -147,6 +158,7 @@ final class RoundTakeRecorder {
     path: output.path,
     kind: RecordKind.round,
     duration: output.duration,
+    cover: output.cover,
   );
 }
 
@@ -170,7 +182,13 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   /// Until a change gives the same camera, where it was not known before.
   bool _canSwitch;
   bool _isSwitching = false;
-  bool _isFlashOn = false;
+
+  /// Whether the light is on, or will be with the next camera that has one.
+  bool _wantsFlash = false;
+
+  /// Bumped by every word to the camera's own light: only the last one's
+  /// answer counts.
+  int _torchTurn = 0;
 
   /// Whether it was cancelled or broke down.
   bool _isOver = false;
@@ -201,7 +219,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
 
   @override
   RecordPicture? get picture => switch (_recording) {
-    // The frames come upright and mirrored already.
+    // The frames come upright, and mirrored where they are to be.
     RoundVideoRecording(:final textureId?, :final previewSize) => RecordPicture(
       textureId: textureId,
       size: previewSize,
@@ -215,13 +233,18 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     _policy,
     _recording?.camera,
     canSwitch: _canSwitch,
+    hasTorch: _recording?.hasTorch ?? false,
+    largestZoom: _recording?.largestZoom ?? double.infinity,
     isSwitching: _isSwitching,
-    isFlashOn: _isFlashOn,
+    wantsFlash: _wantsFlash,
   );
 
   void _go(TakeStand stand) {
     _stand = stand;
-    if (stand != TakeStand.recording) _isFlashOn = false;
+    if (stand != TakeStand.recording) {
+      _dropFlash();
+      _dropZoom();
+    }
     notifyListeners();
   }
 
@@ -284,7 +307,10 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   void switchCamera() {
     if (_stand != TakeStand.recording || _isSwitching || !_canSwitch) return;
     _isSwitching = true;
-    _isFlashOn = false;
+    _dropZoom();
+    // The recorder puts its light out with the change.
+    _torchTurn++;
+    if (!_policy.keepsFlash) _wantsFlash = false;
     unawaited(_switch(_recording!));
     notifyListeners();
   }
@@ -297,6 +323,8 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
       // It records on with the camera it had.
     }
     _isSwitching = false;
+    // One that stood still or ended meanwhile has none wanted any more.
+    if (_wantsFlash) _light(on: true);
     notifyListeners();
   }
 
@@ -305,8 +333,131 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
     if (_stand != TakeStand.recording || _isSwitching || !camera.hasFlash) {
       return;
     }
-    _isFlashOn = on;
+    if (_wantsFlash == on) return;
+    _wantsFlash = on;
+    _light(on: on);
     notifyListeners();
+  }
+
+  /// Turns the camera's own light, where that is what lights.
+  void _light({required bool on}) {
+    if (camera case RecordCamera(hasFlash: true, lightsScreen: false)) {
+      unawaited(_turnTorch(_recording!, on: on));
+    }
+  }
+
+  Future<void> _turnTorch(
+    RoundVideoRecording recording, {
+    required bool on,
+  }) async {
+    final turn = ++_torchTurn;
+    bool isOn;
+    try {
+      isOn = await recording.setTorch(on: on);
+    } on Object {
+      isOn = false;
+    }
+    // The button shows what the light does.
+    if (turn != _torchTurn || isOn == _wantsFlash) return;
+    _wantsFlash = isOn;
+    notifyListeners();
+  }
+
+  // --- The zoom ---
+
+  double _zoom = 1;
+
+  /// The nearest of the pinch under way, and where its fingers are.
+  double _nearest = 1;
+  double? _pinched;
+
+  /// Whether the camera went back under fingers that are still down.
+  bool _isPinchLost = false;
+
+  /// What the camera is still to be told while it works on the last word.
+  double? _nextZoom;
+  Duration _nextOver = Duration.zero;
+  bool _isZooming = false;
+
+  @override
+  void zoom(double scale) {
+    final rules = _policy.zoom;
+    if (_stand != TakeStand.recording ||
+        _isSwitching ||
+        _isPinchLost ||
+        rules == null ||
+        !camera.canZoom ||
+        !scale.isFinite ||
+        scale <= 0) {
+      return;
+    }
+    final next = rules.next(
+      _pinched == null ? 1 : _zoom,
+      from: _pinched ?? 1,
+      to: scale,
+      cameraLargest: _recording!.largestZoom,
+    );
+    _pinched = scale;
+    if (next == _zoom) return;
+    _zoom = next;
+    if (next > _nearest) _nearest = next;
+    _tellZoom(next, Duration.zero);
+  }
+
+  @override
+  void endZoom() {
+    _isPinchLost = false;
+    if (_pinched == null) return;
+    final from = _zoom;
+    final nearest = _nearest;
+    _dropZoom();
+    _isPinchLost = false;
+    if (nearest <= 1) return;
+    if (from > 1) _tellZoom(1, _policy.zoom!.backFrom(from));
+    MpxDiagnostics.current.emit(
+      MpxEventLevel.debug,
+      RecordOp.cameraZoomed,
+      fields: () => {
+        'camera': _recording!.camera.name,
+        'nearest': nearest,
+        'largestZoom': _recording!.largestZoom,
+      },
+    );
+  }
+
+  /// The camera is at its own width, or goes there by itself. What is left of
+  /// a pinch counts no more.
+  void _dropZoom() {
+    if (_pinched != null) _isPinchLost = true;
+    _zoom = 1;
+    _nearest = 1;
+    _pinched = null;
+    _nextZoom = null;
+  }
+
+  /// Moves come faster than a camera follows: only the last one waits.
+  void _tellZoom(double ratio, Duration over) {
+    _nextZoom = ratio;
+    _nextOver = over;
+    if (!_isZooming) unawaited(_followZoom(_recording!));
+  }
+
+  Future<void> _followZoom(RoundVideoRecording recording) async {
+    _isZooming = true;
+    for (var ratio = _nextZoom; ratio != null; ratio = _nextZoom) {
+      _nextZoom = null;
+      try {
+        await recording.setZoom(ratio, over: _nextOver);
+      } on Object {
+        // It records on as near as it was.
+      }
+    }
+    _isZooming = false;
+  }
+
+  void _dropFlash() {
+    _torchTurn++;
+    _wantsFlash = false;
   }
 
   @override
@@ -338,7 +489,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   @override
   Future<RecordedTake> stop() async {
     final recording = _recording!;
-    _isFlashOn = false;
+    _dropFlash();
     try {
       return RoundTakeRecorder._takeOf(await recording.stop());
     } on Object {

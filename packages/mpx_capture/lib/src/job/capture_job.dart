@@ -77,6 +77,7 @@ final class CaptureOutput {
     required this.headerRewritten,
     this.reencoded = true,
     this.posterPath,
+    this.cover,
     this.levelAngle,
   });
 
@@ -105,6 +106,10 @@ final class CaptureOutput {
   /// It stays a file: moving the capture into a cache leaves it.
   final String? posterPath;
 
+  /// The first recorded picture of a round video as a JPEG; null for every
+  /// other capture, or when it could not be made.
+  final Uint8List? cover;
+
   /// The turn that levels a photo, from how the camera's device was held at
   /// the shutter: what an editor's crop may offer as its suggested angle.
   /// Null for a level photo, a video, and wherever the way up is not known (a
@@ -121,6 +126,7 @@ final class CaptureOutput {
       other.headerRewritten == headerRewritten &&
       other.reencoded == reencoded &&
       other.posterPath == posterPath &&
+      listEquals(other.cover, cover) &&
       other.levelAngle == levelAngle;
 
   @override
@@ -132,6 +138,7 @@ final class CaptureOutput {
     headerRewritten,
     reencoded,
     posterPath,
+    cover?.length,
     levelAngle,
   );
 

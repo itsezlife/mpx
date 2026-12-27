@@ -788,9 +788,26 @@ abstract final class RecordSessionContract {
           expect(live().camera, isNull);
           session
             ..switchCamera()
-            ..setFlash(on: true);
+            ..setFlash(on: true)
+            ..zoom(2)
+            ..endZoom();
           await harness.settle();
           expect(session.phase.value, before);
+        });
+
+        test('comes nearer and goes back in the same recording', () async {
+          if (!await startWith((camera) => camera.canZoom)) return;
+          final before = session.phase.value;
+          session
+            ..zoom(1.5)
+            ..zoom(3)
+            ..endZoom()
+            ..endZoom();
+          await harness.settle();
+          expect(session.phase.value, before);
+          await harness.record(some);
+          await harness.settle();
+          expect(live().elapsed, some * 2);
         });
 
         test('is described while it starts, where the session knows it, and '
@@ -847,13 +864,15 @@ abstract final class RecordSessionContract {
           expect(live().camera!.isFlashOn, isFalse);
         });
 
-        test('has a light that is out after a change', () async {
+        test('has no light on a camera without one after a change', () async {
           if (!await startWith((c) => c.canSwitch && c.hasFlash)) return;
           session
             ..setFlash(on: true)
             ..switchCamera();
-          expect(live().camera!.isFlashOn, isFalse);
           await harness.settle();
+          final RecordCamera(:hasFlash, :isFlashOn) = live().camera!;
+          expect(isFlashOn && !hasFlash, isFalse);
+          session.setFlash(on: false);
           expect(live().camera!.isFlashOn, isFalse);
         });
       });

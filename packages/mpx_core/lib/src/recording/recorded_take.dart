@@ -49,6 +49,7 @@ final class RecordedTake {
     this.trim,
     this.viewOnce = false,
     this.transcript,
+    this.cover,
   });
 
   /// The most peaks a [waveform] has.
@@ -81,6 +82,11 @@ final class RecordedTake {
   /// take handed to a sender has none.
   final SpokenText? transcript;
 
+  /// The first recorded picture of a round video as an encoded image, for its
+  /// place until the video itself is shown; null for a voice, or when there is
+  /// none. A take that was cut keeps the one it had.
+  final Uint8List? cover;
+
   /// What is said in the kept part.
   SpokenText? get keptTranscript => transcript?.within(trim);
 
@@ -96,6 +102,7 @@ final class RecordedTake {
     trim: trim,
     viewOnce: viewOnce,
     transcript: transcript,
+    cover: cover,
   );
 
   /// This take, to be opened once or freely.
@@ -107,6 +114,7 @@ final class RecordedTake {
     trim: trim,
     viewOnce: viewOnce,
     transcript: transcript,
+    cover: cover,
   );
 
   /// This take with [transcript] in place of its own.
@@ -118,6 +126,19 @@ final class RecordedTake {
     trim: trim,
     viewOnce: viewOnce,
     transcript: transcript,
+    cover: cover,
+  );
+
+  /// This take with [cover] in place of its own.
+  RecordedTake withCover(Uint8List? cover) => RecordedTake(
+    path: path,
+    kind: kind,
+    duration: duration,
+    waveform: waveform,
+    trim: trim,
+    viewOnce: viewOnce,
+    transcript: transcript,
+    cover: cover,
   );
 
   @override
@@ -129,7 +150,8 @@ final class RecordedTake {
       listEquals(other.waveform, waveform) &&
       other.trim == trim &&
       other.viewOnce == viewOnce &&
-      other.transcript == transcript;
+      other.transcript == transcript &&
+      listEquals(other.cover, cover);
 
   @override
   int get hashCode => Object.hash(
@@ -140,6 +162,7 @@ final class RecordedTake {
     trim,
     viewOnce,
     transcript,
+    cover?.length,
   );
 
   @override

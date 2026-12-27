@@ -208,8 +208,8 @@ And in the implementation:
 
 ### Built as: a round under the session
 
-`RoundTakeRecorder` in `mpx_capture`, `src/round`, binds the round recorder,
-which is unchanged, to the arbiter. The session drives a voice and a round
+`RoundTakeRecorder` in `mpx_capture`, `src/round`, binds the round recorder
+to the arbiter. The session drives a voice and a round
 through one internal shape and keeps one table.
 
 - **The claim** (round recording) is filed before the camera opens and given up
@@ -226,12 +226,23 @@ through one internal shape and keeps one table.
   recorder's own limit where that is shorter.
 - **The camera's buttons.** The contract has `switchCamera` and `setFlash`, and
   the recording phases carry a `RecordCamera`: can switch, is switching, has a
-  light, light on, the screen is the light. The session keeps them; the recorder
-  is unchanged. A change is taken one at a time, stands the picture still and
-  goes on in the same file; the light is out after a change, a pause and the end.
-  What is offered is `RoundRecordPolicy.switchesCamera` and `lightsScreen`, on
-  for the phones, off for the desktop and the web. One limit of the recorder as
-  it is: it lights no torch, so a back camera has no light.
+  light, light on, the screen is the light, comes nearer. A change is taken one at a time, stands the picture still and
+  goes on in the same file; the light is out after a pause and the end, and
+  after a change except on iOS, where the other camera's goes on.
+  What is offered is `RoundRecordPolicy.switchesCamera`, `lightsScreen`,
+  `lightsTorch` and `zoom`, on for the phones, off for the desktop and the web.
+- **The change of the camera** (2026-12-27). On Android both cameras are bound at
+  the start where the device names them as a pair that works together (API 30 on,
+  under 60 frames a second, no Exynos chip: two open cameras bring its kernel
+  down); the other one's frames are taken and dropped until it is asked for, and a
+  change is a cut. Elsewhere, and when an open camera stays silent for 2 s, the
+  other one is opened alone: the file gets frames all the while (the last picture
+  under a growing blur, paced by how long the last eight changes took), then the
+  new picture mixed in and cleared up within 210 to 300 ms. The preview keeps the
+  last frame; covering it is the skin's. On iOS and macOS the session is
+  reconfigured and the new picture fades in over 200 ms; two cameras at once
+  there are not built. The first zoom closes the other camera: some devices break
+  down over a zoom with two open. The change answers at the first new frame.
 - **The start says how far it is.** `RecordPhase.starting` has a `step`
   (checking, asking, opening) and a `camera`. Fields and not phases of their
   own, so that no exhaustive switch over the phases breaks and a skin that needs

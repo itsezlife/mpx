@@ -39,6 +39,7 @@ final class FakeRecordSession implements RecordSession {
       canSwitch: true,
       hasFlash: true,
       lightsScreen: true,
+      canZoom: true,
     ),
     this.knowsCamera = true,
     this.holdsSwitch = false,
@@ -293,6 +294,19 @@ final class FakeRecordSession implements RecordSession {
     _change(
       (recording) => recording.copyWith(camera: camera.copyWith(isFlashOn: on)),
     );
+  }
+
+  /// The scales [zoom] was told while it could, and null for every end.
+  final List<double?> zooms = [];
+
+  @override
+  void zoom(double scale) {
+    if (_camera?.canZoom ?? false) zooms.add(scale);
+  }
+
+  @override
+  void endZoom() {
+    if (zooms.lastOrNull != null) zooms.add(null);
   }
 
   /// The camera while a round records and it does not change.

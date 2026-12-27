@@ -87,6 +87,7 @@ abstract final class RoundVideoRecorderContract {
         expect(output.dimensions, const MediaDimensions(384, 384));
         expect(output.duration, greaterThan(Duration.zero));
         expect(output.duration, lessThan(const Duration(seconds: 60)));
+        expect(output.cover, isNotEmpty, reason: 'its first picture');
 
         expect(reports, isNotEmpty);
         expect(reports.last.isFinal, isTrue);
@@ -133,6 +134,30 @@ abstract final class RoundVideoRecorderContract {
         await harness.elapse();
         final output = await recording.stop();
         expect(output.size, greaterThan(0));
+      });
+
+      test('a light goes on where the camera has one', () async {
+        final recording = await start();
+        for (var i = 0; i < 2; i++) {
+          final hasTorch = recording.hasTorch;
+          expect(await recording.setTorch(on: true), hasTorch);
+          expect(await recording.setTorch(on: false), isFalse);
+          await recording.switchCamera();
+        }
+        await harness.elapse();
+        await recording.stop();
+        expect(await recording.setTorch(on: true), isFalse);
+      });
+
+      test('a zoom leaves the recording as it is', () async {
+        final recording = await start();
+        expect(recording.largestZoom, greaterThanOrEqualTo(1));
+        await recording.setZoom(2);
+        await harness.elapse();
+        await recording.setZoom(1, over: const Duration(milliseconds: 50));
+        await harness.elapse();
+        expect((await recording.stop()).size, greaterThan(0));
+        await recording.setZoom(2);
       });
 
       test('reaching the longest allowed time finishes the file', () async {

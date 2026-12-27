@@ -39,6 +39,9 @@ class MpxCapturePlugin :
     private var activity: ActivityPluginBinding? = null
     private val permissionReplies = mutableListOf<MethodChannel.Result>()
     private val recorders = mutableMapOf<Int, RoundVideoRecorder>()
+
+    // Every round recorder whose preview texture is still there.
+    private val pictures = mutableSetOf<RoundVideoRecorder>()
     // One camera session per process (ADR 0011); a new open takes it over.
     private var camera: CameraSession? = null
     private val cameraWaiters = mutableListOf<() -> Unit>()
@@ -70,6 +73,7 @@ class MpxCapturePlugin :
         transcoder.cancelAll()
         recorders.values.toList().forEach { it.cancel() }
         recorders.clear()
+        pictures.toList().forEach { it.release() }
         camera?.close()
         camera = null
         microphones.values.forEach { it.close {} }
@@ -354,10 +358,13 @@ class MpxCapturePlugin :
             return result.error(error.code, error.message, null)
         }
         takeCamera()
-        val recorder = RoundVideoRecorder(
+        lateinit var recorder: RoundVideoRecorder
+        recorder = RoundVideoRecorder(
             context, config, textures, ::emit,
             onFinish = { recorders.remove(config.job) },
+            onRelease = { pictures.remove(recorder) },
         )
+        pictures.add(recorder)
         recorders[config.job] = recorder
         recorder.start { outcome ->
             outcome.fold(
@@ -490,6 +497,17 @@ class MpxCapturePlugin :
             "roundSwitchCamera" -> {
                 val recorder = recorder(call) ?: return result.success(null)
                 recorder.switchCamera { result.success(it) }
+            }
+            "roundTorch" -> {
+                val recorder = recorder(call) ?: return result.success(false)
+                recorder.setTorch(call.argument<Boolean>("on") == true) { result.success(it) }
+            }
+            "roundZoom" -> {
+                recorder(call)?.setZoom(
+                    call.argument<Number>("ratio")?.toFloat() ?: 1f,
+                    call.argument<Number>("overMs")?.toLong() ?: 0,
+                )
+                result.success(null)
             }
             "roundStop" -> {
                 recorder(call)?.stop()

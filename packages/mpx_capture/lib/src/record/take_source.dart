@@ -51,6 +51,12 @@ abstract interface class TakeSource {
   /// Turns the light on or off while it records.
   void setFlash({required bool on});
 
+  /// Brings the camera nearer by a pinch that is at [scale] now.
+  void zoom(double scale);
+
+  /// The pinch is over.
+  void endZoom();
+
   /// Stands still until [resume].
   Future<void> pause();
 

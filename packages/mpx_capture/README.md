@@ -199,7 +199,14 @@ final output = await recording.stop(); // or recording.job.cancel()
 
 The recording finishes by itself at `RoundVideoConfig.maxDuration`. Paused
 time is cut out of the file. The front camera is mirrored in the preview and
-in the file.
+in the file, the back one never (`mirrorsFront`).
+
+`setTorch` turns the light of a camera that `hasTorch`, `setZoom` brings it
+nearer. Where an Android device can, both cameras stay open and a change takes
+the other's next frame; elsewhere the last picture blurs, in the file, until the
+other one gives frames (`RoundVideoConfig.change`). The output has the first
+picture (`CaptureOutput.cover`), and the texture keeps the last one for
+`holdsPicture` after the end, for a skin that still moves it.
 
 ### Voice
 
@@ -280,6 +287,8 @@ final RecordSession session = CaptureRecordSession(
 
 | Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
 | Longest round | 59.5 s, then the preview | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
+| Light of a round | the screen in front, the torch behind | the same; stays on when the camera changes | none | none |
+| Pinch on a round | up to 4 times, goes back in 350 ms | as near as the camera comes, goes back at one speed | no | no |
 
 The session deletes the files it has no use for; one that was sent is the
 host's.
@@ -299,9 +308,12 @@ final session = CaptureRecordSession(
 
 The camera's texture is in the phase (`LiveRecording.picture`), so a control
 paints it without this package. `LiveRecording.camera` says whether it can be
-changed and lit, `switchCamera` and `setFlash` do it, and `longestOf` gives the
-length of a full ring. The light is the screen, for the front camera only: the
-recorder turns no torch on. While it starts the phase already has the `camera`,
+changed, lit and brought nearer: `switchCamera`, `setFlash` and `zoom` (the
+scale of a pinch; `endZoom` when the fingers let go) do it, and `longestOf` gives
+the length of a full ring. The front camera's light is the screen
+(`RecordCamera.lightsScreen`), which the skin and the host make bright; the
+back camera's is its own. `RecordedTake.cover` is the first picture, for the
+message it becomes. While it starts the phase already has the `camera`,
 where the platform lists its cameras, and a `step`: draw nothing at
 `RecordStartStep.asking`, when the system's question is up. A finished round cannot be recorded on
 (`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round

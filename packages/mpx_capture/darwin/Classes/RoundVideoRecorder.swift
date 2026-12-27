@@ -12,6 +12,9 @@ import CoreVideo
 /// audio into an AVAssetWriter that crops the centre square, while the latest
 /// frame backs a Flutter texture for the preview.
 ///
+/// At a change of the camera the file keeps the last picture until the other
+/// one gives frames, which then fade in over it.
+///
 /// Capture callbacks, the writer and every control run on one serial queue.
 /// Paused time is cut out by shifting later samples back by the pause.
 final class RoundVideoRecorder: NSObject, FlutterTexture,
@@ -26,6 +29,10 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     let audioBitrate: Int
     let maxDuration: CMTime
     let camera: String
+    let mirrorsFront: Bool
+    let holdsPicture: Double
+    /// How long the next camera's picture fades in, in seconds.
+    let fade: Double
 
     init(_ args: [String: Any]) throws {
       guard let job = args["job"] as? Int,
@@ -44,6 +51,10 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
       self.audioBitrate = audioBitrate
       self.maxDuration = CMTime(value: maxDurationUs, timescale: 1_000_000)
       self.camera = args["camera"] as? String ?? "front"
+      self.mirrorsFront = args["mirrorsFront"] as? Bool ?? true
+      self.holdsPicture = ((args["holdsPictureMs"] as? NSNumber)?.doubleValue ?? 0) / 1000
+      let reveal = (args["longestRevealMs"] as? NSNumber)?.doubleValue ?? 0
+      self.fade = reveal / 1000 * ((args["mixShare"] as? NSNumber)?.doubleValue ?? 1)
     }
   }
 
@@ -59,6 +70,22 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   private let audioOutput = AVCaptureAudioDataOutput()
   private var cameraInput: AVCaptureDeviceInput?
   private var facing: String
+
+  /// A change of the camera, until its picture is whole.
+  private struct Change {
+    let began: CFAbsoluteTime
+    var answer: (() -> Void)?
+    /// The last picture of the camera before.
+    let old: CVPixelBuffer?
+    /// The time of the first frame of the camera after.
+    var seen: CMTime?
+    var waitedMs = 0
+    var longestGap = 0.0
+  }
+  private var change: Change?
+  private let pictures = RoundPictures()
+  private var cover: Data?
+  private let opened = CFAbsoluteTimeGetCurrent()
   private var writer: AVAssetWriter?
   private var writerVideo: AVAssetWriterInput?
   private var writerAudio: AVAssetWriterInput?
@@ -69,6 +96,7 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   private var started: ((Result<[String: Any], Error>) -> Void)?
   private var startPts: CMTime?
   private var lastVideoPts = CMTime.invalid
+  private var lastSeenPts = CMTime.zero
   private var offset = CMTime.zero
   private var paused = false
   private var resumePending = false
@@ -141,7 +169,11 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   }
 
   func pause() {
-    queue.async { if !self.finished { self.paused = true } }
+    queue.async {
+      guard !self.finished else { return }
+      self.paused = true
+      self.lightOut()
+    }
   }
 
   func resume() {
@@ -153,11 +185,16 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   }
 
   func stop() {
-    queue.async { self.finish() }
+    queue.async {
+      self.lightOut()
+      self.finish()
+    }
   }
 
-  func cancel() {
+  /// `done` runs once the file is gone.
+  func cancel(_ done: @escaping () -> Void = {}) {
     queue.async {
+      defer { done() }
       guard !self.finished else { return }
       self.cancelled = true
       self.writer?.cancelWriting()
@@ -166,12 +203,19 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     }
   }
 
-  func switchCamera(_ done: @escaping (String) -> Void) {
+  /// `done` is told the camera once its first frame is shown.
+  func switchCamera(_ done: @escaping ([String: Any]) -> Void) {
     queue.async {
       let next = self.facing == "front" ? "back" : "front"
-      guard !self.finished, let device = Self.camera(next, exact: true),
+      guard !self.finished, self.change?.answer == nil, let device = Self.camera(next, exact: true),
         let input = try? AVCaptureDeviceInput(device: device)
-      else { return done(self.facing) }
+      else { return done(self.cameraFacts) }
+      self.lightOut()
+      self.setZoom(1, over: 0)
+      let before = self.facing
+      self.frameLock.lock()
+      let last = self.latestFrame
+      self.frameLock.unlock()
       self.session.beginConfiguration()
       if let old = self.cameraInput { self.session.removeInput(old) }
       if self.session.canAddInput(input) {
@@ -184,7 +228,83 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
       self.configureConnection()
       self.session.commitConfiguration()
       self.setFrameRate(self.cameraInput?.device)
-      done(self.facing)
+      guard self.facing != before else { return done(self.cameraFacts) }
+      let began = CFAbsoluteTimeGetCurrent()
+      self.change = Change(
+        began: began, answer: { done(self.cameraFacts) }, old: last)
+      self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+        // It is open and gives nothing yet: nobody waits for ever.
+        guard let self, self.change?.began == began else { return }
+        self.answerChange()
+      }
+    }
+  }
+
+  private func answerChange() {
+    let answer = change?.answer
+    change?.answer = nil
+    answer?()
+  }
+
+  private var cameraFacts: [String: Any] {
+    [
+      "camera": facing, "hasTorch": cameraInput?.device.hasTorch ?? false,
+      "largestZoom": Self.largestZoom(of: cameraInput?.device),
+    ]
+  }
+
+  private static func largestZoom(of device: AVCaptureDevice?) -> Double {
+    #if os(iOS)
+      return max(1, device.map { Double($0.maxAvailableVideoZoomFactor) } ?? 1)
+    #else
+      return 1
+    #endif
+  }
+
+  /// Goes to `ratio`, at once or evenly to the eye `over` some seconds.
+  func setZoom(_ ratio: Double, over: Double) {
+    #if os(iOS)
+      queue.async {
+        guard !self.finished, let device = self.cameraInput?.device,
+          (try? device.lockForConfiguration()) != nil
+        else { return }
+        defer { device.unlockForConfiguration() }
+        let lowest = max(1, Double(device.minAvailableVideoZoomFactor))
+        let target = min(max(ratio, lowest), Self.largestZoom(of: device))
+        let doublings = abs(log2(target / Double(device.videoZoomFactor)))
+        if over > 0, doublings > 0 {
+          device.ramp(toVideoZoomFactor: target, withRate: Float(doublings / over))
+        } else {
+          if device.isRampingVideoZoom { device.cancelVideoZoomRamp() }
+          device.videoZoomFactor = target
+        }
+      }
+    #endif
+  }
+
+  /// `done` is told whether the light of the camera is on now.
+  func setTorch(_ on: Bool, _ done: @escaping (Bool) -> Void) {
+    queue.async {
+      guard !self.finished, !self.stopping, !self.paused, self.change?.answer == nil else {
+        return done(false)
+      }
+      done(self.turnTorch(on))
+    }
+  }
+
+  private func turnTorch(_ on: Bool) -> Bool {
+    guard let device = cameraInput?.device, device.hasTorch,
+      device.isTorchModeSupported(on ? .on : .off), !on || device.isTorchAvailable,
+      (try? device.lockForConfiguration()) != nil
+    else { return false }
+    device.torchMode = on ? .on : .off
+    device.unlockForConfiguration()
+    return on
+  }
+
+  private func lightOut() {
+    if let device = cameraInput?.device, device.hasTorch, device.torchMode != .off {
+      _ = turnTorch(false)
     }
   }
 
@@ -236,7 +356,7 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     #endif
     if connection.isVideoMirroringSupported {
       connection.automaticallyAdjustsVideoMirroring = false
-      connection.isVideoMirrored = facing == "front"
+      connection.isVideoMirrored = config.mirrorsFront && facing == "front"
     }
   }
 
@@ -283,7 +403,10 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     if session.outputs.contains(audioOutput) {
       let recommended =
         audioOutput.recommendedAudioSettingsForAssetWriter(writingTo: .mp4) ?? [:]
-      let sampleRate = recommended[AVSampleRateKey] as? Double ?? 48_000
+      // A wireless microphone gives 16 kHz, which the encoder does not take at
+      // the bitrates of a round; the writer converts.
+      let recorded = recommended[AVSampleRateKey] as? Double ?? 48_000
+      let sampleRate = recorded < 44_100 ? 48_000 : recorded
       let audio = AVAssetWriterInput(
         mediaType: .audio,
         outputSettings: [
@@ -335,7 +458,8 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     from connection: AVCaptureConnection
   ) {
     if output === videoOutput {
-      video(sampleBuffer)
+      // Frames of the camera before may still have been on their way.
+      if connection === videoOutput.connection(with: .video) { video(sampleBuffer) }
     } else {
       audio(sampleBuffer)
     }
@@ -346,21 +470,33 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     frameLock.lock()
     latestFrame = pixels
     frameLock.unlock()
+    if paused { lastSeenPts = CMSampleBufferGetPresentationTimeStamp(sample) }
     guard let id = textureId else { return }
     DispatchQueue.main.async { [textures] in textures.textureFrameAvailable(id) }
     if let started {
       self.started = nil
+      emit([
+        "job": config.job, "type": "roundOpened", "camera": facing, "bothOpen": false,
+        "tookMs": Int((CFAbsoluteTimeGetCurrent() - opened) * 1000),
+        "largestZoom": Self.largestZoom(of: cameraInput?.device),
+      ])
       started(
-        .success([
-          "textureId": Int(id),
-          "previewWidth": CVPixelBufferGetWidth(pixels),
-          "previewHeight": CVPixelBufferGetHeight(pixels),
-          "camera": facing,
-        ]))
+        .success(
+          cameraFacts.merging([
+            "textureId": Int(id),
+            "previewWidth": CVPixelBufferGetWidth(pixels),
+            "previewHeight": CVPixelBufferGetHeight(pixels),
+          ]) { _, new in new }))
+    }
+    if let change, change.seen == nil {
+      self.change?.seen = CMSampleBufferGetPresentationTimeStamp(sample)
+      self.change?.waitedMs = Int((CFAbsoluteTimeGetCurrent() - change.began) * 1000)
+      answerChange()
     }
 
     guard !paused, !stopping, let writer, let input = writerVideo else { return }
     let pts = CMSampleBufferGetPresentationTimeStamp(sample)
+    guard startPts != nil || isInStep(pts) else { return }
     if startPts == nil {
       guard writer.startWriting() else {
         return fail(
@@ -368,20 +504,76 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
       }
       writer.startSession(atSourceTime: pts)
       startPts = pts
+      cover = pictures.jpeg(of: pixels, side: config.side)
     }
-    if resumePending {
+    // The session went over to another clock: as after a pause.
+    if startPts != pts, abs((pts - lastSeenPts).seconds) > 2 { resumePending = true }
+    lastSeenPts = pts
+    if resumePending, lastVideoPts.isValid {
       // The pause lasted from one frame after the last written one to now.
       let frame = CMTime(value: 1, timescale: CMTimeScale(config.frameRate))
       offset = offset + (pts - (lastVideoPts + frame))
       resumePending = false
     }
+    if lastVideoPts.isValid, change != nil {
+      change!.longestGap = max(change!.longestGap, (pts - lastVideoPts).seconds)
+    }
     lastVideoPts = pts
-    if input.isReadyForMoreMediaData, let shifted = retimed(sample) {
+    if input.isReadyForMoreMediaData, let shifted = retimed(changing(sample, pixels, at: pts)) {
       input.append(shifted)
     }
+    endChange(at: pts)
     position = pts - offset - (startPts ?? pts)
     report()
     if CMTimeCompare(position, config.maxDuration) >= 0 { finish() }
+  }
+
+  /// Whether `time` is the session's now. It takes the clock of a wireless
+  /// microphone once that is awake, and the frames before are far from it.
+  private func isInStep(_ time: CMTime) -> Bool {
+    let clock: CMClock?
+    if #available(macOS 12.3, iOS 15.4, *) {
+      clock = session.synchronizationClock
+    } else {
+      clock = session.masterClock
+    }
+    guard let clock else { return true }
+    return abs((CMClockGetTime(clock) - time).seconds) < 1
+  }
+
+  /// `sample` with what is left of the camera before still under it.
+  private func changing(_ sample: CMSampleBuffer, _ pixels: CVPixelBuffer, at time: CMTime)
+    -> CMSampleBuffer
+  {
+    guard let change, let old = change.old, let seen = change.seen, config.fade > 0 else {
+      return sample
+    }
+    let amount = (time - seen).seconds / config.fade
+    guard amount < 1, let mixed = pictures.mix(old, pixels, amount: max(0, amount)) else {
+      return sample
+    }
+    var format: CMVideoFormatDescription?
+    CMVideoFormatDescriptionCreateForImageBuffer(
+      allocator: nil, imageBuffer: mixed, formatDescriptionOut: &format)
+    var timing = CMSampleTimingInfo(
+      duration: CMSampleBufferGetDuration(sample), presentationTimeStamp: time,
+      decodeTimeStamp: .invalid)
+    var result: CMSampleBuffer?
+    guard let format else { return sample }
+    CMSampleBufferCreateReadyWithImageBuffer(
+      allocator: nil, imageBuffer: mixed, formatDescription: format, sampleTiming: &timing,
+      sampleBufferOut: &result)
+    return result ?? sample
+  }
+
+  private func endChange(at time: CMTime) {
+    guard let change, let seen = change.seen, (time - seen).seconds >= config.fade else { return }
+    self.change = nil
+    emit([
+      "job": config.job, "type": "roundChanged", "camera": facing, "path": "next",
+      "waitedMs": change.waitedMs, "drawnFrames": 0,
+      "longestGapMs": Int(change.longestGap * 1000),
+    ])
   }
 
   private func audio(_ sample: CMSampleBuffer) {
@@ -389,7 +581,9 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
       let input = writerAudio, input.isReadyForMoreMediaData
     else { return }
     let pts = CMSampleBufferGetPresentationTimeStamp(sample) - offset
-    guard CMTimeCompare(pts, startPts) >= 0, let shifted = retimed(sample) else { return }
+    // One of another clock waits for the picture to tell of it.
+    guard CMTimeCompare(pts, startPts) >= 0,
+      abs((pts - (lastVideoPts - offset)).seconds) < 2, let shifted = retimed(sample) else { return }
     input.append(shifted)
   }
 
@@ -436,7 +630,8 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
     guard !stopping, !finished, !cancelled else { return }
     stopping = true
     guard let writer, startPts != nil, writer.status == .writing else {
-      return fail(CaptureError.failed("nothing was recorded"))
+      let why = writer?.error.map { ": \($0)" } ?? ""
+      return fail(CaptureError.failed("nothing was recorded\(why)"))
     }
     writerVideo?.markAsFinished()
     writerAudio?.markAsFinished()
@@ -446,13 +641,15 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
         guard !self.cancelled else { return }
         if writer.status == .completed {
           self.teardown()
-          self.emit([
+          var done: [String: Any] = [
             "job": self.config.job, "type": "done", "path": self.config.output.path,
             "size": fileSize(self.config.output),
             "durationUs": Int(CMTimeGetSeconds(self.position) * 1_000_000),
             "width": self.config.side, "height": self.config.side,
             "headerRewritten": true, "reencoded": true, "fraction": self.fraction,
-          ])
+          ]
+          if let cover = self.cover { done["cover"] = FlutterStandardTypedData(bytes: cover) }
+          self.emit(done)
         } else {
           self.fail(
             CaptureError.failed(writer.error?.localizedDescription ?? "cannot finish writing"))
@@ -472,10 +669,15 @@ final class RoundVideoRecorder: NSObject, FlutterTexture,
   private func teardown() {
     guard !finished else { return }
     finished = true
+    answerChange()
+    change = nil
     if session.isRunning { session.stopRunning() }
     if let id = textureId {
       textureId = nil
-      DispatchQueue.main.async { [textures] in textures.unregisterTexture(id) }
+      // It keeps its last frame for whoever still shows it.
+      DispatchQueue.main.asyncAfter(deadline: .now() + config.holdsPicture) { [textures] in
+        textures.unregisterTexture(id)
+      }
     }
     onFinish()
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/record/record_at_longest.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
+import 'package:mpx_capture/src/round/round_zoom_rules.dart';
 import 'package:mpx_core/mpx_core.dart';
 
 /// How long a round video of a record session may be and how it is encoded,
@@ -16,6 +17,9 @@ final class RoundRecordPolicy {
     this.trim,
     this.switchesCamera = true,
     this.lightsScreen = true,
+    this.lightsTorch = true,
+    this.keepsFlash = false,
+    this.zoom,
     this.offersGrowingOutput = false,
   });
 
@@ -33,14 +37,17 @@ final class RoundRecordPolicy {
     longest: Duration(milliseconds: 59500),
     config: RoundVideoConfig(side: 480, videoBitrate: 1200000),
     trim: RecordTrimRules.android,
+    zoom: RoundZoomRules.android,
   );
 
   /// iOS.
   static const RoundRecordPolicy ios = RoundRecordPolicy(
     shortest: Duration(seconds: 1),
     longest: Duration(milliseconds: 59500),
-    config: RoundVideoConfig(side: 400),
+    config: RoundVideoConfig(side: 400, change: RoundCameraChange.crossFade),
     trim: RecordTrimRules.ios,
+    keepsFlash: true,
+    zoom: RoundZoomRules.ios,
   );
 
   /// The desktop.
@@ -50,6 +57,7 @@ final class RoundRecordPolicy {
     config: RoundVideoConfig(side: 400, videoBitrate: 2000000),
     switchesCamera: false,
     lightsScreen: false,
+    lightsTorch: false,
   );
 
   /// The web.
@@ -59,6 +67,7 @@ final class RoundRecordPolicy {
     config: RoundVideoConfig(side: 400, videoBitrate: 1200000),
     switchesCamera: false,
     lightsScreen: false,
+    lightsTorch: false,
   );
 
   /// A round shorter than this is dropped where it ends.
@@ -81,17 +90,26 @@ final class RoundRecordPolicy {
   /// Whether the camera can be changed while a round records.
   final bool switchesCamera;
 
-  /// Whether the screen is the light of the front camera. The back one has none:
-  /// the recorder turns no torch on.
+  /// Whether the screen is the light of the front camera.
   final bool lightsScreen;
+
+  /// Whether the back camera's own light is offered, where it has one.
+  final bool lightsTorch;
+
+  /// Whether a light that is on stays wanted when the camera changes, and is
+  /// the other camera's then. Otherwise it goes out.
+  final bool keepsFlash;
+
+  /// How a pinch brings the camera nearer; null when it does not.
+  final RoundZoomRules? zoom;
 
   /// Whether the file is to be offered to the sender while it grows. Off in
   /// every preset, and without effect: no recorder writes a round that can be
   /// read before it is whole.
   final bool offersGrowingOutput;
 
-  /// A copy with the given values replaced. [trim] is a function, since null is
-  /// a value of it.
+  /// A copy with the given values replaced. [trim] and [zoom] are functions,
+  /// since null is a value of them.
   RoundRecordPolicy copyWith({
     Duration? shortest,
     Duration? longest,
@@ -100,6 +118,9 @@ final class RoundRecordPolicy {
     ValueGetter<RecordTrimRules?>? trim,
     bool? switchesCamera,
     bool? lightsScreen,
+    bool? lightsTorch,
+    bool? keepsFlash,
+    ValueGetter<RoundZoomRules?>? zoom,
     bool? offersGrowingOutput,
   }) => RoundRecordPolicy(
     shortest: shortest ?? this.shortest,
@@ -109,6 +130,9 @@ final class RoundRecordPolicy {
     trim: trim == null ? this.trim : trim(),
     switchesCamera: switchesCamera ?? this.switchesCamera,
     lightsScreen: lightsScreen ?? this.lightsScreen,
+    lightsTorch: lightsTorch ?? this.lightsTorch,
+    keepsFlash: keepsFlash ?? this.keepsFlash,
+    zoom: zoom == null ? this.zoom : zoom(),
     offersGrowingOutput: offersGrowingOutput ?? this.offersGrowingOutput,
   );
 }

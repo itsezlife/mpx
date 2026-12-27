@@ -159,6 +159,8 @@ do {
   case "released": try released(Array(arguments.dropFirst()))
   case "round asks": try RoundFactsChecks.asks()
   case "round cameras": try RoundFactsChecks.cameras()
+  case "round mixes": try RoundPicturesChecks.mixes()
+  case "round covers": try RoundPicturesChecks.covers()
   case "microphone opens": try MicrophoneChecks().opens()
   case "microphone closes": try MicrophoneChecks().closes()
   case "microphone lost": try MicrophoneChecks().isLost()

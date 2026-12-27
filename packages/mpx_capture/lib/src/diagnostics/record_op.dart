@@ -23,6 +23,21 @@ enum RecordOp implements DiagnosticOp {
   /// (warning).
   processorDropped,
 
+  /// The camera of a round video gives frames (debug; `camera`, `bothOpen` when
+  /// the other one is kept open too, `tookMs` since it was asked for,
+  /// `largestZoom` how near it comes).
+  cameraOpened,
+
+  /// A round video went to the other camera and its picture is whole again
+  /// (debug; `camera`, `path`: `both` when it was open already, `next` when it
+  /// was opened now; `waitedMs` until its first frame, `drawnFrames` between
+  /// the two, `longestGapMs` between two frames of the file).
+  cameraChanged,
+
+  /// A pinch brought the camera of a round video nearer and is over (debug;
+  /// `camera`, `nearest` the largest zoom it had, `largestZoom` the camera's).
+  cameraZoomed,
+
   /// The platform would not close a microphone that is over (warning).
   microphoneNotFreed;
 

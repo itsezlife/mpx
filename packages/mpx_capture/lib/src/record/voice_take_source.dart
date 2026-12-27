@@ -53,6 +53,12 @@ final class VoiceTakeSource implements TakeSource {
   void setFlash({required bool on}) {}
 
   @override
+  void zoom(double scale) {}
+
+  @override
+  void endZoom() {}
+
+  @override
   Future<void> pause() => _recording.pause();
 
   @override

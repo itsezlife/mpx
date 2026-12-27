@@ -21,5 +21,10 @@ void main() {
       'the cameras are those it would open',
       () => swift.run(['round cameras']),
     );
+    test(
+      'the picture of the next camera fades in over the last one',
+      () => swift.run(['round mixes']),
+    );
+    test('its first picture is a square', () => swift.run(['round covers']));
   });
 }

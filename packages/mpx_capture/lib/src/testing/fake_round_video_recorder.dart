@@ -30,6 +30,7 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
     this.cameras = const {CameraFacing.front, CameraFacing.back},
     this.tick = const Duration(milliseconds: 1),
     this.textureId,
+    this.torches = const {CameraFacing.back},
     FakeCamera? camera,
   }) : camera = camera ?? FakeCamera();
 
@@ -64,6 +65,25 @@ final class FakeRoundVideoRecorder implements RoundVideoRecorder {
 
   /// The texture of every recording.
   final int? textureId;
+
+  /// The cameras with a light of their own.
+  Set<CameraFacing> torches;
+
+  /// How near every camera comes.
+  double largestZoom = 8;
+
+  /// The first picture every recording gives with its file: a small PNG. A test
+  /// sets one it knows, or null for a recorder that could not make it.
+  Uint8List? cover = Uint8List.fromList(_onePixel);
+
+  static const List<int> _onePixel = [
+    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, //
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, //
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, //
+    0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, //
+    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, //
+    0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82, //
+  ];
 
   /// Completes when the camera of the next starts gives frames; null for at
   /// once.
@@ -176,6 +196,9 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   /// How many times the camera moved.
   int switches = 0;
 
+  /// Whether the light of the camera is on.
+  bool isTorchOn = false;
+
   @override
   int? get textureId => _owner.textureId;
 
@@ -185,6 +208,32 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   @override
   CameraFacing get camera => _camera;
 
+  /// Every zoom asked for, with the time it was to take.
+  final List<(double ratio, Duration over)> zooms = [];
+
+  /// Completes when the next zooms are done; null for at once.
+  Future<void>? zooming;
+
+  @override
+  double get largestZoom => _owner.largestZoom;
+
+  @override
+  Future<void> setZoom(double ratio, {Duration over = Duration.zero}) async {
+    if (job.isDone || largestZoom <= 1) return;
+    zooms.add((ratio, over));
+    await zooming;
+  }
+
+  @override
+  bool get hasTorch => _owner.torches.contains(_camera);
+
+  @override
+  Future<bool> setTorch({required bool on}) async {
+    if (job.isDone || _paused || !hasTorch) return isTorchOn = false;
+    _owner._failIfAsked();
+    return isTorchOn = on;
+  }
+
   @override
   bool get isPaused => _paused;
 
@@ -193,7 +242,9 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
 
   @override
   Future<void> pause() async {
-    if (!job.isDone) _paused = true;
+    if (job.isDone) return;
+    _paused = true;
+    isTorchOn = false;
   }
 
   @override
@@ -206,6 +257,7 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   @override
   Future<CameraFacing> switchCamera() async {
     if (job.isDone) return _camera;
+    isTorchOn = false;
     await _owner.switching;
     if (job.isDone) return _camera;
     final other = _cameras.where((c) => c != _camera);
@@ -268,6 +320,7 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
         duration: _position,
         dimensions: MediaDimensions(config.side, config.side),
         headerRewritten: true,
+        cover: _owner.cover,
       ),
       fraction: math.min(
         1,
@@ -291,6 +344,7 @@ final class FakeRoundVideoRecording implements RoundVideoRecording {
   void _close() {
     if (_closed) return;
     _closed = true;
+    isTorchOn = false;
     _timer?.cancel();
     _file.closeSync();
   }

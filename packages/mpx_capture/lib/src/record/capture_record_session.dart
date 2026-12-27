@@ -592,6 +592,12 @@ final class CaptureRecordSession implements RecordSession {
   void setFlash({required bool on}) => _recordingSource?.setFlash(on: on);
 
   @override
+  void zoom(double scale) => _recordingSource?.zoom(scale);
+
+  @override
+  void endZoom() => _recordingSource?.endZoom();
+
+  @override
   void lock() {
     switch (_phase.value) {
       case RecordPhase$Starting():

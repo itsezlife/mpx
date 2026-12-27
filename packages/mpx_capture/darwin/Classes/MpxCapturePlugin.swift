@@ -117,7 +117,10 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     case "cancel":
       if let job = args["job"] as? Int {
         transcoder.cancel(job: job)
-        recorders.removeValue(forKey: job)?.cancel()
+        // The reply waits until the recording's file is deleted.
+        if let recorder = recorders.removeValue(forKey: job) {
+          return recorder.cancel { DispatchQueue.main.async { result(nil) } }
+        }
       }
       result(nil)
     case "permissions":
@@ -157,7 +160,17 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       result(nil)
     case "roundSwitchCamera":
       guard let recorder = recorder(args) else { return result(nil) }
-      recorder.switchCamera { facing in DispatchQueue.main.async { result(facing) } }
+      recorder.switchCamera { camera in DispatchQueue.main.async { result(camera) } }
+    case "roundTorch":
+      guard let recorder = recorder(args) else { return result(false) }
+      recorder.setTorch(args["on"] as? Bool ?? false) { isOn in
+        DispatchQueue.main.async { result(isOn) }
+      }
+    case "roundZoom":
+      recorder(args)?.setZoom(
+        (args["ratio"] as? NSNumber)?.doubleValue ?? 1,
+        over: ((args["overMs"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+      result(nil)
     case "roundStop":
       recorder(args)?.stop()
       result(nil)

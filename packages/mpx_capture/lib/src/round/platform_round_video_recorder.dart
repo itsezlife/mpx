@@ -11,8 +11,8 @@ import 'package:mpx_core/mpx_core.dart';
 /// iOS and macOS. The preview is a Flutter texture ([RoundVideoPreview]
 /// shows it).
 ///
-/// The front camera is mirrored in the preview and in the file. One
-/// recording runs at a time.
+/// The front camera is mirrored in the preview and in the file
+/// ([RoundVideoConfig.mirrorsFront]). One recording runs at a time.
 final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
   /// Creates the recorder; it holds no native resource until [start].
   const PlatformRoundVideoRecorder();
@@ -31,6 +31,9 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
         CameraFacing.values.byName(camera! as String),
     };
   });
+
+  static double _zoomOf(Map<Object?, Object?> camera) =>
+      (camera['largestZoom'] as num?)?.toDouble() ?? 1;
 
   /// Nothing depends on the answer: a start tells itself what is wrong.
   static Future<T?> _tell<T>(Future<T?> Function() ask) async {
@@ -79,6 +82,13 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
             'audioBitrate': config.audioBitrate,
             'maxDurationUs': config.maxDuration.inMicroseconds,
             'camera': config.camera.name,
+            'mirrorsFront': config.mirrorsFront,
+            'holdsPictureMs': config.holdsPicture.inMilliseconds,
+            'keepsBothOpen': config.change.keepsBothOpen,
+            'changeBlur': config.change.blur,
+            'shortestRevealMs': config.change.shortestReveal.inMilliseconds,
+            'longestRevealMs': config.change.longestReveal.inMilliseconds,
+            'mixShare': config.change.mixShare,
           });
       if (started == null) throw const CaptureFailed('camera did not start');
       return _PlatformRoundVideoRecording(
@@ -91,6 +101,8 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
           started['previewHeight']! as int,
         ),
         camera: CameraFacing.values.byName(started['camera']! as String),
+        hasTorch: started['hasTorch'] as bool? ?? false,
+        largestZoom: _zoomOf(started),
       );
     } on CaptureException catch (error, stackTrace) {
       job.fail(error, stackTrace);
@@ -107,8 +119,12 @@ final class _PlatformRoundVideoRecording implements RoundVideoRecording {
     required this.textureId,
     required this.previewSize,
     required CameraFacing camera,
+    required bool hasTorch,
+    required double largestZoom,
   }) : _id = id,
-       _camera = camera;
+       _camera = camera,
+       _hasTorch = hasTorch,
+       _largestZoom = largestZoom;
 
   final int _id;
 
@@ -125,10 +141,18 @@ final class _PlatformRoundVideoRecording implements RoundVideoRecording {
   final MediaDimensions previewSize;
 
   CameraFacing _camera;
+  bool _hasTorch;
+  double _largestZoom;
   var _paused = false;
 
   @override
   CameraFacing get camera => _camera;
+
+  @override
+  bool get hasTorch => _hasTorch;
+
+  @override
+  double get largestZoom => _largestZoom;
 
   @override
   bool get isPaused => _paused;
@@ -152,12 +176,36 @@ final class _PlatformRoundVideoRecording implements RoundVideoRecording {
   @override
   Future<CameraFacing> switchCamera() async {
     if (job.isDone) return _camera;
-    final facing = await CaptureChannel.instance.invoke<String>(
+    final now = await CaptureChannel.instance.invoke<Map<Object?, Object?>>(
       'roundSwitchCamera',
       _args,
     );
-    if (facing != null) _camera = CameraFacing.values.byName(facing);
+    if (now != null) {
+      _camera = CameraFacing.values.byName(now['camera']! as String);
+      _hasTorch = now['hasTorch'] as bool? ?? false;
+      _largestZoom = PlatformRoundVideoRecorder._zoomOf(now);
+    }
     return _camera;
+  }
+
+  @override
+  Future<bool> setTorch({required bool on}) async {
+    if (job.isDone || !_hasTorch) return false;
+    final isOn = await CaptureChannel.instance.invoke<bool>('roundTorch', {
+      ..._args,
+      'on': on,
+    });
+    return isOn ?? false;
+  }
+
+  @override
+  Future<void> setZoom(double ratio, {Duration over = Duration.zero}) async {
+    if (job.isDone || _largestZoom <= 1) return;
+    await CaptureChannel.instance.invoke<void>('roundZoom', {
+      ..._args,
+      'ratio': ratio,
+      'overMs': over.inMilliseconds,
+    });
   }
 
   @override

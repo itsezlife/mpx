@@ -170,18 +170,51 @@ void main() {
         [
           for (final platform in SoundPlatform.values)
             switch (RoundRecordPolicy.of(platform)) {
-              RoundRecordPolicy(:final switchesCamera, :final lightsScreen) => (
-                platform,
-                switchesCamera,
-                lightsScreen,
-              ),
+              RoundRecordPolicy(
+                :final switchesCamera,
+                :final lightsScreen,
+                :final lightsTorch,
+                :final keepsFlash,
+                :final zoom,
+                config: RoundVideoConfig(:final mirrorsFront, :final change),
+              ) =>
+                (
+                  platform,
+                  '${[switchesCamera, lightsScreen, lightsTorch, keepsFlash]}',
+                  mirrorsFront,
+                  change,
+                  zoom,
+                ),
             },
         ],
         unorderedEquals([
-          (SoundPlatform.android, true, true),
-          (SoundPlatform.ios, true, true),
-          (SoundPlatform.desktop, false, false),
-          (SoundPlatform.web, false, false),
+          for (final (platform, can, change, zoom) in [
+            (
+              SoundPlatform.android,
+              [true, true, true, false],
+              const RoundCameraChange(),
+              RoundZoomRules.android,
+            ),
+            (
+              SoundPlatform.ios,
+              [true, true, true, true],
+              RoundCameraChange.crossFade,
+              RoundZoomRules.ios,
+            ),
+            (
+              SoundPlatform.desktop,
+              [false, false, false, false],
+              const RoundCameraChange(),
+              null,
+            ),
+            (
+              SoundPlatform.web,
+              [false, false, false, false],
+              const RoundCameraChange(),
+              null,
+            ),
+          ])
+            (platform, '$can', true, change, zoom),
         ]),
       );
     });
@@ -440,6 +473,7 @@ void main() {
           canSwitch: true,
           hasFlash: true,
           lightsScreen: true,
+          canZoom: true,
         );
         expect(camera(), front);
         rig.session.setFlash(on: true);
@@ -451,19 +485,125 @@ void main() {
           ..switchCamera()
           ..switchCamera();
         await _Rig.settle();
-        expect(camera(), front.copyWith(isSwitching: true));
+        // Only where the light goes with the camera does it burn on.
+        final keeps = platform == SoundPlatform.ios;
+        expect(camera(), front.copyWith(isSwitching: true, isFlashOn: keeps));
         expect(rig.recording!.picture!.isStill, isTrue);
         moves.complete();
         await _Rig.settle();
-        // The recorder has no light for it.
-        expect(camera(), const RecordCamera(canSwitch: true));
+        const back = RecordCamera(
+          canSwitch: true,
+          hasFlash: true,
+          canZoom: true,
+        );
+        expect(camera(), back.copyWith(isFlashOn: keeps));
+        expect(rig.recorder.recordings.single.isTorchOn, keeps);
         expect(rig.recording!.picture!.isStill, isFalse);
         expect(rig.recorder.recordings.single.switches, 1);
         rig.session.setFlash(on: true);
-        expect(camera().isFlashOn, isFalse);
+        await _Rig.settle();
+        expect(camera(), back.copyWith(isFlashOn: true));
+        expect(rig.recorder.recordings.single.isTorchOn, isTrue);
+        rig.session.setFlash(on: false);
+        await _Rig.settle();
+        expect(camera(), back);
+        expect(rig.recorder.recordings.single.isTorchOn, isFalse);
       });
 
+      row(
+        'S-91',
+        'a pinch brings the camera nearer and lets it back',
+        () async {
+          await rig.reach('held');
+          final recording = rig.recorder.recordings.single;
+          final before = rig.phase;
+          for (final scale in [1.6, 4.0, 40.0, 2.0]) {
+            rig.session.zoom(scale);
+            await _Rig.settle();
+          }
+          rig.session
+            ..endZoom()
+            ..endZoom();
+          await _Rig.settle();
+          expect(rig.phase, before, reason: 'nothing else changes');
+          final told = [
+            for (final (ratio, over) in recording.zooms)
+              (double.parse(ratio.toStringAsFixed(3)), over.inMilliseconds),
+          ];
+          expect(told, switch (platform) {
+            // 1 + (scale - 1) / 1.5, up to 4.
+            SoundPlatform.android => [
+              (1.4, 0),
+              (3.0, 0),
+              (4.0, 0),
+              (1.667, 0),
+              (1.0, 350),
+            ],
+            // As the fingers go, up to the camera's 8; they turn it at once.
+            SoundPlatform.ios => [(1.6, 0), (4.0, 0), (8.0, 0), (1.0, 0)],
+            SoundPlatform.desktop || SoundPlatform.web => isEmpty,
+          });
+        },
+      );
+
       if (platform == SoundPlatform.android) {
+        row(
+          'S-92',
+          'moves faster than the camera: the last one counts',
+          () async {
+            await rig.reach('locked');
+            final recording = rig.recorder.recordings.single;
+            final follows = Completer<void>();
+            recording.zooming = follows.future;
+            for (var i = 1; i <= 60; i++) {
+              rig.session.zoom(1 + i / 20);
+            }
+            rig.session.endZoom();
+            await _Rig.settle();
+            expect(recording.zooms, hasLength(1));
+            follows.complete();
+            await _Rig.settle();
+            expect(recording.zooms.last, (1.0, RoundZoomRules.android.back));
+            expect(recording.zooms, hasLength(2));
+          },
+        );
+
+        for (final by in ['a change of the camera', 'a pause']) {
+          row('S-93', '$by puts the zoom back under the fingers', () async {
+            await rig.reach('locked');
+            final recording = rig.recorder.recordings.single;
+            rig.session.zoom(2.5);
+            await _Rig.settle();
+            if (by == 'a pause') {
+              rig.session.pause();
+              await _Rig.settle();
+              rig.session.resume();
+            } else {
+              rig.session.switchCamera();
+            }
+            await _Rig.settle();
+            rig.session
+              ..zoom(3)
+              ..endZoom();
+            await _Rig.settle();
+            expect(recording.zooms, [(2.0, Duration.zero)]);
+            // A new pinch counts again.
+            rig.session.zoom(2.5);
+            await _Rig.settle();
+            expect(recording.zooms.last, (2.0, Duration.zero));
+            expect(recording.zooms, hasLength(2));
+          });
+        }
+
+        row('S-94', 'a camera that does not come nearer', () async {
+          rig.recorder.largestZoom = 1;
+          await rig.reach('held');
+          expect(rig.recording!.camera!.canZoom, isFalse);
+          rig.session.zoom(3);
+          await _Rig.settle();
+          expect(rig.recorder.recordings.single.zooms, isEmpty);
+        });
+
         row('S-86, S-89', 'a pause while the camera changes', () async {
           await rig.reach('locked');
           final moves = Completer<void>();
@@ -476,7 +616,52 @@ void main() {
           moves.complete();
           await _Rig.settle();
           expect(rig.phase, isA<RecordPhase$Paused>());
-          expect(rig.recording!.camera, const RecordCamera(canSwitch: true));
+          expect(
+            rig.recording!.camera,
+            const RecordCamera(canSwitch: true, hasFlash: true, canZoom: true),
+          );
+        });
+
+        row('S-89', 'a light that does not go on', () async {
+          rig.recorder.cameras = const {CameraFacing.back};
+          await rig.reach('held');
+          rig.recorder.failNext = const CaptureFailed('torch');
+          rig.session.setFlash(on: true);
+          expect(rig.recording!.camera!.isFlashOn, isTrue);
+          await _Rig.settle();
+          expect(rig.recording!.camera!.isFlashOn, isFalse);
+          expect(rig.phase, isA<RecordPhase$RecordingHeld>());
+        });
+
+        row(
+          'S-89',
+          'taps faster than the light: the last one counts',
+          () async {
+            rig.recorder.cameras = const {CameraFacing.back};
+            await rig.reach('held');
+            for (final on in [true, false, true, false, true]) {
+              rig.session.setFlash(on: on);
+            }
+            await _Rig.settle();
+            expect(rig.recording!.camera!.isFlashOn, isTrue);
+            expect(rig.recorder.recordings.single.isTorchOn, isTrue);
+          },
+        );
+
+        row('S-89', 'a back camera without a light', () async {
+          rig.recorder
+            ..cameras = const {CameraFacing.back}
+            ..torches = const {};
+          await rig.reach('held');
+          rig.session.setFlash(on: true);
+          expect(rig.recording!.camera, const RecordCamera(canZoom: true));
+        });
+
+        row('S-101', 'a round gives its first picture with it', () async {
+          await rig.reach('locked');
+          rig.session.send();
+          await _Rig.settle();
+          expect(rig.host.sender.sent.single.$2.cover, rig.recorder.cover);
         });
 
         row('S-86', 'a stop while the camera changes', () async {
@@ -521,6 +706,7 @@ void main() {
             canSwitch: true,
             hasFlash: true,
             lightsScreen: true,
+            canZoom: true,
           );
           expect(told(), both);
           rig.session.cancel();
@@ -533,9 +719,12 @@ void main() {
           await rig.reach('held');
           expect(
             rig.phases.whereType<RecordPhase$Starting>().last.camera,
-            const RecordCamera(),
+            const RecordCamera(hasFlash: true, canZoom: true),
           );
-          expect(rig.recording!.camera, const RecordCamera());
+          expect(
+            rig.recording!.camera,
+            const RecordCamera(hasFlash: true, canZoom: true),
+          );
         });
 
         row(
@@ -568,7 +757,11 @@ void main() {
           expect(waiting.camera, isNull);
           looked.complete();
           await _Rig.settle();
-          const front = RecordCamera(hasFlash: true, lightsScreen: true);
+          const front = RecordCamera(
+            hasFlash: true,
+            lightsScreen: true,
+            canZoom: true,
+          );
           expect(rig.phase, waiting.copyWith(camera: front));
           open.complete();
           await _Rig.settle();
@@ -594,7 +787,11 @@ void main() {
           await _Rig.settle();
           expect(
             rig.recording!.camera,
-            const RecordCamera(hasFlash: true, lightsScreen: true),
+            const RecordCamera(
+              hasFlash: true,
+              lightsScreen: true,
+              canZoom: true,
+            ),
           );
         });
 
@@ -619,6 +816,8 @@ void main() {
               round: policy.round.copyWith(
                 switchesCamera: false,
                 lightsScreen: false,
+                lightsTorch: false,
+                zoom: () => null,
               ),
             ),
           );
