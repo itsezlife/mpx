@@ -110,6 +110,9 @@ final class FakeRecordSession implements RecordSession {
   /// The reason the next play of a preview is refused with; used up by it.
   RecordRefusal? refuseNextPlay;
 
+  /// The first picture of every round video it records; null for none.
+  Uint8List? cover;
+
   /// Whether the preview played when a finger took hold of it; null while none
   /// does.
   bool? _playedBefore;
@@ -941,6 +944,7 @@ final class FakeRecordSession implements RecordSession {
     waveform: recording.waveform,
     viewOnce: recording.viewOnce,
     transcript: recording.transcript,
+    cover: recording.kind == RecordKind.round ? cover : null,
   );
 
   // The take as its own file: what the trim keeps, in a new one.
