@@ -41,7 +41,11 @@ void main() {
     clock.dispose();
   });
 
-  Future<void> pumpPreview(WidgetTester tester, {bool reorder = true}) async {
+  Future<void> pumpPreview(
+    WidgetTester tester, {
+    bool reorder = true,
+    Widget? Function(BuildContext, MediaKey, Widget)? decorationBuilder,
+  }) async {
     tester.view
       ..physicalSize = const Size(390, 800)
       ..devicePixelRatio = 1;
@@ -56,6 +60,7 @@ void main() {
               selection: selection,
               labels: _labels,
               onOpen: (key, index) => opened.add((key, index)),
+              decorationBuilder: decorationBuilder,
               onReorder: reorder ? selection.move : null,
               assetOf: (key) => switch (LibraryKeys.read(key)) {
                 final target? => FakeMediaLibrary.assetAt(
@@ -219,6 +224,52 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
     expect(cell(4), findsNothing);
     expect(orderIn(1, '1'), findsOneWidget);
+  });
+
+  testWidgets("a host's decoration lies over the picture and under the check, "
+      'and lets the touches through', (tester) async {
+    final asked = <MediaKey>{};
+    await pumpPreview(
+      tester,
+      decorationBuilder: (context, key, picture) {
+        asked.add(key);
+        return key == _key(1)
+            ? IgnorePointer(
+                key: const ValueKey('veil'),
+                child: Opacity(opacity: 0.5, child: picture),
+              )
+            : null;
+      },
+    );
+    expect(asked, {_key(4), _key(1), _key(7)});
+    final veil = find.byKey(const ValueKey('veil'));
+    expect(find.descendant(of: cell(1), matching: veil), findsOneWidget);
+    expect(tester.getRect(veil), tester.getRect(cell(1)));
+    // The picture it got is the one the item draws.
+    final drawn = tester
+        .widgetList<AssetView>(
+          find.descendant(of: cell(1), matching: find.byType(AssetView)),
+        )
+        .toList();
+    expect(drawn, hasLength(2));
+    expect(drawn.first.content, drawn.last.content);
+    final inStack = tester
+        .widget<Stack>(
+          find.ancestor(of: veil, matching: find.byType(Stack)).first,
+        )
+        .children;
+    expect(
+      inStack.indexWhere((child) => child.key == const ValueKey('veil')),
+      1,
+    );
+    expect(inStack.last, isA<PositionedDirectional>());
+
+    await tester.tap(cell(1));
+    expect(opened, [(_key(1), 1)]);
+    await tester.tapAt(tester.getTopRight(cell(1)) + const Offset(-12, 12));
+    await tester.pump();
+    expect(selection.keys, [_key(4), _key(7)]);
+    await tester.pump(const Duration(milliseconds: 250));
   });
 
   testWidgets('a long press lifts an item and dragging it over another '

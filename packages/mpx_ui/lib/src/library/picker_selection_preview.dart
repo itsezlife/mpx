@@ -42,6 +42,7 @@ class PickerSelectionPreview extends StatefulWidget {
     this.padding,
     this.assetOf,
     this.editor,
+    this.decorationBuilder,
     super.key,
   });
 
@@ -79,6 +80,15 @@ class PickerSelectionPreview extends StatefulWidget {
 
   /// The picker's editor: edited items show edited, with their mark.
   final PickerEditor? editor;
+
+  /// What the host lays over an item's picture, under its marks and its check,
+  /// by the item's key: a veil over a hidden one. Nothing where it gives null.
+  ///
+  /// It gets the picture as the item draws it, for a decoration made of it. It
+  /// is asked again as the selection changes; it takes the touches it wants,
+  /// the rest are the item's.
+  final Widget? Function(BuildContext context, MediaKey key, Widget picture)?
+  decorationBuilder;
 
   @override
   State<PickerSelectionPreview> createState() => PickerSelectionPreviewState();
@@ -306,6 +316,7 @@ class PickerSelectionPreviewState extends State<PickerSelectionPreview> {
         hidden: !lifted && key == _lifted,
         asset: widget.assetOf?.call(key),
         edited: widget.editor?.pictureOf(key),
+        decorationBuilder: widget.decorationBuilder,
         onOpen: () => widget.onOpen?.call(key, keys.indexOf(key)),
         onDeselect: () => _deselect(key),
         onLift: (global, inCell) => _lift(key, global, inCell),
@@ -400,6 +411,7 @@ class _PreviewItem extends StatelessWidget {
     required this.hidden,
     required this.asset,
     required this.edited,
+    required this.decorationBuilder,
     required this.onOpen,
     required this.onDeselect,
     required this.onLift,
@@ -419,6 +431,8 @@ class _PreviewItem extends StatelessWidget {
   final bool hidden;
   final LibraryAsset? asset;
   final EditedPicture? edited;
+  final Widget? Function(BuildContext context, MediaKey key, Widget picture)?
+  decorationBuilder;
   final VoidCallback onOpen;
   final VoidCallback onDeselect;
   final void Function(Offset global, Offset inCell) onLift;
@@ -456,6 +470,14 @@ class _PreviewItem extends StatelessWidget {
       )?.know(MediaDescriptor(key: thumbnail, kind: MediaKind.still));
     }
     final hit = policy.checkHitSize;
+    final picture = AssetView(
+      content: thumbnail,
+      preset: AssetPresets.square(
+        extent: extent,
+        devicePixelRatio: devicePixelRatio,
+        profile: const AssetProfile(fit: AssetFit.cover),
+      ),
+    );
     return Semantics(
       button: true,
       label: labels.select,
@@ -481,17 +503,8 @@ class _PreviewItem extends StatelessWidget {
               : Stack(
                   fit: StackFit.expand,
                   children: [
-                    ColoredBox(
-                      color: tokens.cellPlaceholder,
-                      child: AssetView(
-                        content: thumbnail,
-                        preset: AssetPresets.square(
-                          extent: extent,
-                          devicePixelRatio: devicePixelRatio,
-                          profile: const AssetProfile(fit: AssetFit.cover),
-                        ),
-                      ),
-                    ),
+                    ColoredBox(color: tokens.cellPlaceholder, child: picture),
+                    ?decorationBuilder?.call(context, content, picture),
                     if (asset case final asset?)
                       LibraryAssetMarks(
                         asset: asset,

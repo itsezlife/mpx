@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `PickerSelectionPreview.decorationBuilder`: a host lays its own over a picked
+  item's picture, under the marks and the check, as over a grid cell.
 - `MpxHapticsScope`: a host gets the moments at which the picker is felt
   (`MpxHapticMoment`: a swipe selects, an item is refused, lifted, dropped) and
   plays them its own way. Without one the system's haptics play as before.
