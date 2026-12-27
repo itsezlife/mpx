@@ -17,7 +17,12 @@ enum BindingOp implements DiagnosticOp {
   cancelForwarded,
 
   /// A binding with no transfer behind it (debug; the key).
-  untracked;
+  untracked,
+
+  /// An attempt to bring or decode the content failed (warning where the
+  /// content was downloading, else info; `failure` transient or permanent,
+  /// `downloading`; the key and the error).
+  attemptFailed;
 
   @override
   String get category => 'binding';

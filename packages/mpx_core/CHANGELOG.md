@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `BindingOp.attemptFailed`: an attempt that failed is told to the diagnostics,
+  a failed download as a warning. It was told to nobody.
 - A sound and a file (`MediaKind.hasPicture` is false) are downloaded by a
   surface as any other content: `AssetBinding.download` brings the bytes, and the
   transfer ends once they are here. It failed for want of a decoder.

@@ -2116,10 +2116,17 @@ final class _Attempt implements AssetProgress {
     AssetFailureKind kind = AssetFailureKind.transient,
   ]) {
     if (_streams) {
+      _reportFailure(error, stackTrace, kind, downloading: true);
       _scope._streamFailed(_entry, kind);
       return;
     }
     if (!_live) return;
+    _reportFailure(
+      error,
+      stackTrace,
+      kind,
+      downloading: _entry.reported.isActive,
+    );
     _entry
       ..lastError = error
       ..failureKind = kind;
@@ -2134,6 +2141,22 @@ final class _Attempt implements AssetProgress {
     }
     _end();
   }
+
+  // The surface only turns back to its download control, which does not say
+  // why.
+  void _reportFailure(
+    Object error,
+    StackTrace? stackTrace,
+    AssetFailureKind kind, {
+    required bool downloading,
+  }) => MpxDiagnostics.current.emit(
+    downloading ? MpxEventLevel.warning : MpxEventLevel.info,
+    BindingOp.attemptFailed,
+    mediaKey: _entry.key,
+    fields: () => {'failure': kind.name, 'downloading': downloading},
+    error: error,
+    stackTrace: stackTrace,
+  );
 
   @override
   void cancelled() {

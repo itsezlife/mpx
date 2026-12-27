@@ -61,6 +61,31 @@ void main() {
     );
   });
 
+  test('a download that fails is a warning, a decode that fails is not', () {
+    scope.attach(_id(1), _spec, _profile);
+    producer.last
+      ..waiting()
+      ..fail(
+        const FetchFailure.permanent('refused'),
+        kind: AssetFailureKind.permanent,
+      );
+    scope.attach(_id(2), _spec, _profile);
+    producer.last.fail(const FormatException('broken'));
+
+    expect(diagnostics.whereOp(BindingOp.attemptFailed), [
+      isMpxEvent(
+        level: MpxEventLevel.warning,
+        category: 'binding',
+        fields: {'failure': 'permanent', 'downloading': true},
+      ),
+      isMpxEvent(
+        level: MpxEventLevel.info,
+        category: 'binding',
+        fields: {'failure': 'transient', 'downloading': false},
+      ),
+    ]);
+  });
+
   test('budgets set after dispose are only remembered', () {
     final disposed = AssetCacheScope(
       producer: producer,
