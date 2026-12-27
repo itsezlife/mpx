@@ -55,6 +55,12 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
   @override
   bool get isOutputOpen => _open != null;
 
+  /// What [outputDelay] says while an output is open.
+  Duration delay = Duration.zero;
+
+  @override
+  Duration get outputDelay => isOutputOpen ? delay : Duration.zero;
+
   /// Unplugs the open device of [kind].
   void lose(SoundDeviceKind kind) {
     if (_isDisposed) return;
@@ -110,7 +116,7 @@ final class FakeSoundDeviceLayer implements SoundDeviceLayer {
     _closing?.cancel();
     _closing = null;
     if (_isDisposed || _isHeld || _sources.isNotEmpty || !isOutputOpen) return;
-    _closing = Timer(closesAfter, () => _open = null);
+    _closing = Timer(closesAfter + outputDelay, () => _open = null);
   }
 
   @override

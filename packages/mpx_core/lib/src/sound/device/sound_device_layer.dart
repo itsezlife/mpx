@@ -70,6 +70,10 @@ abstract interface class SoundDeviceLayer {
   /// Whether the output is open.
   bool get isOutputOpen;
 
+  /// How long a sound handed to the output is on its way until it is heard, as
+  /// far as the layer knows: what its device holds. Zero while none is open.
+  Duration get outputDelay;
+
   /// Which input the next recording uses, the system's default one for null.
   // Not a field that is read: a name for an action.
   // ignore: use_setters_to_change_properties

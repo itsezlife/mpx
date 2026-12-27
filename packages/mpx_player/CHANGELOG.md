@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A file on the PCM path (iOS, macOS, Windows, Linux) has ended once its last
+  sound was heard, not once it was handed to the output: over a wireless device
+  its end was cut off where the host closed the player or its session then.
 - The position of what plays on a system player goes only forward and at an even
   pace, but by a seek: it stepped back a little after a start and after a seek,
   and with reports that came close together.

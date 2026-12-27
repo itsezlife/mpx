@@ -50,6 +50,7 @@ final class PcmPlayer implements Finalizable {
         ..isMuted = output.isMuted ? 1 : 0
         ..limit = output.limit.inMilliseconds
         ..closesAfter = output.closesAfter.inMilliseconds
+        ..latency = output.latency.inMilliseconds
         ..device = _text(output.device, arena);
       return pcmPlayerCreate(
         struct,
@@ -320,6 +321,8 @@ final class PcmPlayer implements Finalizable {
     switch (message) {
       case PcmEventNumber.ended:
         _events.add(PcmPlayerEvent.ended);
+      case PcmEventNumber.heard:
+        _events.add(PcmPlayerEvent.heard);
       case PcmEventNumber.unreadable:
         _events.add(PcmPlayerEvent.unreadable);
       case PcmEventNumber.noOutput:
@@ -348,8 +351,13 @@ final class PcmPlayer implements Finalizable {
 
 /// What happens to a [PcmPlayer] by itself.
 enum PcmPlayerEvent {
-  /// It played to its end and stands there.
+  /// It handed its last sound to its output and stands. That sound may still
+  /// be on its way out.
   ended,
+
+  /// Its last sound has left its own output, after [ended]. Not of a
+  /// [PcmPlayer.pulled], nor once it was sought or played again.
+  heard,
 
   /// The file cannot be read any further; it ends where that is.
   unreadable,
@@ -383,13 +391,16 @@ final class PcmOutput {
     this.isMuted = false,
     this.limit = const Duration(seconds: 3),
     this.closesAfter = const Duration(milliseconds: 500),
-  }) : _kind = PcmOutputNumber.system;
+  }) : latency = Duration.zero,
+       _kind = PcmOutputNumber.system;
 
-  /// An output that takes the time of a real one and is heard by nobody.
+  /// An output that takes the time of a real one and is heard by nobody. A
+  /// sound is [latency] on its way out of it, as of a wireless device.
   @visibleForTesting
   const PcmOutput.silent({
     this.limit = const Duration(seconds: 3),
     this.closesAfter = const Duration(milliseconds: 500),
+    this.latency = Duration.zero,
   }) : device = null,
        isMuted = true,
        _kind = PcmOutputNumber.silent;
@@ -412,6 +423,9 @@ final class PcmOutput {
   /// How long the output runs on after the sound, so that the next one begins
   /// at once.
   final Duration closesAfter;
+
+  /// How long a sound of a [PcmOutput.silent] is on its way out.
+  final Duration latency;
 }
 
 /// How a [PcmPlayer] did.

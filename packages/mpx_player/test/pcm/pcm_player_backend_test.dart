@@ -142,6 +142,58 @@ void main() {
     expect(engine.state.value.playing, isTrue);
   });
 
+  group('over a device whose sound is long on its way', () {
+    const latency = Duration(milliseconds: 300);
+    setUp(() => backend = open(const PcmOutput.silent(latency: latency)));
+
+    // Its last sound was handed over, and is not heard yet.
+    Future<PlayerEngine> atItsLastSound({bool isLooping = false}) async {
+      final engine = await ready(short);
+      engine
+        ..setLooping(looping: isLooping)
+        ..play();
+      final player = backend.players.single;
+      while (player.isPlaying) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      return engine;
+    }
+
+    test('it has ended once the last sound was heard', () async {
+      final engine = await atItsLastSound();
+      expect(engine.state.value.phase, PlayerPhase.ready);
+      expect(engine.position, lessThan(const Duration(milliseconds: 300)));
+      await until(engine, (state) => state.phase == PlayerPhase.ended);
+      expect(
+        PcmPlayer.now,
+        greaterThanOrEqualTo(backend.players.single.stats.silentAt!),
+      );
+    });
+
+    test('sought before that it plays on from there', () async {
+      final engine = await atItsLastSound();
+      engine.seekTo(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(backend.players.single.isPlaying, isTrue);
+      expect(engine.state.value.phase, PlayerPhase.ready);
+    });
+
+    test('told to loop before that it starts again', () async {
+      final engine = await atItsLastSound();
+      engine.setLooping(looping: true);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(backend.players.single.isPlaying, isTrue);
+      expect(engine.state.value.phase, PlayerPhase.ready);
+    });
+
+    test('a loop does not wait for it', () async {
+      final engine = await atItsLastSound(isLooping: true);
+      expect(backend.players.single.isPlaying, isTrue);
+      expect(engine.state.value.phase, PlayerPhase.ready);
+    });
+  });
+
   test('a looping pass starts again', () async {
     final engine = await ready(short);
     engine

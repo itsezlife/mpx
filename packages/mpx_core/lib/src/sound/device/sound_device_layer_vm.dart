@@ -124,6 +124,10 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
   @override
   bool get isOutputOpen => _isOpen;
 
+  @override
+  Duration get outputDelay =>
+      _isOpen ? SampleTime.durationOf(soundOutputHeld(_handle)) : Duration.zero;
+
   /// Answers with what the native side does: 0 for a failure.
   Future<int> _ask(int request) {
     if (request == 0) return Future.value(0);
@@ -236,12 +240,12 @@ final class SoundDeviceLayer$VM implements SoundDeviceLayer, Finalizable {
   }
 
   /// Closes the output once nobody needs it, and no sooner than
-  /// [closesAfter].
+  /// [closesAfter] after the last sound was heard.
   void _settle() {
     _closing?.cancel();
     _closing = null;
     if (_isDisposed || _isHeld || _sources.isNotEmpty || !_isOpen) return;
-    _closing = Timer(closesAfter, () {
+    _closing = Timer(closesAfter + outputDelay, () {
       _closing = null;
       _isOpen = false;
       unawaited(_ask(soundDeviceClose(_handle, _output)));

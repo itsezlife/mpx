@@ -117,6 +117,8 @@ typedef struct {
   // Whether the layer itself stops the device now, so that its stop is no
   // loss.
   volatile ma_uint32 closing;
+  // What its buffer holds, in frames at MPX_SOUND_RATE.
+  volatile ma_uint32 held;
 } open_device;
 
 struct mpx_sound_layer {
@@ -345,6 +347,7 @@ static void close_device(open_device* self) {
   if (!self->is_open) return;
   ma_atomic_store_32(&self->closing, 1);
   ma_device_uninit(&self->device);
+  ma_atomic_store_32(&self->held, 0);
   self->is_open = 0;
   ma_atomic_store_32(&self->closing, 0);
 }
@@ -368,6 +371,14 @@ static int start_device(open_device* self, const ma_device_id* id) {
     return 0;
   }
   self->is_open = 1;
+  if (is_output && self->device.playback.internalSampleRate > 0) {
+    const ma_uint64 frames =
+        (ma_uint64)self->device.playback.internalPeriodSizeInFrames *
+        self->device.playback.internalPeriods;
+    ma_atomic_store_32(&self->held,
+                       (ma_uint32)(frames * MPX_SOUND_RATE /
+                                   self->device.playback.internalSampleRate));
+  }
   if (ma_device_start(&self->device) == MA_SUCCESS) return 1;
   close_device(self);
   return 0;
@@ -566,6 +577,10 @@ int64_t mpx_sound_device_open(mpx_sound_layer* layer, int32_t kind,
     strncpy(next->id, id, MPX_SOUND_ID_SIZE - 1);
   }
   return ask(layer, next, 0);
+}
+
+int32_t mpx_sound_output_held(mpx_sound_layer* layer) {
+  return (int32_t)ma_atomic_load_32(&layer->devices[MPX_SOUND_OUTPUT].held);
 }
 
 int64_t mpx_sound_device_close(mpx_sound_layer* layer, int32_t kind) {

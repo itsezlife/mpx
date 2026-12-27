@@ -73,6 +73,8 @@ final class PcmSetupStruct extends Struct {
   external int limit;
   @Int32()
   external int closesAfter;
+  @Int32()
+  external int latency;
   external Pointer<Char> device;
 }
 
@@ -87,7 +89,7 @@ abstract final class PcmOutputNumber {
 typedef PcmPostNative = Int8 Function(Int64, Pointer<Dart_CObject>);
 
 /// `MPX_PCM_ABI_VERSION`: what these bindings are written for.
-const int pcmAbiVersion = 4;
+const int pcmAbiVersion = 5;
 
 /// `MPX_PCM_EVENT_*`.
 abstract final class PcmEventNumber {
@@ -97,6 +99,7 @@ abstract final class PcmEventNumber {
   static const int outputLost = 4;
   static const int waits = 5;
   static const int goesOn = 6;
+  static const int heard = 7;
 }
 
 @Native<Int32 Function()>(symbol: 'mpx_pcm_abi_version')

@@ -238,6 +238,9 @@ final class _PcmPlayerEngine implements SoundTapEngine {
   bool _wasPlaying = false;
   bool _isDisposed = false;
 
+  // The end has stopped it, and its last sound is still on its way out.
+  bool _isLeaving = false;
+
   PlayerPhase get _phase => _state.value.phase;
 
   @override
@@ -330,7 +333,7 @@ final class _PcmPlayerEngine implements SoundTapEngine {
     final player = outlet.player;
     _outlet = outlet;
     _stream = stream;
-    player.events.listen(_heard);
+    outlet.events.listen(_heard);
     final PlayerState(:playing, :speed, :volume) = _state.value;
     player
       ..setSpeed(speed)
@@ -370,6 +373,16 @@ final class _PcmPlayerEngine implements SoundTapEngine {
         player.seek(0);
         if (_state.value.playing) _sound();
       case PcmPlayerEvent.ended:
+        // What was handed over last is still to be heard.
+        _isLeaving = true;
+      case PcmPlayerEvent.heard when !_isLeaving:
+        break;
+      case PcmPlayerEvent.heard when _state.value.looping:
+        _isLeaving = false;
+        player.seek(0);
+        if (_state.value.playing) _sound();
+      case PcmPlayerEvent.heard:
+        _isLeaving = false;
         _outlet?.pause();
         _state.value = _state.value.copyWith(phase: PlayerPhase.ended);
       case PcmPlayerEvent.unreadable:
@@ -421,6 +434,7 @@ final class _PcmPlayerEngine implements SoundTapEngine {
     final player = _player;
     final isAtEnd = player != null && position >= _state.value.duration!;
     if (isAtEnd) player.seek(0);
+    _isLeaving = false;
     _sound();
     _state.value = _state.value.copyWith(
       phase: isAtEnd ? PlayerPhase.ready : null,
@@ -446,6 +460,11 @@ final class _PcmPlayerEngine implements SoundTapEngine {
       return;
     }
     player.seek(SampleTime.samplesIn(to));
+    if (_isLeaving) {
+      _isLeaving = false;
+      if (_state.value.playing) _sound();
+      return;
+    }
     if (_phase != PlayerPhase.ended || to >= _state.value.duration!) return;
     // The end stopped it, not the host.
     if (_state.value.playing) _sound();

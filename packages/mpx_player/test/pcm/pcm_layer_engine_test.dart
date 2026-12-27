@@ -19,6 +19,20 @@ import '../native/simulated_host.dart';
 
 const int _second = OggOpusCodec.sampleRate;
 
+/// A layer over a device whose sound is long on its way out.
+final class _LateLayer extends Fake implements SoundDeviceLayer {
+  _LateLayer(this._layer);
+
+  final SoundDeviceLayer _layer;
+
+  @override
+  Duration get outputDelay => const Duration(milliseconds: 300);
+
+  @override
+  SoundSource attach({required int read, required int user, double gain = 1}) =>
+      _layer.attach(read: read, user: user, gain: gain);
+}
+
 /// The PCM path's engine through the desktop's sound device layer, over silent
 /// devices: what plays on Windows and Linux. A Mac runs the same here.
 void main() {
@@ -123,6 +137,32 @@ void main() {
     );
     expect(engine.state.value.playing, isTrue);
     expect(engine.state.value.isRefused, isFalse);
+  });
+
+  test('it has ended once its last sound was heard, and one sought before '
+      'that plays on', () async {
+    final engine = await ready(voice, of: backendOver(_LateLayer(layer)));
+    engine
+      ..seekTo(const Duration(milliseconds: 11900))
+      ..play();
+    await until(engine, () => engine.position >= const Duration(seconds: 12));
+    final watch = Stopwatch()..start();
+    engine.seekTo(const Duration(milliseconds: 11900));
+    await until(engine, () => engine.position >= const Duration(seconds: 12));
+    expect(engine.state.value.phase, PlayerPhase.ready);
+    expect(layer.isOutputOpen, isTrue);
+    await until(engine, () => engine.state.value.phase == PlayerPhase.ended);
+    expect(watch.elapsedMilliseconds, greaterThan(390));
+  });
+
+  test('closed while its last sound is on its way it tells nothing', () async {
+    final engine = await ready(voice, of: backendOver(_LateLayer(layer)));
+    engine
+      ..seekTo(const Duration(milliseconds: 11900))
+      ..play();
+    await until(engine, () => engine.position >= const Duration(seconds: 12));
+    engine.dispose();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
   });
 
   test('the output closes once it is paused, and at its end', () async {

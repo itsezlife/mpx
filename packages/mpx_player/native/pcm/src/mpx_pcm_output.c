@@ -90,7 +90,8 @@ static void take_silently(mpx_pcm_output* output) {
   while (output->began + output->blocks * SILENT_NS <= mpx_pcm_now()) {
     output->blocks++;
     output->taker.take(output->taker.user, out, SILENT_FRAMES,
-                       output->began + output->blocks * SILENT_NS);
+                       output->began + output->blocks * SILENT_NS +
+                           output->latency);
   }
 }
 
@@ -325,6 +326,7 @@ static int32_t set_up(mpx_pcm_output* output, const char* id) {
 // --- Either ---
 
 mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
+                                    int64_t latency,
                                     const mpx_pcm_taker* taker) {
   mpx_pcm_output* output = (mpx_pcm_output*)calloc(1, sizeof(mpx_pcm_output));
   if (output == NULL) return NULL;
@@ -332,6 +334,7 @@ mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
   output->taker = *taker;
   add_open(output);
   if (kind == MPX_PCM_OUTPUT_SILENT) {
+    output->latency = latency;
     output->queue = dispatch_queue_create("dev.mpx.pcm.silent", NULL);
   } else if (!set_up(output, id)) {
     mpx_pcm_output_close(output);

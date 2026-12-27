@@ -12,6 +12,10 @@ abstract interface class PcmOutlet {
   /// The player. It is played and paused here, not by itself.
   PcmPlayer get player;
 
+  /// What happens to the player by itself, [PcmPlayerEvent.heard] by what is
+  /// known of where it is heard. A broadcast stream.
+  Stream<PcmPlayerEvent> get events;
+
   /// What native code knows its sound by; no other has the same.
   int get id;
 
@@ -57,6 +61,10 @@ final class PcmOwnOutlet implements PcmOutlet {
 
   @override
   final PcmPlayer player;
+
+  @override
+  Stream<PcmPlayerEvent> get events => player.events;
+
   final PcmSoundOutput _sound;
   void Function()? _onUnheard;
 
@@ -103,12 +111,32 @@ final class PcmLayerOutlet implements PcmOutlet {
   PcmLayerOutlet(NativeSoundFile file, this._layer)
     : player = PcmPlayer.pulled(file) {
     id = player.openTap();
+    player.events.listen(_tell);
   }
 
   final SoundDeviceLayer _layer;
 
   @override
   final PcmPlayer player;
+
+  final StreamController<PcmPlayerEvent> _events = StreamController.broadcast();
+
+  @override
+  Stream<PcmPlayerEvent> get events => _events.stream;
+
+  // From the last sound handed over until it is heard.
+  Timer? _leaving;
+
+  void _tell(PcmPlayerEvent event) {
+    if (_events.isClosed) return;
+    _events.add(event);
+    if (event != PcmPlayerEvent.ended) return;
+    _leaving?.cancel();
+    _leaving = Timer(
+      _layer.outputDelay,
+      () => _events.add(PcmPlayerEvent.heard),
+    );
+  }
 
   @override
   late final int id;
@@ -123,6 +151,7 @@ final class PcmLayerOutlet implements PcmOutlet {
   @override
   void play({required void Function() onUnheard}) {
     _onUnheard = onUnheard;
+    _leaving?.cancel();
     player.play();
     if (_source == null) _attach();
   }
@@ -158,6 +187,8 @@ final class PcmLayerOutlet implements PcmOutlet {
   @override
   Future<void> close() async {
     pause();
+    _leaving?.cancel();
+    unawaited(_events.close());
     await _source?.ended;
     await player.dispose();
   }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking** for other implementers: `SoundDeviceLayer.outputDelay`, how long a
+  sound handed to the output is on its way. The output closes only after that.
 - `BindingOp.attemptFailed`: an attempt that failed is told to the diagnostics,
   a failed download as a warning. It was told to nobody.
 - A sound and a file (`MediaKind.hasPicture` is false) are downloaded by a

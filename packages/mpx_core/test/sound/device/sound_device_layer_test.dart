@@ -61,6 +61,27 @@ void main() {
     });
   });
 
+  test('what an open output holds is known, and is heard before it '
+      'closes', () async {
+    final layer = SoundDeviceLayer.open(
+      isSilent: true,
+      closesAfter: Duration.zero,
+    )!;
+    addTearDown(layer.dispose);
+    expect(layer.outputDelay, Duration.zero);
+    await layer.holdOutput(null);
+    final delay = layer.outputDelay;
+    expect(delay, greaterThan(const Duration(milliseconds: 5)));
+    expect(delay, lessThan(const Duration(milliseconds: 500)));
+    layer.releaseOutput();
+    final watch = Stopwatch()..start();
+    while (layer.isOutputOpen) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    expect(watch.elapsed, greaterThanOrEqualTo(delay));
+    expect(layer.outputDelay, Duration.zero);
+  });
+
   test('a device is found again by its id', () async {
     final layer = _silent();
     addTearDown(layer.dispose);

@@ -20,7 +20,7 @@
 extern "C" {
 #endif
 
-#define MPX_SOUND_ABI_VERSION 3
+#define MPX_SOUND_ABI_VERSION 4
 #define MPX_SOUND_RATE 48000
 
 // The most sources that sound at once.
@@ -87,6 +87,9 @@ MPX_SOUND_EXPORT void mpx_sound_layer_destroy(mpx_sound_layer* layer);
 // device that is not there. An open device of that kind is closed first.
 MPX_SOUND_EXPORT int64_t mpx_sound_device_open(mpx_sound_layer* layer,
                                                int32_t kind, const char* id);
+// The frames at MPX_SOUND_RATE the open output holds before they are heard, as
+// far as its buffer says; 0 while none is open. From any thread.
+MPX_SOUND_EXPORT int32_t mpx_sound_output_held(mpx_sound_layer* layer);
 MPX_SOUND_EXPORT int64_t mpx_sound_device_close(mpx_sound_layer* layer,
                                                 int32_t kind);
 // Lists the devices for mpx_sound_device_at.

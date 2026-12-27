@@ -103,6 +103,8 @@ struct mpx_pcm_player {
   // more of it is told.
   uint32_t tried_landings;
   int32_t told_wait;
+  // The last sound was handed over and has not left the player's output yet.
+  int32_t is_leaving;
   // Null at the speed of the file, whose samples are handed over as they are.
   sonicStream stretch;
   float block[STEP * CHANNELS];
@@ -168,6 +170,23 @@ static void report(mpx_pcm_player* player, int64_t event) {
   message.type = MPX_DART_INT64;
   message.value.as_int64 = event;
   player->post(player->port, &message);
+}
+
+// The last sound was handed over. When it leaves, only an output says.
+static void tell_end(mpx_pcm_player* player) {
+  report(player, MPX_PCM_EVENT_ENDED);
+  player->is_leaving = player->setup.kind != MPX_PCM_OUTPUT_NONE;
+}
+
+static void tell_heard(mpx_pcm_player* player) {
+  if (!player->is_leaving) return;
+  // Played again it comes to its end anew.
+  if (atomic_load(&player->plays)) {
+    player->is_leaving = 0;
+  } else if (mpx_pcm_now() >= atomic_load(&player->silent_at)) {
+    player->is_leaving = 0;
+    report(player, MPX_PCM_EVENT_HEARD);
+  }
 }
 
 // Whether the ring is about to be started anew.
@@ -507,7 +526,8 @@ static void start_anew(mpx_pcm_player* player, int64_t asked) {
   // Another seek may have come since; it is served next.
   if (asked >= 0) atomic_compare_exchange_strong(&player->asked, &asked, -1);
   let_go(player);
-  if (has_ended) report(player, MPX_PCM_EVENT_ENDED);
+  if (has_ended) tell_end(player);
+  if (asked >= 0) player->is_leaving = 0;
   atomic_store(&player->ready_in, mpx_pcm_now() - began);
 }
 
@@ -579,7 +599,8 @@ static void settle_output(mpx_pcm_player* player) {
     const int is_old = player->output != NULL;
     if (!is_old) {
       player->output =
-          mpx_pcm_output_open(player->setup.kind, player->device, &taker);
+          mpx_pcm_output_open(player->setup.kind, player->device,
+                              (int64_t)player->setup.latency * MS_NS, &taker);
     }
     if (player->output != NULL && mpx_pcm_output_start(player->output)) break;
     close_output(player);
@@ -622,7 +643,10 @@ static int64_t watch_output(mpx_pcm_player* player, int64_t* idle_since) {
     want_output(player, 0);
     return MPX_PCM_EVENT_NO_OUTPUT;
   }
-  if (now - *idle_since >= (int64_t)player->setup.closes_after * MS_NS) {
+  // What it was handed last may still be on its way out.
+  const int64_t silent_at = atomic_load(&player->silent_at);
+  const int64_t idle = now - (silent_at > *idle_since ? silent_at : *idle_since);
+  if (idle >= (int64_t)player->setup.closes_after * MS_NS) {
     want_output(player, 0);
   }
   return 0;
@@ -681,9 +705,8 @@ static PCM_THREAD_RESULT run(void* data) {
     if (is_asked(player)) start_anew(player, atomic_load(&player->asked));
     fill(player);
     tell_wait(player);
-    if (atomic_exchange(&player->has_ended, 0)) {
-      report(player, MPX_PCM_EVENT_ENDED);
-    }
+    if (atomic_exchange(&player->has_ended, 0)) tell_end(player);
+    tell_heard(player);
     if (event != 0) report(player, event);
     atomic_store(&player->making, pcm_thread_time());
     pcm_mutex_lock(&player->mutex);
@@ -692,7 +715,7 @@ static PCM_THREAD_RESULT run(void* data) {
     if (atomic_load(&player->waits) && !is_waiting(player)) continue;
     // Whoever takes the sound may not wake a thread, so it looks by itself.
     if (atomic_load(&player->plays) || atomic_load(&player->has_ended) ||
-        atomic_load(&player->wants_output)) {
+        atomic_load(&player->wants_output) || player->is_leaving) {
       pcm_wake_wait_for(&player->wake, &player->mutex, LOOK_NS);
     } else {
       pcm_wake_wait(&player->wake, &player->mutex);

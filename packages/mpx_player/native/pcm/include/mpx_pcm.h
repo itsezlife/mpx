@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define MPX_PCM_ABI_VERSION 4
+#define MPX_PCM_ABI_VERSION 5
 #define MPX_PCM_RATE 48000
 
 // What a file answers when it needs bytes that are not there yet, and bytes
@@ -52,7 +52,7 @@ typedef struct {
 
 // What a player reports: a message of one number, posted to a Dart port.
 enum {
-  // The last sample was handed over.
+  // The last sample was handed over; it is still on its way out.
   MPX_PCM_EVENT_ENDED = 1,
   // The file cannot be read any further, or not be stretched for want of
   // memory. What was read is still heard.
@@ -67,6 +67,10 @@ enum {
   MPX_PCM_EVENT_WAITS = 5,
   // It no longer waits.
   MPX_PCM_EVENT_GOES_ON = 6,
+  // The last sample has left the player's own output. After an ENDED, unless a
+  // seek or a play came between; whoever takes the sound with
+  // mpx_pcm_player_read knows by itself.
+  MPX_PCM_EVENT_HEARD = 7,
 };
 
 // Who takes a player's sound.
@@ -88,6 +92,9 @@ typedef struct {
   int32_t limit;
   // How long the output runs on without a sound.
   int32_t closes_after;
+  // How long, in milliseconds, a silent output has a sound on its way out, as a
+  // wireless device does; for tests.
+  int32_t latency;
   // A Mac's own name of the device, or null for the system's default one.
   const char* device;
 } mpx_pcm_setup;

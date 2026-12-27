@@ -22,7 +22,9 @@ typedef struct {
 
 // Opens the device `id`, a Mac's own name for it, or the one the system uses
 // for null; on iOS always that one. Null when it is not there.
+// `latency` is that of a silent one, in nanoseconds.
 mpx_pcm_output* mpx_pcm_output_open(int32_t kind, const char* id,
+                                    int64_t latency,
                                     const mpx_pcm_taker* taker);
 
 // What `lost` names it by: no other output ever has the same.

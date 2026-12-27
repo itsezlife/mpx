@@ -22,7 +22,7 @@ typedef SoundReadNative =
     Int32 Function(Pointer<Void> user, Pointer<Float> out, Int32 frames);
 
 /// `MPX_SOUND_ABI_VERSION`: what these bindings are written for.
-const int soundAbiVersion = 3;
+const int soundAbiVersion = 4;
 
 /// `MPX_SOUND_ID_SIZE`.
 const int soundIdSize = 520;
@@ -58,6 +58,11 @@ external Pointer<SoundLayerHandle> soundLayerCreate(
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'mpx_sound_layer_destroy')
 external void soundLayerDestroy(Pointer<Void> layer);
+
+@Native<Int32 Function(Pointer<SoundLayerHandle>)>(
+  symbol: 'mpx_sound_output_held',
+)
+external int soundOutputHeld(Pointer<SoundLayerHandle> layer);
 
 @Native<Int64 Function(Pointer<SoundLayerHandle>, Int32, Pointer<Char>)>(
   symbol: 'mpx_sound_device_open',

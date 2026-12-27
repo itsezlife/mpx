@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -22,10 +23,15 @@ void main() {
     int length = _second * 20,
     Duration limit = const Duration(seconds: 3),
     Duration closesAfter = const Duration(milliseconds: 100),
+    Duration latency = Duration.zero,
   }) {
     final player = PcmPlayer.open(
       PcmPlayer.drawn(Float32List(length)..fillRange(0, length, .5)),
-      output: PcmOutput.silent(limit: limit, closesAfter: closesAfter),
+      output: PcmOutput.silent(
+        limit: limit,
+        closesAfter: closesAfter,
+        latency: latency,
+      ),
     );
     players.add(player);
     return player;
@@ -94,6 +100,42 @@ void main() {
     await _wait(250);
     expect(player.stats.isOutputRunning, isFalse);
     expect(player.position, 9600);
+  });
+
+  group('over a device whose sound is long on its way', () {
+    const latency = Duration(milliseconds: 300);
+
+    test('the end is told as handed over, and as heard once it was, the '
+        'output running until then', () async {
+      final player = open(length: 9600, latency: latency)..play();
+      final events = StreamIterator(player.events);
+      addTearDown(events.cancel);
+      expect(await events.moveNext(), isTrue);
+      expect(events.current, PcmPlayerEvent.ended);
+      expect(PcmPlayer.now, lessThan(player.stats.silentAt!));
+      expect(
+        await events.moveNext().timeout(const Duration(seconds: 2)),
+        isTrue,
+      );
+      expect(events.current, PcmPlayerEvent.heard);
+      expect(PcmPlayer.now, greaterThanOrEqualTo(player.stats.silentAt!));
+      expect(player.stats.isOutputRunning, isTrue);
+      await _wait(250);
+      expect(player.stats.isOutputRunning, isFalse);
+    });
+
+    test('sought or played again before that, it is not told', () async {
+      for (final plays in [true, false]) {
+        final player = open(length: 9600, latency: latency)..play();
+        await player.events.first;
+        final events = <PcmPlayerEvent>[];
+        player.events.listen(events.add);
+        player.seek(0);
+        if (plays) player.play();
+        await _wait(350);
+        expect(events, plays ? [PcmPlayerEvent.ended] : isEmpty);
+      }
+    });
   });
 
   test(
