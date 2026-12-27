@@ -30,6 +30,7 @@ export 'src/record/record_preview_player.dart' show RecordPreviewPlayer;
 export 'src/record/record_preview_policy.dart';
 export 'src/record/record_session_policy.dart';
 export 'src/round/platform_round_video_recorder.dart';
+export 'src/round/round_camera_memory.dart' show RoundCameraMemory;
 export 'src/round/round_record_policy.dart';
 export 'src/round/round_take_recorder.dart';
 export 'src/round/round_video_preview.dart';

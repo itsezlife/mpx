@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
+import 'package:mpx_capture/src/round/round_camera_memory.dart';
 import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
@@ -23,17 +24,27 @@ final class RoundTakeRecorder {
   /// Binds the parts.
   ///
   /// [transcoder] cuts a trimmed take; without it a round is not trimmed.
+  /// [camera] keeps the last camera over restarts, where the policy remembers
+  /// it; without it the session does while it lives.
   const RoundTakeRecorder({
     required RoundVideoRecorder recorder,
     required SoundArbiter arbiter,
     Transcoder? transcoder,
+    RoundCameraMemory? camera,
   }) : _recorder = recorder,
        _arbiter = arbiter,
-       _transcoder = transcoder;
+       _transcoder = transcoder,
+       _memory = camera;
 
   final RoundVideoRecorder _recorder;
   final SoundArbiter _arbiter;
   final Transcoder? _transcoder;
+  final RoundCameraMemory? _memory;
+
+  /// Which camera a recording by [policy] starts with, one for a session.
+  @internal
+  RoundCameraChoice choiceBy(RoundRecordPolicy policy) =>
+      RoundCameraChoice(policy, _memory);
 
   /// Whether a take can be cut.
   @internal
@@ -101,15 +112,17 @@ final class RoundTakeRecorder {
   /// Starts recording into [outputPath]. The recording is there at once, so
   /// that a press that ends early can cancel it. [policy] has the encoding and
   /// what the camera offers, [cameras] which cameras there are;
-  /// nothing waits for them. [opensAfter] is called once the sound is given and
+  /// nothing waits for them. [onCamera] is told which one records, as it opens
+  /// and after a change. [opensAfter] is called once the sound is given and
   /// holds the camera back.
   @internal
   TakeSource start({
     required String outputPath,
     required RoundRecordPolicy policy,
+    ValueChanged<CameraFacing>? onCamera,
     Future<Set<CameraFacing>?>? cameras,
     Future<void> Function()? opensAfter,
-  }) => _RoundTakeSource(_arbiter, policy)
+  }) => _RoundTakeSource(_arbiter, policy, onCamera)
     .._learn(cameras)
     .._begin(
       () => _recorder.start(outputPath: outputPath, config: policy.config),
@@ -163,13 +176,14 @@ final class RoundTakeRecorder {
 }
 
 final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
-  _RoundTakeSource(this._arbiter, this._policy)
+  _RoundTakeSource(this._arbiter, this._policy, this._onCamera)
     : _canSwitch = RoundTakeRecorder._maySwitch(_policy, null) {
     _started.future.ignore();
   }
 
   final SoundArbiter _arbiter;
   final RoundRecordPolicy _policy;
+  final ValueChanged<CameraFacing>? _onCamera;
   final Completer<void> _started = Completer<void>();
   late final CaptureClaim _claim = CaptureClaim(_take);
   final Completer<void> _freed = Completer<void>();
@@ -272,6 +286,7 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
       if (_isOver) return;
       if (_isTaken) throw CaptureClaim.interrupted;
       _recording = recording;
+      _onCamera?.call(recording.camera);
       final job = recording.job;
       job.progress.listen((_) {
         if (_stand == TakeStand.recording) notifyListeners();
@@ -318,7 +333,9 @@ final class _RoundTakeSource extends ChangeNotifier implements TakeSource {
   Future<void> _switch(RoundVideoRecording recording) async {
     final before = recording.camera;
     try {
-      _canSwitch = await recording.switchCamera() != before;
+      final now = await recording.switchCamera();
+      _canSwitch = now != before;
+      _onCamera?.call(now);
     } on Object {
       // It records on with the camera it had.
     }

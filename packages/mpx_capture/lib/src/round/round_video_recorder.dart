@@ -125,6 +125,22 @@ final class RoundVideoConfig {
   /// a skin that still moves it to its message.
   final Duration holdsPicture;
 
+  /// The same with [camera] to start with; itself where that is null.
+  RoundVideoConfig withCamera(CameraFacing? camera) =>
+      camera == null || camera == this.camera
+      ? this
+      : RoundVideoConfig(
+          side: side,
+          videoBitrate: videoBitrate,
+          frameRate: frameRate,
+          audioBitrate: audioBitrate,
+          maxDuration: maxDuration,
+          camera: camera,
+          mirrorsFront: mirrorsFront,
+          change: change,
+          holdsPicture: holdsPicture,
+        );
+
   @override
   bool operator ==(Object other) =>
       other is RoundVideoConfig &&

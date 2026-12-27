@@ -13,6 +13,9 @@
   `RoundRecordPolicy.lightsTorch` and `keepsFlash`.
 - A pinch brings the camera of a round nearer: `RoundVideoRecording.setZoom` and
   `RoundRecordPolicy.zoom` (`RoundZoomRules`).
+- On Android a round video starts with the camera the last one was recorded with
+  (`RoundRecordPolicy.remembersCamera`); give `RoundTakeRecorder(camera:)` a
+  `RoundCameraMemory` to keep it over restarts.
 - `CaptureOutput.cover`: the first picture of a round. Its preview texture keeps
   the last one for `RoundVideoConfig.holdsPicture`.
 - `RecordOp.cameraOpened`, `cameraChanged` and `cameraZoomed` tell how long a

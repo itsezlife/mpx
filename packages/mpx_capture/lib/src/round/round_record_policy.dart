@@ -16,6 +16,7 @@ final class RoundRecordPolicy {
     this.config = const RoundVideoConfig(),
     this.trim,
     this.switchesCamera = true,
+    this.remembersCamera = false,
     this.lightsScreen = true,
     this.lightsTorch = true,
     this.keepsFlash = false,
@@ -37,6 +38,7 @@ final class RoundRecordPolicy {
     longest: Duration(milliseconds: 59500),
     config: RoundVideoConfig(side: 480, videoBitrate: 1200000),
     trim: RecordTrimRules.android,
+    remembersCamera: true,
     zoom: RoundZoomRules.android,
   );
 
@@ -90,6 +92,11 @@ final class RoundRecordPolicy {
   /// Whether the camera can be changed while a round records.
   final bool switchesCamera;
 
+  /// Whether a round starts with the camera the last one was recorded with,
+  /// whatever chat that was in, and only the first ever with the [config]'s.
+  /// Otherwise each starts with the [config]'s.
+  final bool remembersCamera;
+
   /// Whether the screen is the light of the front camera.
   final bool lightsScreen;
 
@@ -117,6 +124,7 @@ final class RoundRecordPolicy {
     RoundVideoConfig? config,
     ValueGetter<RecordTrimRules?>? trim,
     bool? switchesCamera,
+    bool? remembersCamera,
     bool? lightsScreen,
     bool? lightsTorch,
     bool? keepsFlash,
@@ -129,6 +137,7 @@ final class RoundRecordPolicy {
     config: config ?? this.config,
     trim: trim == null ? this.trim : trim(),
     switchesCamera: switchesCamera ?? this.switchesCamera,
+    remembersCamera: remembersCamera ?? this.remembersCamera,
     lightsScreen: lightsScreen ?? this.lightsScreen,
     lightsTorch: lightsTorch ?? this.lightsTorch,
     keepsFlash: keepsFlash ?? this.keepsFlash,

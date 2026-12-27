@@ -13,8 +13,12 @@ import '../support/file_work.dart';
 /// A session of one platform whose next recording is a round video, over fakes
 /// that write real files.
 final class _Rig {
-  _Rig(this.platform, {this.hasRound = true, RecordSessionPolicy? policy})
-    : directory = Directory.systemTemp.createTempSync('mpx_round_session_') {
+  _Rig(
+    this.platform, {
+    this.hasRound = true,
+    RecordSessionPolicy? policy,
+    RoundCameraMemory? camera,
+  }) : directory = Directory.systemTemp.createTempSync('mpx_round_session_') {
     session = CaptureRecordSession(
       voice: voice,
       round: hasRound
@@ -22,6 +26,7 @@ final class _Rig {
               recorder: recorder,
               arbiter: arbiter,
               transcoder: _Cutter(transcoder),
+              camera: camera,
             )
           : null,
       preview: RecordPreviewPlayer(engine: pictures, arbiter: arbiter),
@@ -115,6 +120,23 @@ final class _Rig {
   }
 }
 
+/// Keeps the last camera as an app's settings do.
+final class _Memory implements RoundCameraMemory {
+  CameraFacing? kept;
+  bool isBroken = false;
+  final List<CameraFacing> written = [];
+
+  @override
+  Future<CameraFacing?> read() async =>
+      isBroken ? throw StateError('no storage') : kept;
+
+  @override
+  Future<void> write(CameraFacing camera) async {
+    if (isBroken) throw StateError('no storage');
+    written.add(kept = camera);
+  }
+}
+
 /// Knows every file as a round video of three seconds.
 final class _Cutter implements Transcoder {
   _Cutter(this.fake);
@@ -136,6 +158,81 @@ final class _Cutter implements Transcoder {
 
 void main() {
   setUp(_Rig.watchFiles);
+
+  group('S-95 the camera a round starts with', () {
+    const front = CameraFacing.front;
+    const back = CameraFacing.back;
+
+    // Records one round, changing the camera [changes] times, and tells which
+    // it started with and what the start said of its light.
+    Future<(CameraFacing, bool?)> round(_Rig rig, {int changes = 0}) async {
+      await rig.reach('locked');
+      final started = rig.recorder.recordings.last.camera;
+      final lightsScreen = rig.phases
+          .whereType<RecordPhase$Starting>()
+          .last
+          .camera
+          ?.lightsScreen;
+      for (var i = 0; i < changes; i++) {
+        rig.session.switchCamera();
+        await _Rig.settle();
+      }
+      rig.session.cancel();
+      await _Rig.settle();
+      return (started, lightsScreen);
+    }
+
+    for (final (platform, isRemembered) in [
+      (SoundPlatform.android, true),
+      (SoundPlatform.ios, false),
+      (SoundPlatform.desktop, false),
+      (SoundPlatform.web, false),
+    ]) {
+      test('${platform.name}: the front one first, then '
+          '${isRemembered ? 'the last one' : 'the front one again'}', () async {
+        final memory = _Memory();
+        // Told by the policy alone: every preset may change it here.
+        final preset = RecordSessionPolicy.of(platform);
+        final policy = preset.copyWith(
+          round: preset.round.copyWith(switchesCamera: true),
+        );
+        final rig = _Rig(platform, policy: policy, camera: memory);
+        await rig.begin();
+        expect((await round(rig, changes: 1)).$1, front);
+        final then = isRemembered ? back : front;
+        final (started, lightsScreen) = await round(rig);
+        expect(started, then);
+        expect(lightsScreen, preset.round.lightsScreen && then == front);
+        await rig.dispose();
+        // The app was closed and opened.
+        final next = _Rig(platform, policy: policy, camera: memory);
+        await next.begin();
+        expect((await round(next, changes: 1)).$1, then);
+        expect((await round(next)).$1, front);
+        await next.dispose();
+        expect(memory.written, isRemembered ? [front, back, front] : isEmpty);
+      });
+    }
+
+    test('a memory that fails holds nothing back', () async {
+      final rig = _Rig(
+        SoundPlatform.android,
+        camera: _Memory()..isBroken = true,
+      );
+      await rig.begin();
+      expect((await round(rig, changes: 1)).$1, front);
+      expect((await round(rig)).$1, back);
+      await rig.dispose();
+    });
+
+    test('a device without the one kept takes the other', () async {
+      final rig = _Rig(SoundPlatform.android, camera: _Memory()..kept = back);
+      rig.recorder.cameras = {front};
+      await rig.begin();
+      expect(await round(rig), (front, true));
+      await rig.dispose();
+    });
+  });
 
   group('RoundRecordPolicy (V-12, R-45, R-46)', () {
     test('limits', () {

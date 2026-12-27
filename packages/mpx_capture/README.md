@@ -287,6 +287,7 @@ final RecordSession session = CaptureRecordSession(
 
 | Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
 | Longest round | 59.5 s, then the preview | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
+| First camera of a round | the last one used; at first the front one | the front one | the front one | the front one |
 | Light of a round | the screen in front, the torch behind | the same; stays on when the camera changes | none | none |
 | Pinch on a round | up to 4 times, goes back in 350 ms | as near as the camera comes, goes back at one speed | no | no |
 
@@ -302,6 +303,7 @@ final session = CaptureRecordSession(
     recorder: const PlatformRoundVideoRecorder(),
     arbiter: arbiter,
     transcoder: transcoder, // cuts a trimmed round; null: no trim
+    camera: memory, // a RoundCameraMemory over your settings
   ),
 );
 ```

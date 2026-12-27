@@ -231,6 +231,13 @@ through one internal shape and keeps one table.
   after a change except on iOS, where the other camera's goes on.
   What is offered is `RoundRecordPolicy.switchesCamera`, `lightsScreen`,
   `lightsTorch` and `zoom`, on for the phones, off for the desktop and the web.
+- **The first camera** (2026-12-27). Android's reference opens the front camera
+  the first time ever and from then on the one that recorded last: one value for
+  the app, kept in its settings over restarts, written whenever a camera is
+  active. iOS always opens the front one. The desktop and the web open the device
+  chosen in the settings for calls, which has no side here; ours open the first.
+  `RoundRecordPolicy.remembersCamera` and the host's `RoundCameraMemory`. Where
+  the camera kept is not there ours takes the other; the reference fails.
 - **The change of the camera** (2026-12-27). On Android both cameras are bound at
   the start where the device names them as a pair that works together (API 30 on,
   under 60 frames a second, no Exynos chip: two open cameras bring its kernel

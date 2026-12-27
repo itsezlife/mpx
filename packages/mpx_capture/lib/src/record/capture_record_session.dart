@@ -9,6 +9,8 @@ import 'package:mpx_capture/src/record/record_preview_player.dart';
 import 'package:mpx_capture/src/record/record_session_policy.dart';
 import 'package:mpx_capture/src/record/take_source.dart';
 import 'package:mpx_capture/src/record/voice_take_source.dart';
+import 'package:mpx_capture/src/round/round_camera_memory.dart';
+import 'package:mpx_capture/src/round/round_record_policy.dart';
 import 'package:mpx_capture/src/round/round_take_recorder.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
 import 'package:mpx_capture/src/speech/dictation_recorder.dart';
@@ -65,6 +67,7 @@ final class CaptureRecordSession implements RecordSession {
 
   final VoiceRecorder _voice;
   final RoundTakeRecorder? _round;
+  late final RoundCameraChoice? _camera = _round?.choiceBy(_policy.round);
   final RecordPreviewPlayer? _player;
   final RecordSpeech? _speech;
   final DictationRecorder? _dictation;
@@ -294,13 +297,15 @@ final class CaptureRecordSession implements RecordSession {
   }) async {
     RecordRefusal? refusal;
     Future<Set<CameraFacing>?>? cameras;
+    Future<RoundRecordPolicy>? round;
     try {
       refusal = await _mayStart(ownerKey, kind);
       if (_isStale(turn)) return;
       if (refusal == null) {
         if (kind == RecordKind.round) {
           cameras = _round!.listCameras();
-          unawaited(_describeCamera(turn, cameras));
+          round = _camera!.next();
+          unawaited(_describeCamera(turn, cameras, round));
         }
         switch (await _access(turn, kind)) {
           case _Access.granted:
@@ -322,8 +327,11 @@ final class CaptureRecordSession implements RecordSession {
           await last.source.freed;
           if (_isStale(turn)) return;
         }
+        final policy = await round;
+        if (_isStale(turn)) return;
         final live = _live = _record(
           kind,
+          round: policy,
           raised: raised,
           cameras: cameras,
           transcript: kind == RecordKind.voice && _transcribes(ownerKey)
@@ -381,8 +389,9 @@ final class CaptureRecordSession implements RecordSession {
   Future<void> _describeCamera(
     int turn,
     Future<Set<CameraFacing>?> cameras,
+    Future<RoundRecordPolicy> round,
   ) async {
-    final camera = RoundTakeRecorder.cameraOf(await cameras, _policy.round);
+    final camera = RoundTakeRecorder.cameraOf(await cameras, await round);
     if (camera == null || _isStale(turn)) return;
     if (_phase.value case final RecordPhase$Starting starting) {
       _go(starting.copyWith(camera: camera));
@@ -421,6 +430,7 @@ final class CaptureRecordSession implements RecordSession {
     RecordKind kind, {
     bool raised = false,
     RecordedTake? onto,
+    RoundRecordPolicy? round,
     Future<Set<CameraFacing>?>? cameras,
     SpeechText? transcript,
   }) {
@@ -454,7 +464,8 @@ final class CaptureRecordSession implements RecordSession {
         ),
         RecordKind.round => _round!.start(
           outputPath: outputPath,
-          policy: _policy.round,
+          policy: round ?? _policy.round,
+          onCamera: _camera!.use,
           cameras: cameras,
           opensAfter: opensAfter,
         ),
