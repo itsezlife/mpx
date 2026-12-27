@@ -85,8 +85,8 @@ final class AutoDownloadLimit {
 /// The [AutoDownloadLimit] of each media kind on one network.
 ///
 /// Vector animations (stickers) always download: they are small and drawn
-/// nowhere else. A kind no decoder reads ([MediaKind.unknown]) follows
-/// [still].
+/// nowhere else. A kind no decoder reads ([MediaKind.unknown], a file) may be
+/// of any size and follows [video].
 @immutable
 final class AutoDownloadLimits {
   /// Creates the limits of one network.
@@ -99,7 +99,7 @@ final class AutoDownloadLimits {
   /// Photos and other still images, vector images included.
   final AutoDownloadLimit still;
 
-  /// Video-coded media, and sound files.
+  /// Video-coded media, sounds and files.
   final AutoDownloadLimit video;
 
   /// GIFs: animated images (GIF, animated WebP), and GIFs sent as a silent
@@ -113,13 +113,14 @@ final class AutoDownloadLimits {
     MediaKind.video when descriptor.silentLoop => animatedImage.decide(
       descriptor.byteSize,
     ),
-    // A sound file may be as large as a video, and streams like one.
-    MediaKind.video || MediaKind.audio => video.decide(descriptor.byteSize),
+    // A sound or a file may be as large as a video.
+    MediaKind.video ||
+    MediaKind.audio ||
+    MediaKind.unknown => video.decide(descriptor.byteSize),
     MediaKind.animatedImage => animatedImage.decide(descriptor.byteSize),
     // A vector image downloads like a photo: what it costs is its file.
     MediaKind.still ||
-    MediaKind.vectorImage ||
-    MediaKind.unknown => still.decide(descriptor.byteSize),
+    MediaKind.vectorImage => still.decide(descriptor.byteSize),
   };
 
   /// These limits with the given fields replaced.

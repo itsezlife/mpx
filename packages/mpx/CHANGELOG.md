@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `AutoDownloadLimits`: a file (`MediaKind.unknown`) is held to the video limits,
+  no longer to those of stills, which have none on phones.
 - `AutoDownloadLimits`: a sound file is held to the video limits.
 - `DeviceMemory.read` reads what the platform says about memory once, over
   `dev.mpx.device_memory`: Android's memory class, total memory and low-RAM

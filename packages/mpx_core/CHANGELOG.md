@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A sound and a file (`MediaKind.hasPicture` is false) are downloaded by a
+  surface as any other content: `AssetBinding.download` brings the bytes, and the
+  transfer ends once they are here. It failed for want of a decoder.
 - `RaiseDetector`: the phone at the ear. `PlatformEarSensors.detector()` given to
   `PolicySoundArbiter(ear:)` moves a voice to the earpiece, darkens the screen
   there and tells the surface in front (`RaiseSurface`) of a raise with nothing

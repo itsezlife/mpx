@@ -1120,8 +1120,13 @@ final class AssetCacheScope {
   // The producer can make nothing better than the entry's stage for its spec
   // (AssetProgress.bestReached): that stage is final.
   void _bestReached(_Entry entry) {
+    // Content without a picture: its bytes are here, and there is nothing to
+    // keep final. The next binding asks again, which costs no read.
     if (entry.stage == AssetStage.none) {
-      entry.attempt?._end();
+      entry
+        ..attempt?._end()
+        ..reported = AssetTransfer.none;
+      _contentLocal(entry.content);
       return;
     }
     entry.bestReached = true;

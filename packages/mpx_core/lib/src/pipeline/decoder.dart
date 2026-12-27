@@ -128,7 +128,7 @@ final class DecoderRegistry {
     MediaKind kind,
     Decoder decoder,
   ) {
-    if (kind == MediaKind.unknown || kind == MediaKind.audio) {
+    if (!kind.hasPicture) {
       throw ArgumentError.value(
         kind,
         'kind',

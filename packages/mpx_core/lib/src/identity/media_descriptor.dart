@@ -38,9 +38,13 @@ enum MediaKind {
   /// takes it, so what shows it draws a picture of its own.
   audio,
 
-  /// A kind the host could not tell. No decoder takes it, so the media stays
-  /// at its placeholder.
-  unknown,
+  /// A kind the host could not tell, a file among them. No decoder takes it,
+  /// so the media stays at its placeholder; its bytes download as any other's.
+  unknown;
+
+  /// Whether content of this kind is drawn, so that a decoder must take it.
+  /// Of one without, a cache entry only follows the bytes.
+  bool get hasPicture => this != audio && this != unknown;
 }
 
 /// An opaque handle to the thumbnail of a piece of media, issued by the host.

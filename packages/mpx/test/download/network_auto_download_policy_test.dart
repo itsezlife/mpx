@@ -334,6 +334,24 @@ void main() {
     }
   });
 
+  test('a file is weighed by its size, as a video is, on every platform', () {
+    for (final presets in [
+      AutoDownloadPresets.$Android,
+      AutoDownloadPresets.$IOS,
+      AutoDownloadPresets.$Desktop,
+    ]) {
+      const network = NetworkClass.unmetered;
+      expect(
+        decide(presets, network, MediaKind.unknown, _mb),
+        AutoDownload.now,
+      );
+      expect(
+        decide(presets, network, MediaKind.unknown, 900 * _mb),
+        isNot(AutoDownload.now),
+      );
+    }
+  });
+
   test('vector animations always download', () {
     final presets = AutoDownloadPresets.$Android;
     expect(

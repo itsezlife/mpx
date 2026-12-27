@@ -183,7 +183,8 @@ abstract interface class AssetProgress {
   /// for its spec although the spec asks for more: the producer can make
   /// nothing better (a fallback decoder draws a still of content whose
   /// moving picture this build cannot decode). The entry is not attempted
-  /// again while it lives.
+  /// again while it lives. At `AssetStage.none` it says the content has no
+  /// picture and its bytes are here: nothing is left to transfer.
   void bestReached();
 }
 
