@@ -56,6 +56,7 @@ internal class RoundVideoConfig(
     val camera: String,
     val mirrorsFront: Boolean,
     val holdsPictureMs: Long,
+    val longestBlackMs: Long,
     val change: RoundChangeLook,
 ) {
     companion object {
@@ -73,6 +74,7 @@ internal class RoundVideoConfig(
                 camera = call.argument<String>("camera") ?: "front",
                 mirrorsFront = need("mirrorsFront"),
                 holdsPictureMs = need<Number>("holdsPictureMs").toLong(),
+                longestBlackMs = need<Number>("longestBlackMs").toLong(),
                 change = RoundChangeLook(
                     keepsBothOpen = need("keepsBothOpen"),
                     blur = need<Number>("changeBlur").toFloat(),
@@ -412,7 +414,8 @@ internal class RoundVideoRecorder(
     private fun lens(facing: String) =
         if (facing == "front") CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
 
-    private fun input(facing: String) = RoundCameraInput(facing, stage, config.mirrorsFront, ::onFrame)
+    private fun input(facing: String) =
+        RoundCameraInput(facing, stage, config.mirrorsFront, RoundOpening(config.longestBlackMs), ::onFrame)
 
     private fun preview(input: RoundCameraInput): Preview = Preview.Builder()
         .setResolutionSelector(
@@ -483,6 +486,8 @@ internal class RoundVideoRecorder(
         // The other open camera, or one that was closed.
         if (finished || inputs[input.facing] !== input) return
         val change = change
+        // Also the other one's before anyone asks for it: it is open by then.
+        if (!input.isOpen { between?.isBlack(input::paint) == true }) return
         when {
             change != null && input.facing == change.to -> arrive(change, input)
             // Until the other is there; once it opens alone this one is over.
@@ -502,11 +507,13 @@ internal class RoundVideoRecorder(
         val done = started ?: return
         started = null
         val tookMs = (RoundCameraInput.nowNs() - openedNs) / 1_000_000
+        val blackMs = input.blackMs
         main.post {
             emit(
                 mapOf(
                     "job" to config.job, "type" to "roundOpened", "camera" to facing,
-                    "bothOpen" to bothOpen, "tookMs" to tookMs, "largestZoom" to largestZoom().toDouble(),
+                    "bothOpen" to bothOpen, "tookMs" to tookMs, "blackMs" to blackMs,
+                    "largestZoom" to largestZoom().toDouble(),
                 ),
             )
             done(
@@ -653,6 +660,7 @@ internal class RoundVideoRecorder(
                 "job" to config.job, "type" to "roundChanged", "camera" to facing,
                 "path" to if (change.bridge == null) "both" else "next",
                 "waitedMs" to change.waitedMs,
+                "blackMs" to (inputs[facing]?.blackMs ?: 0),
                 "drawnFrames" to change.drawnFrames,
                 "longestGapMs" to (timeline.longestGapNs / 1e6).roundToInt(),
             ),

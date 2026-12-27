@@ -84,6 +84,7 @@ final class PlatformRoundVideoRecorder implements RoundVideoRecorder {
             'camera': config.camera.name,
             'mirrorsFront': config.mirrorsFront,
             'holdsPictureMs': config.holdsPicture.inMilliseconds,
+            'longestBlackMs': config.longestBlack.inMilliseconds,
             'keepsBothOpen': config.change.keepsBothOpen,
             'changeBlur': config.change.blur,
             'shortestRevealMs': config.change.shortestReveal.inMilliseconds,

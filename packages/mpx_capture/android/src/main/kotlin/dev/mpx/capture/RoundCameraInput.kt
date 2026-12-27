@@ -17,6 +17,7 @@ internal class RoundCameraInput(
     val facing: String,
     private val stage: GlStage,
     private val mirrorsFront: Boolean,
+    private val opening: RoundOpening,
     private val onFrame: (RoundCameraInput) -> Unit,
 ) {
     /** The sensor's own turn; known once the camera is bound. */
@@ -42,6 +43,12 @@ internal class RoundCameraInput(
     /** The time of the latest frame, on the clock of [nowNs]. */
     var timeNs = 0L
         private set
+
+    /** How long its first frames were black, and left out. */
+    val blackMs get() = opening.waitedMs
+
+    /** Whether its latest frame counts: from its first real picture on. */
+    fun isOpen(isBlack: () -> Boolean) = opening.takes(nowNs(), isBlack)
 
     fun provide(request: SurfaceRequest, handler: Handler, executor: Executor, isOver: () -> Boolean) {
         val name = stage.externalTexture()

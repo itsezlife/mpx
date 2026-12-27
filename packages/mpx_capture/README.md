@@ -206,7 +206,9 @@ nearer. Where an Android device can, both cameras stay open and a change takes
 the other's next frame; elsewhere the last picture blurs, in the file, until the
 other one gives frames (`RoundVideoConfig.change`). The output has the first
 picture (`CaptureOutput.cover`), and the texture keeps the last one for
-`holdsPicture` after the end, for a skin that still moves it.
+`holdsPicture` after the end, for a skin that still moves it. On Android a camera
+that opens with black frames is shown and recorded from its first picture on,
+`longestBlack` later at the latest.
 
 ### Voice
 

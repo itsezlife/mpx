@@ -94,6 +94,7 @@ final class RoundVideoConfig {
     this.mirrorsFront = true,
     this.change = const RoundCameraChange(),
     this.holdsPicture = const Duration(seconds: 5),
+    this.longestBlack = const Duration(milliseconds: 600),
   }) : assert(side >= 2 && side % 2 == 0, 'side must be even and >= 2');
 
   /// Width and height of the square output, in pixels.
@@ -125,6 +126,12 @@ final class RoundVideoConfig {
   /// a skin that still moves it to its message.
   final Duration holdsPicture;
 
+  /// How long a camera that opens with black frames is waited for: until its
+  /// first picture they are neither shown nor recorded. What is still black
+  /// after that is taken as the picture; zero takes every frame. Only Android
+  /// has it.
+  final Duration longestBlack;
+
   /// The same with [camera] to start with; itself where that is null.
   RoundVideoConfig withCamera(CameraFacing? camera) =>
       camera == null || camera == this.camera
@@ -139,6 +146,7 @@ final class RoundVideoConfig {
           mirrorsFront: mirrorsFront,
           change: change,
           holdsPicture: holdsPicture,
+          longestBlack: longestBlack,
         );
 
   @override
@@ -152,7 +160,8 @@ final class RoundVideoConfig {
       other.camera == camera &&
       other.mirrorsFront == mirrorsFront &&
       other.change == change &&
-      other.holdsPicture == holdsPicture;
+      other.holdsPicture == holdsPicture &&
+      other.longestBlack == longestBlack;
 
   @override
   int get hashCode => Object.hash(
@@ -165,6 +174,7 @@ final class RoundVideoConfig {
     mirrorsFront,
     change,
     holdsPicture,
+    longestBlack,
   );
 
   @override

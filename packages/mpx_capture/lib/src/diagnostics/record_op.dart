@@ -24,14 +24,16 @@ enum RecordOp implements DiagnosticOp {
   processorDropped,
 
   /// The camera of a round video gives frames (debug; `camera`, `bothOpen` when
-  /// the other one is kept open too, `tookMs` since it was asked for,
+  /// the other one is kept open too, `tookMs` since it was asked for, `blackMs`
+  /// how long its first frames were black and left out, on Android,
   /// `largestZoom` how near it comes).
   cameraOpened,
 
   /// A round video went to the other camera and its picture is whole again
   /// (debug; `camera`, `path`: `both` when it was open already, `next` when it
-  /// was opened now; `waitedMs` until its first frame, `drawnFrames` between
-  /// the two, `longestGapMs` between two frames of the file).
+  /// was opened now; `waitedMs` until its first picture, `blackMs` of that its
+  /// frames were black, on Android, `drawnFrames` between the two,
+  /// `longestGapMs` between two frames of the file).
   cameraChanged,
 
   /// A pinch brought the camera of a round video nearer and is over (debug;

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- On Android a round video begins with a picture: the black frames many cameras
+  open with are neither shown nor recorded, so the preview, the cover and every
+  loop are free of a black flash. `RoundVideoConfig.longestBlack` bounds the
+  wait, `blackMs` of `RecordOp.cameraOpened` and `cameraChanged` tells it.
 - On Android the front camera of a round video was turned left to right against
   the mirror. It is as in a mirror again, in the preview and in the file;
   `RoundVideoConfig.mirrorsFront` turns that off.

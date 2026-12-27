@@ -23,6 +23,7 @@ internal class RoundSwitchStage(private val stage: GlStage, private val side: In
     private val new: Target
     private val newBlurred: Target
     private val work: Target
+    private val probe: Target
     private val copyProgram: Int
     private val blurProgram: Int
     private val mixProgram: Int
@@ -40,6 +41,7 @@ internal class RoundSwitchStage(private val stage: GlStage, private val side: In
         new = target(side)
         newBlurred = target(side / 2)
         work = target(side / 2)
+        probe = target(PROBE_SIDE)
     }
 
     /** Keeps what [paint] paints as the old camera's last picture. */
@@ -104,6 +106,19 @@ internal class RoundSwitchStage(private val stage: GlStage, private val side: In
         // The rows come from the bottom up.
         val upright = Matrix().apply { postScale(1f, -1f) }
         return Bitmap.createBitmap(read, 0, 0, side, side, upright, false)
+    }
+
+    /** Whether what [paint] paints is wholly black, by a look at a few points. */
+    fun isBlack(paint: (side: Int) -> Unit): Boolean {
+        val pixels = ByteBuffer.allocateDirect(PROBE_SIDE * PROBE_SIDE * 4)
+        into(probe) {
+            paint(PROBE_SIDE)
+            GLES20.glReadPixels(
+                0, 0, PROBE_SIDE, PROBE_SIDE, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels,
+            )
+        }
+        pixels.rewind()
+        return RoundOpening.isBlack(ByteArray(pixels.remaining()).also(pixels::get))
     }
 
     private fun blurNew(radius: Float) {
@@ -189,6 +204,7 @@ internal class RoundSwitchStage(private val stage: GlStage, private val side: In
     private companion object {
         const val LOD_EXTENSION = "GL_EXT_shader_texture_lod"
         const val SMALL_SIDE = 512
+        const val PROBE_SIDE = 16
         const val KERNEL = 9
         const val SIGMA = 4.0
         const val STEP_SCALE = .625f

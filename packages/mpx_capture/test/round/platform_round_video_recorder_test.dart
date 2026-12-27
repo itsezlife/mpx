@@ -94,6 +94,7 @@ void main() {
       'camera': 'front',
       'mirrorsFront': true,
       'holdsPictureMs': 5000,
+      'longestBlackMs': 600,
       'keepsBothOpen': true,
       'changeBlur': 0,
       'shortestRevealMs': 200,
@@ -119,6 +120,7 @@ void main() {
         'camera': 'back',
         'path': 'next',
         'waitedMs': 412,
+        'blackMs': 166,
         'drawnFrames': 18,
         'longestGapMs': 34,
       }),
@@ -129,6 +131,7 @@ void main() {
       'camera': 'back',
       'path': 'next',
       'waitedMs': 412,
+      'blackMs': 166,
       'drawnFrames': 18,
       'longestGapMs': 34,
     });
