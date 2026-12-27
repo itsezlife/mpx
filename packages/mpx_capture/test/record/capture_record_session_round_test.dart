@@ -159,7 +159,7 @@ final class _Cutter implements Transcoder {
 void main() {
   setUp(_Rig.watchFiles);
 
-  group('S-95 the camera a round starts with', () {
+  group('S-90i the camera a round starts with', () {
     const front = CameraFacing.front;
     const back = CameraFacing.back;
 
@@ -608,7 +608,7 @@ void main() {
       });
 
       row(
-        'S-91',
+        'S-90e',
         'a pinch brings the camera nearer and lets it back',
         () async {
           await rig.reach('held');
@@ -645,7 +645,7 @@ void main() {
 
       if (platform == SoundPlatform.android) {
         row(
-          'S-92',
+          'S-90f',
           'moves faster than the camera: the last one counts',
           () async {
             await rig.reach('locked');
@@ -666,7 +666,7 @@ void main() {
         );
 
         for (final by in ['a change of the camera', 'a pause']) {
-          row('S-93', '$by puts the zoom back under the fingers', () async {
+          row('S-90g', '$by puts the zoom back under the fingers', () async {
             await rig.reach('locked');
             final recording = rig.recorder.recordings.single;
             rig.session.zoom(2.5);
@@ -692,7 +692,7 @@ void main() {
           });
         }
 
-        row('S-94', 'a camera that does not come nearer', () async {
+        row('S-90h', 'a camera that does not come nearer', () async {
           rig.recorder.largestZoom = 1;
           await rig.reach('held');
           expect(rig.recording!.camera!.canZoom, isFalse);
