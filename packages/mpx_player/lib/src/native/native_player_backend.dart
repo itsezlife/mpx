@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
@@ -48,13 +49,15 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// The platform reports each player's state when it changes and every 100 ms
 /// while it plays, with the time it read the position; [PlayerEngine.position]
 /// extrapolates between reports, so reading it per frame costs no platform
-/// call. It moves at the rate measured from the reports, not at the speed
-/// asked for: a player takes a new speed when it can, a while late with
-/// time-stretched audio, and the playhead follows what it really does. While
-/// it plays it moves only forward: a report that disagrees (placed by the
-/// time it was read) is made up at up to a quarter above or below the
-/// measured rate, and only a seek, a pause, a start, a loop's wrap or a
-/// disagreement over half a second moves it at once.
+/// call. It moves at the speed asked for, unless the reports measure another: a
+/// player takes a new speed when it can, a while late with time-stretched
+/// audio, and the playhead follows what it really does. A single report that
+/// disagrees is the platform's reading, not another speed. While it plays it
+/// moves only forward: a report that disagrees (placed by the time it was read)
+/// is made up over four tenths of a second, at most a quarter above or below
+/// the rate, and a player that says it plays before its sound does, or that
+/// ran out of bytes, is waited for where the playhead is. Only a seek, a pause,
+/// a loop's wrap or a disagreement over half a second moves it at once.
 ///
 /// An HLS source ([PlayerSourceKind.hls], Android only) publishes nothing up
 /// front: the platform player asks for each part as it needs it. A
@@ -598,16 +601,20 @@ final class _NativePlayerEngine implements SoundTapEngine {
   double _rate = 1;
   Duration _slew = Duration.zero;
   bool _advancing = false;
-  // The rate the platform's playhead was measured to move at, from the
-  // positions and sampling times of the last two reports while it plays;
-  // null until two reports after a start, a pause, a seek or a speed change
-  // show it moving. Until then the speed asked for stands in: a player takes
-  // a new speed at once where it can, and a measure from before the change
-  // would run the playhead at the old one. One that takes it late is
-  // followed from its second report on.
+  // The rate the platform's playhead was measured to move at, where it is not
+  // the speed asked for; null while it is, or nothing says otherwise.
   double? _measured;
-  // The last report's position and its sampling time, while it moves.
+  // A report still to be measured from: its position and its sampling time,
+  // while it moves.
   ({Duration position, int at})? _sample;
+  // Whether the platform's playhead was seen to move since it last started.
+  bool _hasMoved = false;
+  // Whether the last measure was off the speed asked for.
+  bool _wasOff = false;
+  // Whether a speed was asked for that no measure showed yet.
+  bool _awaitsSpeed = false;
+  // Whether it stands where it was shown when it ran out of bytes.
+  bool _waited = false;
   // For the watchdog: when the last report came, and when the reported
   // position last moved (or the player last started), on this clock.
   Duration _reportedAt = Duration.zero;
@@ -616,6 +623,18 @@ final class _NativePlayerEngine implements SoundTapEngine {
 
   /// The fastest rate a measurement is believed up to.
   static const double _fastestRate = 8;
+
+  /// Two reports closer than this measure nothing: positions are told in whole
+  /// milliseconds, and a report repeated a moment later, because something else
+  /// changed, would read as a player that stands or races.
+  static const Duration _measureOver = Duration(milliseconds: 50);
+
+  /// From here on, a position that is the same is one that stands.
+  static const Duration _standsOver = Duration(milliseconds: 3);
+
+  /// A rate this near to the speed asked for is that speed: the rest is how
+  /// the platform reads its position.
+  static const double _nearSpeed = 0.15;
 
   // The rate the playhead moves at between reports: the measured one, or
   // the speed asked for until there is one.
@@ -678,17 +697,20 @@ final class _NativePlayerEngine implements SoundTapEngine {
   /// the platform made by itself, a stall, a clock gone wrong.
   static const Duration _jumpOver = Duration(milliseconds: 500);
 
-  /// How far from the measured rate the playhead moves while it makes up a
-  /// disagreement: a quarter, so a tenth of a second is absorbed over about
-  /// four tenths at 1x, never as a burst or a stall.
+  /// How far from the measured rate the playhead moves at most while it makes
+  /// up a disagreement: a quarter, never a burst or a stall.
   static const double _slewShare = 0.25;
 
+  /// How long it takes to make up a small disagreement: long enough that a few
+  /// milliseconds, which every report is off by, are not seen as a pace that
+  /// changes ten times a second.
+  static const Duration _slewOver = Duration(milliseconds: 400);
+
   // Takes a report of [reported] (on the course now) while the playhead
-  // advances and went on advancing: the playhead keeps its place and moves
-  // up to a quarter faster or slower than the measured rate until it is on
-  // the reported course, so a platform a little behind or ahead never shows
-  // as a step, a burst or a stall. A wrap, or a disagreement over
-  // [_jumpOver], is taken at once.
+  // advances: the playhead keeps its place and moves up to a quarter faster or
+  // slower than the measured rate until it is on the reported course, so a
+  // platform a little behind or ahead never shows as a step, a burst or a
+  // stall. A wrap, or a disagreement over [_jumpOver], is taken at once.
   void _slewTo(Duration reported, Duration shown) {
     final now = _backend._clock.elapsed;
     final speed = _velocity;
@@ -699,11 +721,15 @@ final class _NativePlayerEngine implements SoundTapEngine {
         duration != null &&
         apart.isNegative &&
         -apart > duration ~/ 2;
-    if (wrapped || speed <= 0 || apart.abs() > _jumpOver) {
-      return _anchorAt(reported);
+    if (wrapped || apart.abs() > _jumpOver) return _anchorAt(reported);
+    if (speed <= 0 || apart == Duration.zero) {
+      // One that stands is waited for where the playhead is, not gone back to.
+      return _anchorAt(apart.isNegative ? shown : reported);
     }
-    // The course is met when the deviation has made up the distance.
-    final deviation = speed * _slewShare;
+    final deviation = math.min(
+      speed * _slewShare,
+      apart.inMicroseconds.abs() / _slewOver.inMicroseconds,
+    );
     _anchor = shown;
     _anchoredAt = now;
     _rate = apart.isNegative ? speed - deviation : speed + deviation;
@@ -756,17 +782,46 @@ final class _NativePlayerEngine implements SoundTapEngine {
     }
   }
 
-  // Takes the rate between the last report and this one, [position] read at
-  // [at] on the platform's clock. A wrap (it went back) measures nothing.
+  // Takes the rate since the report measured from, [position] read at [at] on
+  // the platform's clock.
   void _measure(Duration position, int at) {
-    final last = _sample;
-    if (last == null) return;
-    final elapsed = at - last.at;
-    final moved = position - last.position;
-    if (elapsed <= 0 || moved.isNegative) return;
-    // The latest measure as it is: positions read with their own times
-    // jitter little, and a smoothed one lagged a speed change by reports.
-    _measured = (moved.inMicroseconds / elapsed).clamp(0.0, _fastestRate);
+    final from = _sample;
+    if (from == null) {
+      _sample = (position: position, at: at);
+      return;
+    }
+    final elapsed = at - from.at;
+    final moved = position - from.position;
+    if (!_hasMoved && moved <= Duration.zero) {
+      // It says it plays while its sound is still starting.
+      if (elapsed >= _standsOver.inMicroseconds) _measured = 0;
+      return;
+    }
+    _hasMoved = true;
+    if (elapsed < _measureOver.inMicroseconds) return;
+    _sample = (position: position, at: at);
+    // A wrap measures nothing.
+    if (moved.isNegative) return;
+    final rate = (moved.inMicroseconds / elapsed).clamp(0.0, _fastestRate);
+    final isOff = (rate - _speed).abs() > _speed * _nearSpeed;
+    // One measure off the speed is a position that was corrected, which the
+    // playhead makes up; the second is a player that runs at another. After a
+    // change of speed the first counts: the player still runs at the old one.
+    if (!isOff) {
+      _measured = null;
+      _awaitsSpeed = false;
+    } else if (_wasOff || _awaitsSpeed) {
+      _measured = rate;
+    }
+    _wasOff = isOff;
+  }
+
+  // Measures from a playhead at [position], read at [at], that starts now.
+  void _measureFrom(Duration position, int at) {
+    _measured = null;
+    _hasMoved = false;
+    _wasOff = false;
+    _sample = (position: position, at: at);
   }
 
   @override
@@ -912,38 +967,40 @@ final class _NativePlayerEngine implements SoundTapEngine {
       PlayerTrace.mark('first-frame-received', _trace);
     }
     // A periodic report while it went on playing is measured and slewed to;
-    // a seek, a pause, a start and a change of phase are taken as they are,
-    // and the rate is measured again from the next two reports.
-    final continuous =
-        _advancing &&
-        snapshot.advancing &&
-        !sought &&
-        phase == _phase &&
-        _seekTarget == null;
+    // a seek, a pause and a start are taken as they are, and the rate is
+    // measured again from there.
+    final now = _backend._clock.elapsed;
+    final sampledAt = snapshot.sampledAtUs;
+    final wasAdvancing = _advancing && !sought && _seekTarget == null;
+    final continuous = wasAdvancing && snapshot.advancing && phase == _phase;
     if (continuous) {
       // Where the playhead shows now, before the rate it moved at changes.
-      final now = _backend._clock.elapsed;
       final shown = _movedBy(now);
       final stood = _measured == 0;
-      _measure(reported, snapshot.sampledAtUs);
-      if (stood && _measured != 0) {
+      _measure(reported, sampledAt);
+      final course = _reportedNow(reported, sampledAt, now);
+      if (stood && _hasMoved && course > shown) {
         // It said it plays before it moved (the sound was starting): this is
-        // its real start, taken at once like any other. The time it stood is
-        // in the measure, which would hold the playhead back for half a
-        // second, and a pause meanwhile would show it jump.
-        _measured = null;
-        _anchorAt(_reportedNow(reported, snapshot.sampledAtUs, now));
+        // its real start, taken at once like any other.
+        _measureFrom(reported, sampledAt);
+        _anchorAt(course);
       } else {
-        _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
+        _slewTo(course, shown);
       }
     } else {
-      _measured = null;
-      _anchorAt(reported);
+      final shown = position;
+      final starved = wasAdvancing && phase == PlayerPhase.buffering;
+      _measureFrom(reported, sampledAt);
+      // It ran out of bytes a little before the playhead shown: it waits where
+      // it is shown, and goes on from there.
+      final waits =
+          (starved || (_waited && _playing && !sought)) &&
+          reported < shown &&
+          shown - reported <= _jumpOver;
+      _waited = waits && !snapshot.advancing;
+      _anchorAt(waits ? shown : reported);
     }
-    _sample = snapshot.advancing
-        ? (position: reported, at: snapshot.sampledAtUs)
-        : null;
-    final now = _backend._clock.elapsed;
+    if (!snapshot.advancing) _sample = null;
     _reportedAt = now;
     if (!continuous || reported != _lastReported) _movedAt = now;
     _lastReported = reported;
@@ -1109,9 +1166,12 @@ final class _NativePlayerEngine implements SoundTapEngine {
     if (_disposed) return;
     _reanchor();
     _speed = speed;
-    // The new speed stands in until two reports measure the rate again.
+    // The new speed stands in until two reports measure the rate again: a
+    // measure from before would run the playhead at the old one.
     _measured = null;
     _sample = null;
+    _wasOff = false;
+    _awaitsSpeed = true;
     _emit();
     final id = _id;
     if (id != null) {

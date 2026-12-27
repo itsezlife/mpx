@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The position of what plays on a system player goes only forward and at an even
+  pace, but by a seek: it stepped back a little after a start and after a seek,
+  and with reports that came close together.
+- Android says that a player moves only once its sound does. The position ran
+  ahead of the sound at a start.
 - `PlaybackSlot.level`: how loud what plays is now, and its bands, for a picture
   that moves with the sound. Read only while somebody listens, by
   `SharedPlayerPolicy.level`. No permission is needed. iOS has it for Ogg files

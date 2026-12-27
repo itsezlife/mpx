@@ -39,10 +39,11 @@ import io.flutter.view.TextureRegistry
  * media is never decoded.
  *
  * Reports a whole snapshot to Dart on every change and every 100 ms while it
- * plays; Dart extrapolates the playhead in between and slews it onto each
- * report (the player's position lags the clock at speeds above 1, where the
- * audio is time-stretched). Every call is on
- * the main thread, where ExoPlayer's listeners run too.
+ * plays, and that it moves only once its sound does ([PlayheadStart]). Dart
+ * extrapolates the playhead in between and slews it onto each report (the
+ * player's position lags the clock at speeds above 1, where the audio is
+ * time-stretched). Every call is on the main thread, where ExoPlayer's
+ * listeners run too.
  */
 @UnstableApi
 internal class MpxVideoPlayer(
@@ -92,10 +93,15 @@ internal class MpxVideoPlayer(
         object : Runnable {
             override fun run() {
                 if (disposed) return
-                send()
-                if (exo.isPlaying || exo.isLoading) handler.postDelayed(this, TICK_MS)
+                val wasAwaited = start.isAwaited
+                if (!wasAwaited || movesNow()) send()
+                val nextMs = if (start.isAwaited) PlayheadStart.CHECK_MS else TICK_MS
+                if (exo.isPlaying || exo.isLoading) handler.postDelayed(this, nextMs)
             }
         }
+
+    // Whether its sound started since it says it plays.
+    private val start = PlayheadStart()
 
     // The decoders' set-up times, as marks in the system trace. Reported on
     // the main thread, after the fact: the detail says when (elapsed
@@ -540,7 +546,7 @@ internal class MpxVideoPlayer(
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         send()
         handler.removeCallbacks(tick)
-        if (isPlaying) handler.postDelayed(tick, TICK_MS)
+        if (isPlaying) handler.postDelayed(tick, PlayheadStart.CHECK_MS)
     }
 
     override fun onIsLoadingChanged(isLoading: Boolean) {
@@ -580,6 +586,14 @@ internal class MpxVideoPlayer(
         report(snapshot())
     }
 
+    private fun movesNow() =
+        start.moves(
+            exo.isPlaying,
+            exo.currentPosition,
+            exo.playbackParameters.speed,
+            SystemClock.elapsedRealtime(),
+        )
+
     private fun snapshot(): NativePlayerSnapshot {
         val failed = error != null
         val state = exo.playbackState
@@ -612,13 +626,14 @@ internal class MpxVideoPlayer(
             resizeSurface(layout.surfaceWidth, layout.surfaceHeight)
         }
         val duration = exo.duration
-        val positionUs = seeks.nextUs ?: (exo.currentPosition * 1000)
+        val moves = movesNow()
+        val positionUs = seeks.nextUs ?: (start.positionMs(exo.currentPosition) * 1000)
         return NativePlayerSnapshot(
             playerId = id,
             phase = phase,
             positionUs = positionUs,
             sampledAtUs = SystemClock.elapsedRealtimeNanos() / 1000,
-            advancing = !failed && exo.isPlaying,
+            advancing = !failed && moves,
             quarterTurns = quarterTurns,
             firstFrameRendered = firstFrame && !failed,
             buffered =

@@ -11,6 +11,7 @@ import 'package:mpx_player/native.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
 import 'package:mpx_player/testing.dart';
 
+import 'hardware_player.dart';
 import 'simulated_host.dart';
 
 void main() {
@@ -695,6 +696,258 @@ void main() {
         }
       });
     }
+
+    group('over a player as it really reports', () {
+      const frame = Duration(microseconds: 8333);
+
+      // Runs [time] of 120 Hz frames; the playhead of each and the sound's.
+      Future<List<(Duration, Duration)>> run(
+        PlayerEngine engine,
+        HardwarePlayer hardware,
+        Duration time,
+      ) async {
+        final frames = <(Duration, Duration)>[
+          (engine.position, hardware.heard),
+        ];
+        for (var at = Duration.zero; at < time; at += frame) {
+          clock.advance(frame);
+          hardware.advance(frame);
+          frames.add((engine.position, hardware.heard));
+        }
+        return frames;
+      }
+
+      void expectForward(List<(Duration, Duration)> frames, String reason) {
+        for (final (i, (shown, _)) in frames.indexed.skip(1)) {
+          expect(
+            shown,
+            greaterThanOrEqualTo(frames[i - 1].$1),
+            reason: '$reason, frame $i',
+          );
+        }
+      }
+
+      for (final speed in [1.0, 2.0]) {
+        test('at ${speed}x it never goes back, from a start and from a seek, '
+            'and keeps an even pace once it sounds', () async {
+          for (var seed = 0; seed < 40; seed++) {
+            backend.dispose();
+            clock = _ManualClock();
+            backend = backendOver(SimulatedHost(), clock: clock);
+            final engine = await playing(speed: speed);
+            final hardware = HardwarePlayer(host, host.live.single, seed: seed)
+              ..startAt(0);
+
+            final started = await run(
+              engine,
+              hardware,
+              const Duration(seconds: 3),
+            );
+            expectForward(started, 'seed $seed, started');
+
+            const to = Duration(milliseconds: 11950);
+            engine.seekTo(to);
+            await settle();
+            hardware.startAt(to.inMicroseconds);
+            final sought = await run(
+              engine,
+              hardware,
+              const Duration(seconds: 3),
+            );
+            expectForward(sought, 'seed $seed, sought');
+
+            for (final frames in [started, sought]) {
+              for (var i = 100; i < frames.length; i++) {
+                expect(
+                  (frames[i].$1 - frames[i - 1].$1).inMicroseconds,
+                  inInclusiveRange(
+                    (8333 * speed * 0.7).round(),
+                    (8333 * speed * 1.3).round(),
+                  ),
+                  reason: 'seed $seed, the pace at frame $i',
+                );
+                expect(
+                  (frames[i].$1 - frames[i].$2).abs(),
+                  lessThan(const Duration(milliseconds: 60) * speed),
+                  reason: 'seed $seed, frame $i',
+                );
+              }
+            }
+          }
+        });
+      }
+
+      // What every row, bar and word reads.
+      test('the position of a slot never goes back while its item plays, but '
+          'by a seek', () async {
+        for (var seed = 0; seed < 20; seed++) {
+          backend.dispose();
+          clock = _ManualClock();
+          backend = backendOver(SimulatedHost(), clock: clock);
+          final sounds = SoundPolicies.of(SoundPlatform.desktop);
+          final player = PolicySharedPlayer(
+            backends: PlayerBackends(
+              table: PlayerEngineTable.$Android,
+              backends: {PlayerEngineKind.system: backend},
+            ),
+            arbiter: PolicySoundArbiter(
+              policy: sounds,
+              hands: FakeSoundHands(),
+            ),
+            policy: SharedPlayerPolicy.of(SoundPlatform.desktop),
+            routes: sounds.routes,
+            transfers: FakeTrackedTransfers(),
+          );
+          player.play(
+            const PlaybackItem(
+              key: PlaybackItemKey('chat', 'voice'),
+              kind: SoundKind.voiceMessage,
+              mimeType: 'audio/ogg',
+              media: clip,
+              duration: Duration(seconds: 20),
+            ),
+          );
+          final slot = player.voice;
+          for (
+            var i = 0;
+            i < 50 && slot.state.value is! PlaybackSlotState$Playing;
+            i++
+          ) {
+            await settle();
+          }
+          expect(slot.state.value, isA<PlaybackSlotState$Playing>());
+          final hardware = HardwarePlayer(host, host.live.single, seed: seed)
+            ..startAt(0);
+
+          Future<void> playsOn(Duration from, String reason) async {
+            var last = from;
+            for (var i = 0; i < 360; i++) {
+              clock.advance(frame);
+              hardware.advance(frame);
+              if (i % 12 == 0) await settle();
+              expect(
+                slot.position,
+                greaterThanOrEqualTo(last),
+                reason: 'seed $seed, $reason, frame $i',
+              );
+              last = slot.position;
+            }
+            expect(last, greaterThan(from + const Duration(seconds: 2)));
+          }
+
+          await playsOn(Duration.zero, 'started');
+          for (final to in const [
+            Duration(milliseconds: 14950),
+            Duration(milliseconds: 6950),
+          ]) {
+            slot.seekTo(to);
+            await settle();
+            hardware.startAt(to.inMicroseconds);
+            await playsOn(to, 'sought to $to');
+          }
+          player.dispose();
+          await settle();
+        }
+      });
+
+      test('one that says when its sound starts is never ahead of it, and '
+          'does not stand once it went', () async {
+        for (var seed = 0; seed < 40; seed++) {
+          backend.dispose();
+          clock = _ManualClock();
+          backend = backendOver(SimulatedHost(), clock: clock);
+          final engine = await playing();
+          final hardware = HardwarePlayer(
+            host,
+            host.live.single,
+            seed: seed,
+            tellsStart: true,
+          );
+          const to = Duration(milliseconds: 11950);
+          engine.seekTo(to);
+          await settle();
+          host.live.single
+            ..isPausedAhead = true
+            ..report();
+          hardware.startAt(to.inMicroseconds);
+
+          final frames = await run(
+            engine,
+            hardware,
+            const Duration(seconds: 2),
+          );
+          expectForward(frames, 'seed $seed');
+          final went = frames.indexWhere((frame) => frame.$1 > to);
+          for (final (i, (shown, heard)) in frames.indexed) {
+            expect(
+              shown - heard,
+              lessThan(Duration(milliseconds: i < 100 ? 30 : 60)),
+              reason: 'seed $seed, ahead at frame $i',
+            );
+            if (i <= went) continue;
+            expect(
+              (shown - frames[i - 1].$1).inMicroseconds,
+              inInclusiveRange(8333 * 0.7, 8333 * 1.3),
+              reason: 'seed $seed, the pace at frame $i',
+            );
+          }
+        }
+      });
+
+      test('it waits where it is while the sound stands to settle', () async {
+        for (var seed = 0; seed < 40; seed++) {
+          backend.dispose();
+          clock = _ManualClock();
+          backend = backendOver(SimulatedHost(), clock: clock);
+          final engine = await playing();
+          final hardware = HardwarePlayer(
+            host,
+            host.live.single,
+            seed: seed,
+            standsToSettle: true,
+          )..startAt(0);
+
+          final frames = await run(
+            engine,
+            hardware,
+            const Duration(seconds: 3),
+          );
+          expectForward(frames, 'seed $seed');
+          expect(
+            (frames.last.$1 - frames.last.$2).abs(),
+            lessThan(const Duration(milliseconds: 40)),
+            reason: 'seed $seed',
+          );
+        }
+      });
+
+      test('out of bytes it waits where it is shown, and goes on from '
+          'there', () async {
+        final engine = await playing();
+        final player = host.live.single;
+        clock.advance(const Duration(milliseconds: 100));
+        player
+          ..positionUs = 100000
+          ..report();
+        clock.advance(const Duration(milliseconds: 90));
+        final shown = engine.position;
+        expect(shown, const Duration(milliseconds: 190));
+
+        player
+          ..positionUs = 120000
+          ..phase = NativePlayerPhase.buffering
+          ..report();
+        expect(engine.position, shown);
+        clock.advance(const Duration(seconds: 2));
+        expect(engine.position, shown);
+        player
+          ..phase = NativePlayerPhase.ready
+          ..report();
+        expect(engine.position, shown);
+        clock.advance(const Duration(milliseconds: 100));
+        expect(engine.position, greaterThan(shown));
+      });
+    });
 
     test('speed changes (1x, 2x, 0.2x, 0.5x) never fail the engine on '
         'their own', () async {
