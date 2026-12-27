@@ -8,6 +8,7 @@ import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/backend/player_engine_table.dart';
 import 'package:mpx_player/src/player/player_op.dart';
 import 'package:mpx_player/src/player/player_state.dart';
+import 'package:mpx_player/src/shared/level_pace.dart';
 import 'package:mpx_player/src/shared/playback_heard.dart';
 import 'package:mpx_player/src/shared/playback_item.dart';
 import 'package:mpx_player/src/shared/playback_level.dart';

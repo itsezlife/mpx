@@ -166,6 +166,11 @@ internal class MpxVideoPlayer(
                     // rule, so ExoPlayer handles neither.
                     .setAudioAttributes(attributes(MpxSoundAttributes()), /* handleAudioFocus= */ false)
                     .setHandleAudioBecomingNoisy(false)
+                    // Otherwise the playback loop sleeps until the output wants
+                    // more sound, a quarter of a second at a time: the position
+                    // it reads moves in such steps, and the sound passes the tap
+                    // in such bursts.
+                    .experimentalSetDynamicSchedulingEnabled(false)
                     .setLoadControl(
                         PreparedLoadControl(
                             loadControl(),

@@ -414,6 +414,7 @@ final class _SlotLevel extends ValueNotifier<PlaybackLevel?> {
   _SlotLevel(this._slot) : super(null);
 
   final _Slot _slot;
+  final LevelPace pace = LevelPace();
   bool _isRead = false;
 
   @override
@@ -1134,7 +1135,9 @@ final class _Playback {
                 // One that fades out behind the next is not the slot's.
                 if (!identical(slot._now, this)) return;
                 if (slot._state.value is! PlaybackSlotState$Playing) return;
-                slot._level.value = rule.levelOf(sound);
+                final level = rule.levelOf(sound);
+                slot._level.pace.took(level);
+                slot._level.value = level;
               },
             )
           : null,

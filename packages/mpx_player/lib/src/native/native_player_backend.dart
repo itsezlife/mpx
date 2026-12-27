@@ -14,6 +14,7 @@ import 'package:mpx_player/src/budget/player_device.dart';
 import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/native/native_frame_reader.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
+import 'package:mpx_player/src/native/report_pace.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -52,12 +53,13 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// call. It moves at the speed asked for, unless the reports measure another: a
 /// player takes a new speed when it can, a while late with time-stretched
 /// audio, and the playhead follows what it really does. A single report that
-/// disagrees is the platform's reading, not another speed. While it plays it
-/// moves only forward: a report that disagrees (placed by the time it was read)
-/// is made up over four tenths of a second, at most a quarter above or below
-/// the rate, and a player that says it plays before its sound does, or that
-/// ran out of bytes, is waited for where the playhead is. Only a seek, a pause,
-/// a loop's wrap or a disagreement over half a second moves it at once.
+/// disagrees is the platform's reading, not another speed, and one that only
+/// repeats the report before is a player that has not looked since. While it
+/// plays it moves only forward: a report that disagrees (placed by the time it
+/// was read) is made up over four tenths of a second, at most a quarter above or
+/// below the rate, and a player that says it plays before its sound does, or
+/// that ran out of bytes, is waited for where the playhead is. Only a seek, a
+/// pause, a loop's wrap or a disagreement over half a second moves it at once.
 ///
 /// An HLS source ([PlayerSourceKind.hls], Android only) publishes nothing up
 /// front: the platform player asks for each part as it needs it. A
@@ -609,8 +611,12 @@ final class _NativePlayerEngine implements SoundTapEngine {
   ({Duration position, int at})? _sample;
   // Whether the platform's playhead was seen to move since it last started.
   bool _hasMoved = false;
+  final ReportPace _pace = ReportPace();
   // Whether the last measure was off the speed asked for.
   bool _wasOff = false;
+  // Whether it was seen to tell one position twice while it went on: it looks
+  // where it is less often than it reports.
+  bool _isCoarse = false;
   // Whether a speed was asked for that no measure showed yet.
   bool _awaitsSpeed = false;
   // Whether it stands where it was shown when it ran out of bytes.
@@ -631,6 +637,16 @@ final class _NativePlayerEngine implements SoundTapEngine {
 
   /// From here on, a position that is the same is one that stands.
   static const Duration _standsOver = Duration(milliseconds: 3);
+
+  /// The same for a player that looks where it is less often than it reports:
+  /// a step of its position is then up to a report old, which over this much
+  /// is less than [_nearSpeed].
+  static const Duration _measureCoarseOver = Duration(seconds: 1);
+
+  /// How long a player that moved may tell one position before it stands. Its
+  /// playback loop may sleep for half of what its output holds, and reads
+  /// nothing meanwhile; the sound goes on.
+  static const Duration _sleepsUpTo = Duration(milliseconds: 400);
 
   /// A rate this near to the speed asked for is that speed: the rest is how
   /// the platform reads its position.
@@ -798,7 +814,8 @@ final class _NativePlayerEngine implements SoundTapEngine {
       return;
     }
     _hasMoved = true;
-    if (elapsed < _measureOver.inMicroseconds) return;
+    final over = _isCoarse ? _measureCoarseOver : _measureOver;
+    if (elapsed < over.inMicroseconds) return;
     _sample = (position: position, at: at);
     // A wrap measures nothing.
     if (moved.isNegative) return;
@@ -816,9 +833,22 @@ final class _NativePlayerEngine implements SoundTapEngine {
     _wasOff = isOff;
   }
 
+  // Whether [reported], read at [at], only repeats the report before, by a
+  // player that has not looked since: it says nothing of where the sound is.
+  bool _repeats(Duration reported, int at, Duration now) {
+    if (!_hasMoved || _measured == 0 || reported != _lastReported) return false;
+    if (now - _movedAt >= _sleepsUpTo * (1 / math.min(1, _speed))) return false;
+    final from = _sample;
+    if (from != null && at - from.at >= _measureOver.inMicroseconds) {
+      _isCoarse = true;
+    }
+    return true;
+  }
+
   // Measures from a playhead at [position], read at [at], that starts now.
   void _measureFrom(Duration position, int at) {
     _measured = null;
+    _isCoarse = false;
     _hasMoved = false;
     _wasOff = false;
     _sample = (position: position, at: at);
@@ -971,18 +1001,29 @@ final class _NativePlayerEngine implements SoundTapEngine {
     // measured again from there.
     final now = _backend._clock.elapsed;
     final sampledAt = snapshot.sampledAtUs;
+    if (PlayerDiagnostics.enabled && snapshot.advancing) {
+      _pace.took(reported, at: sampledAt, shown: position, tell: _log);
+    }
     final wasAdvancing = _advancing && !sought && _seekTarget == null;
     final continuous = wasAdvancing && snapshot.advancing && phase == _phase;
-    if (continuous) {
+    if (continuous && _repeats(reported, sampledAt, now)) {
+      // The playhead goes on as it did.
+    } else if (continuous) {
       // Where the playhead shows now, before the rate it moved at changes.
       final shown = _movedBy(now);
       final stood = _measured == 0;
-      _measure(reported, sampledAt);
+      if (_hasMoved && _measured != 0 && reported == _lastReported) {
+        // Told for longer than any player sleeps: it stands.
+        _measured = 0;
+      } else {
+        _measure(reported, sampledAt);
+      }
       final course = _reportedNow(reported, sampledAt, now);
       if (stood && _hasMoved && course > shown) {
         // It said it plays before it moved (the sound was starting): this is
         // its real start, taken at once like any other.
         _measureFrom(reported, sampledAt);
+        _hasMoved = true;
         _anchorAt(course);
       } else {
         _slewTo(course, shown);

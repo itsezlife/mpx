@@ -93,6 +93,11 @@ final class PlaybackPeakRule implements PlaybackLevelRule {
 }
 
 /// The strength of a few frequencies, as Android shows it.
+///
+/// It reads the sound by its fine part ([byFinePart]), so it tells that there is
+/// a sound rather than how loud one is: speech is a level of about 0.6 however
+/// quiet it was recorded, its bands another at every reading, and only a pause
+/// is silence. Read as it is, speech never gets near [floor].
 @immutable
 final class PlaybackSpectrumRule implements PlaybackLevelRule {
   /// Creates a rule. [samples] is a power of two.
@@ -103,6 +108,7 @@ final class PlaybackSpectrumRule implements PlaybackLevelRule {
     this.bands = 6,
     this.full = 30,
     this.floor = 0.4,
+    this.byFinePart = true,
   });
 
   @override
@@ -122,6 +128,11 @@ final class PlaybackSpectrumRule implements PlaybackLevelRule {
 
   /// A loudness under this is silence.
   final double floor;
+
+  /// Whether a sample counts by the lower half of its 16 bits first: a sound
+  /// over a few hundredths of the loudest is then as strong as the loudest, and
+  /// spread over all frequencies.
+  final bool byFinePart;
 
   @override
   PlaybackLevel levelOf(Float32List sound) {
@@ -148,7 +159,9 @@ final class PlaybackSpectrumRule implements PlaybackLevelRule {
     final imaginary = Float64List(samples);
     // In the order the halves are put together in: the bits turned round.
     for (var at = 0, to = 0; at < samples; at++) {
-      if (at < sound.length) real[to] = sound[at];
+      if (at < sound.length) {
+        real[to] = byFinePart ? _finePartOf(sound[at]) : sound[at];
+      }
       var bit = samples >> 1;
       while (bit > 0 && to & bit != 0) {
         to ^= bit;
@@ -181,6 +194,12 @@ final class PlaybackSpectrumRule implements PlaybackLevelRule {
     return real;
   }
 
+  // The two bytes of [sample] the other way round.
+  static double _finePartOf(double sample) {
+    final bits = (sample * 32768).round().clamp(-32768, 32767) & 0xffff;
+    return (((bits & 0xff) << 8) | (bits >> 8)).toSigned(16) / 32768;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is PlaybackSpectrumRule &&
@@ -189,9 +208,10 @@ final class PlaybackSpectrumRule implements PlaybackLevelRule {
       other.samples == samples &&
       other.bands == bands &&
       other.full == full &&
-      other.floor == floor;
+      other.floor == floor &&
+      other.byFinePart == byFinePart;
 
   @override
   int get hashCode =>
-      Object.hash(kinds.length, every, samples, bands, full, floor);
+      Object.hash(kinds.length, every, samples, bands, full, floor, byFinePart);
 }

@@ -210,8 +210,17 @@ many samples, and what is made of them. A host may write its own.
   sound is read before the output holds it back, so the level is ahead of the ear,
   by what the output buffers. The reference delays its drawing by 130 ms; that is
   the view's.
-- The output takes some 260 ms of sound at once. The windows of it are told one
-  after another, 64 ms apart, and one due later than 300 ms is left out.
+- The output took some 260 ms of sound at once. The windows of it are told one
+  after another, 64 ms apart, and one due later than 300 ms is left out. Since
+  the amendment of 2026-12-27 the playback loop runs at its fixed interval
+  (Media3's dynamic scheduling is off, as in the reference): with it on, the
+  position moved in steps of about 250 ms too.
+- **The samples are read with their two bytes the other way round**
+  (`byFinePart`, amended 2026-12-27). The reference copies the little-endian
+  sound into a buffer that reads big-endian. Its floor of 0.4 and its strength of
+  30 fit only that: read right, speech at full scale has a loudness of 0.15 at
+  most, all of it silence to the rule; read so, about 0.6, and other bands each
+  time. The first version read them right, and the picture stood still.
 - The reference reads its samples interleaved, so half of its window is the old
   one. That is not copied: both channels are mixed.
 

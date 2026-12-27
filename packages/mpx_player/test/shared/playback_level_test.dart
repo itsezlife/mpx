@@ -51,11 +51,12 @@ void main() {
 
   group('the spectrum:', () {
     const rule = PlaybackSpectrumRule();
+    const plain = PlaybackSpectrumRule(byFinePart: false);
     final random = math.Random(7);
     final loud = drawn(1024, (_) => random.nextDouble() * 1.8 - .9);
 
     test('the strength of six frequencies, 1 at most', () {
-      final level = rule.levelOf(loud);
+      final level = plain.levelOf(loud);
       expect(level.bands, hasLength(6));
       for (var band = 0; band < 6; band++) {
         final wanted = math.min(1, strength(loud, band * (1024 ~/ 6)) / 30);
@@ -68,14 +69,40 @@ void main() {
       for (var bin = 0; bin < 1024; bin++) {
         sum += math.pow(math.min(1, strength(loud, bin) / 30), 2);
       }
-      expect(rule.levelOf(loud).loudness, closeTo(math.sqrt(sum / 1024), .001));
+      expect(
+        plain.levelOf(loud).loudness,
+        closeTo(math.sqrt(sum / 1024), .001),
+      );
     });
 
     test('what is quieter than its floor is silence', () {
       final quiet = drawn(1024, (i) => loud[i] / 4);
-      expect(rule.levelOf(quiet), PlaybackLevel.silent);
-      const lower = PlaybackSpectrumRule(floor: .05);
+      expect(plain.levelOf(quiet), PlaybackLevel.silent);
+      const lower = PlaybackSpectrumRule(floor: .05, byFinePart: false);
       expect(lower.levelOf(quiet).loudness, inExclusiveRange(.05, .4));
+    });
+
+    // What a phone records of somebody talking: a voice of a few harmonics,
+    // [peak] at its loudest, in 16 bits.
+    Float32List speech(double peak) => drawn(1024, (i) {
+      var sample = 0.0;
+      for (final (index, share) in const [.5, .25, .15, .1].indexed) {
+        sample += share * math.sin(2 * math.pi * 140 * (index + 1) * i / 48000);
+      }
+      return (sample * peak * 32767).round() / 32768;
+    });
+
+    test('speech is a level however quiet it was recorded, stillness none', () {
+      for (final peak in [1.0, .5, .25, .1, .05]) {
+        final level = rule.levelOf(speech(peak));
+        expect(level.loudness, inExclusiveRange(.4, .75), reason: '$peak');
+        expect(level.bands.toSet(), hasLength(greaterThan(1)));
+      }
+      expect(plain.levelOf(speech(1)), PlaybackLevel.silent);
+      // The noise of a microphone nobody speaks into.
+      final still = drawn(1024, (_) => (random.nextInt(5) - 2) / 32768);
+      expect(rule.levelOf(still), PlaybackLevel.silent);
+      expect(rule.levelOf(Float32List(1024)), PlaybackLevel.silent);
     });
 
     test('takes fewer samples than it asks for', () {

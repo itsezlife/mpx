@@ -777,6 +777,78 @@ void main() {
         });
       }
 
+      // Its loop sleeps while the output has enough, a quarter of a second at a
+      // time, and what it reads stands meanwhile: two reports say the same, the
+      // next is a step ahead.
+      for (final speed in [1.0, 2.0]) {
+        test('at ${speed}x a player that looks where it is four times a second '
+            'is shown to go on at every frame', () async {
+          for (var seed = 0; seed < 20; seed++) {
+            backend.dispose();
+            clock = _ManualClock();
+            backend = backendOver(SimulatedHost(), clock: clock);
+            final engine = await playing(speed: speed);
+            final hardware = HardwarePlayer(
+              host,
+              host.live.single,
+              seed: seed,
+              tellsStart: true,
+              latencyMs: 0,
+              turnsEvery: const Duration(milliseconds: 248),
+              goesOnBetween: false,
+            )..startAt(0);
+            final frames = await run(
+              engine,
+              hardware,
+              const Duration(seconds: 5),
+            );
+            for (var i = 120; i < frames.length; i++) {
+              expect(
+                (frames[i].$1 - frames[i - 1].$1).inMicroseconds,
+                inInclusiveRange(
+                  (8333 * speed * 0.7).round(),
+                  (8333 * speed * 1.3).round(),
+                ),
+                reason: 'seed $seed, the pace at frame $i',
+              );
+              expect(
+                (frames[i].$1 - frames[i].$2).abs(),
+                lessThan(const Duration(milliseconds: 250) * speed),
+                reason: 'seed $seed, frame $i',
+              );
+            }
+          }
+        });
+      }
+
+      test(
+        'a build with diagnostics tells once a second how it reports',
+        () async {
+          final lines = <String>[];
+          final sink = PlayerDiagnostics.sink;
+          PlayerDiagnostics.enabled = true;
+          PlayerDiagnostics.sink = lines.add;
+          addTearDown(() {
+            PlayerDiagnostics.enabled = false;
+            PlayerDiagnostics.sink = sink;
+          });
+          final engine = await playing();
+          final hardware = HardwarePlayer(
+            host,
+            host.live.single,
+            seed: 1,
+            tellsStart: true,
+            latencyMs: 0,
+            turnsEvery: const Duration(milliseconds: 248),
+            goesOnBetween: false,
+          )..startAt(0);
+          await run(engine, hardware, const Duration(seconds: 5));
+          final paces = lines.where((line) => line.contains('pace:')).toList();
+          expect(paces, hasLength(inInclusiveRange(3, 5)));
+          expect(paces.last, matches(r'pace: \d+ reports, [1-9]\d* repeat'));
+        },
+      );
+
       // What every row, bar and word reads.
       test('the position of a slot never goes back while its item plays, but '
           'by a seek', () async {

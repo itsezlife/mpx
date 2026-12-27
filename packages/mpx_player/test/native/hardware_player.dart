@@ -13,6 +13,9 @@ import 'simulated_host.dart';
 ///   stands, it reads up to 10 ms ahead and falls back.
 /// - A while after the start ([settlesAfter]) it learns how late the output
 ///   really is and makes up [latencyMs] at a tenth of the speed.
+/// - A loop that sleeps until its output wants more ([turnsEvery] a quarter of
+///   a second) reads one and the same position from one turn to the next
+///   ([goesOnBetween] false).
 /// - Reports come every 100 ms, a little late, some of them twice within a
 ///   millisecond, and take their time on the way to Dart.
 final class HardwarePlayer {
@@ -26,6 +29,8 @@ final class HardwarePlayer {
     this.tellsTwice = true,
     this.standsToSettle = false,
     this.tellsStart = false,
+    this.turnsEvery = const Duration(milliseconds: 10),
+    this.goesOnBetween = true,
   }) : _random = math.Random(seed) {
     host.now = () => _readAtUs;
   }
@@ -44,6 +49,12 @@ final class HardwarePlayer {
 
   /// Whether it says that it moves only once its sound does.
   final bool tellsStart;
+
+  /// How often its playback loop looks where the output is.
+  final Duration turnsEvery;
+
+  /// Whether what it reads goes on between two turns.
+  final bool goesOnBetween;
   final math.Random _random;
 
   int _nowUs = 0;
@@ -87,7 +98,7 @@ final class HardwarePlayer {
       final by = math.min(left, 1000);
       _nowUs += by;
       _mediaUs += by * _rate;
-      if (_nowUs - _turnedAtUs >= 10000) {
+      if (_nowUs - _turnedAtUs >= turnsEvery.inMicroseconds) {
         _turnedAtUs = _nowUs;
         _turnUs = _mediaUs;
       }
@@ -113,7 +124,9 @@ final class HardwarePlayer {
 
   void _read() {
     final isStarted = !tellsStart || _hasStarted;
-    final ahead = ((_nowUs - _turnedAtUs) ~/ 1000 * player.speed).floor();
+    final ahead = goesOnBetween
+        ? ((_nowUs - _turnedAtUs) ~/ 1000 * player.speed).floor()
+        : 0;
     final last = _onTheWay.isEmpty ? _nowUs : _onTheWay.last.$1;
     _onTheWay.add((
       math.max(last, _nowUs + 500 + _random.nextInt(12000)),

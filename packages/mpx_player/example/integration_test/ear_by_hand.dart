@@ -115,7 +115,7 @@ Future<void> _run(void Function(String line) say) async {
     arbiter: arbiter,
     policy: SharedPlayerPolicy.of(platform).copyWith(
       // Without the floor, under which a quiet voice counts as silence.
-      level: () => const PlaybackSpectrumRule(floor: 0),
+      level: () => const PlaybackSpectrumRule(floor: 0, byFinePart: false),
     ),
     routes: sounds.routes,
   )..setMuted(muted: true);

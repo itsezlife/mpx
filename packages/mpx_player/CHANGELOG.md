@@ -8,6 +8,14 @@
 - The position of what plays on a system player goes only forward and at an even
   pace, but by a seek: it stepped back a little after a start and after a seek,
   and with reports that came close together.
+- On Android the position of what plays goes on at every frame. The platform
+  player's loop slept until its output wanted more sound, so the position it
+  told stood for a quarter of a second and then jumped; it no longer sleeps, and
+  a report that only repeats the one before does not stop the playhead.
+- `PlaybackSpectrumRule` reads the fine part of the sound (`byFinePart`), so
+  speech has a level: it was silence to the rule, however loud.
+- `PlayerDiagnostics` tells once a second, while something plays, how the player
+  reports (`pace:`) and which levels come (`level:`).
 - Android says that a player moves only once its sound does. The position ran
   ahead of the sound at a start.
 - `PlaybackSlot.level`: how loud what plays is now, and its bands, for a picture
