@@ -57,7 +57,10 @@ void main() {
     chosen = [];
   });
 
-  Future<void> pump(WidgetTester tester) => tester.pumpWidget(
+  Future<void> pump(
+    WidgetTester tester, {
+    LibraryGridPolicy policy = LibraryGridPolicy.$Android,
+  }) => tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
       child: Navigator(
@@ -69,6 +72,7 @@ void main() {
               selected: _all,
               onSelected: chosen.add,
               labels: stateLabels,
+              policy: policy,
               presentMenu: (context, menu) {
                 final menuShown = _Shown(menu);
                 shown.add(menuShown);
@@ -112,6 +116,27 @@ void main() {
       expect(shown.where((menu) => menu.isUp).length, lessThanOrEqualTo(1));
     }
     expect(shown, hasLength(2));
+  });
+
+  testWidgets(r'$IOS: the arrow stands in a 24 box 1 after the title, and the '
+      'title is dimmed while its list is up', (tester) async {
+    await pump(tester, policy: LibraryGridPolicy.$IOS);
+    final arrow = tester.getRect(find.byKey(const ValueKey('mpx-album-arrow')));
+    expect(arrow.size, const Size.square(24));
+    expect(arrow.left - tester.getRect(find.text('All media')).right, 1);
+    double dim() => tester
+        .widget<Opacity>(
+          find.descendant(of: switcher, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    expect(dim(), 1);
+    await tester.tap(switcher);
+    await tester.pump();
+    expect(dim(), 0.5);
+    shown.single.close();
+    await tester.pump();
+    await tester.pump();
+    expect(dim(), 1);
   });
 
   testWidgets('a press dragged down out of it opens the list held', (

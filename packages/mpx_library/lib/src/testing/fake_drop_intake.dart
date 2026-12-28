@@ -7,27 +7,57 @@ import 'package:mpx_library/src/intake/file_intake.dart';
 /// A [DropSource] a test drives: [add] puts drag events out as the platform
 /// would.
 final class FakeDropSource implements DropSource {
+  /// Creates a source, silent while the pointer rests unless it has a
+  /// [watchdog].
+  FakeDropSource({this.watchdog});
+
   final StreamController<DropEvent> _events =
       StreamController<DropEvent>.broadcast(sync: true);
+  DropAnswers? _answers;
+
+  @override
+  final Duration? watchdog;
 
   @override
   Stream<DropEvent> get events => _events.stream;
 
   @override
-  Widget wrap(Widget child) => child;
+  Widget wrap(Widget child, {DropAnswers? answers}) {
+    _answers = answers;
+    return child;
+  }
+
+  /// What the region answers [offer] with at [at] (global), as the system
+  /// asks for the pointer's shape.
+  DropAnswer answerTo(DropOffer offer, Offset? at) =>
+      _answers?.call(offer, at) ?? DropAnswer.take;
 
   /// Reports [event].
   void add(DropEvent event) => _events.add(event);
 
-  /// Reports a whole drag of [files] at [at] (global): enter, over, drop.
+  /// Reports a whole drag of [files] at [at] (global): enter, over, release
+  /// and drop, as far as the region's answer lets it go. [offer] is what the
+  /// drag tells before the drop.
   void drop(
     List<IntakeFile> files, {
-    int refused = 0,
+    List<DropRefusal> refusals = const [],
     Offset at = Offset.zero,
+    DropOffer offer = const DropOffer(types: ['Files']),
   }) {
-    add(DropEnter(const DropOffer(types: ['Files']), position: at));
+    add(DropEnter(offer, position: at));
     add(DropOver(position: at));
-    add(DropDone(files, refused: refused, position: at));
+    switch (answerTo(offer, at)) {
+      case DropAnswer.ignore:
+        add(const DropLeave());
+      case DropAnswer.refuse:
+        add(DropRelease(isRefused: true, position: at));
+      case DropAnswer.take:
+        final release = DropRelease(position: at);
+        add(release);
+        add(
+          DropDone(files, refusals: refusals, release: release, position: at),
+        );
+    }
   }
 
   /// Ends the source.

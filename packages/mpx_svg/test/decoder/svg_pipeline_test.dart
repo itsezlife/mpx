@@ -16,6 +16,9 @@ Future<void> _until(bool Function() done) async {
 }
 
 void main() {
+  // The scope tells its surfaces by the phase of the frame.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late FakeFetcher fetcher;
   late AssetPipeline pipeline;
   late AssetCacheScope scope;

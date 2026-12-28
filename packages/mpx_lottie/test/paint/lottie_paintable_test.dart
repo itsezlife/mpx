@@ -385,6 +385,26 @@ void main() {
       expect(renderer.batches.last, [9]);
     });
 
+    test(
+      'not looping any more, it plays the pass under way out and holds',
+      () async {
+        final p = make();
+        // Ten frames at 30 fps: 1600 ms are four passes and eight frames.
+        for (var ms = 0; ms <= 1600; ms += 400) {
+          await paintAndSettle(p, at(ms));
+        }
+        expect(renderer.batches.last, [9]);
+
+        await paintAndSettle(p, at(1601, loop: false));
+        expect(p.isHolding, isFalse);
+        expect(renderer.batches.last, [9], reason: 'the frame it was at');
+
+        await paintAndSettle(p, at(1667, loop: false));
+        expect(p.isHolding, isTrue);
+        expect(renderer.batches.last, [0]);
+      },
+    );
+
     test('restart plays another pass from the first frame', () async {
       final p = make();
       expect(p.restart(), isFalse, reason: 'nothing to restart yet');

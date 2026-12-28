@@ -23,7 +23,8 @@ import 'package:mpx_library/src/library/media_library.dart';
 /// the rest by [dispose].
 final class FakeMediaLibrary implements MediaLibrary {
   /// Creates a library of [assets] generated assets ([assetAt]) with
-  /// [access]; [requestAccess] turns `notDetermined` into [grantOnRequest].
+  /// [access]; [requestAccess] turns `notDetermined` into [grantOnRequest],
+  /// and `denied` too while the system still prompts ([promptsLeft]).
   ///
   /// Originals of [cloudHeld] assets download first: they take
   /// [originalDelay] in [downloadSteps] reported steps. Local originals take
@@ -32,6 +33,7 @@ final class FakeMediaLibrary implements MediaLibrary {
     int assets = 0,
     LibraryAccess access = LibraryAccess.full,
     this.grantOnRequest = LibraryAccess.full,
+    this.promptsLeft = 0,
     Set<LibraryAssetId> cloudHeld = const {},
     this.originalDelay = Duration.zero,
     this.downloadSteps = 4,
@@ -66,8 +68,21 @@ final class FakeMediaLibrary implements MediaLibrary {
     );
   }
 
-  /// What [requestAccess] grants when access is not determined.
+  /// What the user answers a prompt with.
   LibraryAccess grantOnRequest;
+
+  /// How many more times the system prompts for a denied access: 0 where the
+  /// denial is for good.
+  int promptsLeft;
+
+  /// What reading the albums fails with; null for a read that works.
+  Exception? albumsError;
+
+  /// Holds every read of the albums until it completes; null for none.
+  Future<void>? albumsHeld;
+
+  /// How many times [albums] was called.
+  int albumsCalls = 0;
 
   /// How long an original takes to be lent.
   final Duration originalDelay;
@@ -174,9 +189,20 @@ final class FakeMediaLibrary implements MediaLibrary {
   ValueListenable<LibraryAccess> get access => _access;
 
   @override
+  bool get canPrompt => switch (_access.value) {
+    LibraryAccess.notDetermined => true,
+    LibraryAccess.denied => promptsLeft > 0,
+    LibraryAccess.restricted ||
+    LibraryAccess.limited ||
+    LibraryAccess.partial ||
+    LibraryAccess.full => false,
+  };
+
+  @override
   Future<LibraryAccess> requestAccess() async {
     requestAccessCalls++;
-    if (_access.value == LibraryAccess.notDetermined) {
+    if (canPrompt) {
+      if (_access.value == LibraryAccess.denied) promptsLeft--;
       _access.value = grantOnRequest;
     }
     return _access.value;
@@ -194,6 +220,9 @@ final class FakeMediaLibrary implements MediaLibrary {
 
   @override
   Future<List<LibraryAlbum>> albums() async {
+    albumsCalls++;
+    if (albumsHeld case final held?) await held;
+    if (albumsError case final error?) throw error;
     if (!_access.value.canRead) return const [];
     return [
       for (final MapEntry(key: id, value: order) in _order.entries)

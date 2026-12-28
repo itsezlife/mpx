@@ -20,6 +20,8 @@ import io.flutter.view.TextureRegistry
 class MpxCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
     private var registry: TextureRegistry? = null
+    private var sound: MpxSoundChannel? = null
+    private var ear: MpxEarChannel? = null
     private val textures = HashMap<Long, ProducedTexture>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -27,11 +29,17 @@ class MpxCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         channel = MethodChannel(binding.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler(this)
         }
+        sound = MpxSoundChannel(binding.applicationContext, binding.binaryMessenger)
+        ear = MpxEarChannel(binding.applicationContext, binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel?.setMethodCallHandler(null)
         channel = null
+        sound?.detach()
+        sound = null
+        ear?.detach()
+        ear = null
         for (texture in textures.values) texture.release()
         textures.clear()
         registry = null

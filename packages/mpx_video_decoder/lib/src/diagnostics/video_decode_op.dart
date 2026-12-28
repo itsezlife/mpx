@@ -10,8 +10,9 @@ import 'package:mpx_core/mpx_core.dart';
 /// | [opened] | debug | `width`, `height`, `alpha` (the clip's), `frameWidth`, `frameHeight` (decoded at) | the key |
 /// | [rejected] | warning | `reason` (the binding's), `fallback` (whether the kind's fallback decoder is tried next) | the key |
 /// | [failed] | warning | `stage` (`thumbnail`, `open`, `firstFrame`, `upload`), `error` (its type) | the key |
+/// | [animationNotEncoded] | warning | `code`, `frames` | none |
 ///
-/// A cancelled decode reports nothing: nobody waits for it.
+/// A cancelled decode or encoding reports nothing: nobody waits for it.
 enum VideoDecodeOp implements DiagnosticOp {
   /// An engine's workers all loaded the native library.
   started,
@@ -30,7 +31,11 @@ enum VideoDecodeOp implements DiagnosticOp {
   rejected,
 
   /// A decode that got past the binding's verdict failed anyway.
-  failed;
+  failed,
+
+  /// The package's encoder wrote no animation; the caller got the failure.
+  /// One that does not fit its limit of bytes is an answer and not told.
+  animationNotEncoded;
 
   @override
   String get category => 'video';

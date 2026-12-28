@@ -11,6 +11,10 @@
 /// the loader asks for). Beside them: `ffmpeg-configure-<key>.txt` (the
 /// configure line, part of the LGPL disclosure) and `prebuilts.json`, the
 /// manifest for these sources, to copy into `native/`.
+///
+/// The animation encoder's builds (`native/encoder/build.sh`) are copied the
+/// same way, with a manifest of their own, `encoder_prebuilts.json`: the two are
+/// matched to their sources apart.
 library;
 
 import 'dart:convert';
@@ -20,6 +24,7 @@ import 'package:code_assets/code_assets.dart';
 import 'package:crypto/crypto.dart';
 
 import '../../hook/src/android_ndk.dart';
+import '../../hook/src/animation_encoder.dart';
 import '../../hook/src/ffmpeg_prefix.dart';
 import '../../hook/src/video_prebuilts.dart';
 import '../../hook/src/video_target.dart';
@@ -137,5 +142,43 @@ Future<void> main(List<String> args) async {
   // Parsed back as the hook will: nothing it would refuse is written.
   VideoPrebuiltManifest.parse(manifest);
   File('${out.path}/prebuilts.json').writeAsStringSync('$manifest\n');
+  _releaseEncoders(native, out, baseUrl);
   exitCode = failed ? 1 : 0;
+}
+
+void _releaseEncoders(Directory native, Directory out, String baseUrl) {
+  final targets = <String, List<Map<String, Object>>>{};
+  for (final (recipe, os, _, _) in _targets) {
+    final library = encoderLibrary(
+      Directory('${native.path}/.build'),
+      target: recipe,
+      os: os,
+    );
+    if (!library.existsSync()) {
+      stdout.writeln('$recipe: no encoder build here, skipped');
+      continue;
+    }
+    final key = manifestKeyOf(recipe);
+    final name = encoderLibraryName(os);
+    final published = 'mpx_animation-$key-$name';
+    final bytes = library.copySync('${out.path}/$published').readAsBytesSync();
+    targets[key] = [
+      {
+        'name': name,
+        'file': published,
+        'sha256': sha256.convert(bytes).toString(),
+        'size': bytes.length,
+      },
+    ];
+    stdout.writeln('$recipe: the encoder as $key');
+  }
+  if (targets.isEmpty) return;
+  final manifest = const JsonEncoder.withIndent('  ').convert({
+    'schema': 1,
+    'sourceHash': videoSourceHash(native, files: encoderSourceFiles),
+    'baseUrl': baseUrl,
+    'targets': targets,
+  });
+  VideoPrebuiltManifest.parse(manifest);
+  File('${out.path}/encoder_prebuilts.json').writeAsStringSync('$manifest\n');
 }

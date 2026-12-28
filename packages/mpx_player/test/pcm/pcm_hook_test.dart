@@ -1,0 +1,18 @@
+@TestOn('vm')
+library;
+
+import 'package:code_assets/code_assets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../hook/build.dart' as hook;
+
+void main() {
+  test('Android gets nothing of the PCM path', () async {
+    await testCodeBuildHook(
+      mainMethod: hook.main,
+      targetOS: OS.android,
+      targetArchitecture: Architecture.arm64,
+      check: (input, output) => expect(output.assets.code, isEmpty),
+    );
+  });
+}

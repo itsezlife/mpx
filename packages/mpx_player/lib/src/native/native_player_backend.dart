@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
@@ -6,11 +7,14 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http_bytes_cache/http_bytes_cache.dart';
 import 'package:http_bytes_cache/native_reader.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_player/src/audio/audio_focus.dart';
+import 'package:mpx_player/src/audio/video_sound.dart';
 import 'package:mpx_player/src/backend/picture_in_picture.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
 import 'package:mpx_player/src/budget/player_device.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
+import 'package:mpx_player/src/native/native_frame_reader.dart';
 import 'package:mpx_player/src/native/player_messages.g.dart';
+import 'package:mpx_player/src/native/report_pace.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -46,13 +50,16 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// The platform reports each player's state when it changes and every 100 ms
 /// while it plays, with the time it read the position; [PlayerEngine.position]
 /// extrapolates between reports, so reading it per frame costs no platform
-/// call. It moves at the rate measured from the reports, not at the speed
-/// asked for: a player takes a new speed when it can, a while late with
-/// time-stretched audio, and the playhead follows what it really does. While
-/// it plays it moves only forward: a report that disagrees (placed by the
-/// time it was read) is made up at up to a quarter above or below the
-/// measured rate, and only a seek, a pause, a start, a loop's wrap or a
-/// disagreement over half a second moves it at once.
+/// call. It moves at the speed asked for, unless the reports measure another: a
+/// player takes a new speed when it can, a while late with time-stretched
+/// audio, and the playhead follows what it really does. A single report that
+/// disagrees is the platform's reading, not another speed, and one that only
+/// repeats the report before is a player that has not looked since. While it
+/// plays it moves only forward: a report that disagrees (placed by the time it
+/// was read) is made up over four tenths of a second, at most a quarter above or
+/// below the rate, and a player that says it plays before its sound does, or
+/// that ran out of bytes, is waited for where the playhead is. Only a seek, a
+/// pause, a loop's wrap or a disagreement over half a second moves it at once.
 ///
 /// An HLS source ([PlayerSourceKind.hls], Android only) publishes nothing up
 /// front: the platform player asks for each part as it needs it. A
@@ -62,11 +69,22 @@ typedef PlayerPlaylistLoader = Future<Uint8List> Function(BytesRequest request);
 /// own key ([BytesCacheKey.within] the stream's key) and withdrawn when the
 /// player closes it. Disposing the engine withdraws what is still open.
 ///
-/// Also brings the platform's audio session ([audioFocus]: Android audio
-/// focus and the noisy-output broadcast, Apple's audio session; macOS has
-/// none), taken as [audioFocusMode] says, its picture in picture ([pictureInPicture]) and the hardware
-/// probe ([device]). Without [backgroundAudio] every player pauses when the
-/// app goes to the background, unless it is in picture in picture.
+/// [openFrames] reads single frames beside the players (Android's metadata
+/// retriever, Apple's asset image generator), from the first source that is no
+/// HLS stream.
+///
+/// Colour changes ([effects]) are drawn into the frames by a player created
+/// with a chain.
+///
+/// Its players leave the platform's sound state alone: the arbiter of their
+/// `PlayerPool` sees to it, or [arbiter] for a pool without one. An app with an
+/// arbiter of its own gives it here too: after iOS lost its sound service, only
+/// the arbiter tells that every player has to be opened anew.
+///
+/// Also brings the platform's picture in picture ([pictureInPicture]) and the
+/// hardware probe ([device]). Without [backgroundAudio] a player pauses when the
+/// app goes to the background, unless it is in picture in picture or its
+/// `PlayerEngineUse` says otherwise.
 ///
 /// A player that has not played yet (a prepared neighbour in a viewer or a
 /// pager) buffers only [preparedBuffer] ahead, enough for its first frame
@@ -91,7 +109,7 @@ final class NativePlayerBackend implements PlayerBackend {
     bool backgroundAudio = false,
     PreparedBuffer preparedBuffer = PreparedBuffer.standard,
     PlayerSourceWatch? watchSource,
-    PlayerAudioFocus? audioFocus,
+    SoundArbiter? arbiter,
   }) : this.over(
          host: PlayerHostApi(),
          publish: (request) async {
@@ -119,11 +137,11 @@ final class NativePlayerBackend implements PlayerBackend {
          loadPlaylist: (playlists ?? BytesResolver.shared()).resolve,
          backgroundAudio: backgroundAudio,
          preparedBuffer: preparedBuffer,
-         audioFocus: audioFocus,
+         arbiter: arbiter,
        );
 
   /// Creates the backend over [host], a stand-in for the platform side in
-  /// tests; [publish] and [readerApi] stand in for the native reader,
+  /// tests, and [frameHost] for its frame readers; [publish] and [readerApi] stand in for the native reader,
   /// [loadPlaylist] for the cache's resolver.
   @visibleForTesting
   NativePlayerBackend.over({
@@ -131,33 +149,33 @@ final class NativePlayerBackend implements PlayerBackend {
     required PlayerBytesPublisher publish,
     required int readerApi,
     required PlayerSourcesOf sourcesOf,
+    PlayerFrameHostApi? frameHost,
     PlayerPlaylistLoader? loadPlaylist,
     bool backgroundAudio = false,
     this.preparedBuffer = PreparedBuffer.standard,
+    SoundArbiter? arbiter,
     bool receive = true,
     Stopwatch? clock,
     Timer Function(void Function() check)? startWatchdog,
-    PlayerAudioFocus? audioFocus,
-  }) : audioFocusMode =
-           audioFocus ?? PlayerAudioFocus.forPlatform(defaultTargetPlatform),
-       _clock = clock ?? (Stopwatch()..start()),
+  }) : _clock = clock ?? (Stopwatch()..start()),
        _startWatchdog =
            startWatchdog ??
            ((check) => Timer.periodic(_watchdogPeriod, (_) => check())),
        _host = host,
+       _frameHost = frameHost ?? PlayerFrameHostApi(),
        _publish = publish,
        _readerApi = readerApi,
        _sourcesOf = sourcesOf,
        _loadPlaylist = loadPlaylist ?? BytesResolver.shared().resolve,
+       _arbiter = arbiter,
        _backgroundAudio = backgroundAudio {
+    arbiter?.addResetListener(_reopen);
     _receiver = _Receiver(this);
     if (receive) PlayerFlutterApi.setUp(_receiver);
-    _audioFocus = _NativeAudioFocus(this);
     _pictureInPicture = _NativePictureInPicture(this);
     // A hot restart leaves the previous isolate's players running natively;
     // they go before anything new is created.
     _ready = _send(host.reset()).then((_) async {
-      await _send(host.setBackgroundAudio(backgroundAudio));
       _pictureInPicture._supported =
           await _call(host.isPictureInPictureSupported) ?? false;
     });
@@ -198,27 +216,27 @@ final class NativePlayerBackend implements PlayerBackend {
   }
 
   final PlayerHostApi _host;
+  final PlayerFrameHostApi _frameHost;
   final PlayerBytesPublisher _publish;
   final int _readerApi;
   final PlayerSourcesOf _sourcesOf;
   final PlayerPlaylistLoader _loadPlaylist;
   final bool _backgroundAudio;
 
-  /// How an audible player takes the platform's sound; by default the
-  /// platform's standard behaviour ([PlayerAudioFocus.forPlatform]).
-  final PlayerAudioFocus audioFocusMode;
-
   /// How far a player that has not played yet buffers ahead.
   final PreparedBuffer preparedBuffer;
 
   late final _Receiver _receiver;
-  late final _NativeAudioFocus _audioFocus;
+  // The host's, or this backend's own once it is asked for.
+  SoundArbiter? _arbiter;
+  PolicySoundArbiter? _ownArbiter;
   late final _NativePictureInPicture _pictureInPicture;
   late final Future<void> _ready;
   late final Future<PlayerDevice> _device;
   late final AppLifecycleListener _lifecycle;
 
   final Map<int, _NativePlayerEngine> _engines = {};
+  final Set<NativeFrameReader> _frameReaders = {};
   // Reports for a player whose create call has not answered yet.
   final Map<int, NativePlayerSnapshot> _early = {};
   final Set<String> _failedCodecs = {};
@@ -239,20 +257,90 @@ final class NativePlayerBackend implements PlayerBackend {
   /// (`PlayerDevice.budget`) and to the choice of a quality.
   Future<PlayerDevice> get device => _device;
 
+  /// The host's, if it gave one. Else [VideoSound.arbiter], this backend's to
+  /// dispose. The app has one sound: once this is made it takes the place of any
+  /// arbiter made before.
   @override
-  AudioFocus get audioFocus => _audioFocus;
+  SoundArbiter get arbiter =>
+      _arbiter ??= (_ownArbiter = VideoSound.arbiter())
+        ..addResetListener(_reopen);
+
+  // The players made before are dead without a word: they neither play on nor
+  // fail.
+  void _reopen() {
+    for (final engine in _engines.values.toList()) {
+      engine._openAnew('the sound service was lost');
+    }
+  }
 
   @override
   PictureInPicture get pictureInPicture => _pictureInPicture;
 
   @override
-  PlayerEngine create(MediaKey key) {
-    final engine = _NativePlayerEngine(this, key, 'e${_nextTraceId++}');
+  AdjustSupport get effects => switch (defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.macOS => VideoTone.support,
+    _ => AdjustSupport.none,
+  };
+
+  @override
+  PlayerEngine create(
+    MediaKey key, {
+    bool withEffects = false,
+    PlayerEngineUse use = const PlayerEngineUse(),
+  }) {
+    final engine = _NativePlayerEngine(
+      this,
+      key,
+      'e${_nextTraceId++}',
+      use: use,
+      hasEffects:
+          withEffects && use.hasPicture && effects != AdjustSupport.none,
+    );
     PlayerTrace.mark('engine', engine._trace, PlayerTrace.keyId(key));
     return engine;
   }
 
-  /// Disposes every engine and stops receiving reports. Idempotent.
+  @override
+  PlayerFrameReader openFrames(MediaKey key) {
+    final reader = NativeFrameReader(
+      host: _frameHost,
+      open: () => _openFrameSource(key),
+      send: _send,
+      onRelease: _frameReaders.remove,
+    );
+    if (_disposed) {
+      reader.release();
+    } else {
+      _frameReaders.add(reader);
+    }
+    return reader;
+  }
+
+  Future<NativeFrameSource> _openFrameSource(MediaKey key) async {
+    final device = await _device;
+    final source = _choose([
+      for (final source in await _sourcesOf(key))
+        if (source.kind != PlayerSourceKind.hls) source,
+    ], device);
+    if (source == null) throw StateError('No source of $key gives frames');
+    final request = source.request;
+    final local = source.kind == PlayerSourceKind.local;
+    final withdraw = local ? null : await _publish(request);
+    return (
+      source: NativePlayerSource(
+        cacheKey: request.cacheKey.value,
+        readerApi: _readerApi,
+        mimeType: source.mimeType,
+        fileUrl: local ? request.url.toString() : null,
+      ),
+      withdraw: withdraw,
+    );
+  }
+
+  /// Disposes every engine, releases every frame reader and stops receiving
+  /// reports. Idempotent.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
@@ -262,7 +350,11 @@ final class NativePlayerBackend implements PlayerBackend {
     for (final engine in _engines.values.toList()) {
       engine.dispose();
     }
-    _audioFocus.close();
+    for (final reader in _frameReaders.toList()) {
+      reader.release();
+    }
+    _arbiter?.removeResetListener(_reopen);
+    if (_ownArbiter case final arbiter?) unawaited(arbiter.dispose());
     PlayerFlutterApi.setUp(null);
   }
 
@@ -353,13 +445,13 @@ final class NativePlayerBackend implements PlayerBackend {
     if (stream != null) unawaited(_send(stream.closePart(partId)));
   }
 
-  // Pauses every player when the app leaves the screen, unless the host
-  // keeps sound in the background or a player went into picture in
-  // picture (which hides the app on the way).
+  // Pauses every player that does not go on in the background when the app
+  // leaves the screen, unless one went into picture in picture (which hides
+  // the app on the way).
   void _onHide() {
-    if (_backgroundAudio || _pictureInPicture.active.value != null) return;
+    if (_pictureInPicture.active.value != null) return;
     for (final engine in _engines.values.toList()) {
-      if (engine._playing) engine.pause();
+      if (engine._playing && !engine._playsInBackground) engine.pause();
     }
   }
 
@@ -398,14 +490,8 @@ final class _Receiver implements PlayerFlutterApi {
   }
 
   @override
-  void onAudioFocusChange(NativeAudioFocusChange change) {
-    if (_backend._disposed) return;
-    _backend._audioFocus._changes.add(switch (change) {
-      NativeAudioFocusChange.gained => AudioFocusChange.gained,
-      NativeAudioFocusChange.lost => AudioFocusChange.lost,
-      NativeAudioFocusChange.interrupted => AudioFocusChange.interrupted,
-      NativeAudioFocusChange.outputRemoved => AudioFocusChange.outputRemoved,
-    });
+  void onSound(int playerId, Uint8List samples) {
+    if (!_backend._disposed) _backend._engines[playerId]?._heard(samples);
   }
 
   @override
@@ -433,41 +519,6 @@ final class _Receiver implements PlayerFlutterApi {
     // Closing the window stops the video, as background sound would
     // otherwise play on with nothing to show it.
     if (dismissed) engine?.pause();
-  }
-}
-
-final class _NativeAudioFocus implements AudioFocus {
-  _NativeAudioFocus(this._backend);
-
-  final NativePlayerBackend _backend;
-  final StreamController<AudioFocusChange> _changes =
-      StreamController.broadcast();
-
-  @override
-  Stream<AudioFocusChange> get changes => _changes.stream;
-
-  void close() => unawaited(_changes.close());
-
-  @override
-  void request() {
-    if (!_backend._disposed) {
-      unawaited(
-        _backend._send(
-          _backend._host.requestAudioFocus(switch (_backend.audioFocusMode) {
-            PlayerAudioFocus.exclusive => NativeAudioFocusMode.exclusive,
-            PlayerAudioFocus.duck => NativeAudioFocusMode.duck,
-            PlayerAudioFocus.mix => NativeAudioFocusMode.mix,
-          }),
-        ),
-      );
-    }
-  }
-
-  @override
-  void abandon() {
-    if (!_backend._disposed) {
-      unawaited(_backend._send(_backend._host.abandonAudioFocus()));
-    }
   }
 }
 
@@ -503,11 +554,20 @@ final class _NativePictureInPicture implements PictureInPicture {
 
 // --- Engine -----------------------------------------------------------------
 
-final class _NativePlayerEngine implements PlayerEngine {
-  _NativePlayerEngine(this._backend, this.key, this._trace);
+final class _NativePlayerEngine implements SoundTapEngine {
+  _NativePlayerEngine(
+    this._backend,
+    this.key,
+    this._trace, {
+    required this.use,
+    required this.hasEffects,
+  });
 
   final NativePlayerBackend _backend;
   final MediaKey key;
+  final PlayerEngineUse use;
+  // Whether its platform player is created with an effect chain.
+  final bool hasEffects;
   // The engine's id in the timeline marks (PlayerTrace).
   final String _trace;
   final ValueNotifier<PlayerState> _state = ValueNotifier(const PlayerState());
@@ -524,6 +584,9 @@ final class _NativePlayerEngine implements PlayerEngine {
   double _speed = 1;
   bool _looping = false;
   double _volume = 1;
+  String? _outputDevice;
+  PlayerSoundTap? _tap;
+  VideoTone? _tone;
 
   // What the platform last reported.
   PlayerPhase _phase = PlayerPhase.idle;
@@ -540,16 +603,24 @@ final class _NativePlayerEngine implements PlayerEngine {
   double _rate = 1;
   Duration _slew = Duration.zero;
   bool _advancing = false;
-  // The rate the platform's playhead was measured to move at, from the
-  // positions and sampling times of the last two reports while it plays;
-  // null until two reports after a start, a pause, a seek or a speed change
-  // show it moving. Until then the speed asked for stands in: a player takes
-  // a new speed at once where it can, and a measure from before the change
-  // would run the playhead at the old one. One that takes it late is
-  // followed from its second report on.
+  // The rate the platform's playhead was measured to move at, where it is not
+  // the speed asked for; null while it is, or nothing says otherwise.
   double? _measured;
-  // The last report's position and its sampling time, while it moves.
+  // A report still to be measured from: its position and its sampling time,
+  // while it moves.
   ({Duration position, int at})? _sample;
+  // Whether the platform's playhead was seen to move since it last started.
+  bool _hasMoved = false;
+  final ReportPace _pace = ReportPace();
+  // Whether the last measure was off the speed asked for.
+  bool _wasOff = false;
+  // Whether it was seen to tell one position twice while it went on: it looks
+  // where it is less often than it reports.
+  bool _isCoarse = false;
+  // Whether a speed was asked for that no measure showed yet.
+  bool _awaitsSpeed = false;
+  // Whether it stands where it was shown when it ran out of bytes.
+  bool _waited = false;
   // For the watchdog: when the last report came, and when the reported
   // position last moved (or the player last started), on this clock.
   Duration _reportedAt = Duration.zero;
@@ -559,6 +630,28 @@ final class _NativePlayerEngine implements PlayerEngine {
   /// The fastest rate a measurement is believed up to.
   static const double _fastestRate = 8;
 
+  /// Two reports closer than this measure nothing: positions are told in whole
+  /// milliseconds, and a report repeated a moment later, because something else
+  /// changed, would read as a player that stands or races.
+  static const Duration _measureOver = Duration(milliseconds: 50);
+
+  /// From here on, a position that is the same is one that stands.
+  static const Duration _standsOver = Duration(milliseconds: 3);
+
+  /// The same for a player that looks where it is less often than it reports:
+  /// a step of its position is then up to a report old, which over this much
+  /// is less than [_nearSpeed].
+  static const Duration _measureCoarseOver = Duration(seconds: 1);
+
+  /// How long a player that moved may tell one position before it stands. Its
+  /// playback loop may sleep for half of what its output holds, and reads
+  /// nothing meanwhile; the sound goes on.
+  static const Duration _sleepsUpTo = Duration(milliseconds: 400);
+
+  /// A rate this near to the speed asked for is that speed: the rest is how
+  /// the platform reads its position.
+  static const double _nearSpeed = 0.15;
+
   // The rate the playhead moves at between reports: the measured one, or
   // the speed asked for until there is one.
   double get _velocity => _measured ?? _speed;
@@ -566,8 +659,14 @@ final class _NativePlayerEngine implements PlayerEngine {
   Duration? _held;
   int _seekId = 0;
 
+  bool get _playsInBackground =>
+      use.playsInBackground ?? _backend._backgroundAudio;
+
   @override
   ValueListenable<PlayerState> get state => _state;
+
+  @override
+  int? get soundOutput => _id == null ? null : _last?.soundOutput;
 
   Duration? get _duration => switch (_last?.durationUs) {
     final us? => Duration(microseconds: us),
@@ -614,17 +713,20 @@ final class _NativePlayerEngine implements PlayerEngine {
   /// the platform made by itself, a stall, a clock gone wrong.
   static const Duration _jumpOver = Duration(milliseconds: 500);
 
-  /// How far from the measured rate the playhead moves while it makes up a
-  /// disagreement: a quarter, so a tenth of a second is absorbed over about
-  /// four tenths at 1x, never as a burst or a stall.
+  /// How far from the measured rate the playhead moves at most while it makes
+  /// up a disagreement: a quarter, never a burst or a stall.
   static const double _slewShare = 0.25;
 
+  /// How long it takes to make up a small disagreement: long enough that a few
+  /// milliseconds, which every report is off by, are not seen as a pace that
+  /// changes ten times a second.
+  static const Duration _slewOver = Duration(milliseconds: 400);
+
   // Takes a report of [reported] (on the course now) while the playhead
-  // advances and went on advancing: the playhead keeps its place and moves
-  // up to a quarter faster or slower than the measured rate until it is on
-  // the reported course, so a platform a little behind or ahead never shows
-  // as a step, a burst or a stall. A wrap, or a disagreement over
-  // [_jumpOver], is taken at once.
+  // advances: the playhead keeps its place and moves up to a quarter faster or
+  // slower than the measured rate until it is on the reported course, so a
+  // platform a little behind or ahead never shows as a step, a burst or a
+  // stall. A wrap, or a disagreement over [_jumpOver], is taken at once.
   void _slewTo(Duration reported, Duration shown) {
     final now = _backend._clock.elapsed;
     final speed = _velocity;
@@ -635,11 +737,15 @@ final class _NativePlayerEngine implements PlayerEngine {
         duration != null &&
         apart.isNegative &&
         -apart > duration ~/ 2;
-    if (wrapped || speed <= 0 || apart.abs() > _jumpOver) {
-      return _anchorAt(reported);
+    if (wrapped || apart.abs() > _jumpOver) return _anchorAt(reported);
+    if (speed <= 0 || apart == Duration.zero) {
+      // One that stands is waited for where the playhead is, not gone back to.
+      return _anchorAt(apart.isNegative ? shown : reported);
     }
-    // The course is met when the deviation has made up the distance.
-    final deviation = speed * _slewShare;
+    final deviation = math.min(
+      speed * _slewShare,
+      apart.inMicroseconds.abs() / _slewOver.inMicroseconds,
+    );
     _anchor = shown;
     _anchoredAt = now;
     _rate = apart.isNegative ? speed - deviation : speed + deviation;
@@ -692,17 +798,60 @@ final class _NativePlayerEngine implements PlayerEngine {
     }
   }
 
-  // Takes the rate between the last report and this one, [position] read at
-  // [at] on the platform's clock. A wrap (it went back) measures nothing.
+  // Takes the rate since the report measured from, [position] read at [at] on
+  // the platform's clock.
   void _measure(Duration position, int at) {
-    final last = _sample;
-    if (last == null) return;
-    final elapsed = at - last.at;
-    final moved = position - last.position;
-    if (elapsed <= 0 || moved.isNegative) return;
-    // The latest measure as it is: positions read with their own times
-    // jitter little, and a smoothed one lagged a speed change by reports.
-    _measured = (moved.inMicroseconds / elapsed).clamp(0.0, _fastestRate);
+    final from = _sample;
+    if (from == null) {
+      _sample = (position: position, at: at);
+      return;
+    }
+    final elapsed = at - from.at;
+    final moved = position - from.position;
+    if (!_hasMoved && moved <= Duration.zero) {
+      // It says it plays while its sound is still starting.
+      if (elapsed >= _standsOver.inMicroseconds) _measured = 0;
+      return;
+    }
+    _hasMoved = true;
+    final over = _isCoarse ? _measureCoarseOver : _measureOver;
+    if (elapsed < over.inMicroseconds) return;
+    _sample = (position: position, at: at);
+    // A wrap measures nothing.
+    if (moved.isNegative) return;
+    final rate = (moved.inMicroseconds / elapsed).clamp(0.0, _fastestRate);
+    final isOff = (rate - _speed).abs() > _speed * _nearSpeed;
+    // One measure off the speed is a position that was corrected, which the
+    // playhead makes up; the second is a player that runs at another. After a
+    // change of speed the first counts: the player still runs at the old one.
+    if (!isOff) {
+      _measured = null;
+      _awaitsSpeed = false;
+    } else if (_wasOff || _awaitsSpeed) {
+      _measured = rate;
+    }
+    _wasOff = isOff;
+  }
+
+  // Whether [reported], read at [at], only repeats the report before, by a
+  // player that has not looked since: it says nothing of where the sound is.
+  bool _repeats(Duration reported, int at, Duration now) {
+    if (!_hasMoved || _measured == 0 || reported != _lastReported) return false;
+    if (now - _movedAt >= _sleepsUpTo * (1 / math.min(1, _speed))) return false;
+    final from = _sample;
+    if (from != null && at - from.at >= _measureOver.inMicroseconds) {
+      _isCoarse = true;
+    }
+    return true;
+  }
+
+  // Measures from a playhead at [position], read at [at], that starts now.
+  void _measureFrom(Duration position, int at) {
+    _measured = null;
+    _isCoarse = false;
+    _hasMoved = false;
+    _wasOff = false;
+    _sample = (position: position, at: at);
   }
 
   @override
@@ -741,6 +890,7 @@ final class _NativePlayerEngine implements PlayerEngine {
         PlayerTrace.mark('published', _trace);
       }
       final stream = _stream;
+      final tone = _tone;
       final sent = NativePlayerSettings(
         startAtUs: (_seekTarget ?? _anchor).inMicroseconds,
         seekId: _seekId,
@@ -750,6 +900,12 @@ final class _NativePlayerEngine implements PlayerEngine {
         volume: _volume,
         preparedBufferMs: backend.preparedBuffer.ahead.inMilliseconds,
         preparedBufferBytes: backend.preparedBuffer.bytes,
+        effects: hasEffects,
+        hasPicture: use.hasPicture,
+        playsInBackground: _playsInBackground,
+        tapsSound: use.tapsSound,
+        pitchWhenFaster: use.pitchWhenFaster,
+        tone: _sentTone,
       );
       PlayerTrace.mark('create-sent', _trace);
       final id = await backend._host.create(
@@ -769,7 +925,7 @@ final class _NativePlayerEngine implements PlayerEngine {
       _id = id;
       PlayerTrace.mark('created', _trace, 'p$id');
       _log('created on the platform (${source.mimeType})');
-      _catchUp(id, sent);
+      _catchUp(id, sent, tone);
       backend._register(id, this);
     } on Object catch (error) {
       if (!_disposed)
@@ -778,7 +934,8 @@ final class _NativePlayerEngine implements PlayerEngine {
   }
 
   // Sends the wishes that changed while the create call was out.
-  void _catchUp(int id, NativePlayerSettings sent) {
+  // [tone] is the one [sent] was made from.
+  void _catchUp(int id, NativePlayerSettings sent, VideoTone? tone) {
     final host = _backend._host;
     final send = _backend._send;
     if (_seekId != sent.seekId) {
@@ -788,11 +945,23 @@ final class _NativePlayerEngine implements PlayerEngine {
     if (_looping != sent.looping) {
       unawaited(send(host.setLooping(id, _looping)));
     }
-    if (_volume != sent.volume) unawaited(send(host.setVolume(id, _volume)));
+    if (_volume != sent.volume) {
+      unawaited(send(host.setVolume(id, _volume, 0)));
+    }
+    if (_outputDevice case final device?) {
+      unawaited(send(host.setOutputDevice(id, device)));
+    }
+    if (_tap != null) _sendTap(id);
+    if (!identical(_tone, tone)) unawaited(send(host.setTone(id, _sentTone)));
     if (_playing != sent.playing) {
       unawaited(send(_playing ? host.play(id) : host.pause(id)));
     }
   }
+
+  NativeTone? get _sentTone => switch (_tone) {
+    final tone? => NativeTone(values: tone.values, curves: tone.curves),
+    null => null,
+  };
 
   // The platform's name of a decoder that failed to start.
   static const String _decoderInitFailed = 'ERROR_CODE_DECODER_INIT_FAILED';
@@ -828,28 +997,51 @@ final class _NativePlayerEngine implements PlayerEngine {
       PlayerTrace.mark('first-frame-received', _trace);
     }
     // A periodic report while it went on playing is measured and slewed to;
-    // a seek, a pause, a start and a change of phase are taken as they are,
-    // and the rate is measured again from the next two reports.
-    final continuous =
-        _advancing &&
-        snapshot.advancing &&
-        !sought &&
-        phase == _phase &&
-        _seekTarget == null;
-    if (continuous) {
-      // Where the playhead shows now, before the rate it moved at changes.
-      final now = _backend._clock.elapsed;
-      final shown = _movedBy(now);
-      _measure(reported, snapshot.sampledAtUs);
-      _slewTo(_reportedNow(reported, snapshot.sampledAtUs, now), shown);
-    } else {
-      _measured = null;
-      _anchorAt(reported);
-    }
-    _sample = snapshot.advancing
-        ? (position: reported, at: snapshot.sampledAtUs)
-        : null;
+    // a seek, a pause and a start are taken as they are, and the rate is
+    // measured again from there.
     final now = _backend._clock.elapsed;
+    final sampledAt = snapshot.sampledAtUs;
+    if (PlayerDiagnostics.enabled && snapshot.advancing) {
+      _pace.took(reported, at: sampledAt, shown: position, tell: _log);
+    }
+    final wasAdvancing = _advancing && !sought && _seekTarget == null;
+    final continuous = wasAdvancing && snapshot.advancing && phase == _phase;
+    if (continuous && _repeats(reported, sampledAt, now)) {
+      // The playhead goes on as it did.
+    } else if (continuous) {
+      // Where the playhead shows now, before the rate it moved at changes.
+      final shown = _movedBy(now);
+      final stood = _measured == 0;
+      if (_hasMoved && _measured != 0 && reported == _lastReported) {
+        // Told for longer than any player sleeps: it stands.
+        _measured = 0;
+      } else {
+        _measure(reported, sampledAt);
+      }
+      final course = _reportedNow(reported, sampledAt, now);
+      if (stood && _hasMoved && course > shown) {
+        // It said it plays before it moved (the sound was starting): this is
+        // its real start, taken at once like any other.
+        _measureFrom(reported, sampledAt);
+        _hasMoved = true;
+        _anchorAt(course);
+      } else {
+        _slewTo(course, shown);
+      }
+    } else {
+      final shown = position;
+      final starved = wasAdvancing && phase == PlayerPhase.buffering;
+      _measureFrom(reported, sampledAt);
+      // It ran out of bytes a little before the playhead shown: it waits where
+      // it is shown, and goes on from there.
+      final waits =
+          (starved || (_waited && _playing && !sought)) &&
+          reported < shown &&
+          shown - reported <= _jumpOver;
+      _waited = waits && !snapshot.advancing;
+      _anchorAt(waits ? shown : reported);
+    }
+    if (!snapshot.advancing) _sample = null;
     _reportedAt = now;
     if (!continuous || reported != _lastReported) _movedAt = now;
     _lastReported = reported;
@@ -875,9 +1067,14 @@ final class _NativePlayerEngine implements PlayerEngine {
   // this one was.
   void _retryAfterDecoderFailure() {
     _log('decoder ${_codec ?? '-'} failed; trying the next source');
+    _openAnew('its decoder failed');
+  }
+
+  // Goes on in another platform player, from where this one was.
+  void _openAnew(String reason) {
     _seekTarget ??= position;
     _advancing = false;
-    _closeNative('its decoder failed');
+    _closeNative(reason);
     _phase = PlayerPhase.preparing;
     _last = null;
     _emit();
@@ -948,6 +1145,10 @@ final class _NativePlayerEngine implements PlayerEngine {
       quarterTurns: last?.quarterTurns ?? 0,
       textureId: holds ? last?.textureId : null,
       firstFrameRendered: holds && (last?.firstFrameRendered ?? false),
+      standingAt: switch (last?.standingAtUs) {
+        final us? when holds => Duration(microseconds: us),
+        _ => null,
+      },
       speed: _speed,
       looping: _looping,
       volume: _volume,
@@ -1006,9 +1207,12 @@ final class _NativePlayerEngine implements PlayerEngine {
     if (_disposed) return;
     _reanchor();
     _speed = speed;
-    // The new speed stands in until two reports measure the rate again.
+    // The new speed stands in until two reports measure the rate again: a
+    // measure from before would run the playhead at the old one.
     _measured = null;
     _sample = null;
+    _wasOff = false;
+    _awaitsSpeed = true;
     _emit();
     final id = _id;
     if (id != null) {
@@ -1028,13 +1232,74 @@ final class _NativePlayerEngine implements PlayerEngine {
   }
 
   @override
-  void setVolume(double volume) {
+  void setVolume(double volume, {Duration over = Duration.zero}) {
     if (_disposed) return;
     _volume = volume.clamp(0, 1).toDouble();
     _emit();
     final id = _id;
     if (id != null) {
-      unawaited(_backend._send(_backend._host.setVolume(id, _volume)));
+      unawaited(
+        _backend._send(
+          _backend._host.setVolume(id, _volume, over.inMilliseconds),
+        ),
+      );
+    }
+  }
+
+  @override
+  void setOutput(SoundOutput output) {
+    if (_disposed) return;
+    final device = switch (output) {
+      SoundOutput$Device(:final id) => id,
+      _ => null,
+    };
+    if (device == _outputDevice) return;
+    _outputDevice = device;
+    final id = _id;
+    if (id != null) {
+      unawaited(_backend._send(_backend._host.setOutputDevice(id, device)));
+    }
+  }
+
+  @override
+  void tapSound(PlayerSoundTap? tap) {
+    if (_disposed || !use.tapsSound) return;
+    _tap = tap;
+    if (_id case final id?) _sendTap(id);
+  }
+
+  void _sendTap(int id) => unawaited(
+    _backend._send(
+      _backend._host.setSoundTap(
+        id,
+        _tap?.samples ?? 0,
+        _tap?.every.inMilliseconds ?? 0,
+      ),
+    ),
+  );
+
+  void _heard(Uint8List samples) {
+    final tap = _tap;
+    // One told before a pause, or before the tap was closed, comes late.
+    if (_disposed || tap == null || !_playing) return;
+    final bytes = ByteData.sublistView(samples);
+    tap.onSound(
+      Float32List.fromList([
+        for (var at = 0; at + 1 < samples.length; at += 2)
+          bytes.getInt16(at, Endian.little) / 32768,
+      ]),
+    );
+  }
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (_disposed || !hasEffects) return;
+    final tone = VideoTone.of(adjust);
+    if (tone == _tone) return;
+    _tone = tone;
+    final id = _id;
+    if (id != null) {
+      unawaited(_backend._send(_backend._host.setTone(id, _sentTone)));
     }
   }
 

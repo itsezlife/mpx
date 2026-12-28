@@ -6,7 +6,9 @@ enum LibraryAccess {
   /// Not asked yet; `MediaLibrary.requestAccess` shows the system prompt.
   notDetermined,
 
-  /// The user refused; only the system settings can change it.
+  /// The user refused. The system settings can change it, and on Android a
+  /// repeated `MediaLibrary.requestAccess` while the system still prompts
+  /// (`MediaLibrary.canPrompt`).
   denied,
 
   /// A policy (parental controls, device management) or a host that did not

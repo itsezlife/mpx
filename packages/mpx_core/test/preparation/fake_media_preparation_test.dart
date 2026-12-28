@@ -15,6 +15,18 @@ void main() {
       input: _input,
       intent: _intent,
       unpreparable: const PreparationInput('/picked/missing.jpg'),
+      edited: PreparationInput(
+        '/picked/a.jpg',
+        edits: PreparationEdits(
+          recipe: EditRecipe(
+            source: const RecipeSource(MediaDimensions(4, 3)),
+            geometry: GeometryPart.full(
+              const MediaDimensions(4, 3),
+            ).copyWith(quarterTurns: 1),
+          ),
+          directory: '/edits',
+        ),
+      ),
       settle: () async {
         for (final handle in fake.pending) {
           if (handle.input.path.contains('missing')) {
@@ -22,7 +34,17 @@ void main() {
           } else if (handle.progress.value < 0.5) {
             handle.report(0.5);
           } else {
-            handle.complete();
+            handle.complete(
+              PreparedMedia(
+                kind: PreparedKind.photo,
+                path: '${handle.input.path}.prepared',
+                isOriginal: false,
+                byteSize: 100,
+                dimensions: handle.input.edits == null
+                    ? const MediaDimensions(4, 3)
+                    : const MediaDimensions(3, 4),
+              ),
+            );
           }
         }
         await Future<void>.delayed(Duration.zero);

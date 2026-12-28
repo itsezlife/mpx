@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/mpx_core.dart';
-import 'package:mpx_player/src/audio/audio_focus.dart';
 import 'package:mpx_player/src/backend/player_backend.dart';
+import 'package:mpx_player/src/frames/player_frame_reader.dart';
 import 'package:mpx_player/src/player/player_diagnostics.dart';
 import 'package:mpx_player/src/player/player_state.dart';
 import 'package:mpx_player/src/player/player_trace.dart';
@@ -77,18 +77,51 @@ final class PlayerBudget {
 /// frame, so nothing flashes black. On close it reads [PlayerLease.position]
 /// for the bubble to continue from, then releases its lease.
 ///
+/// ## Effect chains
+///
+/// A lease taken with `effects` wishes for an engine with an effect chain,
+/// for as long as the lease is held: its [PlayerLease.effects] changes the
+/// colours of the frames, live. Every engine the player gets meanwhile has the
+/// chain and starts with the values set last, also one made anew after the
+/// budget took the last. Platforms cannot put a chain into a running player,
+/// so a player that has none is started anew from where it is, once, when the
+/// lease prepares or plays it.
+///
+/// The frames are every lease's, as the player is. With two such leases the
+/// newer one's values are drawn. When the last of them is released the frames
+/// are untouched at once; the engine keeps its idle chain while a view shows
+/// it, and is replaced by a plain one the next time it is prepared off screen.
+///
+/// A player nobody wished a chain for never has one.
+///
+/// ## Companions
+///
+/// A player leased as a companion shows a picture beside the video that plays:
+/// the same moment in another quality. It is always silent and plays without
+/// pausing anyone, and its engine, which the capacity counts, goes with its
+/// last lease: nobody comes back to it.
+///
 /// ## The sound owner
 ///
-/// The pool is the app's one audio owner: at most one player is audible
-/// (playing, not muted, not at its end). A player that becomes audible
-/// takes the sound and pauses the previous owner; muted players play
-/// beside it. While a player owns the sound the pool holds the platform's
-/// audio focus ([PlayerBackend.audioFocus]): a call or an alarm pauses the
-/// owner and its end resumes it; another app taking the sound, or the
-/// headphones coming out, pauses it for good. When the owner's last view
-/// goes and no other view takes it in the same turn, the host decides what
-/// happens ([onSoundOwnerLeftScreen]: pause, or picture in picture); without
-/// a host decision the owner pauses.
+/// A player that is audible (playing, not muted, not at its end) files a claim
+/// with the app's [SoundArbiter] and does what the verdicts say; muted players
+/// play beside it and file none. It sounds once it may: until then it is asked
+/// to play and stands, or plays on in silence. Who pauses whom, what a call,
+/// another app or a pulled headset does, and what comes back afterwards are
+/// the arbiter's `SoundPolicy`. Under the presets a new audible video pauses
+/// the one before.
+///
+/// A pause by the user, a mute or the end gives the claim up. A claim that is
+/// refused pauses the player and is told to [onSoundRefused].
+///
+/// When the last view of the player that has the sound goes and no other view
+/// takes it in the same turn, the host decides what happens
+/// ([onSoundOwnerLeftScreen]: pause, or picture in picture); without a host
+/// decision it pauses.
+///
+/// An app that sounds in other ways too gives the pool its own arbiter.
+/// Without one the pool has its backend's ([PlayerBackend.arbiter]), for an app
+/// whose only sound is its videos.
 ///
 /// ## Picture in picture
 ///
@@ -102,18 +135,24 @@ final class PlayerBudget {
 ///
 /// Single-threaded: every call is on the UI isolate.
 final class PlayerPool {
-  /// Creates a pool over [backend].
+  /// Creates a pool over [backend] whose players sound as [arbiter] says. The
+  /// pool does not own it.
   PlayerPool({
     required PlayerBackend backend,
+    SoundArbiter? arbiter,
     PlayerBudget budget = const PlayerBudget(),
     this.onSoundOwnerLeftScreen,
+    this.onSoundRefused,
   }) : _backend = backend,
+       _givenArbiter = arbiter,
        _budget = budget {
-    _focusChanges = backend.audioFocus.changes.listen(_onFocusChange);
     backend.pictureInPicture.active.addListener(_onPictureInPicture);
   }
 
   final PlayerBackend _backend;
+  final SoundArbiter? _givenArbiter;
+  // The backend's is made with the first player that sounds.
+  late final SoundArbiter _arbiter = _givenArbiter ?? _backend.arbiter;
   PlayerBudget _budget;
   final Map<MediaKey, _Player> _players = {};
   int _uses = 0;
@@ -123,11 +162,12 @@ final class PlayerPool {
   /// host pauses it or moves it to picture in picture. Null pauses it.
   final void Function(MediaKey key)? onSoundOwnerLeftScreen;
 
-  late final StreamSubscription<AudioFocusChange> _focusChanges;
-  _Player? _owner;
-  // The owner a transient interruption paused; resumed when focus returns.
-  _Player? _resumeOnGain;
-  bool _focusHeld = false;
+  /// Told that a player may not sound, and why; it is paused by then. The host
+  /// shows the reason on the surface that played it.
+  final void Function(MediaKey key, SoundRefusal reason)? onSoundRefused;
+
+  // The players that have a claim, the newest last.
+  final List<_Player> _claimants = [];
 
   final ValueNotifier<MediaKey?> _pictureInPicture = ValueNotifier(null);
   _Player? _inPictureInPicture;
@@ -178,9 +218,10 @@ final class PlayerPool {
     }
   }
 
-  /// The key of the player that owns the sound, or null when none is
-  /// audible.
-  MediaKey? get soundOwner => _owner?.key;
+  /// The key of the player that has the sound: the last to become audible, also
+  /// while its claim waits or something else paused it for a while. Null when
+  /// none has.
+  MediaKey? get soundOwner => _claimants.lastOrNull?.key;
 
   /// How many engines the pool may hold and play.
   PlayerBudget get budget => _budget;
@@ -199,10 +240,23 @@ final class PlayerPool {
   /// A lease of the player for [key], created if the pool has none. Taking a
   /// lease makes the player the most recently used.
   ///
+  /// With [effects] the lease has an effect chain ([PlayerLease.effects]),
+  /// where the platform has them.
+  ///
+  /// With [isCompanion] the player is one, see above; the first lease of a key
+  /// decides.
+  ///
   /// Throws a [StateError] after [dispose].
-  PlayerLease lease(MediaKey key) {
+  PlayerLease lease(
+    MediaKey key, {
+    bool effects = false,
+    bool isCompanion = false,
+  }) {
     if (_disposed) throw StateError('PlayerPool.lease called after dispose.');
-    final player = _players.putIfAbsent(key, () => _Player(this, key));
+    final player = _players.putIfAbsent(
+      key,
+      () => _Player(this, key, isCompanion: isCompanion),
+    );
     player.leases++;
     player.touch();
     final warmth = !player.holdsEngine
@@ -211,22 +265,39 @@ final class PlayerPool {
         ? 'shown'
         : 'warm';
     PlayerTrace.mark('lease', PlayerTrace.keyId(key), warmth);
-    return PlayerLease._(player);
+    final support = _backend.effects;
+    return PlayerLease._(
+      player,
+      effects && support != AdjustSupport.none
+          ? _PlayerEffectChain(player, support)
+          : null,
+    );
   }
 
-  /// Releases every engine and gives the audio focus back. Leases still
-  /// around go silent. Idempotent.
+  /// Single frames of [key]'s media: a strip, a cover, the paused picture. It
+  /// needs no lease, takes no part in the budget and moves no player; the
+  /// caller releases it.
+  ///
+  /// Throws a [StateError] after [dispose].
+  PlayerFrameReader openFrames(MediaKey key) {
+    if (_disposed) {
+      throw StateError('PlayerPool.openFrames called after dispose.');
+    }
+    return _backend.openFrames(key);
+  }
+
+  /// Releases every engine and gives up every claim. Leases still around go
+  /// silent. Idempotent.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    unawaited(_focusChanges.cancel());
     _backend.pictureInPicture.active.removeListener(_onPictureInPicture);
     if (_inPictureInPicture != null) _backend.pictureInPicture.stop();
     _inPictureInPicture = null;
     _pictureInPicture.dispose();
-    _owner = null;
-    _resumeOnGain = null;
-    _setFocus(held: false);
+    for (final player in [..._claimants]) {
+      player.dropClaim();
+    }
     for (final player in _players.values) {
       player.dispose();
     }
@@ -248,8 +319,9 @@ final class PlayerPool {
   // sparing [keep], the player that just asked for its engine or to play.
   void _enforce({_Player? keep}) {
     if (_disposed) return;
-    final playing = _players.values.where((p) => p.isPlaying).toList()
-      ..sort(_byWarmth);
+    final playing =
+        _players.values.where((p) => p.isPlaying && !p.isCompanion).toList()
+          ..sort(_byWarmth);
     while (playing.length > _budget.active) {
       final coldest = playing.firstWhere(
         (p) => !identical(p, keep),
@@ -293,73 +365,34 @@ final class PlayerPool {
     }
   }
 
-  // --- Sound owner ----------------------------------------------------------
+  // --- Sound ----------------------------------------------------------------
 
   // Called whenever [player]'s audibility may have changed: a command, an
-  // engine state, a pause by the budget. An audible player takes the sound;
-  // an owner that went quiet gives it back, unless an interruption paused
-  // it and focus is due back.
+  // engine state, a pause by the budget. An audible player files a claim; one
+  // that went quiet gives it up, unless a verdict paused it and it is due back.
   void _soundChanged(_Player player) {
-    if (_disposed) return;
+    if (_disposed || player.disposed) return;
     if (player.isAudible) {
-      if (identical(_owner, player)) return;
-      final previous = _owner;
-      _owner = player;
-      _resumeOnGain = null;
-      previous?.pause();
-      _setFocus(held: true);
-    } else if (identical(_owner, player) && !identical(_resumeOnGain, player)) {
-      _owner = null;
-      _setFocus(held: false);
+      if (!player.hasClaim) player.fileClaim();
+    } else if (!player.isPausedByVerdict) {
+      player.dropClaim();
     }
   }
 
-  // [player] was paused or muted by a command, not by an interruption: it
-  // is not resumed when focus comes back.
+  // [player] was paused or muted by a command, not by a verdict: it does not
+  // come back.
   void _quietedByCommand(_Player player) {
-    if (identical(_resumeOnGain, player)) _resumeOnGain = null;
+    if (player.isPausedByVerdict) player.dropClaim();
     _soundChanged(player);
-  }
-
-  void _setFocus({required bool held}) {
-    if (held == _focusHeld) return;
-    _focusHeld = held;
-    if (held) {
-      _backend.audioFocus.request();
-    } else {
-      _backend.audioFocus.abandon();
-    }
-  }
-
-  void _onFocusChange(AudioFocusChange change) {
-    if (_disposed) return;
-    final owner = _owner;
-    switch (change) {
-      case AudioFocusChange.interrupted:
-        if (owner == null || !owner.isAudible) return;
-        _resumeOnGain = owner;
-        owner.pauseQuietly();
-      case AudioFocusChange.gained:
-        final paused = _resumeOnGain;
-        _resumeOnGain = null;
-        if (paused != null && !paused.disposed && paused.leases > 0) {
-          paused.play();
-        } else if (paused != null) {
-          _soundChanged(paused);
-        }
-      case AudioFocusChange.lost || AudioFocusChange.outputRemoved:
-        _resumeOnGain = null;
-        owner?.pause();
-    }
   }
 
   // The last view of [player] went. If no view takes it in the same turn (a
   // hand-off from the bubble to the viewer detaches one and attaches the
   // other within one frame) and it still owns the sound, the host decides.
   void _viewsGone(_Player player) {
-    if (!identical(_owner, player)) return;
+    if (!player.hasClaim) return;
     scheduleMicrotask(() {
-      if (_disposed || !identical(_owner, player) || player.views > 0) return;
+      if (_disposed || !player.hasClaim || player.views > 0) return;
       if (!player.isAudible) return;
       final decide = onSoundOwnerLeftScreen;
       if (decide != null) {
@@ -371,6 +404,7 @@ final class PlayerPool {
   }
 
   void _forget(_Player player) {
+    if (player.isCompanion) _busyOffScreen.remove(player.key);
     if (identical(_players[player.key], player)) _players.remove(player.key);
     player.dispose();
   }
@@ -384,9 +418,12 @@ final class PlayerPool {
 /// and are applied when it gets one. After [release] the lease is silent:
 /// commands do nothing.
 final class PlayerLease {
-  PlayerLease._(this._player);
+  PlayerLease._(this._player, this._chain) {
+    if (_chain case final chain?) _player.chains.add(chain);
+  }
 
   final _Player _player;
+  final _PlayerEffectChain? _chain;
   bool _released = false;
 
   /// Which media.
@@ -398,6 +435,10 @@ final class PlayerLease {
   /// The playhead now; read it when painting. A player without an engine
   /// answers the position it will prepare from.
   Duration get position => _player.position;
+
+  /// The effect chain the lease was taken with; null without one, or where the
+  /// platform has none. It is silent once the lease is released.
+  VideoEffectChain? get effects => _chain;
 
   /// How many views show the player, through any lease.
   int get viewCount => _player.views;
@@ -450,7 +491,7 @@ final class PlayerLease {
     player.views++;
     // Shown, a video whose decoder was busy off screen may prepare again,
     // and one asked to prepare before its view attached prepares now.
-    if (player.pool._busyOffScreen.remove(player.key)) player._shown();
+    if (player.pool._busyOffScreen.remove(player.key)) player._viewAttached();
     return PlayerViewAttachment._(() {
       player.views--;
       if (player.views == 0 && !player.disposed) player.pool._viewsGone(player);
@@ -462,6 +503,7 @@ final class PlayerLease {
   void release() {
     if (_released) return;
     _released = true;
+    _chain?._end();
     if (!_player.disposed) _player.leaseReleased();
   }
 }
@@ -486,14 +528,55 @@ final class PlayerViewAttachment {
 
 // --- Internals --------------------------------------------------------------
 
+/// The chain of one lease: its values, drawn by whatever engine the player has.
+final class _PlayerEffectChain implements VideoEffectChain {
+  _PlayerEffectChain(this._player, this.support);
+
+  final _Player _player;
+  final ValueNotifier<AdjustPart?> _adjust = ValueNotifier(null);
+  bool _ended = false;
+
+  @override
+  final AdjustSupport support;
+
+  @override
+  ValueListenable<AdjustPart?> get adjust => _adjust;
+
+  @override
+  void setAdjust(AdjustPart? adjust) {
+    if (_ended || _player.disposed) return;
+    final drawn = adjust == null ? null : support.of(adjust);
+    final next = drawn == null || drawn.isIdentity ? null : drawn;
+    if (next == _adjust.value) return;
+    _adjust.value = next;
+    _player.drawEffects();
+  }
+
+  void _end() {
+    _ended = true;
+    _player.chains.remove(this);
+    if (!_player.disposed) _player.drawEffects();
+  }
+}
+
 final class _Player {
-  _Player(this.pool, this.key);
+  _Player(this.pool, this.key, {required this.isCompanion})
+    : state = ValueNotifier(
+        isCompanion ? const PlayerState(volume: 0) : const PlayerState(),
+      );
 
   final PlayerPool pool;
   final MediaKey key;
-  final ValueNotifier<PlayerState> state = ValueNotifier(const PlayerState());
+  final bool isCompanion;
+  final ValueNotifier<PlayerState> state;
 
   PlayerEngine? _engine;
+  // Whether [_engine] was made with an effect chain.
+  bool _engineHasEffects = false;
+
+  /// The chains of the leases that wish for one, the newest last.
+  final List<_PlayerEffectChain> chains = [];
+
   // Where the next engine starts: the last engine's position when it was
   // released, or a seek made without an engine.
   Duration _resumeAt = Duration.zero;
@@ -506,11 +589,116 @@ final class _Player {
 
   bool get isPlaying => _engine != null && state.value.playing;
 
-  // Playing, not muted and not at its end: the player is heard.
+  // Asked to play, not muted and not at its end: the player is heard, or will
+  // be once it may.
   bool get isAudible =>
       isPlaying &&
       state.value.volume > 0 &&
-      state.value.phase != PlayerPhase.ended;
+      (_playWaits || state.value.phase != PlayerPhase.ended);
+
+  // --- The claim ---
+
+  SoundHandle? _claim;
+  // Whether the claim lets it sound, and how loud.
+  bool _maySound = false;
+  double _level = 1;
+
+  // Whether it is asked to play and its engine is not yet: the claim waits. An
+  // engine that played muted when it became audible plays on in silence.
+  bool _playWaits = false;
+
+  // What the host set; the engine's is lower under a duck, and none while the
+  // claim waits.
+  late double _volume = state.value.volume;
+
+  bool get hasClaim => _claim != null;
+
+  /// Whether a verdict paused it for a while.
+  bool isPausedByVerdict = false;
+
+  void fileClaim() {
+    late final SoundHandle claim;
+    var isFiled = false;
+    pool._claimants.add(this);
+    claim = _claim = pool._arbiter.file(
+      const SoundClaim(SoundKind.videoSound),
+      onVerdict: (verdict) {
+        if (isFiled && identical(_claim, claim)) _obey(verdict);
+      },
+    );
+    isFiled = true;
+    // Whoever heard of the one before it pausing may have paused this one.
+    if (!isAudible) return dropClaim();
+    claim.outputId = _engine?.soundOutput;
+    _obey(claim.verdict);
+  }
+
+  void dropClaim() {
+    final claim = _claim;
+    if (claim == null) return;
+    _claim = null;
+    _maySound = false;
+    _level = 1;
+    isPausedByVerdict = false;
+    pool._claimants.remove(this);
+    _setEngineVolume();
+    claim.dispose();
+  }
+
+  void _obey(SoundVerdict verdict) {
+    switch (verdict) {
+      case SoundVerdict$Wait():
+        _maySound = false;
+        _setEngineVolume();
+      case SoundVerdict$GoOn(playing: false):
+        dropClaim();
+      case SoundVerdict$GoOn():
+        _sound(1);
+      case SoundVerdict$GoOnAtLevel(:final level):
+        _sound(level);
+      case SoundVerdict$Pause(after: SoundAfter.nothing) || SoundVerdict$Stop():
+        _pauseEngine();
+        dropClaim();
+      case SoundVerdict$Pause():
+        isPausedByVerdict = true;
+        _pauseEngine();
+        _claim?.answer(SoundAnswer.done);
+      case SoundVerdict$Refused(:final reason):
+        _pauseEngine();
+        dropClaim();
+        pool.onSoundRefused?.call(key, reason);
+    }
+  }
+
+  void _sound(double level) {
+    _maySound = true;
+    _level = level;
+    _setEngineVolume();
+    if (isPausedByVerdict) {
+      isPausedByVerdict = false;
+      play();
+    } else if (state.value.playing) {
+      // Also one that plays: the platform may have paused it ahead of a verdict
+      // that lets it go on.
+      _playWaits = false;
+      _engine?.play();
+    }
+  }
+
+  // Whether the engine may play as it is asked to.
+  bool get _mayPlay => _maySound || !isAudible;
+
+  double get _engineVolume =>
+      _claim != null && !_maySound ? 0 : _volume * _level;
+
+  void _setEngineVolume() {
+    final engine = _engine;
+    if (engine != null && engine.state.value.volume != _engineVolume) {
+      engine.setVolume(_engineVolume);
+    }
+  }
+
+  // --- The engine ---
 
   Duration get position => _engine?.position ?? _resumeAt;
 
@@ -518,31 +706,64 @@ final class _Player {
 
   PlayerEngine _ensureEngine() {
     final current = _engine;
-    if (current != null && current.state.value.phase != PlayerPhase.failed) {
-      return current;
-    }
-    if (current != null) {
+    final failed = current?.state.value.phase == PlayerPhase.failed;
+    if (current != null && !failed) {
+      if (_fits) return current;
+      PlayerDiagnostics.log(
+        'pool: $key starts anew ${chains.isEmpty ? 'without' : 'with'} an '
+        'effect chain',
+      );
+      _resumeAt = current.position;
+      _dropEngine(current);
+    } else if (current != null) {
       PlayerDiagnostics.log('pool: $key drops its failed engine for a new one');
       _dropEngine(current);
     }
     final wish = state.value;
-    final engine = pool._backend.create(key)
+    _engineHasEffects = chains.isNotEmpty;
+    final engine = pool._backend.create(key, withEffects: _engineHasEffects);
+    if (_engineHasEffects) engine.setAdjust(_effects);
+    engine
       ..setSpeed(wish.speed)
       ..setLooping(looping: wish.looping)
-      ..setVolume(wish.volume)
+      ..setVolume(_engineVolume)
       ..prepare(startAt: _resumeAt);
-    if (wish.playing) engine.play();
     _engine = engine;
+    _isRefused = false;
+    if (wish.playing) {
+      _playWaits = !_mayPlay;
+      if (!_playWaits) engine.play();
+    }
     engine.state.addListener(_mirror);
     _mirror();
     pool._enforce(keep: this);
     return engine;
   }
 
+  // Whether the engine is made the way the leases want it. A chain nobody
+  // wishes for any more is kept by a player that is seen or heard: starting
+  // it anew would show or sound.
+  bool get _fits =>
+      _engineHasEffects == chains.isNotEmpty ||
+      (_engineHasEffects && (views > 0 || isPlaying));
+
+  AdjustPart? get _effects => chains.lastOrNull?._adjust.value;
+
+  /// Hands the values of the newest chain to the engine.
+  void drawEffects() {
+    if (_engineHasEffects) _engine?.setAdjust(_effects);
+  }
+
+  // An engine's state as the player's: what the host asked for, though the
+  // engine waits to sound or sounds lower.
+  PlayerState _shown(PlayerState engine) =>
+      engine.copyWith(playing: _playWaits || engine.playing, volume: _volume);
+
   void _mirror() {
     final engine = _engine;
     if (engine == null || disposed) return;
-    final next = engine.state.value;
+    final next = _shown(engine.state.value);
+    _claim?.outputId = engine.soundOutput;
     if (next.phase == PlayerPhase.failed && next.error is PlayerDecoderBusy) {
       // Handled after the engine's own notification: the engine may go.
       scheduleMicrotask(() {
@@ -552,8 +773,14 @@ final class _Player {
     }
     if (next.phase == PlayerPhase.ready) _busyRetried = false;
     state.value = next;
+    final isNewRefusal = next.isRefused && !_isRefused;
+    _isRefused = next.isRefused;
+    if (isNewRefusal) _claim?.answer(SoundAnswer.refused);
     pool._soundChanged(this);
   }
+
+  // Whether the engine's last play was refused, and the claim told so.
+  bool _isRefused = false;
 
   // Whether this player already started again after its decoder was busy:
   // once, until it is ready.
@@ -586,10 +813,11 @@ final class _Player {
       _resumeAt = engine.position;
       _dropEngine(engine);
       if (!disposed) state.value = state.value.released();
+      pool._soundChanged(this);
       return;
     }
     // On screen and started again already: it does fail.
-    state.value = engine.state.value;
+    state.value = _shown(engine.state.value);
     pool._soundChanged(this);
   }
 
@@ -611,7 +839,7 @@ final class _Player {
   // A view shows this player, whose decoder was busy off screen. Deferred:
   // a view attaches while it builds, and the engine's first state would
   // rebuild it then.
-  void _shown() {
+  void _viewAttached() {
     if (!_preparesWhenShown) return;
     _preparesWhenShown = false;
     scheduleMicrotask(() {
@@ -623,21 +851,30 @@ final class _Player {
     touch();
     pool._busyOffScreen.remove(key);
     _preparesWhenShown = false;
+    // Paused by a verdict, it does not sound again by itself: it files anew.
+    if (isPausedByVerdict) dropClaim();
+    // Before the engine is asked for: its first state is read as the player's.
+    _playWaits = true;
     state.value = state.value.copyWith(playing: true);
-    _ensureEngine().play();
+    final engine = _ensureEngine();
     pool
       .._enforce(keep: this)
       .._soundChanged(this);
+    if (disposed || !_playWaits || !_mayPlay) return;
+    _playWaits = false;
+    engine.play();
+    // From its end it starts over, and is heard from now on.
+    pool._soundChanged(this);
   }
 
   void pause() {
-    pauseQuietly();
+    _pauseEngine();
     pool._quietedByCommand(this);
   }
 
-  // Pauses without telling the sound owner it was a command: an
-  // interruption pauses this way and resumes when focus returns.
-  void pauseQuietly() {
+  // Pauses without saying that it was a command: a verdict pauses this way.
+  void _pauseEngine() {
+    _playWaits = false;
     _engine?.pause();
     if (!disposed) state.value = state.value.copyWith(playing: false);
   }
@@ -665,9 +902,11 @@ final class _Player {
   }
 
   void setVolume(double volume) {
+    if (isCompanion) return;
     touch();
-    _engine?.setVolume(volume);
-    if (_engine == null) state.value = state.value.copyWith(volume: volume);
+    _volume = volume.clamp(0, 1).toDouble();
+    state.value = state.value.copyWith(volume: _volume);
+    _setEngineVolume();
     pool._quietedByCommand(this);
   }
 
@@ -676,7 +915,7 @@ final class _Player {
     touch();
     if (leases > 0) return;
     pause();
-    if (_engine == null) pool._forget(this);
+    if (_engine == null || isCompanion) pool._forget(this);
   }
 
   void releaseEngine() {
@@ -702,6 +941,7 @@ final class _Player {
 
   void dispose() {
     if (disposed) return;
+    dropClaim();
     final engine = _engine;
     if (engine != null) _dropEngine(engine);
     disposed = true;

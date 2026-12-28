@@ -53,9 +53,15 @@ enum PublishOp implements DiagnosticOp {
   reuploadRefused,
 
   /// The host retried a failed job or item (info; `stage`, the failed
-  /// step; `items`, the items sent back to work; job, tag, and the item
-  /// for an item's retry).
+  /// step; `items`, the items sent back to work; `preparedAgain`, how many
+  /// of them are prepared again as their made file is gone; job, tag, and the
+  /// item for an item's retry).
   retry,
+
+  /// A retry gave another source for an item that is prepared with edits, and
+  /// was refused: that file would go out without them (warning; job, item,
+  /// tag).
+  sourceRefused,
 
   /// Everything is uploaded and jobs made earlier in the job's ordering
   /// group have not published or failed yet, so the job waits for them

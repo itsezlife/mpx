@@ -75,6 +75,9 @@ final class PlatformMediaLibrary implements MediaLibrary {
   final ValueNotifier<LibraryAccess> _access = ValueNotifier(
     LibraryAccess.notDetermined,
   );
+  // Before the first read nothing was asked.
+  bool _canPrompt = true;
+  bool _repeatsRequests = false;
   final StreamController<LibraryChange> _changes =
       StreamController<LibraryChange>.broadcast();
   final Set<LibraryAssetId> _cloud = {};
@@ -98,11 +101,22 @@ final class PlatformMediaLibrary implements MediaLibrary {
   ValueListenable<LibraryAccess> get access => _access;
 
   @override
+  bool get canPrompt => _canPrompt;
+
+  @override
   Future<LibraryAccess> requestAccess() async {
     if (_access.value != LibraryAccess.notDetermined) {
-      // Re-read: the first read may not have landed yet.
+      // Re-read: the user may have been in the settings since.
       final now = await refreshAccess();
-      if (now != LibraryAccess.notDetermined) return now;
+      final asks = switch (now) {
+        LibraryAccess.notDetermined => true,
+        LibraryAccess.denied => _repeatsRequests,
+        LibraryAccess.restricted ||
+        LibraryAccess.limited ||
+        LibraryAccess.partial ||
+        LibraryAccess.full => false,
+      };
+      if (!asks) return now;
     }
     return _setAccess(await _invoke<Map<Object?, Object?>>('requestAccess'));
   }
@@ -194,7 +208,7 @@ final class PlatformMediaLibrary implements MediaLibrary {
   }) async {
     final request = ++_lastRequest;
     if (onProgress != null) _downloads[request] = onProgress;
-    cancellation?.onCancel(
+    final forget = cancellation?.onCancel(
       () => unawaited(_invoke<void>('cancelOriginal', {'request': request})),
     );
     try {
@@ -210,6 +224,7 @@ final class PlatformMediaLibrary implements MediaLibrary {
         () => _invoke<void>('releaseOriginal', {'path': map['path']}),
       );
     } finally {
+      forget?.call();
       _downloads.remove(request);
     }
   }
@@ -304,6 +319,8 @@ final class PlatformMediaLibrary implements MediaLibrary {
 
   LibraryAccess _setAccess(Map<Object?, Object?>? map) {
     if (map == null || _disposed) return _access.value;
+    _canPrompt = LibraryWire.canPromptOf(map);
+    _repeatsRequests = LibraryWire.repeatsRequestsOf(map);
     return _access.value = LibraryWire.accessOf(map);
   }
 

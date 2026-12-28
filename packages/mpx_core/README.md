@@ -65,14 +65,57 @@ AssetCacheProvider(
   downloads and uploads per key, `ContentFileLease`), which an
   `AssetCacheScope` takes for the downloads of surfaces with a status
   control, and `MediaPreparation` with its values (`PreparationInput`,
-  `PreparationIntent`, `CompressionPreset`, `PreparedMedia`) and their
+  `PreparationIntent`, `CompressionPreset`, `PreparedMedia`; `VideoOutput`
+  for what a compressed or edited video comes to) and their
   stored form, `PreparationInputCodec`, `PreparationIntentCodec` and
   `PreparedMediaCodec`.
+- `EditRecipe`: every edit of a picture or a video as one value over the
+  untouched original (geometry, adjust, paint, entities, cutout, video), with
+  `EditRecipeCodec` and `RestoredRecipe` to store and restore it, and
+  `ExportSettings` and `OutputSpec` beside it.
+- Seams for an editor: `PixelEncoder`, `VideoSurface`, `VideoFrameReader`,
+  `VideoEffectChain` and `SubjectSegmenter`.
+- `SoundArbiter`: claims, verdicts and one table of who interrupts whom, for
+  everything in an app that sounds or records.
+- `RaiseDetector`: the phone raised to the ear, for what plays and for a
+  conversation where raising it starts something.
+- `SoundDeviceLayer`: on Windows and Linux, one mixed output, the choice of
+  devices and the microphone's samples.
+- `RecordSession`: the contract a record control draws, without a recorder.
+- `RecordPreviewEngine`: what plays a recorded take before it is sent.
+- `RecordGesturePolicy`: hold, slide, lock, click and keys as a pure function,
+  with a preset per platform.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
+
+## The phone at the ear
+
+```dart
+final ear = PlatformEarSensors.detector(); // null where there is no ear
+final arbiter = PolicySoundArbiter(
+  policy: SoundPolicies.of(platform),
+  hands: PlatformSoundHands.forPlatform()!,
+  ear: ear,
+  readInputs: readSwitches,
+);
+
+// While a conversation is in front, and the app is not hidden:
+final surface = RaiseSurface(
+  mayStart: () => composer.isEmpty,
+  onRaised: (recordAfter) => startVoiceOrRecording(recordAfter),
+  onLowered: cancelWhatHasNotStarted,
+);
+ear?.enter(surface);
+ear?.leave(surface);
+```
+
+An Android app declares `android.permission.WAKE_LOCK`, or the screen stays on at
+the ear. Its activity calls `setVolumeControlStream(STREAM_VOICE_CALL)` while a
+sound is there, if the volume keys are to change it.
 
 ## Docs
 
 - [Spec](../../docs/spec.md)
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
+- [The sound arbiter (ADR 0015)](../../docs/adr/0015-sound-arbiter.md)
 - [Media core and decoders (ADR 0003)](../../docs/adr/0003-media-core-and-decoders.md)

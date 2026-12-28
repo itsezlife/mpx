@@ -19,7 +19,8 @@ void main() {
         IntakeFile(source: IntakeSource.path('/a.png'), name: 'a.png', size: 3),
         IntakeFile(source: IntakeSource.path('/b.mov'), name: 'b.mov', size: 7),
       ]),
-      dropLink: () async => source.drop(const [], refused: 1),
+      dropLink: () async =>
+          source.drop(const [], refusals: const [DropRefusal.notAFile]),
     );
   });
 

@@ -203,6 +203,172 @@ void main() {
     });
   });
 
+  // A sound and a file have no picture: the entry shows none, and what a
+  // surface asks of it is its bytes.
+  for (final kind in [MediaKind.audio, MediaKind.unknown]) {
+    group('content without a picture (${kind.name})', () {
+      final item = MediaDescriptor(
+        key: const MediaKey.remote('file-1'),
+        kind: kind,
+        byteSize: 4000,
+      );
+      const waits = AssetTransfer.awaitingUser(4000);
+
+      ({PipelineHarness harness, AssetBinding binding}) attach({
+        bool missing = true,
+        AutoDownloadPolicy autoDownload = AutoDownloadPolicy.always,
+      }) {
+        final harness = PipelineHarness(
+          known: [item],
+          autoFetch: false,
+          autoDownload: autoDownload,
+        );
+        addTearDown(harness.dispose);
+        if (missing) harness.fetcher.missing.add(item.key);
+        return (harness: harness, binding: harness.attach(item));
+      }
+
+      test('a tap brings its bytes, and it is here', () async {
+        final (:harness, :binding) = attach(
+          autoDownload: FakeAutoDownloadPolicy(),
+        );
+        await harness.settle();
+        expect(binding.transfer, waits);
+        expect(harness.fetcher.fetches, isEmpty);
+
+        binding.download();
+        final fetch = harness.fetcher.fetchesOf(item.key).single;
+        expect(fetch.request.whole, isTrue);
+        fetch.receive(2000, 4000);
+        expect(binding.transfer.fraction, 0.5);
+        harness.fetcher.missing.remove(item.key);
+        fetch.complete();
+        await harness.settle();
+
+        expect(binding.transfer, AssetTransfer.none);
+        expect(binding.lastError, isNull);
+        expect(binding.readiness.stage, AssetStage.none);
+        expect(harness.decoder.decodes, isEmpty);
+      });
+
+      test('the policy brings all of it, whatever its size says', () async {
+        final (:harness, :binding) = attach();
+        final fetch = harness.fetcher.fetchesOf(item.key).single;
+        expect(fetch.request.whole, isTrue);
+        harness.fetcher.missing.remove(item.key);
+        // No report of its bytes at all.
+        fetch.complete();
+        await harness.settle();
+
+        expect(binding.transfer, AssetTransfer.none);
+        expect(binding.lastError, isNull);
+      });
+
+      test('a head of it is no use: it awaits the user', () async {
+        final (:harness, :binding) = attach(
+          autoDownload: FakeAutoDownloadPolicy(answer: AutoDownload.prefix),
+        );
+        await harness.settle();
+
+        expect(harness.fetcher.fetches, isEmpty);
+        expect(binding.transfer, waits);
+      });
+
+      test('what is here already is not read', () async {
+        final (:harness, :binding) = attach(missing: false);
+        await harness.settle();
+
+        expect(harness.fetcher.fetches, isEmpty);
+        expect(binding.transfer, AssetTransfer.none);
+        expect(binding.lastError, isNull);
+      });
+
+      test('handed out while it arrives, it is kept until whole', () async {
+        final (:harness, :binding) = attach();
+        final rest = Completer<void>();
+        var released = 0;
+        final fetch = harness.fetcher.fetchesOf(item.key).single
+          ..receive(500, 4000)
+          ..complete(
+            FetchedRanged(
+              readerApi: 1,
+              key: 'file-1',
+              rest: rest.future,
+              onRelease: () => released++,
+            ),
+          );
+        await harness.settle();
+        fetch.land(2000, 4000);
+        expect(binding.transfer, const AssetTransfer.receiving(2000, 4000));
+        expect(released, 0);
+
+        harness.fetcher.missing.remove(item.key);
+        rest.complete();
+        await harness.settle();
+        expect(binding.transfer, AssetTransfer.none);
+        expect(released, 1);
+      });
+
+      test('cancelled while it arrives, it is let go once', () async {
+        final (:harness, :binding) = attach();
+        final rest = Completer<void>();
+        var released = 0;
+        harness.fetcher
+            .fetchesOf(item.key)
+            .single
+            .complete(
+              FetchedRanged(
+                readerApi: 1,
+                key: 'file-1',
+                rest: rest.future,
+                onRelease: () => released++,
+              ),
+            );
+        await harness.settle();
+
+        binding.cancelDownload();
+        rest.completeError(const FetchFailure.transient('stopped'));
+        await harness.settle();
+        expect(released, 1);
+        expect(binding.transfer, isA<AssetTransfer$AwaitingUser>());
+      });
+
+      test('a fetch that fails offers the download again', () async {
+        final (:harness, :binding) = attach();
+        harness.fetcher
+            .fetchesOf(item.key)
+            .single
+            .fail(const FetchFailure.permanent('gone'));
+        await harness.settle();
+        expect(binding.transfer, isA<AssetTransfer$Failed>());
+
+        binding.download();
+        harness.fetcher.missing.remove(item.key);
+        harness.fetcher.fetchesOf(item.key).last.complete();
+        await harness.settle();
+
+        expect(binding.transfer, AssetTransfer.none);
+      });
+
+      test('a surface at another size hears that it is here', () async {
+        final (:harness, :binding) = attach(
+          autoDownload: FakeAutoDownloadPolicy(),
+        );
+        final other = harness.attach(item, firstFrameSpec);
+        await harness.settle();
+        expect(other.transfer, waits);
+
+        binding.download();
+        harness.fetcher.missing.remove(item.key);
+        harness.fetcher.fetchesOf(item.key).single.complete();
+        await harness.settle();
+
+        expect(binding.transfer, AssetTransfer.none);
+        expect(other.transfer, AssetTransfer.none);
+      });
+    });
+  }
+
   group('auto-download', () {
     test('manual fetches only the thumbnail and awaits the user', () {
       final item = _video(1);

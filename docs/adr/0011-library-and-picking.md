@@ -18,7 +18,9 @@ or sending.
 0012 on 2026-11-26: a video preparation limit; `mpx_capture` implements the
 core's `MediaPreparation`, and the preparation values move into `mpx_core`;
 amended on 2026-11-26: the write side of
-`mpx_library`, `MediaSaver`)
+`mpx_library`, `MediaSaver`; amended by ADR 0014 on 2026-12-24: an in-app
+file browser beside the intake on Android and iOS, and the grid hosted as one
+of its levels)
 **Relates to**: 0001, 0002, 0003, 0006, 0007, 0010, 0012
 **Amends**: 0001 (package set and edges), 0007 (scope, presets, still
 preparation, camera), 0006 (picker mode as a composition, no structural change)
@@ -95,7 +97,7 @@ host no permission and no store review flag:
 | Area | Decision |
 | --- | --- |
 | Seam | `MediaLibrary`: `access` (listenable), `requestAccess`, `manageSelected`, `openSettings`, `albums`, `page(album, offset, limit)`, `changes`, `original(asset, onProgress)` returning a file lease |
-| Library access | `notDetermined`, `denied`, `restricted`, `limited` (iOS: the user chose some items; "Manage" re-opens the system choice), `partial` (Android 14+: `READ_MEDIA_VISUAL_USER_SELECTED`; `manageSelected` asks again so the system shows its choice), `full`. Re-read on app resume |
+| Library access | `notDetermined`, `denied`, `restricted`, `limited` (iOS: the user chose some items; "Manage" re-opens the system choice), `partial` (Android 14+: `READ_MEDIA_VISUAL_USER_SELECTED`; `manageSelected` asks again so the system shows its choice), `full`. Re-read on app resume. `requestAccess` asks for a `notDetermined` access and, on Android, for a `denied` one again; `canPrompt` says whether the system would still show its prompt (Android: `shouldShowRequestPermissionRationale` after a denial) |
 | Library albums | The all-media album first (Android: All media, All photos, All videos, Camera, then buckets by recency; iOS: Recents, Favorites, non-empty smart albums, user albums reversed), each with a cover, a count and `startsAtEnd` (iOS albums other than Recents open at the end) |
 | Paging | A **library page** is a window by offset in the album's order (Android: newest first by modified date, taken date on API ≤ 28; iOS: Recents newest first, other albums oldest first). Pages are queried off the main thread; nothing holds the whole library in memory |
 | Changes | Inserted / removed / changed per album, or reload. Android: content observers on images and video, debounced 2 s; iOS: `PHChange` details, observer registered only once authorised |
@@ -110,7 +112,7 @@ host no permission and no store review flag:
 | --- | --- |
 | System file dialog | `pickFiles(filter, multiple)` on Android, iOS, macOS and web (and the desktop platforms the dialog plugin covers). Filters: all files, images and video. Web: a hidden file input with `accept` and `multiple`; a pick is dropped when the window returns from idle with nothing within 1000 ms. A web file is a blob handle |
 | System camera | `captureWithSystemCamera(kind)`: Android `ACTION_IMAGE_CAPTURE` / `ACTION_VIDEO_CAPTURE`, iOS `UIImagePickerController` camera; a local file back. The fallback when the camera session is unavailable |
-| Drag and drop | A drop region widget reporting enter, over, leave and drop with the dragged types and local files. macOS, iOS, Android and the other desktops through `super_drag_and_drop`; web through DOM events with enter/leave counting and a 500 ms watchdog. Files only; non-local URLs rejected; a size ceiling from the host. Safari's missing types are reported as unknown files |
+| Drag and drop | A drop region widget reporting enter, over, leave and drop with the dragged types and local files. macOS, iOS, Android and the other desktops through `super_drag_and_drop`; web through DOM events with enter/leave counting and a 500 ms watchdog. Files, and pictures without one (image data, a promised file), written into a folder the host names; links and text rejected; a size ceiling from the host. Safari's missing types are reported as unknown files |
 | Paste | A clipboard reader for files and image data (`super_drag_and_drop`'s clipboard reader) and a mapping from plain fields (bytes with a MIME, or a path) to intake files, so a host whose text field already reads pasted media (chat_scroll_view's rich clipboard) hands it over without a dependency either way |
 | Intake file | A path or a blob handle, with name, size, MIME, modification time, and a de-duplication key (name, size, modified) |
 | Classification | A helper from MIME, extension and probe facts to photo, video, animation (GIF, silent looping video), audio or file |
@@ -202,12 +204,13 @@ The source-bitrate ceiling of 0007 applies to every row.
 | Area | Decision |
 | --- | --- |
 | Grid | A fixed-extent sliver grid over a library album's pages: cells never measure; thumbnails through `AssetView` with a preset per cell pixel size; a screen of prefetch; nothing decoded far off screen; scroll physics from the host |
-| Policy | `LibraryGridPolicy.$Android`: 3 columns portrait, 4 landscape or tablet, 2 dp padding and gap, first-row outer corners 16 dp, check 24 in a 26 frame with a 42 hit, selected image scales to 0.787 over 200 ms, video badge bottom-left, disabled alpha 0.3. `$IOS`: 3 portrait, 5 landscape, 1 pt gap, cells `floor((w - (n-1)) / n)`, check 29 with slop 8 and a 0.5 s spring, duration bottom-right, GIF and subtype icons. `forPlatform`; a host may pick either |
+| Policy | `LibraryGridPolicy.$Android`: 3 columns portrait, 4 landscape or tablet, 2 dp padding and gap, first-row outer corners 16 dp, check `LibraryCheckStyle.$Android` (box 26, 5 from the corner, 42 hit; the outline sweeps, the disc fills inward, the number widens, 200 ms ease-out), selected image scales to 0.787 over 200 ms accelerate-decelerate, video badge bottom-left at the medium weight, disabled alpha 0.3, a denied camera has no slot but a banner in the all-media album. `$IOS`: 3 portrait, 5 landscape, 1 pt gap, cells `floor((w - (n-1)) / n)`, check `LibraryCheckStyle.$IOS` (box 29, 3 from the corner, slop 8, deliberately wider than the reference's 29; the disc grows as the check goes 1, 0.9, 1.1, 1 in 310 ms), a second tap on one check ignored for 0.5 s, a bare duration bottom-right and one icon at the top left (live, favourite, slow-motion, time-lapse, video), each over a corner shade. No GIF badge and no error haptic on either: the reference has neither. The number is in the host's typeface, not the reference's rounded one. `forPlatform`; a host may pick either |
 | Picker selection | A seam: `orderOf(key)` (1-based, re-indexed on removal), `toggle(key)`, `toggleRange(keys)` (every key crossed takes the state the first took), a gate that may refuse a key with a typed reason (cap, kind), a change signal. `OrderedPickerSelection` is the default: ordered by selection, a cap the host sets (unbounded when unset), single select. A host with its own selection implements the seam |
 | Swipe select | `$Android`: long-press then drag. `$IOS`: horizontal pan from x > 44 that fails if \|dy\| > 5 before \|dx\| > 8; scrolling off while active. Auto-scroll at the edges |
 | Camera slot | Index 0 of the all-media album, one column by two rows. The grid owns placement (`$Android`: the all-media album only; `$IOS`: at 3 columns only, never in other albums, never when the host says the camera is denied or media is not allowed) and the pause signals (viewer open, page inactive; off screen is told but never pauses: a pause closes the camera and its reopen blocks frames), and calls the host's builder with them. Tap and long-press go to the host |
 | Album switcher | `$Android`: a drop-down of cover, name and count rows; `$IOS`: a menu from the title. Choosing rebinds and scrolls to the top (to the end for `startsAtEnd`) |
-| States | Loading, empty, not determined (request on first show), denied (Android: an empty view with camera and access buttons; iOS: a placeholder with Open Settings), restricted, limited (iOS: a Manage banner, Select more / Change settings), partial (Android 14: the chosen items with a banner that calls `manageSelected`), not allowed (a host text, grid hidden), camera denied (iOS: a banner, no camera slot; Android: the slot's builder is told). Strings from the host |
+| States | Loading, failed (the albums could not be read: a text and a retry), empty, not determined (request on first show), denied (Android: an empty view with camera and access buttons, the access button prompts again and opens the settings only when the system showed no prompt; iOS: a placeholder with Open Settings), restricted, limited (iOS: a Manage banner, Select more / Change settings), partial (Android 14: the chosen items with a banner that calls `manageSelected`), not allowed (a host text, grid hidden), camera denied (iOS: a banner, no camera slot; Android: the slot's builder is told). Every state scrolls on the grid's controller; the banners scroll with the grid. The host may draw each state (`statusBuilder`) and banner (`bannerBuilder`). One system request at a time (`LibraryAccessSession`), a burst of taps is one (`RequestGuard`). Strings from the host |
+| Press feedback | The host's (`press`), else a stock highlight: the album switcher, the states' buttons, the banners, the check on `$IOS`. None on pictures and the camera slot |
 | Changes | Library change events update the grid without losing the selection; `$Android` defers them while the picker-mode viewer is open |
 | Semantics | Kind, duration, date and selection state per cell, with an "Open" action; RTL through `Directionality`, the check at the top end |
 | Refusals | A refused toggle is reported to the host (`onRefused(key, reason)`); the package plays no feedback beyond the policy's haptic |
@@ -224,6 +227,13 @@ nothing checked, the host's bottom-slot action receives the current item. The
 grid cell under the viewer hides while open. The viewer structure, policies
 and seams of 0006 do not change; a slot the composition lacks is added to
 0006's pieces, not to a second viewer.
+
+### The editor on the picker's page (2026-12-24)
+
+`LibraryPicker.editor` takes a `PickerEditor`, which the host makes and owns.
+With one, the picker-mode viewer has a row of tools and the grid, the strip
+and the selected preview show edited items edited; without one nothing here
+changes. See ADR 0014, *Settled in implementation*.
 
 ### The album list a host presents (2026-12-08)
 

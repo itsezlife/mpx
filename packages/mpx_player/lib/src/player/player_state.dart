@@ -67,12 +67,14 @@ final class PlayerState {
   const PlayerState({
     this.phase = PlayerPhase.idle,
     this.playing = false,
+    this.isRefused = false,
     this.duration,
     this.buffered = const [],
     this.videoSize,
     this.quarterTurns = 0,
     this.textureId,
     this.firstFrameRendered = false,
+    this.standingAt,
     this.speed = 1,
     this.looping = false,
     this.volume = 1,
@@ -82,7 +84,7 @@ final class PlayerState {
          'A failed player carries its error, and only a failed one.',
        ),
        assert(speed > 0, 'Speed is positive.'),
-       assert(volume >= 0 && volume <= 1, 'Volume is 0 to 1.');
+       assert(volume >= 0, 'Volume is not negative.');
 
   /// Where the player stands.
   final PlayerPhase phase;
@@ -91,6 +93,10 @@ final class PlayerState {
   /// it prepares or buffers. A player that is [playing] in [PlayerPhase.ready]
   /// advances its playhead.
   final bool playing;
+
+  /// Whether the platform refused the last play. The player is not [playing]
+  /// then and is otherwise whole: playing it again is a new try.
+  final bool isRefused;
 
   /// How long the media lasts, once the engine knows; null before, and for a
   /// live stream.
@@ -119,13 +125,19 @@ final class PlayerState {
   /// stand-in it was given (the bubble's frame) until it does.
   final bool firstFrameRendered;
 
+  /// The time of the frame the texture stands still on, for whoever draws that
+  /// frame itself (`VideoSurface.standingAt`). Told only by an engine with an
+  /// effect chain; null from any other, and while frames follow one another.
+  final Duration? standingAt;
+
   /// The playback rate, 1 for normal speed.
   final double speed;
 
   /// Whether a pass that ends starts again from the beginning.
   final bool looping;
 
-  /// The audio volume, 0 (silent) to 1.
+  /// The audio volume, 0 (silent) to 1 (the file as it is), and above 1 for an
+  /// engine that can be louder (`PlayerEngineUse.loudest`).
   final double volume;
 
   /// Why the player failed, for logs and for the host's decision to show an
@@ -150,16 +162,19 @@ final class PlayerState {
 
   /// A copy with the given fields replaced. Only a failed state carries an
   /// error: a copy that stays failed keeps this one's unless [error] is
-  /// given, and one that leaves failed drops it.
+  /// given, and one that leaves failed drops it. [standingAt] is a function,
+  /// since null is a value of it.
   PlayerState copyWith({
     PlayerPhase? phase,
     bool? playing,
+    bool? isRefused,
     Duration? duration,
     List<PlayerTimeRange>? buffered,
     Size? videoSize,
     int? quarterTurns,
     int? textureId,
     bool? firstFrameRendered,
+    ValueGetter<Duration?>? standingAt,
     double? speed,
     bool? looping,
     double? volume,
@@ -169,12 +184,14 @@ final class PlayerState {
     return PlayerState(
       phase: next,
       playing: playing ?? this.playing,
+      isRefused: isRefused ?? this.isRefused,
       duration: duration ?? this.duration,
       buffered: buffered ?? this.buffered,
       videoSize: videoSize ?? this.videoSize,
       quarterTurns: quarterTurns ?? this.quarterTurns,
       textureId: textureId ?? this.textureId,
       firstFrameRendered: firstFrameRendered ?? this.firstFrameRendered,
+      standingAt: standingAt == null ? this.standingAt : standingAt(),
       speed: speed ?? this.speed,
       looping: looping ?? this.looping,
       volume: volume ?? this.volume,
@@ -202,12 +219,14 @@ final class PlayerState {
       other is PlayerState &&
       other.phase == phase &&
       other.playing == playing &&
+      other.isRefused == isRefused &&
       other.duration == duration &&
       listEquals(other.buffered, buffered) &&
       other.videoSize == videoSize &&
       other.quarterTurns == quarterTurns &&
       other.textureId == textureId &&
       other.firstFrameRendered == firstFrameRendered &&
+      other.standingAt == standingAt &&
       other.speed == speed &&
       other.looping == looping &&
       other.volume == volume &&
@@ -217,12 +236,14 @@ final class PlayerState {
   int get hashCode => Object.hash(
     phase,
     playing,
+    isRefused,
     duration,
     Object.hashAll(buffered),
     videoSize,
     quarterTurns,
     textureId,
     firstFrameRendered,
+    standingAt,
     speed,
     looping,
     volume,
@@ -231,10 +252,12 @@ final class PlayerState {
 
   @override
   String toString() =>
-      'PlayerState(${phase.name}, playing: $playing, duration: $duration, '
+      'PlayerState(${phase.name}, playing: $playing, '
+      'isRefused: $isRefused, duration: $duration, '
       'buffered: $buffered, videoSize: $videoSize, '
       'quarterTurns: $quarterTurns, textureId: $textureId, '
-      'firstFrameRendered: $firstFrameRendered, speed: $speed, '
+      'firstFrameRendered: $firstFrameRendered, standingAt: $standingAt, '
+      'speed: $speed, '
       'looping: $looping, volume: $volume, error: $error)';
 }
 

@@ -14,6 +14,7 @@ Map<String, Object?> _android({
   bool selected = false,
   bool legacy = false,
   bool asked = false,
+  bool rationale = false,
 }) => {
   'platform': 'android',
   'sdk': sdk,
@@ -22,6 +23,7 @@ Map<String, Object?> _android({
   'selected': selected,
   'legacy': legacy,
   'asked': asked,
+  'rationale': rationale,
 };
 
 Map<String, Object?> _asset(
@@ -146,6 +148,60 @@ void main() {
     changeDebounce: debounce ?? Duration.zero,
     watchLifecycle: false,
   );
+
+  group('asking again', () {
+    test('whether the system still shows its prompt', () {
+      for (final (map, expected, reason) in [
+        (_android(), true, 'never asked'),
+        (_android(asked: true, rationale: true), true, 'denied once'),
+        (_android(asked: true), false, 'denied for good'),
+        (
+          _android(sdk: 32, asked: true, rationale: true),
+          true,
+          'the older storage permission too',
+        ),
+        (_android(images: true, video: true, asked: true), false, 'granted'),
+        (_android(selected: true, asked: true), false, 'some items granted'),
+        ({'platform': 'apple', 'status': 'notDetermined'}, true, 'Apple'),
+        ({'platform': 'apple', 'status': 'denied'}, false, 'Apple, denied'),
+        (<String, Object?>{}, false, 'no native side'),
+      ]) {
+        expect(LibraryWire.canPromptOf(map), expected, reason: reason);
+      }
+    });
+
+    test('Android: a denied access is asked for again, whatever the system '
+        'then does', () async {
+      accessMap = _android(asked: true, rationale: true);
+      final subject = library();
+      addTearDown(subject.dispose);
+      await subject.refreshAccess();
+      expect(subject.access.value, LibraryAccess.denied);
+      expect(subject.canPrompt, isTrue);
+
+      accessMap = _android(asked: true);
+      expect(await subject.requestAccess(), LibraryAccess.denied);
+      expect(calls.where((c) => c.method == 'requestAccess'), hasLength(1));
+      expect(subject.canPrompt, isFalse);
+
+      calls.clear();
+      expect(await subject.requestAccess(), LibraryAccess.denied);
+      expect(
+        calls.where((c) => c.method == 'requestAccess'),
+        hasLength(1),
+        reason: 'the system says itself that it asks no more',
+      );
+    });
+
+    test('Apple: a denied access is not asked for again', () async {
+      accessMap = {'platform': 'apple', 'status': 'denied'};
+      final subject = library();
+      addTearDown(subject.dispose);
+      await subject.refreshAccess();
+      expect(await subject.requestAccess(), LibraryAccess.denied);
+      expect(calls.where((c) => c.method == 'requestAccess'), isEmpty);
+    });
+  });
 
   group('access mapping', () {
     test('Android', () {

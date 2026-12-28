@@ -15,23 +15,20 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
   private let flutter: PlayerFlutterApi
   private var players: [Int64: MpxPlayer] = [:]
   private var nextId: Int64 = 1
-  private var audioSession: MpxAudioSession!
   private var pictureInPicture: MpxPictureInPicture!
-  // Whether the host keeps sound in the background. Nothing native follows
-  // from it: frames go to a video output, not a layer, so AVFoundation does
-  // not pause a backgrounded player for showing video; the host declares
-  // the audio background mode, and the Dart side pauses on hide without it.
-  private var backgroundAudio = false
+  private var sounds: [Int64: MpxForeignSound] = [:]
   // The platform's still extractor, served on its own channel.
   let stills = MpxStillExtractor()
+  // The platform's frame readers, served on their own channel.
+  let frames = MpxFrameReaders()
+  // The system's media controls, on their own channel.
+  private let nowPlaying: MpxNowPlayingChannel
 
   init(registry: FlutterTextureRegistry, messenger: FlutterBinaryMessenger) {
     self.registry = registry
     flutter = PlayerFlutterApi(binaryMessenger: messenger)
+    nowPlaying = MpxNowPlayingChannel(messenger: messenger)
     super.init()
-    audioSession = MpxAudioSession { [weak self] change in
-      self?.flutter.onAudioFocusChange(change: change) { _ in }
-    }
     pictureInPicture = MpxPictureInPicture { [weak self] id, active, dismissed in
       self?.flutter.onPictureInPictureChange(
         playerId: id, active: active, dismissed: dismissed
@@ -50,11 +47,13 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     let plugin = MpxPlayerPlugin(registry: registry, messenger: messenger)
     PlayerHostApiSetup.setUp(binaryMessenger: messenger, api: plugin)
     PlayerStillHostApiSetup.setUp(binaryMessenger: messenger, api: plugin.stills)
+    PlayerFrameHostApiSetup.setUp(binaryMessenger: messenger, api: plugin.frames)
     registrar.publish(plugin)
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
     stills.dispose()
+    nowPlaying.close()
     try? reset()
   }
 
@@ -64,7 +63,10 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     pictureInPicture.stop()
     for player in players.values { player.dispose() }
     players = [:]
-    audioSession.abandon()
+    // Their players went with the isolate that made them.
+    for sound in sounds.values { sound.close() }
+    sounds = [:]
+    frames.closeAll()
   }
 
   func create(source: NativePlayerSource, settings: NativePlayerSettings) throws -> Int64 {
@@ -100,25 +102,30 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
     players[playerId]?.setLooping(looping)
   }
 
-  func setVolume(playerId: Int64, volume: Double) throws { players[playerId]?.setVolume(volume) }
+  func setVolume(playerId: Int64, volume: Double, overMs: Int64) throws {
+    players[playerId]?.setVolume(volume, overMs: overMs)
+  }
+
+  func setOutputDevice(playerId: Int64, deviceId: String?) throws {
+    players[playerId]?.setOutputDevice(deviceId)
+  }
+
+  // AVPlayer gives nobody its sound.
+  func setSoundTap(playerId: Int64, samples: Int64, everyMs: Int64) throws {}
+
+  func setTone(playerId: Int64, tone: NativeTone?) throws { players[playerId]?.setTone(tone) }
 
   func dispose(playerId: Int64) throws {
     pictureInPicture.playerDisposed(playerId)
     players.removeValue(forKey: playerId)?.dispose()
   }
 
-  // --- Audio session ---------------------------------------------------------
-
-  func requestAudioFocus(mode: NativeAudioFocusMode) throws { audioSession.request(mode) }
-
-  func abandonAudioFocus() throws { audioSession.abandon() }
-
   // --- Probe -----------------------------------------------------------------
 
   /// Apple names no decoder-instance limit, so the counts stay 0 (unknown)
   /// and the budget gates on the device class alone. AVPlayer opens
-  /// progressive MP4 and QuickTime only here (no WebM, no HLS through the
-  /// cache).
+  /// progressive MP4 and QuickTime and the usual sound files here (no WebM, no
+  /// Ogg, no HLS through the cache).
   func probe() throws -> NativeDeviceProbe {
     let codecs: [(String, CMVideoCodecType)] = [
       ("video/avc", kCMVideoCodecType_H264),
@@ -135,11 +142,15 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
         NativeDecoderInfo(
           mimeType: mime, hardware: VTIsHardwareDecodeSupported(type), maxInstances: 0)
       },
-      containers: ["video/mp4", "video/quicktime", "video/x-m4v"],
+      containers: [
+        "video/mp4", "video/quicktime", "video/x-m4v",
+        "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac",
+        "audio/flac", "audio/x-flac", "audio/wav", "audio/x-wav", "audio/aiff", "audio/x-aiff",
+      ],
       failedCodecs: [])
   }
 
-  // --- Picture in picture and background -------------------------------------
+  // --- Picture in picture ----------------------------------------------------
 
   func isPictureInPictureSupported() throws -> Bool { MpxPictureInPicture.isSupported }
 
@@ -149,5 +160,17 @@ public class MpxPlayerPlugin: NSObject, FlutterPlugin, PlayerHostApi {
 
   func stopPictureInPicture() throws { pictureInPicture.stop() }
 
-  func setBackgroundAudio(enabled: Bool) throws { backgroundAudio = enabled }
+  // --- Outputs of other players ----------------------------------------------
+
+  func addSoundOutput(pause: Int64, release: Int64, player: Int64) throws -> Int64 {
+    guard let sound = MpxForeignSound(pause: pause, release: release, player: player) else {
+      throw PigeonError(code: "no player", message: "An address is 0.", details: nil)
+    }
+    sounds[sound.id] = sound
+    return sound.id
+  }
+
+  func removeSoundOutput(output: Int64) throws {
+    sounds.removeValue(forKey: output)?.close()
+  }
 }

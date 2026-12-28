@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/mpx_core.dart';
+import 'package:mpx_core/testing.dart';
 import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 
@@ -33,5 +34,42 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     expect(lease.viewCount, 0);
+  });
+
+  testWidgets('a slot\'s picture: the round while it is there', (tester) async {
+    const round = PlaybackItem(
+      key: PlaybackItemKey('chat', '1'),
+      kind: SoundKind.roundMessage,
+      media: key,
+      mimeType: 'video/mp4',
+    );
+    final player = PolicySharedPlayer(
+      backends: PlayerBackends(
+        table: PlayerEngineTable.$Android,
+        backends: {PlayerEngineKind.system: FakePlayerBackend()},
+      ),
+      arbiter: FakeSoundArbiter(),
+    );
+    addTearDown(player.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlayerPicture(
+          state: player.voice.picture,
+          standIn: const Text('loop'),
+        ),
+      ),
+    );
+    expect(find.text('loop'), findsOneWidget);
+
+    player.play(round);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Texture), findsOneWidget);
+
+    player.voice.close();
+    await tester.pump();
+    expect(find.byType(Texture), findsNothing);
+    expect(find.text('loop'), findsOneWidget);
   });
 }

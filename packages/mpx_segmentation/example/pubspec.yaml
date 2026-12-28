@@ -1,0 +1,25 @@
+name: mpx_segmentation_example
+description: Finds the subjects of a drawn still with mpx_segmentation and tints what a tap picks.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  mpx_core:
+    path: ../../mpx_core
+  mpx_segmentation:
+    path: ..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

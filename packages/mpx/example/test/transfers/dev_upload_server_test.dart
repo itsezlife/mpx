@@ -17,6 +17,9 @@ import '../../tool/upload_server/dev_upload_server.dart';
 /// binding installs for the whole process.
 final class _RealHttp extends HttpOverrides {}
 
+/// A job whose upload waits out a failure that may pass.
+const PublishJobState _held = PublishJobState.paused(PauseReason.awaitingRetry);
+
 Future<T> _real<T>(Future<T> Function() body) =>
     HttpOverrides.runWithHttpOverrides(body, _RealHttp());
 
@@ -56,74 +59,101 @@ void main() {
     return file;
   }
 
-  // Uploads a file of [size] bytes through [transport] over the real
-  // engine and answers the item's snapshot once the job ended.
-  Future<PublishJobSnapshot> upload(DemoTransport transport, int size) =>
-      _real(() async {
-        final bytes = HttpBytesClient(transfers: const HttpBytesTransfers());
-        addTearDown(bytes.close);
-        final harness = await UploadsHarness.open(
-          lifecycle: ManualPlaybackLifecycleSource(),
-          transports: host.transports(bytes),
-          client: bytes,
-        );
-        addTearDown(harness.transfers.dispose);
-        final file = source(size);
-        final job = harness.transfers.upload(
-          PublishItem(
-            itemId: 'item',
-            key: MediaKey.local(
-              '00000000-0000-4000-8000-${'$size'.padLeft(12, '0')}',
-            ),
-            source: PublishSource.prepared(
-              PreparedMedia(
-                kind: PreparedKind.file,
-                path: file.path,
-                isOriginal: true,
-                byteSize: size,
-                mimeType: 'video/mp4',
-              ),
+  // Uploads a file of [size] bytes through [transport] over the real engine
+  // and answers the job's snapshots up to the one that ends it. [wait] waits
+  // between two tries of a part (the real time unless given); [backoff] is
+  // how long a held job waits.
+  Stream<PublishJobSnapshot> watchUpload(
+    DemoTransport transport,
+    int size, {
+    Future<void> Function(Duration delay)? wait,
+    TransientBackoff backoff = TransientBackoff.standard,
+  }) async* {
+    final job = await _real(() async {
+      final bytes = HttpBytesClient(transfers: const HttpBytesTransfers());
+      addTearDown(bytes.close);
+      final harness = await UploadsHarness.open(
+        lifecycle: ManualPlaybackLifecycleSource(),
+        transports: host.transports(bytes),
+        client: bytes,
+        wait: wait,
+        backoff: backoff,
+      );
+      addTearDown(harness.transfers.dispose);
+      final file = source(size);
+      return harness.transfers.upload(
+        PublishItem(
+          itemId: 'item',
+          key: MediaKey.local(
+            '00000000-0000-4000-8000-${'$size'.padLeft(12, '0')}',
+          ),
+          source: PublishSource.prepared(
+            PreparedMedia(
+              kind: PreparedKind.file,
+              path: file.path,
+              isOriginal: true,
+              byteSize: size,
+              mimeType: 'video/mp4',
             ),
           ),
-          transport: transport.id,
-        );
-        return job.watch().firstWhere(
-          (snapshot) =>
-              snapshot.state is PublishJobState$Completed ||
-              snapshot.state is PublishJobState$Failed,
-        );
-      });
+        ),
+        transport: transport.id,
+      );
+    });
+    await for (final snapshot in job.watch()) {
+      yield snapshot;
+      if (snapshot.state
+          case PublishJobState$Completed() || PublishJobState$Failed()) {
+        return;
+      }
+    }
+  }
+
+  // That the server keeps [size] bytes of the source for the job [done].
+  Future<void> expectKept(PublishJobSnapshot done, int size) async {
+    expect(done.state, isA<PublishJobState$Completed>());
+    final file = switch (done.items.single.state) {
+      PublishItemState$Uploaded(:final file?) => file.id,
+      final state => fail('not uploaded: $state'),
+    };
+    expect(server.files[file]!.size, size);
+    final listed = await _real(host.files);
+    expect(listed.map((file) => file.id), contains(file));
+    expect(
+      File('${server.directory.path}/$file').readAsBytesSync(),
+      source(size).readAsBytesSync(),
+    );
+  }
 
   for (final transport in DemoTransport.values) {
     test('a file goes up through ${transport.label} and the server keeps it '
         'whole', () async {
       const size = 300 * 1024;
-      final done = await upload(transport, size);
 
-      expect(done.state, isA<PublishJobState$Completed>());
-      final file = switch (done.items.single.state) {
-        PublishItemState$Uploaded(:final file?) => file.id,
-        final state => fail('not uploaded: $state'),
-      };
-      final kept = server.files[file]!;
-      expect(kept.size, size);
-      final listed = await _real(host.files);
-      expect(listed.map((file) => file.id), contains(file));
-      expect(
-        File('${server.directory.path}/$file').readAsBytesSync(),
-        source(size).readAsBytesSync(),
-      );
+      await expectKept(await watchUpload(transport, size).last, size);
     });
   }
 
-  test('an upload while the server fails gives up retryable; once it takes '
-      'parts again a retry completes', () async {
+  test('an upload while the server fails is held for a retry, never failed; '
+      'once it takes parts again the upload completes', () async {
     server.control({'upload': 'fail'});
-    final failed = await upload(DemoTransport.multipart, 1024);
+    final states = <PublishJobState>[];
+    PublishJobSnapshot? last;
+    await for (final snapshot in watchUpload(
+      DemoTransport.multipart,
+      1024,
+      wait: (_) async {},
+      backoff: const TransientBackoff(initialDelay: Duration(milliseconds: 10)),
+    )) {
+      states.add(snapshot.state);
+      last = snapshot;
+      if (snapshot.state == _held) server.control({'upload': 'ok'});
+    }
 
-    expect(failed.state, isA<PublishJobState$Failed>());
-    expect((failed.state as PublishJobState$Failed).retryable, isTrue);
-  }, timeout: const Timeout(Duration(minutes: 3)));
+    expect(states, contains(_held));
+    expect(states, isNot(contains(isA<PublishJobState$Failed>())));
+    await expectKept(last!, 1024);
+  });
 
   group('publish', () {
     Future<PublishOutcome> publish(String key, {Map<String, String>? files}) =>

@@ -1,5 +1,4 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_ui/mpx_ui.dart';
 
@@ -17,13 +16,17 @@ void main() {
       // 400 - 2 * 2 padding - 2 * 2 gaps = 392, over 3.
       expect(policy.cellExtent(400, 3), closeTo(130.667, 0.001));
       expect(policy.firstRowCornerRadius, 16);
-      expect(
-        (policy.checkSize, policy.checkFrame, policy.checkHitSize),
-        (24, 26, 42),
-      );
+      expect(policy.check, LibraryCheckStyle.$Android);
+      expect(policy.checkHitSize, 42);
       expect(policy.selectedImageScale, 0.787);
       expect(policy.selectionDuration, const Duration(milliseconds: 200));
+      // Half way at half the time, slow at both ends.
+      expect(policy.selectionCurve.transform(0.5), closeTo(0.5, 1e-9));
+      expect(policy.selectionCurve.transform(0.25), closeTo(0.1464, 0.001));
       expect(policy.disabledOpacity, 0.3);
+      expect(policy.durationFontWeight, FontWeight.w500);
+      expect(policy.keepsDeniedCameraSlot, isFalse);
+      expect(policy.errorHaptic, isFalse);
     });
 
     test(r'$IOS columns and floored cells', () {
@@ -32,9 +35,15 @@ void main() {
       expect(policy.columnsFor(const Size(800, 390)), 5);
       expect(policy.cellExtent(390, 3), 129, reason: 'floor((390 - 2) / 3)');
       expect(policy.cellExtent(844, 5), 168, reason: 'floor((844 - 4) / 5)');
-      expect(policy.checkSize, 29);
+      expect(policy.check, LibraryCheckStyle.$IOS);
       expect(policy.checkHitSize, 45, reason: 'slop 8 around 29');
-      expect(policy.checkSpring, const Duration(milliseconds: 500));
+      expect(policy.selectedImageScale, 1);
+      expect(policy.keepsDeniedCameraSlot, isFalse);
+      expect(policy.errorHaptic, isFalse);
+      expect(
+        (policy.viewerOverlayFade, policy.viewerOverlayCurve),
+        (const Duration(milliseconds: 300), Curves.easeInOut),
+      );
     });
 
     test('camera slot placement', () {

@@ -74,6 +74,18 @@ class NativeStreamPart {
   Uint8List? bytes;
 }
 
+/// The colour changes a player's effect chain draws: `VideoTone` of
+/// `mpx_core`, whose documentation is the format of both fields.
+class NativeTone {
+  NativeTone({required this.values, this.curves});
+
+  /// The 17 numbers of the tools.
+  Float64List values;
+
+  /// The 256 x 2 RGBA table of the curves; null without curves.
+  Uint8List? curves;
+}
+
 /// The settings a native player starts with.
 class NativePlayerSettings {
   NativePlayerSettings({
@@ -85,6 +97,12 @@ class NativePlayerSettings {
     required this.volume,
     required this.preparedBufferMs,
     required this.preparedBufferBytes,
+    required this.effects,
+    required this.hasPicture,
+    required this.playsInBackground,
+    required this.tapsSound,
+    this.pitchWhenFaster,
+    this.tone,
   });
 
   int startAtUs;
@@ -102,6 +120,30 @@ class NativePlayerSettings {
   /// and a short start. Lifted at the first play. 0 lifts it from the start.
   int preparedBufferMs;
   int preparedBufferBytes;
+
+  /// Whether the player is made with an effect chain, in place before its
+  /// first frame and until it is disposed. Without one nothing of it may be
+  /// set up: such a player costs what it did before chains.
+  bool effects;
+
+  /// Whether it shows a picture. Without one no texture is made and no size,
+  /// frame or texture is ever reported; a video track is left undecoded.
+  bool hasPicture;
+
+  /// Whether it keeps playing while the app is in the background.
+  bool playsInBackground;
+
+  /// Whether its sound can be tapped (`setSoundTap`). Without it nothing is
+  /// put into the sound's way.
+  bool tapsSound;
+
+  /// What the pitch is multiplied by above normal speed, where the platform's
+  /// player can; null for what the platform does.
+  double? pitchWhenFaster;
+
+  /// What the chain draws from the first frame on; null for untouched frames,
+  /// and always null without [effects].
+  NativeTone? tone;
 }
 
 /// One native player's state at the moment it was sent.
@@ -116,12 +158,14 @@ class NativePlayerSnapshot {
     required this.firstFrameRendered,
     required this.buffered,
     required this.seekId,
+    required this.soundOutput,
     this.durationUs,
     this.width,
     this.height,
     this.textureId,
     this.error,
     this.failedCodec,
+    this.standingAtUs,
   });
 
   int playerId;
@@ -146,6 +190,10 @@ class NativePlayerSnapshot {
 
   /// The id of the last seek [positionUs] already reflects.
   int seekId;
+
+  /// What the player's sound is known by to the arbiter's native side:
+  /// `MpxSoundOutputs` there.
+  int soundOutput;
   int? durationUs;
   int? width;
   int? height;
@@ -156,13 +204,16 @@ class NativePlayerSnapshot {
 
   /// The video MIME type whose decoder failed, when that was the cause.
   String? failedCodec;
+
+  /// The time of the frame the texture stands still on, rounded up to a
+  /// microsecond so that a frame reader asked for it gives the same frame;
+  /// null while frames follow one another, and always for a player without an
+  /// effect chain.
+  ///
+  /// It stays through a play or a seek until the texture has another frame,
+  /// and is never sent before the texture has the frame it names.
+  int? standingAtUs;
 }
-
-/// How a request takes the platform's sound; see `PlayerAudioFocus`.
-enum NativeAudioFocusMode { exclusive, duck, mix }
-
-/// What the platform's audio session says; see `AudioFocusChange`.
-enum NativeAudioFocusChange { gained, lost, interrupted, outputRemoved }
 
 /// One video decoder the device has.
 class NativeDecoderInfo {
@@ -216,7 +267,8 @@ class NativeDeviceProbe {
 
 @HostApi()
 abstract class PlayerHostApi {
-  /// Disposes every player a previous Dart isolate left (hot restart).
+  /// Disposes every player and frame reader a previous Dart isolate left
+  /// (hot restart).
   void reset();
 
   /// Creates a player, starts preparing it and returns its id.
@@ -227,11 +279,26 @@ abstract class PlayerHostApi {
   void seekTo(int playerId, int positionUs, int seekId);
   void setSpeed(int playerId, double speed);
   void setLooping(int playerId, bool looping);
-  void setVolume(int playerId, double volume);
-  void dispose(int playerId);
 
-  void requestAudioFocus(NativeAudioFocusMode mode);
-  void abandonAudioFocus();
+  /// Goes evenly to [volume] over [overMs] milliseconds, by the platform's own
+  /// clock; 0 for at once. A later call takes over from the level reached.
+  void setVolume(int playerId, double volume, int overMs);
+
+  /// Sends the sound to the output device [deviceId], by the system's id for
+  /// it; null, or one that is not there, for the system's own choice. macOS
+  /// alone: elsewhere the route is the app's.
+  void setOutputDevice(int playerId, String? deviceId);
+
+  /// Tells `onSound` of the last [samples] of [playerId]'s sound every
+  /// [everyMs] while it plays; 0 [samples] stop it. Android alone, for a
+  /// player made with `tapsSound`.
+  void setSoundTap(int playerId, int samples, int everyMs);
+
+  /// Changes what [playerId]'s effect chain draws from its next frame on; null
+  /// for untouched frames. It may come for every move of a slider. A player
+  /// made without `effects` ignores it. While paused the frame shown may stay.
+  void setTone(int playerId, NativeTone? tone);
+  void dispose(int playerId);
 
   NativeDeviceProbe probe();
 
@@ -242,9 +309,12 @@ abstract class PlayerHostApi {
   void startPictureInPicture(int playerId);
   void stopPictureInPicture();
 
-  /// Whether the sound owner keeps playing while the app is in the
-  /// background.
-  void setBackgroundAudio(bool enabled);
+  /// Makes known to the sound arbiter's native side a player that lives in
+  /// native code of its own, and returns its output's id (`MpxSoundOutputs`).
+  /// [pause] and [release] are the addresses of `void (*)(void*)`, called with
+  /// [player]; neither is called once `removeSoundOutput` answered. Apple alone.
+  int addSoundOutput(int pause, int release, int player);
+  void removeSoundOutput(int output);
 }
 
 /// What a platform still extractor reads and draws: the ranged resource
@@ -295,10 +365,67 @@ abstract class PlayerStillHostApi {
   void cancelStill(int requestId);
 }
 
+/// One frame of the video of frame reader [readerId]: the one that shows at
+/// [positionUs] when [exact], else one near it that is quick to reach. Its
+/// longer side is at most [maxSide], or it comes whole.
+class NativeFrameRequest {
+  NativeFrameRequest({
+    required this.readerId,
+    required this.positionUs,
+    required this.exact,
+    this.maxSide,
+  });
+
+  int readerId;
+  int positionUs;
+  bool exact;
+  int? maxSide;
+}
+
+/// A frame the platform read: when it shows, and its upright picture as
+/// [width] x [height] pixels of premultiplied RGBA, rows packed, with the
+/// colour values the players draw (BT.709, standard range).
+class NativeFrame {
+  NativeFrame({
+    required this.positionUs,
+    required this.width,
+    required this.height,
+    required this.rgba,
+  });
+
+  int positionUs;
+  int width;
+  int height;
+  Uint8List rgba;
+}
+
+/// The platform's frame readers: single frames of a video, beside its player.
+/// A reader is asked for one frame at a time. `PlayerHostApi.reset` closes
+/// every one of them.
+@HostApi()
+abstract class PlayerFrameHostApi {
+  /// Opens a reader of [source], which is no HLS stream, and returns its id.
+  int openFrames(NativePlayerSource source);
+
+  /// Reads a frame, off the main thread; null once cancelled or closed.
+  /// Fails with the code `unreadable` when the platform cannot.
+  @async
+  NativeFrame? readFrame(NativeFrameRequest request);
+
+  /// Ends the frame reader [readerId] is reading, waking its blocked reads.
+  void cancelFrame(int readerId);
+
+  /// Cancels what reader [readerId] reads and lets go of its source.
+  void closeFrames(int readerId);
+}
+
 @FlutterApi()
 abstract class PlayerFlutterApi {
   void onSnapshot(NativePlayerSnapshot snapshot);
-  void onAudioFocusChange(NativeAudioFocusChange change);
+
+  /// What [playerId] plays about now, before its volume: 16 bits a sample,
+  /// little end first, all channels in one.
+  void onSound(int playerId, Uint8List samples);
 
   /// Picture in picture started ([active]) or ended for [playerId];
   /// [dismissed] when the user closed the window rather than returning to

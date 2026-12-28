@@ -1,4 +1,5 @@
 import AVFoundation
+import mpx_core
 
 #if os(iOS)
   import Flutter
@@ -16,6 +17,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   private var recorders: [Int: RoundVideoRecorder] = [:]
   // One camera session per process (ADR 0011); a new open takes it over.
   private var camera: CameraSession?
+  // The voice recorder's own, apart from the camera's. One is open at a time.
+  private var microphones: [Int: Microphone] = [:]
 
   init(textures: FlutterTextureRegistry) {
     self.textures = textures
@@ -39,6 +42,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       name: "dev.mpx.capture/events", binaryMessenger: messenger)
     events.setStreamHandler(instance)
   }
+
+  deinit { closeMicrophones() }
 
   // MARK: - Events
 
@@ -94,6 +99,8 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
           progressive: args["progressive"] as? Bool ?? false,
           output: args["output"] as? String)
       }
+    case "pixelsEncode":
+      PixelCodec.handle(args, result: result)
     case "videoThumbnail":
       prepare(result) {
         try StillCodec.videoThumbnail(
@@ -110,13 +117,39 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     case "cancel":
       if let job = args["job"] as? Int {
         transcoder.cancel(job: job)
-        recorders.removeValue(forKey: job)?.cancel()
+        // The reply waits until the recording's file is deleted.
+        if let recorder = recorders.removeValue(forKey: job) {
+          return recorder.cancel { DispatchQueue.main.async { result(nil) } }
+        }
       }
       result(nil)
     case "permissions":
       RoundVideoRecorder.requestPermissions { granted in
         DispatchQueue.main.async { result(granted) }
       }
+    case "roundAsks":
+      result(
+        RoundVideoRecorder.asks(
+          video: AVCaptureDevice.authorizationStatus(for: .video),
+          audio: AVCaptureDevice.authorizationStatus(for: .audio)))
+    case "roundCameras":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let cameras = RoundVideoRecorder.cameras()
+        DispatchQueue.main.async { result(cameras) }
+      }
+    case "voiceAccess":
+      voiceAccess(request: args["request"] as? Bool ?? false, result: result)
+    case "voiceDevices":
+      DispatchQueue.global(qos: .userInitiated).async {
+        let devices = MicrophoneDevices.all()
+        DispatchQueue.main.async { result(devices) }
+      }
+    case "voiceOpen":
+      openMicrophone(args, result: result)
+    case "voiceClose":
+      guard let id = args["id"] as? Int, let microphone = microphones.removeValue(forKey: id)
+      else { return result(nil) }
+      microphone.close { DispatchQueue.main.async { result(nil) } }
     case "roundStart":
       startRound(args, result: result)
     case "roundPause":
@@ -127,13 +160,70 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
       result(nil)
     case "roundSwitchCamera":
       guard let recorder = recorder(args) else { return result(nil) }
-      recorder.switchCamera { facing in DispatchQueue.main.async { result(facing) } }
+      recorder.switchCamera { camera in DispatchQueue.main.async { result(camera) } }
+    case "roundTorch":
+      guard let recorder = recorder(args) else { return result(false) }
+      recorder.setTorch(args["on"] as? Bool ?? false) { isOn in
+        DispatchQueue.main.async { result(isOn) }
+      }
+    case "roundZoom":
+      recorder(args)?.setZoom(
+        (args["ratio"] as? NSNumber)?.doubleValue ?? 1,
+        over: ((args["overMs"] as? NSNumber)?.doubleValue ?? 0) / 1000)
+      result(nil)
     case "roundStop":
       recorder(args)?.stop()
       result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  // MARK: - Voice
+
+  private func voiceAccess(request: Bool, result: @escaping FlutterResult) {
+    guard request, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined else {
+      return result(CameraSession.microphoneAccess())
+    }
+    AVCaptureDevice.requestAccess(for: .audio) { _ in
+      DispatchQueue.main.async { result(CameraSession.microphoneAccess()) }
+    }
+  }
+
+  private func openMicrophone(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let id = args["id"] as? Int else {
+      return result(CaptureError.failed("voiceOpen: missing id").flutter)
+    }
+    let isSilent = args["silent"] as? Bool ?? false
+    // The system would ask, or give silence.
+    guard isSilent || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+      return result(CaptureError.permission("no access to the microphone").flutter)
+    }
+    // Of an app that was restarted under us, too.
+    closeMicrophones()
+    let device = args["device"] as? String
+    let source: () -> MicrophoneSource = {
+      if isSilent { return SilentMicrophone(device: device) }
+      return MicrophoneUnit(device: device)
+    }
+    let microphone = Microphone(
+      source: source,
+      tell: { [weak self] event in
+        switch event {
+        case .sound(let samples):
+          let bytes = samples.withUnsafeBytes { Data($0) }
+          self?.emit(
+            ["job": id, "type": "sound", "samples": FlutterStandardTypedData(float32: bytes)])
+        case .lost: self?.emit(["job": id, "type": "lost"])
+        }
+      })
+    microphones[id] = microphone
+    microphone.open { error in DispatchQueue.main.async { result(error?.flutter) } }
+  }
+
+  private func closeMicrophones() {
+    microphones.values.forEach { $0.close {} }
+    microphones.removeAll()
   }
 
   // MARK: - Camera session
@@ -300,9 +390,14 @@ public class MpxCapturePlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
 enum CaptureError: Error {
   case failed(String)
   case permission(String)
+  /// A file of the edits is not there.
+  case missingFile
+  /// A file of the edits is not what it should be.
+  case damagedFile(String)
 
   static func wrap(_ error: Error) -> CaptureError {
     if let error = error as? CaptureError { return error }
+    if let error = error as? MpxFrameLoopError { return .damagedFile(error.message) }
     return .failed(error.localizedDescription)
   }
 
@@ -310,12 +405,16 @@ enum CaptureError: Error {
     switch self {
     case .failed: return "failed"
     case .permission: return "permission"
+    case .missingFile: return "missingFile"
+    case .damagedFile: return "damagedFile"
     }
   }
 
   var message: String {
     switch self {
-    case .failed(let message), .permission(let message): return message
+    case .failed(let message), .permission(let message), .damagedFile(let message):
+      return message
+    case .missingFile: return "a file of the edits is gone"
     }
   }
 

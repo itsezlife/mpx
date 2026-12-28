@@ -17,6 +17,12 @@ enum IntakeKind {
   /// Anything else, sent as a file.
   file;
 
+  /// Whether it is seen: a photo, a video or an animation.
+  bool get isMedia => switch (this) {
+    photo || video || animation => true,
+    audio || file => false,
+  };
+
   /// Classifies a file of [mimeType] and [name]: the MIME type first, the
   /// extension when the MIME type is missing or generic.
   ///

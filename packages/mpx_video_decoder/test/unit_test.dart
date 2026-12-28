@@ -6,6 +6,10 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'animation/quality_search_test.dart' as quality_search_test;
+import 'animation/software_animation_encoder_test.dart'
+    as software_animation_encoder_test;
+import 'animation/webm_writer_test.dart' as webm_writer_test;
 import 'decoder/video_decoder_native_test.dart' as video_decoder_native_test;
 import 'decoder/video_decoder_test.dart' as video_decoder_test;
 import 'fake_video_engine_test.dart' as fake_video_engine_test;
@@ -15,6 +19,7 @@ import 'in_process_video_engine_test.dart' as in_process_video_engine_test;
 import 'isolate_video_engine_native_test.dart'
     as isolate_video_engine_native_test;
 import 'isolate_video_engine_test.dart' as isolate_video_engine_test;
+import 'native/animation_encoder_hook_test.dart' as animation_encoder_hook_test;
 import 'native/barrel_native_exports_test.dart' as barrel_native_exports_test;
 import 'native/fake_video_binding_contract_test.dart'
     as fake_video_binding_contract_test;
@@ -39,6 +44,13 @@ import 'web/web_compile_test.dart' as web_compile_test;
 import 'web/web_video_engine_test.dart' as web_video_engine_test;
 
 void main() {
+  group('quality_search_test', quality_search_test.main);
+  group(
+    'software_animation_encoder_test',
+    software_animation_encoder_test.main,
+  );
+  group('webm_writer_test', webm_writer_test.main);
+  group('animation_encoder_hook_test', animation_encoder_hook_test.main);
   group('native/video_prebuilts_test.dart', video_prebuilts_test.main);
   group('video_decoder_native_test', video_decoder_native_test.main);
   group('video_decoder_test', video_decoder_test.main);

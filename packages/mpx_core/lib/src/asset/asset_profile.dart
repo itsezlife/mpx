@@ -59,6 +59,12 @@ final class AssetProfile {
   ///
   /// When false the binding plays one pass, holds the [restFrame] and says it
   /// ended (`AssetBinding.playback`); `AssetBinding.replay` plays another.
+  ///
+  /// It joins an entry that already plays, a loop of another surface's too: it
+  /// shows the frame that is on, and once it is the one painting it plays that
+  /// pass to its end and holds. So a surface that takes content over from a
+  /// loop (a cell handed back to where it came from) attaches with this false
+  /// before the loop detaches: nothing jumps, and it rests within one pass.
   final bool loop;
 
   /// The frame a pass that does not [loop] rests on. Read only when [loop] is

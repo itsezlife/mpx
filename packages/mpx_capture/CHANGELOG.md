@@ -2,6 +2,140 @@
 
 ## Unreleased
 
+- On Android a round video begins with a picture: the black frames many cameras
+  open with are neither shown nor recorded, so the preview, the cover and every
+  loop are free of a black flash. `RoundVideoConfig.longestBlack` bounds the
+  wait, `blackMs` of `RecordOp.cameraOpened` and `cameraChanged` tells it.
+- On Android the front camera of a round video was turned left to right against
+  the mirror. It is as in a mirror again, in the preview and in the file;
+  `RoundVideoConfig.mirrorsFront` turns that off.
+- A round video changes its camera without a black or frozen moment
+  (`RoundVideoConfig.change`): both cameras stay open where an Android device can,
+  else the last picture blurs into the next one. On iOS and macOS the next one
+  fades in.
+- A back camera has a light: `RoundVideoRecording.setTorch`,
+  `RoundRecordPolicy.lightsTorch` and `keepsFlash`.
+- A pinch brings the camera of a round nearer: `RoundVideoRecording.setZoom` and
+  `RoundRecordPolicy.zoom` (`RoundZoomRules`).
+- On Android a round video starts with the camera the last one was recorded with
+  (`RoundRecordPolicy.remembersCamera`); give `RoundTakeRecorder(camera:)` a
+  `RoundCameraMemory` to keep it over restarts.
+- `CaptureOutput.cover`: the first picture of a round. Its preview texture keeps
+  the last one for `RoundVideoConfig.holdsPicture`.
+- `RecordOp.cameraOpened`, `cameraChanged` and `cameraZoomed` tell how long a
+  camera took.
+- A round video records on a Mac or an iPhone with a wireless microphone. It
+  failed with "nothing was recorded" or had a wrong length.
+- A take that is being sent when the session is disposed is kept in the host's
+  store where the policy keeps takes, and forgotten there once it was sent after
+  all. It was lost, or left a file behind.
+- `VoiceRecordPolicy` has `waveformLength`, `waveformHeadroom` and
+  `waveformFloor`.
+- **Breaking**: `VoiceRecordPolicy.copyWith(startDelayAfterSound:)` and
+  `RecordSessionPolicy.copyWith(longest:)` take functions, so that null can be
+  set.
+- `RecordOp`, category `record`: why a recording did not start, was lost, was not
+  sent or not kept.
+- `WebCaptureHand` leaves no uncaught error when the browser will not close its
+  audio context.
+- `FakePcmProcessor` in `testing.dart`.
+- On iOS, in an app with a sound arbiter, the camera and the round recorder no
+  longer change the app's audio session by themselves: whoever records sound
+  with them files a `SoundClaim` first. `RoundTakeRecorder` does.
+- `VoiceRecorder` records a voice into an Ogg/Opus file, asking for the
+  microphone alone: pause and resume into one file, recording on after an
+  earlier take, one level scale and a live waveform. `CodecVoiceRecorder` works
+  over a `PcmCaptureHand`, the codec and the sound arbiter the host hands in;
+  `VoiceRecordPolicy` has a preset per platform.
+- `SoundDeviceCaptureHand`: the microphone on Windows and Linux, through the
+  sound arbiter's device layer. Not heard yet: it ran on silent devices only.
+- `PlatformCaptureHand`: the microphone on Android, iOS and macOS. It leaves the
+  app's audio session, focus and routes to the sound arbiter. Not heard yet: it
+  ran over silence on macOS and an iOS simulator, and not on a phone.
+- `WebCaptureHand`: the microphone of a page, read by an audio worklet the
+  package brings as an asset.
+- `CaptureRecordSession`: `mpx_core`'s `RecordSession` over the voice recorder,
+  with a `RecordSessionPolicy` per platform (shortest and longest take, leaving,
+  the background, the permission prompt).
+- The session records round videos where it is given a `RoundTakeRecorder`: the
+  round recorder under a claim of the sound arbiter. `RoundRecordPolicy` has the
+  limits and the encoding of each platform. The phase carries the camera's
+  picture and what its buttons may do (`switchesCamera`, `lightsScreen`; a back
+  camera has no light); a trimmed round is cut by the host's `Transcoder`. A finished round
+  cannot be recorded on.
+- A take is heard in its preview, and a round seen, where the session is given a
+  `RecordPreviewPlayer` over a `RecordPreviewEngine`. `RecordPreviewPolicy` says
+  what the end and a handle let go do; `RecordSessionPolicy.trim` and
+  `RoundRecordPolicy.trim` say what may be cut on each platform.
+- `RoundVideoRecorder.wouldAsk` and `listCameras`: whether the person is asked
+  next, and which cameras there are, before one is open. A recorder of your own
+  implements both; null where it cannot tell. The session tells them with
+  `RecordPhase.starting`, a device with one camera offers no change, and "press
+  again after the question" (Android) holds for the camera's question too.
+- The session dictates and writes voices down where the host gives it a
+  `RecordSpeech` and a `DictationRecorder`. On by `RecordSessionPolicy.speech`,
+  for Android only.
+- `VoiceRecorder.start` has `onSound`: the recorded sound as it goes into the
+  file.
+- A cancelled recording is no longer told as refused first.
+- Testing: `VoiceRecorderHarness.loseDevice` may take its time.
+- Testing: `FakeRoundVideoRecorder` can be driven by hand (a null `tick`,
+  `record`, `opens`, `failNext`) and has a `textureId`.
+- `CaptureRefused`: the sound arbiter did not give the microphone. Exhaustive
+  switches over `CaptureException` need a case for it.
+- An excerpt has no sound, which was made for nothing.
+- iOS and macOS: a finished export lets go of its file and of the encoder. They
+  were kept until the app ended, and each next export was slower.
+- iOS and macOS: an edited video whose picture begins later than its sound is
+  exported, black until its first frame; it used to fail.
+- Android: an HDR video is encoded on devices whose shaders cannot read it, by
+  the decoder from Android 12. Where there is no way, it fails with
+  `unsupported` before it starts, and `SourceVideo.isEncodable` says so.
+- Testing: `TranscoderHarness.lateSources` runs the contract over videos whose
+  picture begins late.
+- `PlatformPixelEncoder` writes rendered pixels as JPEG or PNG on every
+  platform, and as WebP on Android and in browsers that have it: the
+  implementation of `mpx_core`'s `PixelEncoder`.
+- Edited videos on Android, iOS and macOS: `MediaPreparer` applies
+  `PreparationInput.edits` while it compresses. Trim, mute, crop, free angle,
+  quarter turns, mirror, colour changes and the overlay image are applied, HDR
+  is reduced to SDR, and the thumbnail is of the chosen cover
+  (`PreparationEdits.still`) or of the result's first frame. When no pixel changes
+  and the start is kept the samples are copied. Elsewhere, and for a colour
+  tool for stills or a cutout, the item fails with `unsupportedEdits`; with
+  `missingFile` when a file of the edits is gone, and with `damagedFile` when a
+  loop is not whole.
+- What moves over a video (`PreparationEdits.motion`) is drawn into it on
+  Android, iOS and macOS, and a photo that something moves over is prepared as
+  a short video without sound: `PreparedMedia.kind` is then `video`, also for
+  `PreparationIntent.photo`.
+- Android: an HDR video that is compressed comes out as SDR H.264, edited or
+  not. On a phone that encodes HDR it used to come out as HDR H.265.
+- iOS and macOS: the first frame of an edited HDR video no longer flashes
+  brighter than the rest (seen on a Mac).
+- macOS: a compression in a sandboxed app no longer leaves a second file
+  (`….sb-…`) beside its output.
+- Android: a source's duration is its longest track's, so sound that goes on
+  after the last frame is kept; `SourceVideo.frameRate` is read too.
+- `TranscodePlan` is what a transcoder runs: a `CompressionPlan` and the
+  edits. `TranscodeRequest` takes `edits`, and its `preset` may be null: the
+  source's own size and bitrate. `SourceVideo` has a `frameRate`.
+- `TranscodePlan` holds what moves over a video, or over a photo that becomes
+  one: `moving`, `overlayAbovePath` and `picturePath`.
+- **Breaking:** `SourceVideo`, `SourceCodec` and `CompressionPlan` moved to
+  `mpx_core`; import them from there. `CompressionPreset.planFor` stays here.
+- `CaptureVideoExcerpts` makes a short range of a video as its export would
+  look (`TranscodeRequest.excerpt`). An export stops one that runs, and none
+  starts while an export runs.
+- `CaptureFailed` carries a `code`, `unreadable` unless given.
+- Testing: `FakeTranscoder` applies edits to its plan, `plans` holds
+  `TranscodePlan`s, and `TranscoderContract` checks edits
+  (`TranscoderHarness.appliesEdits`).
+- `CaptureOutput.levelAngle`: the turn that levels a photo taken with the
+  device held a little askew, for an editor's crop to offer. Read from the
+  gravity sensor at the shutter on Android and iOS, no permission needed; null
+  for a level photo, a video, a device lying flat and on macOS.
+  `FakeCameraSessions.levelAngle` sets it in tests.
 - The camera follows the interface's orientation for the whole session.
   On Android the preview's target rotation used to be fixed when the camera
   bound, so a camera opened in landscape stayed landscape after the phone

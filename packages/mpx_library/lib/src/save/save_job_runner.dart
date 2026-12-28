@@ -684,9 +684,12 @@ final class _Job implements SaveJob {
     }
 
     watched.addListener(check);
-    _cancellation.onCancel(check);
+    final forget = _cancellation.onCancel(check);
     check();
-    return arrived.future.whenComplete(() => watched.removeListener(check));
+    return arrived.future.whenComplete(() {
+      watched.removeListener(check);
+      forget();
+    });
   }
 
   /// On cancel: stops the downloads this job started, leaves the others'.

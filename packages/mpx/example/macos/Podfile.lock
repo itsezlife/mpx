@@ -12,6 +12,7 @@ PODS:
   - mpx_capture (0.0.1):
     - Flutter
     - FlutterMacOS
+    - mpx_core
   - mpx_core (0.0.1):
     - Flutter
     - FlutterMacOS
@@ -21,6 +22,7 @@ PODS:
   - mpx_player (0.0.1):
     - Flutter
     - FlutterMacOS
+    - mpx_core
   - mpx_transfer (0.0.1):
     - Flutter
     - FlutterMacOS
@@ -80,15 +82,15 @@ SPEC CHECKSUMS:
   FlutterMacOS: d0db08ddef1a9af05a5ec4b724367152bb0500b1
   irondash_engine_context: 893c7d96d20ce361d7e996f39d360c4c2f9869ba
   mpx: ee4afd6125f6ec5d05f9bf3da39c91adde91c282
-  mpx_capture: 94cc85d1c7410a320e2ade3781a33651e3e15246
-  mpx_core: 9ae8d0a68d78b47367b4bb8dd47d555532abb832
+  mpx_capture: 69eac42b668b78e2df95ac4933c790450bef5c8c
+  mpx_core: 711d889f9451225da18dd9200d806ce331157da6
   mpx_library: d6b1109c3e147aa0656bc9b1e40f3b016a287935
-  mpx_player: ac175bf85c8d8d97bcfdff9479c3056f8a06184a
+  mpx_player: bb392ebd2d528d339531684a4127e27cd87e8975
   mpx_transfer: 2ef9a79af836e4ec0d3fb183a818ccf94bc670b5
   share_plus: 510bf0af1a42cd602274b4629920c9649c52f4cc
   super_native_extensions: c2795d6d9aedf4a79fae25cb6160b71b50549189
   url_launcher_macos: f87a979182d112f911de6820aefddaf56ee9fbfd
 
-PODFILE CHECKSUM: a3dc688777aa09988fd5873ba5fd87f9ee11d4de
+PODFILE CHECKSUM: 29d68336d47ae6ffff75f182b7238d7d33448496
 
 COCOAPODS: 1.16.2

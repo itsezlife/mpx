@@ -51,7 +51,11 @@ class MediaStoreLibrary(private val context: Context) {
         else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
 
-    fun access(): Map<String, Any?> = mapOf(
+    /**
+     * What is granted now. [rationale] is whether the system would prompt again
+     * after a denial, which only an activity can say.
+     */
+    fun access(rationale: Boolean = false): Map<String, Any?> = mapOf(
         "platform" to "android",
         "sdk" to Build.VERSION.SDK_INT,
         "images" to (Build.VERSION.SDK_INT >= 33 && granted(Manifest.permission.READ_MEDIA_IMAGES)),
@@ -59,6 +63,7 @@ class MediaStoreLibrary(private val context: Context) {
         "selected" to (Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)),
         "legacy" to (Build.VERSION.SDK_INT < 33 && granted(Manifest.permission.READ_EXTERNAL_STORAGE)),
         "asked" to asked,
+        "rationale" to rationale,
     )
 
     private fun granted(permission: String) =

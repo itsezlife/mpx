@@ -17,7 +17,6 @@ const _labels = LibraryGridLabels(
   video: 'Video',
   open: 'Open',
   select: 'Select',
-  gif: 'GIF',
 );
 
 MediaKey _key(int index) =>
@@ -324,11 +323,10 @@ void main() {
     final number = find.descendant(of: cell(99), matching: find.text('100'));
     expect(number, findsOneWidget);
     final style = tester.widget<Text>(number).style!;
-    // Two digits at the token's size; three at 10/14 of it.
-    expect(style.fontSize, closeTo(13 * 10 / 14, 1e-9));
+    expect(style.fontSize, 10);
     expect(
       tester.getSize(number).width,
-      lessThanOrEqualTo(LibraryGridPolicy.$Android.checkSize),
+      lessThanOrEqualTo(LibraryCheckStyle.$Android.extent),
     );
     expectThemedText(tester);
   });
@@ -345,6 +343,55 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(selection.keys, [_key(1), _key(2)]);
+  });
+
+  testWidgets(r'$IOS: a second tap on one check within half a second is the '
+      'same tap; another check, and a later tap, count', (tester) async {
+    await pumpGrid(tester, policy: LibraryGridPolicy.$IOS);
+    for (var i = 0; i < 5; i++) {
+      await tapCheck(tester, 1);
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(selection.keys, [_key(1)]);
+    await tapCheck(tester, 2);
+    expect(selection.keys, [_key(1), _key(2)]);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tapCheck(tester, 1);
+    expect(selection.keys, [_key(2)]);
+  });
+
+  testWidgets(r'$Android: every tap on a check counts', (tester) async {
+    await pumpGrid(tester);
+    await tapCheck(tester, 1);
+    await tapCheck(tester, 1);
+    expect(selection.keys, isEmpty);
+  });
+
+  testWidgets('a swipe past the cap says so once, the next one again', (
+    tester,
+  ) async {
+    await pumpGrid(
+      tester,
+      policy: LibraryGridPolicy.$IOS,
+      picker: OrderedPickerSelection(cap: 1),
+    );
+    Future<void> swipe() async {
+      final gesture = await tester.startGesture(tester.getCenter(cell(1)));
+      await gesture.moveBy(const Offset(10, 0));
+      await gesture.moveTo(tester.getCenter(cell(2)));
+      await gesture.moveTo(tester.getCenter(cell(5)));
+      await gesture.moveTo(tester.getCenter(cell(8)));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+    }
+
+    await swipe();
+    expect(refusals.map((r) => r.$2), [PickerRefusal.cap]);
+    // The one selected lets go, and the next swipe reaches the cap anew.
+    await tapCheck(tester, 1);
+    await swipe();
+    expect(refusals.map((r) => r.$2), [PickerRefusal.cap, PickerRefusal.cap]);
   });
 
   testWidgets(r'$IOS swipe fails when it moves vertically first', (
@@ -456,7 +503,12 @@ void main() {
         find.descendant(of: badge, matching: find.text('0:08')),
       );
       expect(text.style!.fontSize, 12);
-      expect(text.style!.fontWeight, FontWeight.bold);
+      expect(text.style!.fontWeight, FontWeight.w500);
+      expect(
+        tester.getTopLeft(find.text('0:08')).dx - rect.left,
+        18,
+        reason: 'the words 13 after the padding of 5',
+      );
       expectThemedText(tester);
     });
 
@@ -477,12 +529,48 @@ void main() {
       matching: find.byKey(ValueKey('mpx-mark-$name')),
     );
 
-    testWidgets(r'$Android: no GIF badge; $IOS: a GIF badge', (tester) async {
+    testWidgets('an animated picture shows as a photo', (tester) async {
       await withSubtype(LibraryAssetSubtype.animated);
-      await pumpGrid(tester);
-      expect(find.text('GIF'), findsNothing);
+      for (final policy in [
+        LibraryGridPolicy.$Android,
+        LibraryGridPolicy.$IOS,
+      ]) {
+        await pumpGrid(tester, policy: policy);
+        for (final name in ['badge', 'live', 'favourite', 'video']) {
+          expect(marked(name), findsNothing);
+        }
+      }
+    });
+
+    testWidgets(r'$IOS: a video has an icon at the top start and its duration '
+        'bare at the bottom end', (tester) async {
       await pumpGrid(tester, policy: LibraryGridPolicy.$IOS);
-      expect(find.text('GIF'), findsOneWidget);
+      final cellRect = tester.getRect(cell(3));
+      expect(
+        tester.getRect(mark(3, 'video')).shift(-cellRect.topLeft),
+        const Rect.fromLTWH(0, 1, 19, 19),
+      );
+      expect(mark(3, 'badge'), findsNothing);
+      final words = find.descendant(of: cell(3), matching: find.text('0:08'));
+      final rect = tester.getRect(words);
+      expect(cellRect.right - rect.right, 6);
+      expect(cellRect.bottom - rect.bottom, 6);
+      final style = tester.widget<Text>(words).style!;
+      expect((style.fontSize, style.fontWeight), (11, FontWeight.w600));
+      expect(style.shadows, hasLength(1));
+      expectThemedText(tester);
+    });
+
+    testWidgets(r'$IOS: a live photo', (tester) async {
+      await withSubtype(LibraryAssetSubtype.live);
+      await pumpGrid(tester, policy: LibraryGridPolicy.$IOS);
+      expect(marked('live'), findsOneWidget);
+    });
+
+    testWidgets(r'$IOS: a favourite', (tester) async {
+      await withSubtype(LibraryAssetSubtype.favourite);
+      await pumpGrid(tester, policy: LibraryGridPolicy.$IOS);
+      expect(marked('favourite'), findsOneWidget);
     });
 
     testWidgets(r'$Android: a live photo shows its mark at the top start', (
@@ -499,6 +587,56 @@ void main() {
       expect(live.topLeft - cellRect.topLeft, const Offset(8, 8));
       expect(live.size, const Size(22, 18));
     });
+
+    for (final (name, policy) in const [
+      (r'$Android', LibraryGridPolicy.$Android),
+      (r'$IOS', LibraryGridPolicy.$IOS),
+    ]) {
+      testWidgets('$name: an edited item has a pencil before its new length, '
+          'or alone', (tester) async {
+        Future<void> pump(LibraryAssetKind kind, {Duration? duration}) =>
+            tester.pumpWidget(
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: 100,
+                    child: LibraryAssetMarks(
+                      asset: LibraryAsset(
+                        id: const LibraryAssetId('marked'),
+                        kind: kind,
+                        duration: switch (kind) {
+                          LibraryAssetKind.video => const Duration(seconds: 8),
+                          _ => null,
+                        },
+                      ),
+                      policy: policy,
+                      tokens: const LibraryGridTokens(),
+                      labels: _labels,
+                      edited: true,
+                      duration: duration,
+                    ),
+                  ),
+                ),
+              ),
+            );
+        final pencil = find.byKey(const ValueKey('mpx-mark-edited'));
+
+        await pump(
+          LibraryAssetKind.video,
+          duration: const Duration(seconds: 5),
+        );
+        expect(find.text('0:08'), findsNothing);
+        expect(
+          tester.getRect(pencil).right,
+          lessThan(tester.getRect(find.text('0:05')).left),
+        );
+
+        await pump(LibraryAssetKind.photo);
+        expect(pencil, findsOneWidget);
+        expect(find.byType(Text), findsNothing);
+      });
+    }
 
     testWidgets('a checked photo sent in high quality says HD', (tester) async {
       await pumpGrid(tester, highQuality: true);

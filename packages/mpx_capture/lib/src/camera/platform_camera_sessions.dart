@@ -6,6 +6,7 @@ import 'package:mpx_capture/src/camera/camera_background.dart';
 import 'package:mpx_capture/src/camera/camera_claim.dart';
 import 'package:mpx_capture/src/camera/camera_session.dart';
 import 'package:mpx_capture/src/camera/camera_snapshots.dart';
+import 'package:mpx_capture/src/camera/camera_tilt.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_capture/src/platform/capture_channel.dart';
 import 'package:mpx_capture/src/round/round_video_recorder.dart';
@@ -443,6 +444,19 @@ final class _PlatformCameraSession implements CameraSession {
       dimensions: MediaDimensions(map['width']! as int, map['height']! as int),
       headerRewritten: video,
       posterPath: map['poster'] as String?,
+      levelAngle: _levelAngle(map),
     );
   }
+
+  // `up`: the way up in the device's axes when the photo was asked for,
+  // missing without a reading; `upTurns` and `facesUser`: how it was saved.
+  static EditAngle? _levelAngle(Map<Object?, Object?> map) =>
+      switch (map['up']) {
+        [final num x, final num y, final num z] => CameraTilt.levelAngle(
+          up: (x.toDouble(), y.toDouble(), z.toDouble()),
+          quarterTurns: map['upTurns'] as int? ?? 0,
+          facesUser: map['facesUser'] == true,
+        ),
+        _ => null,
+      };
 }

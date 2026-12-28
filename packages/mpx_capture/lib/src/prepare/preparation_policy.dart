@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
 import 'package:mpx_core/mpx_core.dart';
 
 const int _mebibyte = 1024 * 1024;

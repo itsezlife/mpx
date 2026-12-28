@@ -192,12 +192,26 @@ const videoSourceFiles = [
   'recipe/manifest.env',
 ];
 
-/// The SHA-256 over [videoSourceFiles] under [native]: each path, then its
+/// The files the animation encoder's prebuilts are built from
+/// (`native/encoder_prebuilts.json`): its own, and the recipe they take the
+/// toolchains and sources of.
+const encoderSourceFiles = [
+  'src/mpx_animation.c',
+  'include/mpx_animation.h',
+  'encoder/build.sh',
+  'recipe/build.sh',
+  'recipe/manifest.env',
+];
+
+/// The SHA-256 over [files] under [native]: each path, then its
 /// bytes with line endings made `\n`, so a Windows checkout hashes as the
 /// one the prebuilts came from.
-String videoSourceHash(Directory native) {
+String videoSourceHash(
+  Directory native, {
+  List<String> files = videoSourceFiles,
+}) {
   final bytes = <int>[];
-  for (final path in videoSourceFiles) {
+  for (final path in files) {
     final text = File('${native.path}/$path').readAsStringSync();
     bytes
       ..addAll(utf8.encode(path))

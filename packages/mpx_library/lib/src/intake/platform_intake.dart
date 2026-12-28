@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mpx_library/src/intake/drop_intake.dart';
 import 'package:mpx_library/src/intake/file_intake.dart';
 import 'package:mpx_library/src/intake/platform_intake_io.dart'
@@ -19,8 +21,12 @@ abstract final class PlatformIntake {
   static Future<FileIntake> fileIntake() =>
       environment_specific.$createFileIntake();
 
-  /// The drop source of this platform.
-  static DropSource? dropSource() => environment_specific.$createDropSource();
+  /// The drop source of this platform. A picture dropped without a file, and
+  /// a promised one, are written into [directory], a folder that is there
+  /// (the system temporary folder by default); the host deletes them. The web
+  /// writes none.
+  static DropSource? dropSource({FutureOr<String> Function()? directory}) =>
+      environment_specific.$createDropSource(directory: directory);
 
   /// The clipboard reader of this platform.
   static ClipboardReader? clipboardReader() =>

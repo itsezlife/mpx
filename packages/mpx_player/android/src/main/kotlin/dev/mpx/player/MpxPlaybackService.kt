@@ -1,24 +1,19 @@
 package dev.mpx.player
 
-import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
-import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.MediaController
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
-import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
 
 /**
- * Keeps the sound owner playing while the app is in the background: a media
- * session on its ExoPlayer inside a foreground media service, with the
- * system's media notification.
+ * Keeps the app running while it plays out of its user's sight, and shows the
+ * system's controllers its media session: what `AndroidNowPlayingSurface` tells.
  *
- * Opt-in on two sides. Dart passes `backgroundAudio: true`, and the host
- * declares the service in its own manifest (the plugin's manifest does not,
- * so apps without background audio get no foreground-service permission):
+ * It is in the foreground while the surface's state asks for the app to stay
+ * awake, and a while after a pause; then it stops. The session outlives it.
+ *
+ * The host declares it in its own manifest. The plugin's does not, so an app
+ * without background audio asks for no foreground service:
  *
  * ```xml
  * <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -32,104 +27,38 @@ import com.google.common.util.concurrent.ListenableFuture
  *   </intent-filter>
  * </service>
  * ```
+ *
+ * An app that gives its surface a `PlaybackLibrary` names two more actions there,
+ * `androidx.media3.session.MediaLibraryService` and
+ * `android.media.browse.MediaBrowserService`.
  */
 @UnstableApi
-class MpxPlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+class MpxPlaybackService : MediaLibraryService() {
+    private val entry by lazy { MpxNowPlaying.of(this) }
 
-    override fun onCreate() {
-        super.onCreate()
-        running = this
-        current?.let { attach(it) }
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession =
+        entry.session
+
+    // Started by the app or, with a media button, by the system. Without the app
+    // there is nothing to bring back.
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        entry.started(this)
+        super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    // The notification and the foreground are the entry's.
+    override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) =
+        Unit
+
+    // The app was swiped away. What plays goes with its engine, which tells; an
+    // engine that outlives its activity plays on.
+    override fun onTaskRemoved(rootIntent: Intent?) = Unit
 
     override fun onDestroy() {
-        session?.release()
-        session = null
-        if (running === this) running = null
+        entry.gone(this)
+        // The session stays, for the service after this one.
+        if (isSessionAdded(entry.session)) removeSession(entry.session)
         super.onDestroy()
-    }
-
-    private fun attach(player: Player) {
-        val existing = session
-        if (existing == null) {
-            session = MediaSession.Builder(this, player).build()
-        } else if (existing.player !== player) {
-            existing.player = player
-        }
-    }
-
-    companion object {
-        private var running: MpxPlaybackService? = null
-        private var current: Player? = null
-
-        internal fun show(player: Player) {
-            current = player
-            running?.attach(player)
-        }
-
-        internal fun forget(player: Player) {
-            if (current !== player) return
-            current = null
-            running?.let { service ->
-                service.session?.release()
-                service.session = null
-            }
-        }
-    }
-}
-
-/**
- * Connects the sound owner's player to [MpxPlaybackService] while background
- * audio is on and the host declared the service; Media3 moves the service
- * into the foreground while the session's player plays and out when it stops.
- */
-@UnstableApi
-internal class MpxBackgroundAudio(private val context: Context) {
-    var enabled = false
-        set(value) {
-            field = value
-            if (!value) disconnect()
-        }
-
-    private var controller: ListenableFuture<MediaController>? = null
-    private var player: Player? = null
-
-    private val declared: Boolean by lazy {
-        val intent =
-            Intent(MediaSessionService.SERVICE_INTERFACE).setPackage(context.packageName)
-        context.packageManager.queryIntentServices(intent, 0).any {
-            it.serviceInfo.name == MpxPlaybackService::class.java.name
-        }
-    }
-
-    /** [audible] is the player with sound now, or null. */
-    fun update(audible: Player?) {
-        if (!enabled || !declared) return
-        if (audible == null || audible === player) return
-        player = audible
-        MpxPlaybackService.show(audible)
-        if (controller == null) {
-            val token =
-                SessionToken(context, ComponentName(context, MpxPlaybackService::class.java))
-            controller = MediaController.Builder(context, token).buildAsync()
-        }
-    }
-
-    /** [released] is going away: no session may keep it. */
-    fun forget(released: Player) {
-        if (player !== released) return
-        MpxPlaybackService.forget(released)
-        player = null
-        disconnect()
-    }
-
-    private fun disconnect() {
-        player?.let { MpxPlaybackService.forget(it) }
-        player = null
-        controller?.let { MediaController.releaseFuture(it) }
-        controller = null
     }
 }

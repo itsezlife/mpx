@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
  * Native side of mpx_library on Android: the MediaStore library, the save
  * access, the saver ([NativeSaver]), the file opener ([FileOpen]), the system camera ([SystemCameraIntake]) and the
  * document pick ([DocumentPickIntake]) on one method channel, the library's events (access,
- * changes) on one event channel.
+ * changes) on one event channel, the mounted volumes ([DeviceStorage]) on another.
  * Queries run on a small pool; answers go back on the main thread.
  *
  * The plugin declares no permission: the host's manifest does (README). A
@@ -44,6 +44,8 @@ class MpxLibraryPlugin :
     private lateinit var opener: FileOpen
     private lateinit var methods: MethodChannel
     private lateinit var events: EventChannel
+    private lateinit var storage: DeviceStorage
+    private lateinit var storageEvents: EventChannel
     private var sink: EventChannel.EventSink? = null
     private var activity: ActivityPluginBinding? = null
     private val main = Handler(Looper.getMainLooper())
@@ -72,11 +74,16 @@ class MpxLibraryPlugin :
         methods.setMethodCallHandler(this)
         events = EventChannel(binding.binaryMessenger, "dev.mpx.library/events")
         events.setStreamHandler(this)
+        storage = DeviceStorage(context, library)
+        storageEvents = EventChannel(binding.binaryMessenger, "dev.mpx.library/files")
+        storageEvents.setStreamHandler(storage)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         methods.setMethodCallHandler(null)
         events.setStreamHandler(null)
+        storageEvents.setStreamHandler(null)
+        storage.onCancel(null)
         onCancel(null)
         pool.shutdown()
         saver.dispose()
@@ -123,18 +130,26 @@ class MpxLibraryPlugin :
     }
 
     private fun requestAccess(result: MethodChannel.Result) {
-        val host: Activity = activity?.activity ?: return result.success(library.access())
+        val host: Activity = activity?.activity ?: return result.success(access())
         accessReplies += result
         if (accessReplies.size > 1) return
         library.asked = true
         host.requestPermissions(library.permissions(), ACCESS_REQUEST)
     }
 
+    // Once the user denied a permission for good, the system asks no more and
+    // no permission has a rationale left.
+    private fun access(): Map<String, Any?> = library.access(
+        rationale = activity?.activity?.let { host ->
+            library.permissions().any { host.shouldShowRequestPermissionRationale(it) }
+        } ?: false,
+    )
+
     private fun answerAccess() {
-        val access = library.access()
-        accessReplies.forEach { it.success(access) }
+        val current = access()
+        accessReplies.forEach { it.success(current) }
         accessReplies.clear()
-        sink?.success(access + ("type" to "access"))
+        sink?.success(current + ("type" to "access"))
     }
 
     // The legacy write permission saving needs on API 28 and below; one
@@ -185,7 +200,7 @@ class MpxLibraryPlugin :
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "access" -> result.success(library.access())
+            "access" -> result.success(access())
             "requestAccess" -> requestAccess(result)
             // Asking again makes Android 14 show its choice of items again.
             "manageSelected" -> requestAccess(result)
@@ -200,6 +215,8 @@ class MpxLibraryPlugin :
                 openSettings()
                 result.success(null)
             }
+            // The volumes and rights the file source decides its roots by.
+            "storage" -> background(result) { storage.facts() }
             "albums" -> background(result) { library.albums() }
             "page" -> background(result) {
                 library.page(

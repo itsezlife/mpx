@@ -32,6 +32,7 @@ final class LibraryPages extends ChangeNotifier {
   final int pageSize;
 
   final Map<int, List<LibraryAsset>> _pages = {};
+  final Map<LibraryAssetId, LibraryAsset> _read = {};
   // Pages read since the last reload; a page held but not here is stale.
   final Set<int> _fresh = {};
   final Set<int> _loading = {};
@@ -84,6 +85,10 @@ final class LibraryPages extends ChangeNotifier {
     return nearest;
   }
 
+  /// The item of [id] as last read, or null when no page read held it. An
+  /// item that has left the album since still answers.
+  LibraryAsset? assetOf(LibraryAssetId id) => _read[id];
+
   /// The album index of [asset] among the pages read so far, or null when
   /// none of them holds it.
   int? indexOf(LibraryAssetId asset) {
@@ -124,6 +129,9 @@ final class LibraryPages extends ChangeNotifier {
       final same =
           result.total == _total && listEquals(_pages[page], result.assets);
       _pages[page] = result.assets;
+      for (final asset in result.assets) {
+        _read[asset.id] = asset;
+      }
       _total = result.total;
       if (!same) notifyListeners();
     } on Object catch (error, stackTrace) {

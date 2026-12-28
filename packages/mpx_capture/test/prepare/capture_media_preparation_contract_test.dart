@@ -9,6 +9,9 @@ import 'package:mpx_core/testing.dart';
 MediaPreparationHarness _harness(PreparationIntent intent) {
   final directory = Directory.systemTemp.createTempSync('mpx_prep_contract');
   File('${directory.path}/clip.mp4').writeAsBytesSync([1, 2, 3]);
+  final input = intent is PreparationIntent$Video
+      ? PreparationInput('${directory.path}/clip.mp4')
+      : const PreparationInput('/photo.jpg');
   return MediaPreparationHarness(
     preparation: CaptureMediaPreparation(
       preparer: MediaPreparer(
@@ -38,11 +41,21 @@ MediaPreparationHarness _harness(PreparationIntent intent) {
       ),
       policy: PreparationPolicy.$IOS,
     ),
-    input: intent is PreparationIntent$Video
-        ? PreparationInput('${directory.path}/clip.mp4')
-        : const PreparationInput('/photo.jpg'),
+    input: input,
     intent: intent,
     unpreparable: const PreparationInput('/missing'),
+    edited: PreparationInput(
+      input.path,
+      edits: PreparationEdits(
+        recipe: EditRecipe(
+          source: const RecipeSource(MediaDimensions(1280, 720)),
+          geometry: GeometryPart.full(
+            const MediaDimensions(1280, 720),
+          ).copyWith(quarterTurns: 1),
+        ),
+        directory: directory.path,
+      ),
+    ),
     dispose: () async => directory.deleteSync(recursive: true),
   );
 }

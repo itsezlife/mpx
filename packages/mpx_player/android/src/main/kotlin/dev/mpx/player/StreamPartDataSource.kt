@@ -83,7 +83,7 @@ internal class StreamPartDataSource(
     override fun open(dataSpec: DataSpec): Long {
         val part =
             MpxPlayerTrace.section("part-open", traceId, if (whole) "whole" else "media") {
-                parts.open(streamId, dataSpec.uri.toString(), whole)
+                readers.waiting { parts.open(streamId, dataSpec.uri.toString(), whole) }
             }
         partId = part.partId
         val bytes = part.bytes

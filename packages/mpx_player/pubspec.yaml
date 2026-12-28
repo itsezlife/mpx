@@ -1,7 +1,7 @@
 name: mpx_player
 description: >
-  A hardware video player for mpx on Media3 and AVPlayer: a player pool with
-  leases, one audio owner, picture in picture and feed playback modes.
+  A player for mpx on the systems' own decoders: pooled video with leases, and
+  one shared player for voices, round videos and music.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_player
@@ -14,6 +14,12 @@ environment:
   flutter: '>=3.38.0'
 
 dependencies:
+  # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
+  # dependencies go under dependencies.
+  code_assets: ^1.2.1
+  # The session bus of Linux (lib/src/now_playing/linux).
+  dbus: '>=0.7.12 <0.9.0'
+  ffi: ^2.1.0
   # Edges fixed by ADR 0001; nothing else in the workspace.
   flutter:
     sdk: flutter
@@ -22,10 +28,15 @@ dependencies:
   # entry points never import it.
   flutter_test:
     sdk: flutter
+  hooks: ^2.0.2
+  meta: ^1.17.0
   mpx_core:
     path: ../mpx_core
+  native_toolchain_c: ^0.19.2
   http_bytes_cache:
     path: ../http_bytes_cache
+  # The elements of a page (lib/src/web).
+  web: ^1.1.1
 
 flutter:
   plugin:
@@ -40,4 +51,5 @@ flutter:
         pluginClass: MpxPlayerPlugin
         sharedDarwinSource: true
 dev_dependencies:
+  fake_async: ^1.3.3
   pigeon: ^27.3.0

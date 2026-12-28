@@ -32,8 +32,11 @@ final class ViewerVideoSession extends ChangeNotifier {
     Duration? startAt,
     bool play = true,
     bool autoHide = false,
+    this.effects = false,
+    bool isLed = false,
   }) : speeds = speeds ?? ViewerSpeeds(),
        _quality = quality,
+       _isLed = isLed,
        _autoHide = autoHide {
     controls.addListener(_scheduleAutoHide);
     _lease = _leaseAt(startAt, play: play);
@@ -54,6 +57,23 @@ final class ViewerVideoSession extends ChangeNotifier {
 
   /// Where chosen speeds are kept.
   final ViewerSpeeds speeds;
+
+  /// Whether the player is made with an effect chain.
+  final bool effects;
+
+  /// Whether someone who shares the player says how it loops and what comes at
+  /// its end; the session's own rule is away meanwhile.
+  bool get isLed => _isLed;
+  bool _isLed;
+  set isLed(bool value) {
+    if (value == _isLed || _disposed) return;
+    _isLed = value;
+    _onState();
+  }
+
+  /// Whether someone who shares the player holds it still for the moment:
+  /// [togglePlay] does nothing meanwhile.
+  bool isHeld = false;
 
   late PlayerLease _lease;
   ViewerQuality? _quality;
@@ -111,7 +131,7 @@ final class ViewerVideoSession extends ChangeNotifier {
     // The viewer plays with sound, whatever the player did before it: a warm
     // one comes from a list that played the clip muted (volume 0), and the
     // viewer would open silent.
-    final lease = players.lease(_quality?.key ?? item.key)
+    final lease = players.lease(_quality?.key ?? item.key, effects: effects)
       ..setVolume(1)
       ..setSpeed(speeds.speedFor(item.key, memory));
     // A warm player knows its duration already; a new one gets its loop rule
@@ -134,12 +154,14 @@ final class ViewerVideoSession extends ChangeNotifier {
     if (_disposed) return;
     final state = _lease.state.value;
     final loops = _loopsAt(state.duration);
-    if ((state.duration != null || _loopChoice != null) &&
+    if (_isLed) {
+      // Nothing of the session's.
+    } else if ((state.duration != null || _loopChoice != null) &&
         loops != state.looping) {
       _lease.setLooping(looping: loops);
       _$looping.value = loops;
     }
-    if (state.phase == PlayerPhase.ended && !state.looping) {
+    if (!_isLed && state.phase == PlayerPhase.ended && !state.looping) {
       // The end of a pass that does not loop: back to the start, paused,
       // with the controls shown.
       _lease
@@ -216,8 +238,9 @@ final class ViewerVideoSession extends ChangeNotifier {
     interacted();
   }
 
-  /// Plays a paused video, pauses a playing one.
+  /// Plays a paused video, pauses a playing one. Nothing while [isHeld].
   void togglePlay() {
+    if (isHeld) return;
     if (_lease.state.value.playing) {
       _lease.pause();
     } else {

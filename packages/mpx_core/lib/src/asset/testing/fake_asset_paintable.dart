@@ -107,6 +107,7 @@ final class FakeAssetPaintable extends AssetPaintable {
   static const Duration resumeGap = Duration(milliseconds: 500);
 
   Duration _played = Duration.zero;
+  int _looped = 0;
   Duration? _lastTime;
   bool _holding = false;
   int _frame = 0;
@@ -171,8 +172,12 @@ final class FakeAssetPaintable extends AssetPaintable {
       final step = context.time - last;
       if (!step.isNegative && step <= resumeGap) _played += step;
     }
-    final elapsed = _played;
     final total = _passLength;
+    // Passes looped so far are over: the one under way is what may end.
+    if (context.loop) {
+      _looped = _played.inMicroseconds ~/ total.inMicroseconds;
+    }
+    final elapsed = _played - total * _looped;
     if (elapsed >= total && !context.loop) {
       _holding = true;
       _frame = context.restFrame == AssetRestFrame.last
@@ -193,6 +198,7 @@ final class FakeAssetPaintable extends AssetPaintable {
   void _beginPass() {
     _holding = false;
     _played = Duration.zero;
+    _looped = 0;
     _lastTime = null;
     _frame = 0;
   }
@@ -214,6 +220,7 @@ final class FakeAssetPaintable extends AssetPaintable {
     seeks.add(position);
     seekPictures.add(picture);
     _played = position;
+    _looped = 0;
   }
 
   @override

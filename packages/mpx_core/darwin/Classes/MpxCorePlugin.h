@@ -15,5 +15,8 @@
 /// The channel has two methods, both on the platform thread: `create`
 /// (`{width, height}`) answers the texture id, or null when the platform
 /// cannot make one; `destroy` (the id) ends it.
+///
+/// A second channel, `dev.mpx.sound`, is the sound arbiter's hand:
+/// `MpxSoundChannel`.
 @interface MpxCorePlugin : NSObject <FlutterPlugin>
 @end

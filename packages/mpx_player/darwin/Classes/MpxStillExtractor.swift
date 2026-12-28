@@ -149,30 +149,15 @@ final class MpxStillExtractor: PlayerStillHostApi {
     return (asset, loader)
   }
 
-  // Draws [image] into premultiplied RGBA bytes, scaled into the box (the
-  // generator's maximum size is a bound it may not meet exactly).
+  // Draws [image] scaled into the request's box.
   private static func still(of image: CGImage, request: NativeStillRequest) -> NativeStill? {
-    let scale = min(
-      1, min(
-        Double(request.maxWidth) / Double(image.width),
-        Double(request.maxHeight) / Double(image.height)))
-    let width = max(1, Int((Double(image.width) * scale).rounded()))
-    let height = max(1, Int((Double(image.height) * scale).rounded()))
-    let rowBytes = width * 4
-    var pixels = Data(count: rowBytes * height)
-    let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-      guard
-        let context = CGContext(
-          data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
-          bytesPerRow: rowBytes, space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-      else { return false }
-      context.interpolationQuality = .medium
-      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-      return true
-    }
-    guard drawn else { return nil }
+    guard
+      let pixels = MpxPixels(
+        of: image, maxWidth: Double(request.maxWidth), maxHeight: Double(request.maxHeight),
+        space: CGColorSpaceCreateDeviceRGB())
+    else { return nil }
     return NativeStill(
-      width: Int64(width), height: Int64(height), rgba: FlutterStandardTypedData(bytes: pixels))
+      width: Int64(pixels.width), height: Int64(pixels.height),
+      rgba: FlutterStandardTypedData(bytes: pixels.rgba))
   }
 }

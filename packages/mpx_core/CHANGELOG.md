@@ -2,6 +2,208 @@
 
 ## Unreleased
 
+- **Breaking** for other implementers: `RecordSession.zoom` and `endZoom`, and
+  `RecordCamera.canZoom`: a pinch on the camera of a round video.
+- `RecordedTake.cover`: the first picture of a round video.
+- **Breaking** for other implementers: `SoundDeviceLayer.outputDelay`, how long a
+  sound handed to the output is on its way. The output closes only after that.
+- `BindingOp.attemptFailed`: an attempt that failed is told to the diagnostics,
+  a failed download as a warning. It was told to nobody.
+- A sound and a file (`MediaKind.hasPicture` is false) are downloaded by a
+  surface as any other content: `AssetBinding.download` brings the bytes, and the
+  transfer ends once they are here. It failed for want of a decoder.
+- `RaiseDetector`: the phone at the ear. `PlatformEarSensors.detector()` given to
+  `PolicySoundArbiter(ear:)` moves a voice to the earpiece, darkens the screen
+  there and tells the surface in front (`RaiseSurface`) of a raise with nothing
+  playing. When that is, is a `RaisePolicy`. An Android app declares `WAKE_LOCK`
+  for the dark screen. Tried on a phone lying still, not yet at an ear.
+- `SoundRoutePolicy.earGain`: how much louder a sound is at the earpiece.
+- `FakeEarSensors`, `FakeRaiseDetector` and their contracts in `testing.dart`.
+- `AndroidSoundHands` tells of a phone call, ringing or answered, as an
+  interruption: playback pauses and stays paused, a recording ends in its
+  preview. No permission is asked.
+- **Breaking**: `SoundClaim` and `SoundDecision.hold` lose `outlivesScreen` and
+  `outlivesForeground`, which nothing read. Leave them out.
+- **Breaking**: `RecordGesturePolicy.copyWith` takes `narrowTouch` and
+  `narrowMouse` as functions, so that null can be set.
+- `SoundRoutePolicy.playsAtEar`: a paused voice raised to the ear plays. On for
+  iOS.
+- A platform call of the sound hands that throws, or that does not answer in ten
+  seconds, is a failed answer and a `SoundOp` event; the next decision goes on.
+- A listener of the arbiter that throws no longer keeps the others from hearing.
+- `SampleTime`: samples to time and back, always to the nearest sample.
+- `NativeSoundFilesContract`, `ArrivingSoundBytes` and `CalledSoundFile` in
+  `testing.dart`; `FakeTrackedTransfers.hold`, `letGo` and `leaseError`;
+  `FakeRecordTextSink.sendError`.
+- `TrackedTransfers.download` says how a caller knows that nothing was started;
+  `FakeTrackedTransfers.canDownload` stands in for transfers that only upload.
+- `MediaKind.audio`: sound without a picture. No decoder can be registered for it.
+- `SoundAnswer.refused`: a holder whose player the platform does not let sound. Its
+  claim ends as `SoundRefusal.activationFailed`.
+- `NativeSoundFiles`: a codec opens a sound file for native code to read, without
+  Dart in between. `NativeSoundStreams` also opens one whose bytes are still on
+  their way (`NativeSoundBytes`): where some are missing it says so instead of
+  waiting.
+- `PlainSoundFiles`: WAV, MP3 and FLAC files for native code to read, where the
+  sound device layer is.
+- `SoundArbiter`: the one owner of an app's sound. Whatever sounds or records
+  files a `SoundClaim`, does what the `SoundVerdict` says and disposes its
+  handle. `PolicySoundArbiter` follows a replaceable `SoundPolicy` and works
+  through `SoundHands`, the platform side. A refusal is a typed
+  `SoundRefusal`; `holders` says who sounds now (`SoundHoldersListenable` for
+  widgets). `FakeSoundArbiter`, `FakeSoundHands`, `SoundArbiterContract` and
+  `SoundHandsContract` in `testing.dart`.
+- `SoundMeasurement` and `SoundProbe` in `testing.dart` measure the arbiter on a
+  device: from a system event to a silent player, and the latency of a sample.
+  The probe's native side is in `mpx_player`'s example.
+- `WebSoundHands`: the platform side of the web. A start in one tab of the app
+  pauses its other tabs, whoever is signed in to them, and a start the browser
+  would refuse because the page was not touched yet is a refused claim.
+  `PlatformSoundHands.forPlatform` gives the platform's side.
+- `DesktopSoundHands` and `SoundDeviceLayer`: Windows and Linux have one output
+  that mixes everything the app plays, a choice of output and input device, and
+  go on in the default device when theirs is unplugged. Run on silent devices
+  only so far. macOS
+  gets the layer with the user define `sound_device_layer: true`.
+  A device that hangs while it opens counts as none after three seconds
+  (`SoundDeviceLayer.open(limit:)`).
+  `SoundDeviceLayer.decode` reads a whole WAV, MP3 or FLAC file into samples.
+  `FakeSoundDeviceLayer` and `SoundDeviceLayerContract` in `testing.dart`.
+- `AppleSoundHands`: iOS and macOS. On iOS they own the app's audio session
+  and set it as `AppleSoundSetup` says for each decision, replaceable with
+  `setupOf`; no call of it is made on the main thread. Once nothing holds the
+  sound the session rests in the state the policy names, and after a lost sound
+  service everything is set again. macOS has no session: they report an output
+  that goes away.
+- `AndroidSoundHands`: Android. One audio focus request serves whatever sounds,
+  set as `AndroidSoundSetup` says for each decision, replaceable with `setupOf`.
+  They report a loss of the focus, a pulled headset and the phone at the ear,
+  and make no call on the main thread. No permission is asked.
+- `SoundReflexHands`: hands that can be told ahead which outputs to pause as an
+  event begins, before Dart hears of it. The arbiter arms them from its table,
+  for each handle that names its output (`SoundHandle.outputId`).
+- `SoundPolicies`: a preset for Android, iOS, the desktop and the web, and
+  `videoOnly` for an app that plays only video. Change one cell with
+  `SoundArbitrationPolicy.withCell`, or write your own policy.
+- `RecordSession`: what a record control draws and calls, for voice and round
+  video, with no recorder behind it yet. A sealed `RecordPhase`, cue events,
+  the `RecordedTake`, and the host's `RecordTakeStore`, `RecordSender` and
+  `RecordRules`. A fake and a contract suite for each seam in
+  `testing.dart`.
+- `RecordSession.leave` takes `mayAsk`, and may answer `asksToPause`. A resume
+  that is refused goes back to what was there; a recording sent or stopped while
+  it starts is too short. `RecordSkinPolicies` has the hints of each platform.
+- `RecordPhase.preview` has `canRecordOn`: false where the recorder cannot go on
+  after a finished take, as for a round video. A resume is ignored there.
+- `RecordSession.switchCamera` and `setFlash` for a round video that records;
+  `LiveRecording.camera` (`RecordCamera`) says what the camera can do and does.
+  `RecordSession.longestOf` says how long a kind may be.
+- `RecordPhase.starting` has a `step` (`RecordStartStep`: checking, asking the
+  person, opening the device) and, where it is known before it opens, the
+  `camera` of a round. A session tells of the phase more than once while it
+  starts. `RecordSessionHarness` has `askNext`, `answer` and `knowsCamera`.
+- A preview is played, paused and sought through `RecordSession`
+  (`playPreview`, `pausePreview`, `seekPreview`); `RecordPhase$Preview.playback`
+  says how, with the reason of a refused play. `trimRules` says whether and how
+  a take may be cut, and `trim` holds a range to it. The player is behind the
+  `RecordPreviewEngine` seam, with a fake and a contract suite.
+- Dictation and the live transcript of a voice, behind the host's recogniser:
+  `RecordSpeech` with `RecordRecogniser` and `RecordTextSink`, `SpokenText`,
+  three phases (`dictatingHeld`, `dictatingLocked`, `dictationPaused`) and the
+  intents `dictate`, `keepText` and `sendText`. `RecordSpeechPolicy` has them on
+  for Android and off elsewhere. Without a `RecordSpeech` none is reachable.
+- `RecordGesturePolicy`: how pointers and keys become the intents of a
+  recording, as a pure function a control steps with raw events. It also gives
+  the progress toward cancel and toward the lock. `RecordGesturePolicies` has a
+  preset for Android, iOS, the desktop and the web; every threshold is a value.
+- `OggOpusCodec`: the seam through which Ogg/Opus files are written, read with
+  seek, cropped and joined. `FakeOggOpusCodec` and `OggOpusCodecContract` in
+  `testing.dart`.
+- `AudioWaveform` with its packed form (`AudioWaveformCodec`, 5 bits a peak) and
+  `AudioWaveformBuilder`, which makes one from samples while they come.
+- A surface that does not loop (`AssetProfile.loop` false) and takes over an
+  entry another surface looped goes on from the frame on show, plays that pass
+  to its end and holds its rest frame. `AssetPlaybackContract` checks it.
+- `VideoSurface.seekTo` says what quick seeks do, and the contract holds it: the
+  last place counts, and none comes after it.
+- `ExportSettings.cornerRadius` and `ExportSettings.outputOf`: the corners the
+  user chose for a picture that is cut to a rounded rectangle.
+- `PixelImage.straight`: its colours without the alpha multiplied in.
+- iOS and macOS: `MpxVideoCompositor.frameTime`: when the frame that shows at a
+  time begins.
+- iOS and macOS: `MpxVideoCompositor` draws black until a video has its first
+  picture. An export or a player with effects used to fail on a video whose
+  picture begins later than its sound.
+- `SourceVideo.isEncodable` is false for a video this device can play and not
+  encode; `PreparationFailed.unsupported` is the code for it.
+- `EditRecipe` describes every edit of a picture or a video as one immutable
+  value over the untouched original. It has six parts, each usable alone:
+  `GeometryPart`, `AdjustPart`, `PaintPart`, `EntitiesPart`, `CutoutPart` and
+  `VideoPart`. A part that changes nothing is absent and values are rounded
+  where they are made, so "has changes" is plain inequality.
+  `EditRecipeCodec` (a JSON-safe map) and `EditRecipeBytesCodec` store it;
+  `RestoredRecipe.read` gives back the whole recipe or says why not (corrupt,
+  newer, a file missing). `ExportSettings` (with `ExportSettingsCodec`) holds
+  what the user chose about the file, `OutputSpec` what the host wants of an
+  exported still.
+- `CancellationToken.onCancel` returns a function that takes the callback back.
+  Call it when the work has ended: a token that serves many pieces of work held
+  each one's data for its whole life.
+- `AnimationEncoder.encodeAnimation`: the seam through which rendered frames
+  become an animated file with transparency (WebM), held to a limit of bytes.
+  Optional: `isAvailable` says whether there is an encoder.
+  `FakeAnimationEncoder` and `AnimationEncoderContract` in `testing.dart`.
+  `FrameLoopIndex` reads a frame loop one frame at a time.
+- `VideoExcerpts`: the seam through which an editor sees a range of a video as
+  its export would look. `FakeVideoExcerpts` and `VideoExcerptsContract` in
+  `testing.dart`.
+- `PreparationEdits.still`: the picture that stands for an edited video, which
+  its prepared thumbnail is made from.
+- An editor's seams to the platform, each with a fake and a contract suite in
+  `testing.dart`. `PixelEncoder` writes rendered pixels (`PixelImage`) as
+  JPEG, PNG or, where there is an encoder, WebP. `VideoSurface` is a video as
+  an editor sees it: play, pause, seek, a loop range and its picture;
+  `VideoFrameReader` reads one frame at a time and `VideoEffectChain` takes
+  live colour changes, with `AdjustSupport` saying which it can draw.
+  `SubjectSegmenter` finds the subjects of a still.
+- `VideoSurface.standingAt` tells the frame the picture stands still on, until
+  it has another. A surface of a host's own gains it.
+- `VideoTone` holds the colour changes of a video as the platform sides read
+  them, and `VideoTone.support` the tools a video can have. On Android the
+  package brings `VideoTone` and `ToneProgram` (Kotlin), the OpenGL ES program
+  the export and the player draw with; on iOS and macOS `MpxVideoCompositor`
+  (Swift), a video compositor with a Metal pass. `VideoToneParity` in `testing.dart`
+  holds a renderer to the formulas.
+- `VideoOutput` works out what sending a video makes of it before anything
+  runs: the frame, the length, whether samples are copied, and about how many
+  bytes. `SourceVideo`, `SourceCodec` and `CompressionPlan` moved here from
+  `mpx_capture`, whose transcode plan is built from it.
+- Four more steps in `CompressionPreset` (`bySide`: `side480`, `side854`,
+  `side1280`, `side1920`), whose bitrate follows the short side of the frame.
+  The steps before them and what is offered by default are unchanged.
+- `ToneValues` turns an `AdjustPart` into the numbers a colour shader takes,
+  the same for pictures and videos; `ToneReference` in `testing.dart` is every
+  formula in Dart, to test a shader against. `ToneCurveTable` is the tone
+  curves as the small picture a shader looks them up in, `EnhanceTable` what
+  the local contrast tool learns from a picture; `EnhanceReference` is that
+  tool's formula.
+- `PreparationInput.edits` carries the edits of an item to its preparation:
+  the recipe, the overlay image, the export settings and the directory of
+  their files. An implementation that cannot apply them fails with
+  `PreparationFailed.unsupportedEdits` instead of sending the original. An
+  edited input is stored as version 2; an input without edits is stored as
+  before.
+- `PreparationEdits.motion` carries what moves over an edited item
+  (`EditMotion`): the loops with their places, the image drawn above them,
+  and for a photo the picture that becomes a short video. A `FrameLoop` is
+  such a loop, `FrameLoopPacker` writes its file and `FrameLoopFile` reads
+  it; `FrameLoopSample` in `testing.dart` has small ones to test a reader
+  with. An input with motion is stored as version 3.
+- `PreparationFailed.damagedFile`: a file the edits name is not what it should
+  be.
+- For the native sides: readers of a loop's file and a pass that blends
+  pictures over a frame, `FrameLoopFile`, `FrameLoopTexture` and `LayerProgram`
+  in Kotlin, `MpxVideoMovingOverlay` and `MpxVideoStill` in Swift.
 - **Breaking:** change signals are Flutter foundation's; `listen` is no
   longer a dependency. `AssetBinding` is a foundation `Listenable` (its base
   mixes in foundation's `ChangeNotifier`), so it goes straight into

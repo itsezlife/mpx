@@ -68,6 +68,23 @@ sticker) and their constants left `AssetPresets`.
 | `lottie_decoder` + `lottie_native` | `mpx_lottie` | Move into one package with a build hook; worker names lose `chat_`; C ABI, Dart symbols, asset URI renamed to `mpx_lottie_*` / `libmpx_lottie`; the frame cache keeps its files and answers the bytes cache's eviction requests for its registered quota (ADR 0002) |
 | `video_decoder` + `video_native` | `mpx_video_decoder` | Move into one package with a build hook; stays the software path for silent inline loops; library, symbols and env var renamed to `libmpx_video`, `mpx_video_*`, `MPX_VIDEO_FFMPEG_DIR`; decode-only |
 
+**An encoder beside the decoder.** Amended 2026-12-24. `mpx_video_decoder` also
+has the `AnimationEncoder` of ADR 0014, as a second library, `libmpx_animation`
+(symbols `mpx_animation_*`): libvpx's VP9 encoder and nothing else, about 1 MB
+for each architecture (0.43 to 0.54 MB compressed).
+
+- An app carries it only with `animation_encoder: true` among the package's user
+  defines. The decoder stays decode-only and as large as it was.
+- Not in the decoder's FFmpeg: that would add the same megabyte to every app.
+  Not a package of its own: it shares the pinned libvpx, the toolchains, the
+  targets and the hook.
+- Its recipe (`native/encoder/build.sh`) reads the decoder's and does not change
+  it, and its prebuilts have a manifest and a source hash of their own
+  (`native/encoder_prebuilts.json`). So the decoder's published files stay
+  valid. The first encoder files are still to be published.
+- The WebM is written in Dart; libvpx is BSD-3, so it adds nothing to the LGPL
+  duties.
+
 Native names carry the `mpx` prefix and the owning component, so symbols never
 collide across packages and name their owner.
 
@@ -111,6 +128,15 @@ for real (`mpx_video_seek`): back to the keyframe at or before the position,
 then forward to it on the decoder's side, its time standing still until that
 frame is decoded. `holdPlayback` stops an entry on its frame while something
 else plays the content; `pictureSizeOf` gives the content's proportion.
+
+A surface may take content over from one that loops it and let it come to
+rest (a picture handed back from an open picker to the row it came from).
+There is no call for it: the new surface attaches the same spec with
+`AssetProfile.loop` false before the loop detaches. The entry is one playback,
+so the picture goes on from its frame, plays the pass under way to its end and
+holds the rest frame. The pass that ends is the one under way, not the first
+one since the entry began to play (`AssetPlaybackContract` checks this).
+Rejected: a frame index on the binding for the surface to stop at by itself.
 
 Rejected: a second entry at the viewer's size that takes the thumbnail's
 phase. A forward-only decoder has to decode its way to the phase, so the copy

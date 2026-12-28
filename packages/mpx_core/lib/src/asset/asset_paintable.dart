@@ -49,7 +49,8 @@ final class AssetPaintContext {
 
   /// Whether the surface wants another pass after the last frame
   /// (`AssetProfile.loop`). A paintable that plays a frame sequence holds its
-  /// rest frame at the end of a pass instead of wrapping when this is false.
+  /// rest frame at the end of a pass instead of wrapping when this is false:
+  /// of the pass under way, however many were painted with it true before.
   final bool loop;
 
   /// The frame a pass rests on when [loop] is false (`AssetProfile.restFrame`).

@@ -34,6 +34,7 @@ final class FakeCameraSessions implements CameraSessions {
     this.photoTakes = Duration.zero,
     this.recordingStartTakes = Duration.zero,
     this.microphoneOnRequest = MicrophoneAccess.granted,
+    this.levelAngle,
     FakeCamera? camera,
   }) : camera = camera ?? FakeCamera();
 
@@ -54,6 +55,9 @@ final class FakeCameraSessions implements CameraSessions {
 
   /// How long a recording takes to start.
   final Duration recordingStartTakes;
+
+  /// How askew the device is held: what every photo reports.
+  EditAngle? levelAngle;
 
   /// The microphone access sessions open with.
   MicrophoneAccess microphone;
@@ -351,6 +355,7 @@ final class FakeCameraSession implements CameraSession {
       duration: Duration.zero,
       dimensions: const MediaDimensions(3024, 4032),
       headerRewritten: false,
+      levelAngle: _owner.levelAngle,
     );
   }
 

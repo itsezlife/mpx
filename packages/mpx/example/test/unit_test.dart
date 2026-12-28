@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'files/files_page_test.dart' as files_page;
 import 'journal/diagnostics_journal_test.dart' as diagnostics_journal;
 import 'journal/journal_line_fixture_test.dart' as journal_line_fixture;
 import 'journal/journal_page_test.dart' as journal_page;
@@ -29,6 +30,7 @@ import 'transfers/transfers_root_test.dart' as transfers_root;
 import 'video_through_stack_test.dart' as video_through_stack;
 
 void main() {
+  group('files page', files_page.main);
   group('diagnostics journal', diagnostics_journal.main);
   group('journal line fixture', journal_line_fixture.main);
   group('journal page', journal_page.main);

@@ -49,6 +49,7 @@ class DeviceRotationTest {
         )
         for ((degrees, rotation) in table) {
             assertEquals("$degrees", rotation, DeviceRotation.surfaceRotation(degrees))
+            assertEquals("$degrees", degrees / 90, DeviceRotation.quarterTurns(rotation))
         }
     }
 }

@@ -79,6 +79,9 @@ abstract final class CameraSessionContract {
         expect(photo.path, path);
         expect(File(path).lengthSync(), photo.size);
         expect(photo.size, greaterThan(0));
+        if (photo.levelAngle case final angle?) {
+          expect(angle.degrees.abs(), inExclusiveRange(0, 45));
+        }
       });
 
       test('a recording lands in the output file', () async {
@@ -92,6 +95,7 @@ abstract final class CameraSessionContract {
         expect(video.path, path);
         expect(File(path).lengthSync(), video.size);
         expect(video.duration, greaterThanOrEqualTo(Duration.zero));
+        expect(video.levelAngle, isNull);
       });
 
       test('stopping without a recording fails', () async {

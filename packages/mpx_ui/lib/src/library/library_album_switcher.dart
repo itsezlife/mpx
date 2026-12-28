@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_library/mpx_library.dart';
 import 'package:mpx_ui/src/library/library_album_menu.dart';
 import 'package:mpx_ui/src/library/library_grid_policy.dart';
 import 'package:mpx_ui/src/library/library_grid_tokens.dart';
 import 'package:mpx_ui/src/menu/menu_press.dart';
 import 'package:mpx_ui/src/menu/presented_menu.dart';
+import 'package:mpx_ui/src/press/mpx_press.dart';
 import 'package:mpx_ui/src/text/mpx_text_root.dart';
 
 /// The library album switcher: an anchor that shows the current album's
@@ -31,6 +33,7 @@ class LibraryAlbumSwitcher extends StatefulWidget {
     this.policy = LibraryGridPolicy.$Android,
     this.tokens = const LibraryGridTokens(),
     this.presentMenu,
+    this.press,
     super.key,
   });
 
@@ -55,6 +58,10 @@ class LibraryAlbumSwitcher extends StatefulWidget {
   /// Presents the album list in the host's own look; the package's own
   /// drop-down (Android) or menu (iOS) when null.
   final LibraryAlbumMenuPresenter? presentMenu;
+
+  /// The press feedback of the anchor and of the package's own list; null
+  /// for the stock highlight.
+  final MpxPressBuilder? press;
 
   @override
   State<LibraryAlbumSwitcher> createState() => _LibraryAlbumSwitcherState();
@@ -88,7 +95,7 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
   PresentedMenu? _present(Rect anchor, {required bool held}) {
     final present = widget.presentMenu;
     if (present == null || _presented != null) return null;
-    final shown = _presented = present(
+    final shown = present(
       context,
       LibraryAlbumMenu(
         anchor: anchor,
@@ -101,9 +108,12 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
         },
       ),
     );
+    setState(() => _presented = shown);
     unawaited(
       shown.closed.then((_) {
-        if (identical(_presented, shown)) _presented = null;
+        if (!identical(_presented, shown)) return;
+        _presented = null;
+        if (mounted) setState(() {});
       }),
     );
     return shown;
@@ -136,49 +146,60 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
   Widget _switcher() => Semantics(
     button: true,
     label: labels.titleOf(selected),
-    child: GestureDetector(
+    onTap: _tap,
+    child: ExcludeSemantics(
       key: const ValueKey('mpx-album-switcher'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _tap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                labels.titleOf(selected),
-                style: tokens.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            // `$Android`: the drop-down triangle, a 10 x 5 filled arrow in a
-            // 24 box, right after the title. `$IOS`: a chevron 5 after it,
-            // at 40% of the title's colour.
-            if (_ios)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 5),
-                child: Opacity(
-                  opacity: 0.4,
-                  child: CustomPaint(
-                    key: const ValueKey('mpx-album-arrow'),
-                    size: const Size(10, 6),
-                    painter: _Chevron(
-                      tokens.title.color ?? const Color(0xFFFFFFFF),
+      child: (widget.press ?? MpxPress.highlight)(
+        context,
+        MpxPress(
+          onTap: _tap,
+          color: tokens.pressed,
+          radius: BorderRadius.circular(8),
+          child: Opacity(
+            // `$IOS`: the title is dimmed while its list is up.
+            opacity: _ios && _presented != null ? 0.5 : 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      labels.titleOf(selected),
+                      style: tokens.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ),
-              )
-            else
-              CustomPaint(
-                key: const ValueKey('mpx-album-arrow'),
-                size: const Size.square(24),
-                painter: _DropTriangle(
-                  tokens.title.color ?? const Color(0xFFFFFFFF),
-                ),
+                  // `$Android`: the drop-down triangle, a 10 x 5 filled arrow in a
+                  // 24 box, right after the title. `$IOS`: a 14 x 8 chevron in
+                  // a 24 box 1 after it, at 40% of the title's colour.
+                  if (_ios)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 1),
+                      child: Opacity(
+                        opacity: 0.4,
+                        child: CustomPaint(
+                          key: const ValueKey('mpx-album-arrow'),
+                          size: const Size.square(24),
+                          painter: _Chevron(
+                            tokens.title.color ?? const Color(0xFFFFFFFF),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    CustomPaint(
+                      key: const ValueKey('mpx-album-arrow'),
+                      size: const Size.square(24),
+                      painter: _DropTriangle(
+                        tokens.title.color ?? const Color(0xFFFFFFFF),
+                      ),
+                    ),
+                ],
               ),
-          ],
+            ),
+          ),
         ),
       ),
     ),
@@ -190,6 +211,9 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
     if (box == null) return;
     final anchor = box.localToGlobal(Offset.zero) & box.size;
     final text = MpxTextRoot.styleOf(context);
+    // The route stands beside this widget's own, not under it: the covers'
+    // cache may be provided between the two.
+    final cache = AssetCacheProvider.maybeOf(context);
     _opening = true;
     final chosen = await Navigator.of(context).push<LibraryAlbum>(
       PageRouteBuilder<LibraryAlbum>(
@@ -198,17 +222,23 @@ class _LibraryAlbumSwitcherState extends State<LibraryAlbumSwitcher> {
         barrierColor: const Color(0x33000000),
         transitionDuration: const Duration(milliseconds: 150),
         reverseTransitionDuration: const Duration(milliseconds: 100),
-        pageBuilder: (context, _, _) => MpxTextRoot.over(
-          text,
-          _AlbumMenu(
+        pageBuilder: (context, _, _) {
+          final menu = _AlbumMenu(
             anchor: anchor,
             albums: albums,
             selected: selected,
             labels: labels,
             tokens: tokens,
             ios: _ios,
-          ),
-        ),
+            press: widget.press ?? MpxPress.highlight,
+          );
+          return MpxTextRoot.over(
+            text,
+            cache == null
+                ? menu
+                : AssetCacheProvider(scope: cache, child: menu),
+          );
+        },
         transitionsBuilder: (context, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -229,6 +259,7 @@ class _AlbumMenu extends StatelessWidget {
     required this.labels,
     required this.tokens,
     required this.ios,
+    required this.press,
   });
 
   final Rect anchor;
@@ -237,6 +268,14 @@ class _AlbumMenu extends StatelessWidget {
   final LibraryPickerLabels labels;
   final LibraryGridTokens tokens;
   final bool ios;
+  final MpxPressBuilder press;
+
+  // Once: a second tap of a burst would pop what lies under the list.
+  static void _choose(BuildContext context, LibraryAlbum album) {
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop(album);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -275,41 +314,50 @@ class _AlbumMenu extends StatelessWidget {
                       button: true,
                       selected: album.id == selected.id,
                       label: '${labels.titleOf(album)}, ${album.count}',
-                      child: GestureDetector(
+                      onTap: () => _choose(context, album),
+                      child: ExcludeSemantics(
                         key: ValueKey('mpx-album-${album.id.value}'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => Navigator.of(context).pop(album),
-                        child: SizedBox(
-                          height: row,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Row(
-                              children: [
-                                if (!ios) ...[
-                                  coverOf(album),
-                                  const SizedBox(width: 12),
-                                ],
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        labels.titleOf(album),
-                                        style: tokens.text,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      Text(
-                                        '${album.count}',
-                                        style: tokens.secondaryText,
-                                      ),
-                                    ],
-                                  ),
+                        child: press(
+                          context,
+                          MpxPress(
+                            color: tokens.pressed,
+                            onTap: () => _choose(context, album),
+                            child: SizedBox(
+                              height: row,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
                                 ),
-                                if (ios) coverOf(album),
-                              ],
+                                child: Row(
+                                  children: [
+                                    if (!ios) ...[
+                                      coverOf(album),
+                                      const SizedBox(width: 12),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            labels.titleOf(album),
+                                            style: tokens.text,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          Text(
+                                            '${album.count}',
+                                            style: tokens.secondaryText,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (ios) coverOf(album),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -355,10 +403,11 @@ class _Chevron extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) => canvas.drawPath(
+    // Stroked 1.8 wide, so 14 x 8 as drawn.
     Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width / 2, size.height)
-      ..lineTo(size.width, 0),
+      ..moveTo(size.width / 2 - 6.1, size.height / 2 - 3.1)
+      ..lineTo(size.width / 2, size.height / 2 + 3.1)
+      ..lineTo(size.width / 2 + 6.1, size.height / 2 - 3.1),
     Paint()
       ..color = color
       ..style = PaintingStyle.stroke

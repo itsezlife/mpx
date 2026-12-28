@@ -27,6 +27,7 @@ final class GalleryItem {
     this.descriptor,
     this.downloadContext,
     this.standIn,
+    this.poster,
     this.id,
   });
 
@@ -60,6 +61,12 @@ final class GalleryItem {
   /// one starts. Null for none (the descriptor's own thumbnail stands in).
   final MediaDescriptor? standIn;
 
+  /// The still drawn for a video in place of its own content: for one that is
+  /// shown otherwise than its file has it, such as an edited one. The player's
+  /// own picture is then never shown; the viewer's `ViewerVideoHost` gives the
+  /// one that moves. Null for a video as it is.
+  final MediaDescriptor? poster;
+
   /// The host's identity of the item, unique in its gallery (a message's
   /// item id), or null. The viewer follows the item it shows by it when the
   /// gallery changes ([GallerySource.indexOf]); the media [key] cannot do
@@ -77,6 +84,7 @@ final class GalleryItem {
       other.descriptor == descriptor &&
       other.downloadContext == downloadContext &&
       other.standIn == standIn &&
+      other.poster == poster &&
       other.id == id;
 
   @override
@@ -88,6 +96,7 @@ final class GalleryItem {
     descriptor,
     downloadContext,
     standIn,
+    poster,
     id,
   );
 

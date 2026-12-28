@@ -14,6 +14,9 @@ environment:
   flutter: '>=3.38.0'
 
 dependencies:
+  # code_assets, hooks and native_toolchain_c are for hook/build.dart; hook
+  # dependencies go under dependencies.
+  code_assets: ^1.2.1
   ffi: ^2.1.0
   flutter:
     sdk: flutter
@@ -22,7 +25,9 @@ dependencies:
   # entry points never import it.
   flutter_test:
     sdk: flutter
+  hooks: ^2.0.2
   meta: ^1.17.0
+  native_toolchain_c: ^0.19.2
 
 dev_dependencies:
   test: ^1.25.0

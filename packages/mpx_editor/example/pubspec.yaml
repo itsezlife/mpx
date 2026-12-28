@@ -1,0 +1,31 @@
+name: mpx_editor_example
+description: The parts of mpx_editor on their own, a page each, over a picture drawn in code.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # The host's half of a still: the encoder behind the core's seam.
+  mpx_capture:
+    path: ../../mpx_capture
+  mpx_core:
+    path: ../../mpx_core
+  mpx_editor:
+    path: ..
+  # The cutout's half: the system's model behind the core's seam.
+  mpx_segmentation:
+    path: ../../mpx_segmentation
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

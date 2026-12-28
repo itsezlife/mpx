@@ -1,6 +1,6 @@
 # mpx_capture
 
-Optional media capture for mpx: compression before send against a shared preset table, media preparation by a per-platform policy, a live camera session with a minimal capture surface, round video messages, and capture output kept in the bytes cache.
+Optional media capture for mpx: compression before send against a shared preset table, media preparation by a per-platform policy, a live camera session with a minimal capture surface, round video messages, voices, and capture output kept in the bytes cache.
 
 ## Install
 
@@ -66,6 +66,37 @@ policy offers (`policy.offeredPresets(source)`) and its default
 user's choice); `PreparationIntent.file()` keeps the bytes and makes a
 thumbnail only.
 
+### Edited videos
+
+A video with `PreparationInput.edits` (an edit recipe, its overlay image and
+the export settings, `mpx_core`) comes out with them applied, in the pass that
+compresses it, on Android, iOS and macOS:
+
+```dart
+final job = preparer.prepare(
+  PreparationInput(path, edits: edits),
+  const PreparationIntent.video(preset: CompressionPreset.medium),
+  policy,
+);
+```
+
+- The step is `edits.settings.videoStep`, then the intent's preset, then the
+  source's own size and bitrate.
+- Applied: trim, mute, crop, free angle, quarter turns, mirror, colour changes
+  (`VideoTone.support` names the tools), the overlay, what moves
+  (`edits.motion`).
+  The result is SDR, at no more than 59 frames a second.
+- When only the end is trimmed or the sound removed and the H.264 source fits
+  the step, its samples are copied. A trimmed start is always encoded: a copy
+  would keep the cut frames in the file, hidden but readable.
+- Edits that cannot be applied fail with `PreparationFailed.unsupportedEdits`,
+  never sent without them: any on Windows, Linux and the web; a colour
+  tool for stills and a cutout everywhere. A file of theirs that is gone or
+  damaged fails with `missingFile` or `damagedFile`.
+- A photo whose `edits.motion` has a `picture` becomes a short video without
+  sound, with `PreparationIntent.photo()` too: look at the result's `kind`.
+- The recipe's cover is a still of its own and is left to the host.
+
 A host that hands preparation to a user such as a publish job passes
 `CaptureMediaPreparation(preparer: preparer, policy: policy)`, which is
 `mpx_core`'s `MediaPreparation`: the limits then hold for every caller, and
@@ -87,6 +118,26 @@ JPEGs only. On the web `WebPreparationCodec` takes object URLs of the picked
 blobs as paths and answers outputs in memory (`PreparedMedia.bytes`):
 `createImageBitmap` decodes and resizes, `OffscreenCanvas` encodes, both off
 the main thread; pass `PreparationInput.byteSize` there.
+
+### Rendered pixels
+
+`PlatformPixelEncoder` is `mpx_core`'s `PixelEncoder`: it turns pixels the
+engine drew into a file, which the engine cannot do for a JPEG. An editor
+takes it to save a still.
+
+```dart
+const encoder = PlatformPixelEncoder();
+final encoded = await encoder.encode(
+  await PixelImage.read(image), // a ui.Image
+  format: encoder.formatFor(StillFormat.webp), // PNG where there is no WebP
+  alpha: true,
+  outputPath: '${tempDir.path}/sticker',
+);
+```
+
+JPEG and PNG everywhere; WebP on Android and in browsers that write it. iOS
+and macOS have no WebP encoder. Windows and Linux encode in Dart on an
+isolate of their own.
 
 ### Camera session
 
@@ -126,6 +177,10 @@ it shows and restores it on close; `CaptureKinds` limits it to photos or
 videos. The preview mirrors a front camera; captures are never mirrored.
 iOS records without sound during a call.
 
+A photo taken with the device a little askew carries the turn that levels it
+(`shot.output.levelAngle`), which a photo editor takes as the crop's suggested
+angle; it is null for a level photo and for a video.
+
 ### Round video
 
 ```dart
@@ -144,7 +199,174 @@ final output = await recording.stop(); // or recording.job.cancel()
 
 The recording finishes by itself at `RoundVideoConfig.maxDuration`. Paused
 time is cut out of the file. The front camera is mirrored in the preview and
-in the file.
+in the file, the back one never (`mirrorsFront`).
+
+`setTorch` turns the light of a camera that `hasTorch`, `setZoom` brings it
+nearer. Where an Android device can, both cameras stay open and a change takes
+the other's next frame; elsewhere the last picture blurs, in the file, until the
+other one gives frames (`RoundVideoConfig.change`). The output has the first
+picture (`CaptureOutput.cover`), and the texture keeps the last one for
+`holdsPicture` after the end, for a skin that still moves it. On Android a camera
+that opens with black frames is shown and recorded from its first picture on,
+`longestBlack` later at the latest.
+
+### Voice
+
+```dart
+final recorder = CodecVoiceRecorder(
+  hand: hand, // a PcmCaptureHand: the platform's microphone
+  codec: codec, // mpx_core's OggOpusCodec, from an optional package
+  arbiter: arbiter, // the app's SoundArbiter
+  policy: VoiceRecordPolicy.of(SoundPlatform.android),
+  readInput: () => soundPolicy.routes.inputOf(readInputs()),
+);
+if (!await recorder.requestPermission()) return;
+final recording = recorder.start(outputPath: '${tempDir.path}/voice.ogg');
+await recording.started; // or a CaptureRefused, when a call is on
+// recording.state: the phase, the time, the level from 0 to 1
+await recording.pause();
+await recording.resume();
+final output = await recording.stop(); // or recording.cancel()
+// output.path, .duration, .waveform
+```
+
+A call or a lost microphone pauses the recording and loses nothing of it
+(`state.value.pause` says which). `start(onto: take)` goes on after the kept part
+of an earlier take, in a new file. A `PcmProcessor` stands between the
+microphone and the encoder; none is built in.
+
+| Platform | The `PcmCaptureHand` | State |
+| --- | --- | --- |
+| Windows, Linux | `SoundDeviceCaptureHand(desktopSoundHands.layer)` | not heard: run on silent devices only |
+| Web | `WebCaptureHand.create()`, null elsewhere | run in Chrome with a made-up device; Safari and Firefox not tried |
+| Android, iOS, macOS | `PlatformCaptureHand.create()`, null elsewhere | not heard: run over silence on macOS, an iOS simulator and an Android phone; on the phone's real microphone for a few seconds |
+
+A host takes the first there is:
+
+```dart
+final hand = WebCaptureHand.create() ??
+    PlatformCaptureHand.create() ??
+    SoundDeviceCaptureHand(desktopSoundHands.layer);
+```
+
+`PlatformCaptureHand` sets nothing of the app's sound. On iOS a microphone opens
+only under a claim of the sound arbiter, and is the one the arbiter chose. On
+Android `source:` picks what the microphone is tuned for. A microphone that is
+unplugged as it records is a lost one, also where the system would go on with
+another. With `isSilent: true` it opens none and gives silence, for tests.
+
+On the web a voice is read by an audio worklet and encoded in the codec's
+worker, neither on the page's thread. The package brings the worklet as an asset;
+pass `worklet:` to serve it from a place of your own. The page has to be served
+over HTTPS, or from the machine itself. A finished voice is an object URL.
+
+### The record session
+
+One per app: `mpx_core`'s `RecordSession` over the voice recorder. A record
+control takes it as that type and needs nothing of this package.
+
+```dart
+final RecordSession session = CaptureRecordSession(
+  voice: recorder,
+  store: store, // keeps the take of an owner that left
+  sender: sender, // takes a finished take
+  rules: rules, // may start, may send, offers view once
+  policy: RecordSessionPolicy.of(SoundPlatform.android),
+  createPath: (kind) => '${tempDir.path}/${uuid.v4()}.ogg',
+  lifecycle: WidgetsPlaybackLifecycleSource(),
+);
+```
+
+| Policy | `android` | `ios` | `desktop` | `web` |
+| --- | --- | --- | --- | --- |
+| Shortest take | 700 ms | 500 ms | 1 s | 500 ms |
+| Longest take | any | any | 100 min | any |
+| Leaving | keeps the take; asks when locked | asks to pause, keeps the take | asks to discard | asks to discard |
+| Out of sight | ends into the preview | ends into the preview | goes on | goes on |
+| Cutting a voice | from any length, 1 s stays | from 2 s, 1 s stays | 200 ms stays | no |
+| Cutting a round | as a voice | as a voice | no | no |
+| After the permission prompt | press again | records if still held | records | records |
+
+| Shortest round | 800 ms | 1 s | 200 ms | 500 ms |
+| Longest round | 59.5 s, then the preview | 59.5 s, then the preview | 60 s, then the preview | 60 s, then the preview |
+| First camera of a round | the last one used; at first the front one | the front one | the front one | the front one |
+| Light of a round | the screen in front, the torch behind | the same; stays on when the camera changes | none | none |
+| Pinch on a round | up to 4 times, goes back in 350 ms | as near as the camera comes, goes back at one speed | no | no |
+
+The session deletes the files it has no use for; one that was sent is the
+host's.
+
+It records round videos where it is given a recorder for them:
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  round: RoundTakeRecorder(
+    recorder: const PlatformRoundVideoRecorder(),
+    arbiter: arbiter,
+    transcoder: transcoder, // cuts a trimmed round; null: no trim
+    camera: memory, // a RoundCameraMemory over your settings
+  ),
+);
+```
+
+The camera's texture is in the phase (`LiveRecording.picture`), so a control
+paints it without this package. `LiveRecording.camera` says whether it can be
+changed, lit and brought nearer: `switchCamera`, `setFlash` and `zoom` (the
+scale of a pinch; `endZoom` when the fingers let go) do it, and `longestOf` gives
+the length of a full ring. The front camera's light is the screen
+(`RecordCamera.lightsScreen`), which the skin and the host make bright; the
+back camera's is its own. `RecordedTake.cover` is the first picture, for the
+message it becomes. While it starts the phase already has the `camera`,
+where the platform lists its cameras, and a `step`: draw nothing at
+`RecordStartStep.asking`, when the system's question is up. A finished round cannot be recorded on
+(`RecordPhase$Preview.canRecordOn`); a paused one can. Without `round` a round
+video is refused: offer voices only.
+
+A take is heard before it is sent where the host binds a player for it.
+`mpx_player` has one:
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  preview: RecordPreviewPlayer(
+    engine: PlayerRecordPreviewEngine(
+      backend: playerBackend, // whose sourcesOf gives PlayerSource.local
+      keyOf: keyOfTake,
+    ),
+    arbiter: arbiter,
+  ),
+);
+```
+
+A control draws `RecordPhase$Preview.playback` and calls `playPreview`,
+`pausePreview` and `seekPreview`. It draws handles where `trimRules` is not
+null, and calls `trim`. While a finger is down it passes `settled: false`.
+Without `preview` there is no `playback`, and a round has no picture in its
+preview.
+
+It dictates, and writes a voice down as it is recorded, where the host has a
+recogniser. Both are on for Android only (`RecordSessionPolicy.speech`):
+
+```dart
+final session = CaptureRecordSession(
+  // As above, and:
+  speech: RecordSpeech(
+    recogniser: recogniser, // a stream of sound in, a stream of text out
+    sink: sink,             // the text into the field, or sent
+    accessFor: accessFor,   // not at all, beside a voice, instead of one
+  ),
+  dictation: DictationRecorder(
+    hand: hand,
+    arbiter: arbiter,
+    readClaim: () => soundPolicy.arbitration.dictation,
+    policy: VoiceRecordPolicy.android,
+  ),
+);
+```
+
+A control asks `session.dictationFor(owner)` and hands the answer to the
+gesture policy; `none` means there is nothing to show.
 
 ### Into the cache
 
@@ -182,9 +404,15 @@ streams from.
 | `medium` | 848 | 1600 | 64 / 2 |
 | `high` | 1280 | 3000 | 64 / 2 |
 | `veryHigh` | 1920 | 6600 | 64 / 2 |
+| `side480` | 480 | 750 | 32 / 1 |
+| `side854` | 854 | 1000 | 64 / 2 |
+| `side1280` | 1280 | 2600 | 64 / 2 |
+| `side1920` | 1920 | 6800 | 64 / 2 |
 
 `tiny` is offered by the Android preparation policy only;
-`CompressionPreset.shared` holds the other five.
+`CompressionPreset.shared` holds the five after it. The `side` steps
+(`CompressionPreset.bySide`) are an editor's on Android: their bitrate follows
+the short side of the frame, and the table shows it for 16:9.
 H.264 High with a keyframe every second, AAC audio, MP4 out. The output
 bitrate never exceeds the source's, and the frame is never scaled up. An
 H.264 source that would not change is remuxed instead of re-encoded
@@ -224,12 +452,30 @@ Compression and preparation need none. The camera session needs the
 camera, and the microphone to record sound; `open` asks for both and opens
 `denied` without the camera. Round video needs the camera and the microphone;
 `requestPermission()` asks for both, and `start` fails with
-`CapturePermissionDenied` without them. The host declares them:
+`CapturePermissionDenied` without them. A voice needs the microphone alone, and
+only `requestPermission()` asks for it. The host declares them:
 
 **Android**: the package's manifest declares `CAMERA` and `RECORD_AUDIO`
 (and the camera as an optional feature); they merge into the app's
 manifest, nothing to add. `requestPermission()` asks through the plugin's
 activity.
+
+A recording that goes on out of sight needs a foreground service of the
+microphone type, started while the app is in sight. The package has none; a host
+that wants it declares its own:
+
+```xml
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+<!-- In <application>: -->
+<service
+    android:name=".RecordingService"
+    android:exported="false"
+    android:foregroundServiceType="microphone" />
+```
+
+The presets of the phones end a recording into its preview when the app goes out
+of sight, which needs no service.
 
 **iOS and macOS** (`Info.plist`):
 
@@ -237,7 +483,7 @@ activity.
 <key>NSCameraUsageDescription</key>
 <string>Records round video messages.</string>
 <key>NSMicrophoneUsageDescription</key>
-<string>Records the sound of round video messages.</string>
+<string>Records voice messages and the sound of round video messages.</string>
 ```
 
 **macOS** sandbox entitlements (`DebugProfile.entitlements`,
@@ -253,15 +499,32 @@ activity.
 ## Testing
 
 `package:mpx_capture/testing.dart` has `FakeTranscoder`,
-`FakePreparationCodec`, `FakeCameraSessions`, `FakeRoundVideoRecorder` and
-their contract suites. The example app runs
+`FakePreparationCodec`, `FakeCameraSessions`, `FakeRoundVideoRecorder`,
+`FakePcmCaptureHand`, `FakeVoiceRecorder` and their contract suites. The example app runs
 them against the platform:
 
 ```shell
 cd example
 flutter test integration_test/transcoder_test.dart -d macos
 flutter test integration_test/capture_cache_test.dart -d macos
+flutter test integration_test/pixel_encoder_test.dart -d macos
+flutter test integration_test/video_edit_test.dart -d macos
+flutter test integration_test/moving_overlay_test.dart -d macos
+flutter test integration_test/edited_still_test.dart -d macos # with mpx_editor
 flutter test integration_test/round_video_test.dart -d macos # asks for access
+flutter test integration_test/round_facts_test.dart -d macos # opens no camera
+flutter test integration_test/voice_capture_test.dart -d macos # over silence without access
+flutter test integration_test/voice_after_sample_test.dart -d <iPhone> # with mpx_cues
+```
+
+`voice_capture_test.dart` takes `--dart-define=MICROPHONE=` with `ask`, `real` or
+`silent`. On an iOS simulator, grant access first, and let the Mac's own question
+about the simulator be answered: until then no microphone opens there and the
+system ends the app.
+
+```shell
+xcrun simctl privacy booted grant microphone dev.mpx.capture.mpxCaptureExample
+flutter test integration_test/voice_capture_test.dart -d <simulator> --dart-define=MICROPHONE=real
 ```
 
 ## Docs
@@ -270,4 +533,5 @@ flutter test integration_test/round_video_test.dart -d macos # asks for access
 - [Package topology (ADR 0001)](../../docs/adr/0001-package-topology.md)
 - [Capture (ADR 0007)](../../docs/adr/0007-capture.md)
 - [Library, intake, preparation and picking (ADR 0011)](../../docs/adr/0011-library-and-picking.md)
+- [Voice recording (ADR 0017)](../../docs/adr/0017-voice-recording.md)
 - [Bytes cache, local keys and alias (ADR 0002)](../../docs/adr/0002-bytes-cache.md)

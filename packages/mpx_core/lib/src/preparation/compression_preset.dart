@@ -11,6 +11,8 @@ import 'package:mpx_core/src/identity/media_descriptor.dart';
 ///
 /// [shared] are the five steps every platform knows; [tiny] is the 432 px
 /// step only the Android preparation policy offers, below [veryLow].
+/// [bySide] are the four an editor offers on Android: their bitrate follows
+/// the short side of the frame they make ([videoBitrateFor]).
 ///
 /// The step's [name] is its stable identity in a stored preparation intent
 /// (`PreparedMediaCodec`): a step is never renamed, only added.
@@ -31,19 +33,57 @@ enum CompressionPreset {
   high(maxSide: 1280, videoKbps: 3000, audioKbps: 64, audioChannels: 2),
 
   /// 1920 px, 6600 kbps video, 64 kbps stereo audio.
-  veryHigh(maxSide: 1920, videoKbps: 6600, audioKbps: 64, audioChannels: 2);
+  veryHigh(maxSide: 1920, videoKbps: 6600, audioKbps: 64, audioChannels: 2),
+
+  /// 480 px, 750 kbps video, 32 kbps mono audio; one of [bySide].
+  side480(
+    maxSide: 480,
+    videoKbps: 750,
+    audioKbps: 32,
+    audioChannels: 1,
+    followsShortSide: true,
+  ),
+
+  /// 854 px, 1000 kbps video, 64 kbps stereo audio; one of [bySide].
+  side854(
+    maxSide: 854,
+    videoKbps: 1000,
+    audioKbps: 64,
+    audioChannels: 2,
+    followsShortSide: true,
+  ),
+
+  /// 1280 px, 2600 kbps video, 64 kbps stereo audio; one of [bySide].
+  side1280(
+    maxSide: 1280,
+    videoKbps: 2600,
+    audioKbps: 64,
+    audioChannels: 2,
+    followsShortSide: true,
+  ),
+
+  /// 1920 px, 6800 kbps video, 64 kbps stereo audio; one of [bySide].
+  side1920(
+    maxSide: 1920,
+    videoKbps: 6800,
+    audioKbps: 64,
+    audioChannels: 2,
+    followsShortSide: true,
+  );
 
   const CompressionPreset({
     required this.maxSide,
     required this.videoKbps,
     required this.audioKbps,
     required this.audioChannels,
+    this.followsShortSide = false,
   });
 
   /// The longest side of the output frame, in pixels.
   final int maxSide;
 
-  /// The video bitrate in kilobits (1000 bits) per second.
+  /// The video bitrate in kilobits (1000 bits) per second; of a 16:9 frame
+  /// where it [followsShortSide].
   final int videoKbps;
 
   /// The audio bitrate in kilobits (1000 bits) per second.
@@ -52,8 +92,25 @@ enum CompressionPreset {
   /// The audio channel count.
   final int audioChannels;
 
+  /// Whether the video bitrate follows the short side of the frame, so that a
+  /// square one gets more than a wide one of the same [maxSide].
+  final bool followsShortSide;
+
   /// [videoKbps] in bits per second.
   int get videoBitrate => videoKbps * 1000;
+
+  /// The video bitrate of a [frame] made at this step, in bits per second:
+  /// [videoBitrate], or, where it [followsShortSide], 6.8 Mbit from 1080
+  /// pixels on, 2.6 from 720, 1.0 from 480 and 0.75 below.
+  int videoBitrateFor(MediaDimensions frame) {
+    if (!followsShortSide) return videoBitrate;
+    return switch (math.min(frame.width, frame.height)) {
+      >= 1080 => side1920.videoBitrate,
+      >= 720 => side1280.videoBitrate,
+      >= 480 => side854.videoBitrate,
+      _ => side480.videoBitrate,
+    };
+  }
 
   /// [audioKbps] in bits per second.
   int get audioBitrate => audioKbps * 1000;
@@ -65,6 +122,15 @@ enum CompressionPreset {
     medium,
     high,
     veryHigh,
+  ];
+
+  /// The four steps whose bitrate follows the short side, [side480] to
+  /// [side1920].
+  static const List<CompressionPreset> bySide = [
+    side480,
+    side854,
+    side1280,
+    side1920,
   ];
 
   /// The [shared] steps worth offering for a source of [dimensions]: every

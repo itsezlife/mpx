@@ -114,10 +114,11 @@ class ViewerChromeOverlay extends StatefulWidget {
   final ValueListenable<double>? pagePosition;
 
   @override
-  State<ViewerChromeOverlay> createState() => _ViewerChromeOverlayState();
+  State<ViewerChromeOverlay> createState() => ViewerChromeOverlayState();
 }
 
-class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
+/// The state of a [ViewerChromeOverlay]: the viewer closes its menu on a back.
+class ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
   // The way the item went last: the title, the counter and the rest slide
   // that way as they change.
   int _direction = 1;
@@ -165,6 +166,16 @@ class _ViewerChromeOverlayState extends State<ViewerChromeOverlay> {
       }),
     );
     return shown;
+  }
+
+  /// Closes the menu that is up, the package's own or the host's, and says
+  /// whether there was one. The answer holds at once, with no frame between:
+  /// of two backs in a burst the second finds no menu.
+  bool closeMenu() {
+    if (!_menuState && _presented == null) return false;
+    _closePresented();
+    if (_menuState) setState(() => _menuOpen = false);
+    return true;
   }
 
   void _closePresented() {

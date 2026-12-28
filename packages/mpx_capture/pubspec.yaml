@@ -1,7 +1,7 @@
 name: mpx_capture
 description: >
-  Optional media capture for mpx: compression before send and round video
-  recording.
+  Optional media capture for mpx: compression before send, round videos and
+  voice recording.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_capture
@@ -24,12 +24,19 @@ dependencies:
     sdk: flutter
   http_bytes_cache:
     path: ../http_bytes_cache
+  # JPEG and PNG on Windows and Linux, where the package has no native side
+  # and the engine writes no JPEG.
+  image: ^4.5.4
   mpx_core:
     path: ../mpx_core
   # The web's still encoder (createImageBitmap, OffscreenCanvas).
   web: ^1.1.1
 
 flutter:
+  assets:
+    # Under lib/assets.
+    - path: packages/mpx_capture/assets/mpx_capture_worklet.js
+      platforms: [web]
   plugin:
     platforms:
       android:

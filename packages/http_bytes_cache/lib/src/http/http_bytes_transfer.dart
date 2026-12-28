@@ -34,7 +34,8 @@ final class HttpBytesTransfers {
   /// Builds the worker's client, on the worker's isolate.
   final HttpBytesTransferClientFactory client;
 
-  /// Bytes buffered before one write and one landing report.
+  /// Bytes buffered before one write and one landing report; a slow body is
+  /// written every quarter of a second all the same.
   final int landBytes;
 
   /// The longest gap allowed between two pieces of a body. The client's

@@ -122,6 +122,12 @@ final class AssetPipelineError implements Exception {
 ///   process, from the decoded picture (a playing one lends its first-frame
 ///   still), never from the content's file. Vector animations derive none:
 ///   their outline is the host's.
+/// - **Content without a picture.** A sound or a file
+///   (`MediaKind.hasPicture` is false) has no decoder and shows no stage of
+///   its own, but surfaces download it as any other content: missing, it is
+///   fetched whole and let go again, and the attempt ends with nothing left
+///   to transfer; here already, it is not read. The auto-download answer
+///   `prefix` counts as `manual`, since a head is fetched for a decoder.
 /// - **Staged preloads.** While only staged preloads hold an entry
 ///   (`AssetDemand.preloadStage`), the attempt stops at their stage: after the
 ///   resolve for `metadata`, after a prefix fetch (`FetchRequest.prefix`, not
@@ -155,8 +161,8 @@ final class AssetPipelineError implements Exception {
 /// a download under way reads as failed in its transfer.
 /// A failed fetch is transient or permanent as the fetcher says (anything but
 /// a `FetchFailure` counts as transient); a resolver that throws is
-/// transient; a key the resolver leaves out, no resolver, no decoder for the
-/// media form and a decode failure are permanent. A failed thumbnail or
+/// transient; a key the resolver leaves out, no resolver, no decoder for a
+/// media form with a picture and a decode failure are permanent. A failed thumbnail or
 /// preview is ignored: the content may still arrive. A failure waits for a
 /// preview still decoding, so content no decoder reads still shows it.
 ///
@@ -368,7 +374,7 @@ final class AssetPipeline implements AssetProducer {
           whole:
               work.part == FetchPart.content &&
               work.prefix == null &&
-              work.job.demand.downloadRequested,
+              (work.job.demand.downloadRequested || work.decoder == null),
         ),
       );
     } on Object catch (error, stackTrace) {
@@ -382,7 +388,7 @@ final class AssetPipeline implements AssetProducer {
     work.phase = _Phase.decoding;
     final progress = work.decodeProgress = _DecodeProgress(work);
     try {
-      final task = work.decoder.decode(
+      final task = work.decoder!.decode(
         DecodeRequest(
           descriptor: work.job.descriptor!,
           spec: work.job.request.spec,
@@ -515,7 +521,7 @@ final class _Job implements AssetTask {
     if (staged is! AssetPreloadStage$Seconds) _preview(known);
     if (_ended) return;
     final decoder = pipeline._decoders.decoderFor(known.kind);
-    if (decoder == null) {
+    if (decoder == null && known.kind.hasPicture) {
       _fail(
         AssetPipelineError(
           request.key,
@@ -527,10 +533,17 @@ final class _Job implements AssetTask {
       return;
     }
     descriptor = known;
+    // Bytes that are here already have nothing to be read for.
+    if (decoder == null && !_missing) {
+      contentBestReached();
+      return;
+    }
     _standInsOnly = _missing && _decision != AutoDownload.now;
     // Content that waits for the user is not fetched, or only its head.
     final content = switch (_decision) {
       AutoDownload.manual when _standInsOnly => null,
+      // A head is fetched for a decoder.
+      AutoDownload.prefix when _standInsOnly && decoder == null => null,
       _ => _content = _Work(
         this,
         FetchPart.content,
@@ -539,7 +552,7 @@ final class _Job implements AssetTask {
     };
     final thumbnail = switch (known.thumbnail) {
       null => null,
-      _ when staged is AssetPreloadStage$Seconds => null,
+      _ when staged is AssetPreloadStage$Seconds || decoder == null => null,
       _ => _thumbnail = _Work(this, FetchPart.thumbnail, decoder),
     };
     // The lane picks by priority, so the order of these two only breaks ties.
@@ -869,7 +882,10 @@ final class _Work implements LaneWork {
 
   final _Job job;
   final FetchPart part;
-  final Decoder decoder;
+
+  /// What decodes the part, or null for the content of a kind without a
+  /// picture: its bytes are fetched whole and are all there is to make.
+  final Decoder? decoder;
   _Phase phase = _Phase.queuedFetch;
   CancellationToken? token;
   // The prefix the running fetch asked for, or null for the whole part.
@@ -947,6 +963,18 @@ final class _Work implements LaneWork {
     if (part == FetchPart.content && fetchedContent is! FetchedRanged) {
       job.contentFetched(transferred: _transferred);
     }
+    if (decoder == null) {
+      // Content handed out while it arrives is let go once all of it is here:
+      // letting go of it stops the rest.
+      content = fetchedContent;
+      switch (fetchedContent) {
+        case FetchedRanged(:final rest?):
+          rest.then<void>((_) => _bytesHere(), onError: _bytesFailed);
+        case _:
+          _bytesHere();
+      }
+      return;
+    }
     content = fetchedContent;
     if (fetchedContent case FetchedRanged(:final rest?)) {
       rest.then<void>((_) {}, onError: restFailed);
@@ -954,6 +982,21 @@ final class _Work implements LaneWork {
     phase = _Phase.queuedDecode;
     _pipeline._decodeLane.enqueue(this);
     _pipeline._fetchLane.release(this);
+  }
+
+  // The bytes of content without a picture are all here.
+  void _bytesHere() {
+    if (_cancelled) return;
+    phase = _Phase.done;
+    content?.release();
+    _pipeline._fetchLane.release(this);
+    job.contentBestReached();
+  }
+
+  void _bytesFailed(Object error, StackTrace stackTrace) {
+    if (_cancelled) return;
+    content?.release();
+    fetchFailed(error, stackTrace);
   }
 
   // The rest behind the reads of streamed content failed: the content's
@@ -985,6 +1028,8 @@ final class _Work implements LaneWork {
         _pipeline._fetchLane.remove(this);
       case _Phase.fetching:
         token?.cancel();
+        // Content without a picture, still arriving.
+        content?.release();
         _pipeline._fetchLane.release(this);
       case _Phase.queuedDecode:
         content?.release();

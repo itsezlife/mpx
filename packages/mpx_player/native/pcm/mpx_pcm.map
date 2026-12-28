@@ -1,0 +1,4 @@
+{
+  global: mpx_pcm_*;
+  local: *;
+};

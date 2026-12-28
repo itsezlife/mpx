@@ -36,7 +36,6 @@ void main() {
               video: 'Video',
               open: 'Open',
               select: 'Select',
-              gif: 'GIF',
             ),
           ),
         ),

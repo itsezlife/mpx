@@ -84,7 +84,10 @@ class _CompressPageState extends State<CompressPage> {
       children: [
         SegmentedButton<CompressionPreset>(
           segments: [
-            for (final preset in CompressionPreset.values)
+            for (final preset in const [
+              CompressionPreset.tiny,
+              ...CompressionPreset.shared,
+            ])
               ButtonSegment(value: preset, label: Text('${preset.maxSide}')),
           ],
           selected: {_preset},

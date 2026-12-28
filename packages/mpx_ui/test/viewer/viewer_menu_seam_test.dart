@@ -222,6 +222,36 @@ void main() {
       expect(harness.closed, 1);
     });
 
+    testWidgets('a back closes it alone, the next one the viewer, with no '
+        'frame between them either', (tester) async {
+      final harness = ViewerHarness();
+      await harness.pump(
+        tester,
+        chrome: chrome(),
+        surface: ViewerHarness.onRoute,
+      );
+      await tester.tap(more);
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(shown.single.closes, 1);
+      expect(harness.closed, 0);
+      expect(harness.state(tester).isOpen, isTrue);
+      expect(harness.state(tester).controlsVisible, isTrue);
+
+      await tester.tap(more);
+      await tester.pump();
+      expect(shown.last.isUp, isTrue);
+      await tester.binding.handlePopRoute();
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(shown.last.closes, 1);
+      expect(harness.closed, 1);
+    });
+
     testWidgets('closes when the viewer goes', (tester) async {
       final harness = ViewerHarness();
       await harness.pump(tester, chrome: chrome());

@@ -45,7 +45,7 @@ At shutdown dispose the scheduler, then the engine.
 
 ## Features
 
-- Decode-only, for short silent loops: a pool of worker isolates, frames into
+- For short silent loops: a pool of worker isolates, frames into
   frame pool pages or platform textures; a `<video>` element on the web.
 - Clips are read in place, from a file or through the bytes cache's native
   ranged reader as they download: the UI isolate never holds their bytes.
@@ -53,7 +53,35 @@ At shutdown dispose the scheduler, then the engine.
 - Native names: `libmpx_video`, C symbols `mpx_video_*`.
 - Diagnostics through `MpxDiagnostics.current`, category `video`
   (`VideoDecodeOp`): the engine's start, and why a clip did not play.
+- `SoftwareAnimationEncoder`, optional and off by default: short animations
+  with transparency, as WebM. See "The animation encoder" below.
 - Fakes and contract suites in `testing.dart`.
+
+## The animation encoder
+
+`SoftwareAnimationEncoder` is `mpx_core`'s `AnimationEncoder`: it makes an
+animated sticker (VP9 with alpha in WebM) out of a file of rendered frames, and
+holds it to a limit of bytes. Three seconds of 512 x 512 take 4 to 8 seconds on
+a desktop, on threads of their own; a phone takes longer.
+
+It is a library apart, `libmpx_animation`, of about 1 MB (0.5 MB compressed)
+for each architecture, and an app carries it only when its pubspec asks (the
+workspace root's, in a pub workspace):
+
+```yaml
+hooks:
+  user_defines:
+    mpx_video_decoder:
+      animation_encoder: true
+```
+
+Without it, and on the web, `isAvailable` is false. The hook looks for the
+library where it looks for the decoder's: in `ffmpeg_build`, in the release named
+by `native/encoder_prebuilts.json`, in `native/.build`. To build it:
+`TARGET=<target> native/encoder/build.sh`. **No release has it yet**, so for now
+that build is the only way to get it.
+
+It holds libvpx alone (BSD-3, with the WebM patent grant), nothing of FFmpeg.
 
 ## Native library delivery
 

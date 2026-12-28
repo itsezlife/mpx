@@ -171,6 +171,27 @@ abstract final class AssetPlaybackContract {
         expect(h.paintable.isHolding, isTrue);
       });
 
+      test('a paint that does not loop, after ones that did, goes on with the '
+          'pass under way and holds at its end', () async {
+        final at = boundaries();
+        final pass = at.last - start;
+        final n = h.frameDurations.length;
+        // Two whole passes that loop, and the first frame of a third.
+        for (var round = 0; round < 2; round++) {
+          for (var i = 0; i < n; i++) {
+            expect(await h.frameAt(at[i] + pass * round, loop: true), i);
+          }
+        }
+        expect(await h.frameAt(at[0] + pass * 2, loop: true), 0);
+
+        for (var i = 1; i < n; i++) {
+          expect(await h.frameAt(at[i] + pass * 2), i);
+          expect(h.paintable.isHolding, isFalse, reason: 'frame $i');
+        }
+        expect(await h.frameAt(at.last + pass * 2), 0);
+        expect(h.paintable.isHolding, isTrue);
+      });
+
       test('a paint that loops wakes a holding paintable', () async {
         await playPass();
         expect(h.paintable.isHolding, isTrue);

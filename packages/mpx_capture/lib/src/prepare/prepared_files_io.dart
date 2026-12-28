@@ -22,3 +22,6 @@ bool $write(String path, List<int> bytes) {
 Future<void> $ensureDirectory(String path) async {
   await Directory(path).create(recursive: true);
 }
+
+/// Whether there is a file at [path].
+bool $exists(String path) => File(path).existsSync();

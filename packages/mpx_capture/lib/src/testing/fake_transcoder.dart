@@ -4,14 +4,17 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:mpx_capture/src/job/capture_job.dart';
-import 'package:mpx_capture/src/preset/compression_preset.dart';
+import 'package:mpx_capture/src/transcode/transcode_plan.dart';
+import 'package:mpx_capture/src/transcode/transcode_turns.dart';
 import 'package:mpx_capture/src/transcode/transcoder.dart';
+import 'package:mpx_core/mpx_core.dart' show SourceVideo;
 
 /// A [Transcoder] over videos it is told about, writing stand-in files.
 ///
 /// [sources] maps a source path to what [probe] answers for it; any other
-/// path is not a video. [compress] plans with [CompressionPreset.planFor] and
-/// writes the output in [steps] chunks, one per [stepDelay], reporting after
+/// path is not a video, but for a photo that becomes one, whose
+/// `MotionPicture` says all there is to know. [compress] plans with [TranscodePlan.of], edits
+/// included (it reads no file they name), and writes the output in [steps] chunks, one per [stepDelay], reporting after
 /// each. The file holds `(video + audio bitrate) × seconds / 8 / 1024` bytes
 /// (the real size scaled down, at least [steps]); its first byte is patched at
 /// the end, so the completion reports a rewritten head. Output paths are real
@@ -37,7 +40,9 @@ final class FakeTranscoder implements Transcoder {
   final List<TranscodeRequest> requests = [];
 
   /// The plan of every request [compress] took, in order.
-  final List<CompressionPlan> plans = [];
+  final List<TranscodePlan> plans = [];
+
+  final TranscodeTurns _turns = TranscodeTurns();
 
   @override
   Future<SourceVideo> probe(String path) async =>
@@ -52,7 +57,9 @@ final class FakeTranscoder implements Transcoder {
         cancelled = true;
       },
     );
-    unawaited(_run(request, job, () => cancelled));
+    if (_turns.enter(job, isExcerpt: request.excerpt != null)) {
+      unawaited(_run(request, job, () => cancelled));
+    }
     return job;
   }
 
@@ -65,16 +72,27 @@ final class FakeTranscoder implements Transcoder {
     try {
       await Future<void>.delayed(stepDelay);
       if (cancelled()) return;
-      final source = sources[request.sourcePath];
+      final source =
+          request.edits?.motion?.picture?.video ?? sources[request.sourcePath];
       if (source == null) {
         throw CaptureFailed('not a video: ${request.sourcePath}');
       }
-      final plan = request.preset.planFor(source);
+      final plan = TranscodePlan.of(
+        source,
+        preset: request.preset,
+        edits: request.edits,
+        excerpt: request.excerpt,
+      );
       plans.add(plan);
-      final seconds = source.duration.inMicroseconds / 1e6;
+      final compression = plan.compression;
+      final seconds = plan.duration.inMicroseconds / 1e6;
       final total = math.max(
         steps,
-        ((plan.videoBitrate + plan.audioBitrate) * seconds / 8 / 1024).round(),
+        ((compression.videoBitrate + compression.audioBitrate) *
+                seconds /
+                8 /
+                1024)
+            .round(),
       );
       final sink = file.openSync(mode: FileMode.write);
       try {
@@ -88,7 +106,7 @@ final class FakeTranscoder implements Transcoder {
           job.report(
             CaptureProgress(
               bytesWritten: written,
-              position: source.duration * (step / steps),
+              position: plan.duration * (step / steps),
               fraction: step / steps,
             ),
           );
@@ -104,10 +122,10 @@ final class FakeTranscoder implements Transcoder {
         CaptureOutput(
           path: request.outputPath,
           size: total,
-          duration: source.duration,
-          dimensions: plan.size,
+          duration: plan.duration,
+          dimensions: compression.size,
           headerRewritten: true,
-          reencoded: !plan.passthrough,
+          reencoded: !compression.passthrough,
         ),
       );
     } on CaptureException catch (error, stackTrace) {

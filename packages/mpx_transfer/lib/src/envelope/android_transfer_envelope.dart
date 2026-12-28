@@ -175,10 +175,7 @@ final class AndroidTransferEnvelope implements TransferEnvelope {
     MpxDiagnostics.current.emit(
       MpxEventLevel.info,
       EnvelopeOp.notificationAccess,
-      fields: () => {
-        'access': access.name,
-        if (asked) 'asked': prompted,
-      },
+      fields: () => {'access': access.name, if (asked) 'asked': prompted},
     );
     return access;
   }

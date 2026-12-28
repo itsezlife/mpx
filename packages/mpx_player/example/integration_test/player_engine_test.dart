@@ -7,32 +7,55 @@ import 'package:mpx_player/mpx_player.dart';
 import 'package:mpx_player/testing.dart';
 import 'package:mpx_player_example/local_media.dart';
 
+import 'extra_output_device.dart';
+import 'muted_backend.dart';
+
+/// Whether the app runs on an iOS simulator: its files are in a folder of the
+/// Mac's. Dart's environment is empty on iOS, so it cannot tell.
+final bool _isSimulator =
+    Platform.isIOS && Platform.resolvedExecutable.contains('/CoreSimulator/');
+
 /// The PlayerEngine contract on the platform's own player, reading the clip
-/// through the bytes cache's native reader from a loopback origin.
+/// through the bytes cache's native reader from a loopback origin. The clip is
+/// heard; with `--dart-define=MUTED=true` it plays too low to hear.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  late LocalMedia media;
+  const isMuted = bool.fromEnvironment('MUTED');
 
-  setUpAll(() async => media = await LocalMedia.start());
+  late LocalMedia media;
+  late PlayerBackend backend;
+
+  setUpAll(() async {
+    media = await LocalMedia.start();
+    backend = isMuted ? MutedBackend(media.backend) : media.backend;
+  });
   tearDownAll(() => media.close());
 
   group('NativePlayerBackend', () {
-    PlayerEngineContract.run(
-      () => PlayerEngineHarness(
-        backend: media.backend,
-        playable: LocalMedia.clip,
-        unplayable: LocalMedia.garbage,
-        settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      ),
+    PlayerEngineHarness harness([
+      PlayerEngineUse use = const PlayerEngineUse(),
+    ]) => PlayerEngineHarness(
+      backend: backend,
+      playable: LocalMedia.clip,
+      unplayable: LocalMedia.garbage,
+      use: use,
+      settle: () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
 
-    AudioFocusContract.run(() => media.backend.audioFocus);
+    PlayerEngineContract.run(harness);
+
+    group('for sound alone', () {
+      PlayerEngineContract.core(() => harness(PlayerEngineUse.sound));
+    });
 
     PictureInPictureContract.run(() => media.backend.pictureInPicture);
 
-    Future<PlayerEngine> ready([MediaKey key = LocalMedia.clip]) async {
-      final engine = media.backend.create(key)..prepare();
+    Future<PlayerEngine> ready([
+      MediaKey key = LocalMedia.clip,
+      PlayerBackend? from,
+    ]) async {
+      final engine = (from ?? backend).create(key)..prepare();
       addTearDown(engine.dispose);
       for (var i = 0; i < 200; i++) {
         if (engine.state.value.phase == PlayerPhase.ready) return engine;
@@ -55,6 +78,30 @@ void main() {
       await until(engine, () => engine.position > const Duration(seconds: 1));
       return engine;
     }
+
+    testWidgets(
+      'plays on when the device it was sent to is taken away',
+      (_) async {
+        final device = ExtraOutputDevice.add();
+        // The system tells of a new device a little later.
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final engine = await ready();
+        engine
+          ..setOutput(const SoundOutput.device(ExtraOutputDevice.uid))
+          ..play();
+        await until(engine, () => engine.position > const Duration(seconds: 1));
+
+        device.remove();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final at = engine.position;
+        await until(
+          engine,
+          () => engine.position > at + const Duration(seconds: 1),
+        );
+        expect(engine.state.value.phase, PlayerPhase.ready);
+      },
+      skip: !Platform.isMacOS,
+    );
 
     testWidgets('plays: the playhead moves and frames arrive', (_) async {
       final engine = await ready();
@@ -148,7 +195,10 @@ void main() {
     testWidgets('the probe lists the decoders and containers', (_) async {
       final device = await media.backend.device;
 
-      expect(device.canDecode('video/avc'), isTrue);
+      expect(
+        device.decoders.map((decoder) => decoder.mimeType),
+        contains('video/avc'),
+      );
       expect(device.opensContainer('video/mp4'), isTrue);
       // Media3 opens WebM; Apple's players do not.
       expect(device.opensContainer('video/webm'), Platform.isAndroid);
@@ -156,10 +206,25 @@ void main() {
       expect(device.instanceCountsKnown, Platform.isAndroid);
     });
 
+    testWidgets('the probe finds a hardware decoder for H.264', (_) async {
+      if (_isSimulator) {
+        return markTestSkipped('an iOS simulator decodes in software only');
+      }
+      final device = await media.backend.device;
+
+      expect(device.canDecode('video/avc'), isTrue);
+    });
+
     testWidgets('picture in picture opens and closes', (_) async {
+      if (_isSimulator) {
+        return markTestSkipped('an iPhone simulator has no picture in picture');
+      }
       final pip = media.backend.pictureInPicture;
-      final engine = await ready();
-      engine.play();
+      // The window takes the platform's own engine only.
+      final engine = await ready(LocalMedia.clip, media.backend);
+      engine
+        ..setVolume(isMuted ? 0.001 : 1)
+        ..play();
       await until(engine, () => engine.position > Duration.zero);
       expect(pip.isSupported, isTrue);
 

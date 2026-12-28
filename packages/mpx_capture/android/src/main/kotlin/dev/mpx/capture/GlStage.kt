@@ -16,8 +16,8 @@ import java.nio.FloatBuffer
 
 /**
  * The GL stage of round video: one EGL context that draws the camera's
- * external texture, cropped to its centre square, rotated upright and
- * mirrored for the front camera, into any number of window surfaces (the
+ * external texture, cropped to its centre square, rotated upright and turned
+ * left to right where asked, into any number of window surfaces (the
  * encoder's input and the preview). Every call runs on the thread that
  * created it.
  */
@@ -114,19 +114,43 @@ class GlStage {
         presentationNs: Long? = null,
     ) {
         makeCurrent(target)
+        paint(side, texture, surfaceMatrix, bufferWidth, bufferHeight, rotationDegrees, turnDegrees, mirrored)
+        present(target, presentationNs)
+    }
+
+    /** Sends what was painted into [target] off, with [presentationNs] for an encoder's surface. */
+    internal fun present(target: EGLSurface, presentationNs: Long?) {
+        if (presentationNs != null) EGLExt.eglPresentationTimeANDROID(display, target, presentationNs)
+        EGL14.eglSwapBuffers(display, target)
+    }
+
+    /** Paints as [draw] does into whatever is bound now, a framebuffer of a texture too. */
+    internal fun paint(
+        side: Int,
+        texture: Int,
+        surfaceMatrix: FloatArray,
+        bufferWidth: Int,
+        bufferHeight: Int,
+        rotationDegrees: Int,
+        turnDegrees: Int,
+        mirrored: Boolean,
+    ) {
         GLES20.glViewport(0, 0, side, side)
         GLES20.glUseProgram(program)
         displayToTexture(surfaceMatrix, bufferWidth, bufferHeight, rotationDegrees, turnDegrees, mirrored)
         GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, matrix, 0)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture)
+        fill(positionLocation, texCoordLocation)
+    }
+
+    /** Draws the whole target with the bound program and textures. */
+    internal fun fill(positionLocation: Int, texCoordLocation: Int) {
         GLES20.glEnableVertexAttribArray(positionLocation)
         GLES20.glVertexAttribPointer(positionLocation, 2, GLES20.GL_FLOAT, false, 0, quad)
         GLES20.glEnableVertexAttribArray(texCoordLocation)
         GLES20.glVertexAttribPointer(texCoordLocation, 2, GLES20.GL_FLOAT, false, 0, texCoords)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-        if (presentationNs != null) EGLExt.eglPresentationTimeANDROID(display, target, presentationNs)
-        EGL14.eglSwapBuffers(display, target)
     }
 
     /**
@@ -184,7 +208,10 @@ class GlStage {
         Matrix.multiplyMM(matrix, 0, surfaceMatrix, 0, local, 0)
     }
 
-    private fun makeCurrent(surface: EGLSurface) {
+    /** Makes the context current without a window: for work on textures. */
+    internal fun makeIdle() = makeCurrent(idle)
+
+    internal fun makeCurrent(surface: EGLSurface) {
         check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent failed" }
     }
 
@@ -196,7 +223,7 @@ class GlStage {
         EGL14.eglTerminate(display)
     }
 
-    private fun link(vertex: String, fragment: String): Int {
+    internal fun link(vertex: String, fragment: String): Int {
         fun compile(type: Int, source: String): Int {
             val shader = GLES20.glCreateShader(type)
             GLES20.glShaderSource(shader, source)

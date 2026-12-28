@@ -10,3 +10,6 @@ bool $write(String path, List<int> bytes) => false;
 
 /// No folders on the web.
 Future<void> $ensureDirectory(String path) async {}
+
+/// The web cannot tell; a missing input fails when it is read.
+bool $exists(String path) => true;

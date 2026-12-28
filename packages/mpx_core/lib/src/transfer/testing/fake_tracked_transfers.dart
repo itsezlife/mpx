@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:mpx_core/src/asset/asset_transfer.dart';
 import 'package:mpx_core/src/identity/media_key.dart';
@@ -17,6 +19,11 @@ final class FakeTrackedTransfers implements TrackedTransfers {
   final Map<MediaKey, String> _files = {};
   final Map<MediaKey, Uint8List> _bytes = {};
 
+  /// Whether [download] starts anything. False stands in for transfers that
+  /// only upload: the call is recorded, and the key goes on reading
+  /// [AssetTransfer.none].
+  bool canDownload = true;
+
   /// Every [download] call, oldest first.
   final List<({MediaKey key, TransferOrigin origin})> downloads = [];
 
@@ -31,6 +38,21 @@ final class FakeTrackedTransfers implements TrackedTransfers {
 
   /// Every lease handed out, oldest first.
   final List<ContentFileLease> leases = [];
+
+  /// What every [leaseFile] fails with, as a keeper whose store is broken;
+  /// null for an answer.
+  Object? leaseError;
+
+  Completer<void>? _gate;
+
+  /// Lets no [leaseFile] be answered until [letGo].
+  void hold() => _gate ??= Completer();
+
+  /// Answers what [hold] kept, with the files as they are now.
+  void letGo() {
+    _gate?.complete();
+    _gate = null;
+  }
 
   /// How many leases were handed out and not released yet.
   int get leasesHeld => leases.where((lease) => !lease.isReleased).length;
@@ -72,6 +94,7 @@ final class FakeTrackedTransfers implements TrackedTransfers {
   @override
   void download(MediaKey key, {TransferOrigin origin = TransferOrigin.user}) {
     downloads.add((key: key, origin: origin));
+    if (!canDownload) return;
     final notifier = _of(key);
     switch (notifier.value) {
       case AssetTransfer$None() ||
@@ -104,6 +127,10 @@ final class FakeTrackedTransfers implements TrackedTransfers {
   @override
   Future<ContentFileLease?> leaseFile(MediaKey key) async {
     leaseRequests.add(key);
+    await _gate?.future;
+    if (leaseError case final error?) {
+      Error.throwWithStackTrace(error, StackTrace.current);
+    }
     final path = _files[key];
     if (path == null) return null;
     final lease = ContentFileLease(path: path, onRelease: () async {});

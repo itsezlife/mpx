@@ -436,4 +436,50 @@ void main() {
       expect(shown.state.value.phase, isNot(PlayerPhase.failed));
     });
   });
+
+  group('a companion', () {
+    test('plays beside the one that plays, in silence', () async {
+      final playing = pool.lease(a)..play();
+      final companion = pool.lease(b, isCompanion: true)
+        ..setVolume(1)
+        ..play();
+      await settle();
+
+      expect(playing.state.value.playing, isTrue);
+      expect(companion.state.value.playing, isTrue);
+      expect(companion.state.value.volume, 0);
+      expect(backend.latestFor(b)!.state.value.volume, 0);
+      expect(pool.soundOwner, a);
+
+      companion.pause();
+      playing
+        ..pause()
+        ..play();
+      expect(pool.soundOwner, a);
+    });
+
+    test('is let go with its last lease', () async {
+      final companion = pool.lease(b, isCompanion: true)..prepare();
+      await settle();
+      final other = pool.lease(b);
+      companion.release();
+      expect(pool.engineCount, 1);
+      other.release();
+      expect(pool.engineCount, 0);
+      expect(backend.live, isEmpty);
+    });
+
+    test('takes the place of the coldest prepared one', () async {
+      pool.lease(a).play();
+      final cold = pool.lease(c)..prepare();
+      final warm = pool.lease(d)..prepare();
+      await settle();
+      pool.lease(b, isCompanion: true).play();
+      await settle();
+
+      expect(pool.engineCount, pool.budget.capacity);
+      expect(cold.state.value.holdsEngine, isFalse);
+      expect(warm.state.value.holdsEngine, isTrue);
+    });
+  });
 }

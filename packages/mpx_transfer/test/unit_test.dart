@@ -21,6 +21,7 @@ import 'publish/publish_envelope_test.dart' as publish_envelope_test;
 import 'publish/publish_hold_test.dart' as publish_hold_test;
 import 'publish/publish_job_test.dart' as publish_job_test;
 import 'publish/publish_kill_test.dart' as publish_kill_test;
+import 'publish/publish_lost_file_test.dart' as publish_lost_file_test;
 import 'publish/publish_open_test.dart' as publish_open_test;
 import 'publish/publish_order_hold_cancel_test.dart'
     as publish_order_hold_cancel_test;
@@ -81,6 +82,7 @@ void main() {
   group('publish_hold_test', publish_hold_test.main);
   group('publish_job_test', publish_job_test.main);
   group('publish_kill_test', publish_kill_test.main);
+  group('publish_lost_file_test', publish_lost_file_test.main);
   group('publish_open_test', publish_open_test.main);
   group('publish_payload_test', publish_payload_test.main);
   group('publish_order_hold_cancel_test', publish_order_hold_cancel_test.main);

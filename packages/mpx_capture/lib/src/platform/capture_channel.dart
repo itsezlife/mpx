@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:mpx_capture/src/diagnostics/record_op.dart';
 import 'package:mpx_capture/src/job/capture_job.dart';
 import 'package:mpx_core/mpx_core.dart';
 
@@ -13,8 +14,9 @@ import 'package:mpx_core/mpx_core.dart';
 /// | type | fields |
 /// | --- | --- |
 /// | `progress` | `bytes`, `positionUs`, `fraction` |
-/// | `done` | `path`, `size`, `durationUs`, `width`, `height`, `headerRewritten`, `reencoded` |
-/// | `error` | `code` (`failed`, `permission`), `message` |
+/// | `done` | `path`, `size`, `durationUs`, `width`, `height`, `headerRewritten`, `reencoded`, `cover` |
+/// | `roundOpened`, `roundChanged` | see [RecordOp.cameraOpened], [RecordOp.cameraChanged] |
+/// | `error` | `code` (`failed`, `permission`, `missingFile`, `damagedFile`, `unsupported`), `message` |
 ///
 /// A camera session's events come on the same stream under its session id
 /// (from the same counter), to the listener [listen] registered:
@@ -107,6 +109,11 @@ final class CaptureChannel {
   static CaptureException exceptionOf(String code, String message) =>
       switch (code) {
         'permission' => CapturePermissionDenied(message),
+        // Of a file the edits name, or of a source this device cannot encode;
+        // every other code says no more than that it failed.
+        PreparationFailed.unsupported ||
+        PreparationFailed.missingFile ||
+        PreparationFailed.damagedFile => CaptureFailed(message, code: code),
         _ => CaptureFailed(message),
       };
 
@@ -118,6 +125,7 @@ final class CaptureChannel {
     dimensions: MediaDimensions(map['width']! as int, map['height']! as int),
     headerRewritten: map['headerRewritten']! as bool,
     reencoded: map['reencoded'] as bool? ?? true,
+    cover: map['cover'] as Uint8List?,
   );
 
   void _onEvent(Object? event) {
@@ -139,6 +147,11 @@ final class CaptureChannel {
           outputOf(event),
           fraction: (event['fraction'] as num?)?.toDouble() ?? 1,
         );
+      // Only told: the calls that caused them have their own answers.
+      case 'roundOpened':
+        _tell(RecordOp.cameraOpened, event);
+      case 'roundChanged':
+        _tell(RecordOp.cameraChanged, event);
       case 'error':
         job.fail(
           exceptionOf(
@@ -148,4 +161,15 @@ final class CaptureChannel {
         );
     }
   }
+
+  static void _tell(RecordOp op, Map<Object?, Object?> event) =>
+      MpxDiagnostics.current.emit(
+        MpxEventLevel.debug,
+        op,
+        jobId: '${event['job']}',
+        fields: () => {
+          for (final MapEntry(:key, :value) in event.entries)
+            if (value != null && key != 'job' && key != 'type') '$key': value,
+        },
+      );
 }

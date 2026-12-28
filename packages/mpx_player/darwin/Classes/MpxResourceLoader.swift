@@ -45,7 +45,19 @@ final class MpxResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     self.api = api
     self.key = key
     self.traceId = traceId
-    contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.mpeg4Movie.identifier
+    contentType = Self.contentType(of: mimeType)
+  }
+
+  /// Names in use that the system has no type for.
+  private static let known = ["audio/m4a": "audio/mp4", "audio/x-flac": "audio/flac"]
+
+  private static func contentType(of mimeType: String) -> String {
+    // The system makes up a type for a name it does not know, and no player
+    // opens that one.
+    guard let type = UTType(mimeType: known[mimeType] ?? mimeType), !type.isDynamic else {
+      return UTType.mpeg4Movie.identifier
+    }
+    return type.identifier
   }
 
   func resourceLoader(
