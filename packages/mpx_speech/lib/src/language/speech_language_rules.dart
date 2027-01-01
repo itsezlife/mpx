@@ -21,8 +21,10 @@ final class SpeechLanguageRules {
     this.pauseBelow = const Duration(milliseconds: 100),
     this.shortPauseAfter = const Duration(seconds: 2),
     this.mostSpeech = const Duration(seconds: 30),
+    this.recentSpeech = const Duration(seconds: 5),
     this.clipSound = const Duration(seconds: 90),
     this.fetchesForUnsure = false,
+    this.keepsWithEnglish = true,
   });
 
   /// How sure it has to be from so much speech on, in order. Below the first
@@ -54,15 +56,28 @@ final class SpeechLanguageRules {
   /// How long a pause is when nothing is being written yet.
   final Duration shortPauseAfter;
 
-  /// The most speech an identifier is given. Once it had that much, it is not
-  /// asked again.
+  /// The most speech an identifier is given. Once it had that much and was not
+  /// sure, it is not asked again.
   final Duration mostSpeech;
+
+  /// How much of the last speech live speech is told from once its language is
+  /// known. With all of it, a person who goes on in another language would have
+  /// to say several times as much in it first.
+  final Duration recentSpeech;
 
   /// How much of a clip is searched for speech, from its beginning.
   final Duration clipSound;
 
   /// Whether a model is fetched for a language of a clip that is only likely.
   final bool fetchesForUnsure;
+
+  /// Whether live speech that was heard to be in another language stays in it
+  /// when English follows, where one model writes both.
+  ///
+  /// The models write English words within any of their languages, but in
+  /// English they make nonsense of the others, and everything that was said
+  /// would be heard again in it.
+  final bool keepsWithEnglish;
 
   /// How sure it has to be after so much [speech]; null when it cannot be.
   double? barAfter(Duration speech) =>
@@ -87,8 +102,10 @@ final class SpeechLanguageRules {
     Duration? pauseBelow,
     Duration? shortPauseAfter,
     Duration? mostSpeech,
+    Duration? recentSpeech,
     Duration? clipSound,
     bool? fetchesForUnsure,
+    bool? keepsWithEnglish,
   }) => SpeechLanguageRules(
     bars: bars ?? this.bars,
     switchBar: switchBar ?? this.switchBar,
@@ -100,7 +117,9 @@ final class SpeechLanguageRules {
     pauseBelow: pauseBelow ?? this.pauseBelow,
     shortPauseAfter: shortPauseAfter ?? this.shortPauseAfter,
     mostSpeech: mostSpeech ?? this.mostSpeech,
+    recentSpeech: recentSpeech ?? this.recentSpeech,
     clipSound: clipSound ?? this.clipSound,
     fetchesForUnsure: fetchesForUnsure ?? this.fetchesForUnsure,
+    keepsWithEnglish: keepsWithEnglish ?? this.keepsWithEnglish,
   );
 }

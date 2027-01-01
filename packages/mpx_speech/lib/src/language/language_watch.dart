@@ -28,7 +28,8 @@ final class LanguageWatch {
   ///
   /// It is, when the speech reached another bar, and in a pause. While nothing
   /// is being written ([isWriting]) a longer pause after a word or two is
-  /// enough.
+  /// enough. Once a language is [confirmed] it is asked in pauses and after
+  /// each [SpeechLanguageRules.recentSpeech], for as long as somebody speaks.
   bool isDue({
     required Duration sound,
     required Duration speech,
@@ -39,7 +40,16 @@ final class LanguageWatch {
     _sound = sound;
     _speech = speech;
     if (grown > Duration.zero) _grewAt = sound;
-    if (_asked >= rules.mostSpeech || speech <= _asked) return false;
+    if (speech <= _asked) return false;
+    if (_confirmed != null) {
+      // Another may follow at any time.
+      final since = speech - _asked;
+      final isPause = grown < rules.pauseBelow && since >= rules.leastSpeech;
+      if (since < rules.recentSpeech && !isPause) return false;
+      _asked = speech;
+      return true;
+    }
+    if (_asked >= rules.mostSpeech) return false;
 
     final reachedBar = rules.bars.any(
       (step) => _asked < step.from && speech >= step.from,

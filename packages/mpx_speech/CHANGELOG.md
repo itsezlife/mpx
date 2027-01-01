@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Live speech in another language goes on in it when English follows
+  (`SpeechLanguageRules.keepsWithEnglish`): the models write English within it. A
+  change of language is told from the last seconds (`recentSpeech`), for as long as
+  somebody speaks.
+- A picked language is the person's choice from then on
+  (`LiveSpeechPolicy.keepsPicked`).
 - What a model needs is fetched side by side, so a first download takes about as
   long as the model alone.
 - A language chosen with `SpeechModelStore.choose` is taken up by a text that is

@@ -365,6 +365,25 @@ it writes in, a writer with its own turn of the engine.
 | `needsModel` | Kept, and the identifier hears it | The same | Fetched, if it was heard or picked | `noModel` |
 | `listening` | Written, at most 1 s ahead of what the engine heard | The run is finished, every word committed, and the turn given back | The old writer goes on until the files are here; then a new one hears everything | The run is finished, then done |
 
+**Two languages in one recording.** The references judge all the speech since the
+start, and hear everything again in the language they are then sure of. Two things
+differ here, both after replays of Russian and English with the real models:
+
+- Once a language is known, the identifier is given the last 5 s only, in pauses and
+  after every 5 s of speech. With all of it, 18 s of Russian after 4 s of English were
+  never told.
+- English that follows another language of the same model changes nothing. In Russian
+  the model writes English sentences as they are; in English it turned the Russian ones
+  into nonsense, and dropped clauses when it committed them. The other way round
+  everything is heard again in Russian, which writes both.
+
+A phrase is still lost now and then where the languages meet. Two languages of two
+models are as in the references: what was said in the first is heard again in the
+second.
+
+A pick is kept as the one chosen language, and the choice of none as none
+(`keepsPicked`), as on Android.
+
 A language that a person picks, or chooses alone in the settings while a text is
 written, replaces what was heard. Where its model has to be fetched, the words of
 the other language are not shown from then on, only the download: a text that goes on

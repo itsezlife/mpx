@@ -15,6 +15,7 @@ final class LiveSpeechPolicy {
   const LiveSpeechPolicy({
     this.language = const SpeechLanguageRules(),
     this.fetchesForLikely = true,
+    this.keepsPicked = true,
     this.kept = const Duration(minutes: 10),
     this.silenceBefore = const Duration(milliseconds: 250),
     this.mostAhead = const Duration(seconds: 1),
@@ -55,6 +56,12 @@ final class LiveSpeechPolicy {
   /// ([LiveSpeechStage.needsModel]).
   final bool fetchesForLikely;
 
+  /// Whether a language that a person picks for a text is their choice from
+  /// then on, as if they had chosen it alone in the settings; and to have the
+  /// language told from the sound again, too. Otherwise a pick is for the text
+  /// alone.
+  final bool keepsPicked;
+
   /// How much sound that was written down is kept, so that another language can
   /// hear it again; null for all of it. Past it what was written stays, and
   /// another language begins after that.
@@ -90,6 +97,7 @@ final class LiveSpeechPolicy {
   LiveSpeechPolicy copyWith({
     SpeechLanguageRules? language,
     bool? fetchesForLikely,
+    bool? keepsPicked,
     ValueGetter<Duration?>? kept,
     Duration? silenceBefore,
     Duration? mostAhead,
@@ -98,6 +106,7 @@ final class LiveSpeechPolicy {
   }) => LiveSpeechPolicy(
     language: language ?? this.language,
     fetchesForLikely: fetchesForLikely ?? this.fetchesForLikely,
+    keepsPicked: keepsPicked ?? this.keepsPicked,
     kept: kept == null ? this.kept : kept(),
     silenceBefore: silenceBefore ?? this.silenceBefore,
     mostAhead: mostAhead ?? this.mostAhead,

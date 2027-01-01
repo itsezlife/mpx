@@ -196,8 +196,9 @@ final class _Listening implements RecordListening {
   void pickLanguage(SpokenLanguage? language) {
     if (_isOver) return;
     if (language == null) {
-      if (_picked == null) return;
+      if (_picked == null && _onlyOne == null) return;
       _picked = _asked = null;
+      _keep(const []);
       _listenAnew();
       if (_isBegun && _target.missing != null) _route();
       _look();
@@ -206,12 +207,25 @@ final class _Listening implements RecordListening {
           _models.state.value.listing != SpeechModelsListing.looking;
       if (isListed && _models.catalogue.best(language) == null) return;
       _picked = language;
+      _keep([language]);
       _refused.clear();
       _again.clear();
       if (_isBegun) _route();
     }
     _tell();
     _mayFinish();
+  }
+
+  /// Makes [languages] what the person chose, if a pick is kept.
+  void _keep(List<SpokenLanguage> languages) {
+    final models = _models.state.value;
+    if (!_policy.keepsPicked ||
+        languages.any((language) => models.entryOf(language) == null)) {
+      return;
+    }
+    // What is told of it is no news here.
+    _chosen = languages;
+    _models.choose(languages);
   }
 
   /// Forgets which language was heard.
@@ -308,11 +322,26 @@ final class _Listening implements RecordListening {
 
   /// The identifier is sure that [language] is spoken.
   void _onHeard(SpokenLanguage language) {
-    _heard = _lastHeard.language = language.base;
     final current = _target.route ?? _writing?.route;
+    if (_isBesideEnglish(language, current)) return;
+    _heard = _lastHeard.language = language.base;
     final route = _router.switchTo(language, current: current?.model.file.id);
     if (route == null || _refused.contains(route.model.file.id)) return;
     _goTo(route);
+  }
+
+  /// Whether [language] is English that somebody says in between, and
+  /// [current] writes it too.
+  bool _isBesideEnglish(SpokenLanguage language, SpeechRoute? current) {
+    const english = SpokenLanguage('en');
+    final heard = _heard;
+    return _policy.language.keepsWithEnglish &&
+        language.isSameBase(english) &&
+        heard != null &&
+        !heard.isSameBase(english) &&
+        current != null &&
+        current.language.isSameBase(heard) &&
+        current.model.serves(english);
   }
 
   /// Asks the identifier when it is time.
@@ -321,7 +350,7 @@ final class _Listening implements RecordListening {
     final identifier = _findIdentifier();
     if (identifier == null) return;
     _lookedAt = _sound.end;
-    final speech = _speechHeard;
+    final speech = _watch.confirmed == null ? _speechHeard : _meter.speech;
     final isDue = _watch.isDue(
       sound: _durationOf(_sound.end),
       speech: speech,
@@ -412,7 +441,14 @@ final class _Listening implements RecordListening {
       turn = _engine.turn(SpeechPriority.live);
       shares = await turn.identify(
         files,
-        _sound.readAll(_meter.spans, most: _samplesOf(speech)),
+        watch.confirmed == null
+            ? _sound.readAll(_meter.spans, most: _samplesOf(speech))
+            : _sound.readAll(
+                _lastOf(
+                  _meter.spans,
+                  _samplesOf(_policy.language.recentSpeech),
+                ),
+              ),
         candidates: _router.audible,
       );
       // The text goes on without it, and whoever writes it hears of the
@@ -436,6 +472,18 @@ final class _Listening implements RecordListening {
     _sound.isOver ? _lookAtEnd() : _look();
     _tell();
     _mayFinish();
+  }
+
+  /// The end of [spans], [most] samples of it.
+  static List<SpeechSpan> _lastOf(List<SpeechSpan> spans, int most) {
+    final last = <SpeechSpan>[];
+    var left = most;
+    for (final (:start, :end) in spans.reversed) {
+      if (left <= 0) break;
+      last.add((start: math.max(start, end - left), end: end));
+      left -= end - start;
+    }
+    return last.reversed.toList();
   }
 
   // --- The model --------------------------------------------------------------
@@ -789,7 +837,7 @@ final class _Listening implements RecordListening {
       text: _asked == null ? text : _notHeardAgain(text.committed),
       stage: _stageNow(),
       language: _picked ?? _heard ?? _onlyOne,
-      isLanguagePicked: _picked != null,
+      isLanguagePicked: (_picked ?? _onlyOne) != null,
       languages: _languages,
     );
   }

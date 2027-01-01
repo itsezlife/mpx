@@ -221,6 +221,41 @@ void main() {
       expect(listening.words, 'one two');
     });
 
+    test('stays when English follows it in the same model', () async {
+      final harness = await LiveSpeechHarness.start();
+      harness.library.shares = {'en': .02, 'de': .98, 'uz': 0};
+      final listening = harness.recogniser().listen('a', languages: [_de, _en])
+        ..begin();
+      await listening.hearAll(LiveSpeechHarness.speech(3));
+      expect(listening.speech.value.language, _de);
+      final calls = harness.library.calls.length;
+      harness.library.shares = {'en': .98, 'de': .02, 'uz': 0};
+      await listening.hearAll(LiveSpeechHarness.speech(8));
+      expect(harness.library.calls.skip(calls), contains(startsWith('lid')));
+      listening.end();
+      await LiveSpeechHarness.settle();
+      expect(listening.speech.value.language, _de);
+      expect(
+        harness.library.calls.skip(calls),
+        isNot(contains(startsWith('session_new en'))),
+      );
+      expect(harness.lastHeard.language, _de);
+    });
+
+    test('that follows English is heard, also after a long time', () async {
+      final harness = await LiveSpeechHarness.start();
+      harness.library.shares = {'en': .98, 'de': .02, 'uz': 0};
+      final listening = harness.recogniser().listen('a', languages: [_en, _de])
+        ..begin();
+      for (var i = 0; i < 8; i++) {
+        await listening.hearAll(LiveSpeechHarness.speech(5));
+      }
+      expect(listening.speech.value.language, _en);
+      harness.library.shares = {'en': .02, 'de': .98, 'uz': 0};
+      await listening.hearAll(LiveSpeechHarness.speech(7));
+      expect(listening.speech.value.language, _de);
+    });
+
     test('is not told where one alone is chosen', () async {
       final harness = await LiveSpeechHarness.start();
       harness.library.shares = {'en': .05, 'de': 0, 'uz': .95};
@@ -322,6 +357,35 @@ void main() {
         expect(listening.stage, const LiveSpeechStage.listening());
       });
     }
+
+    test('is the choice from then on, and so is to have it told', () async {
+      final harness = await LiveSpeechHarness.start();
+      final listening = harness.recogniser().listen('a', languages: [_en, _uz])
+        ..begin()
+        ..pickLanguage(_uz);
+      await LiveSpeechHarness.settle();
+      expect(harness.store.state.value.chosen, [_uz]);
+      final next = harness.recogniser().listen('b', languages: [_en])..begin();
+      await LiveSpeechHarness.settle();
+      expect(next.speech.value.language, _uz);
+      expect(next.speech.value.isLanguagePicked, isTrue);
+      next.pickLanguage(null);
+      expect(harness.store.state.value.chosen, isEmpty);
+      expect(next.speech.value.isLanguagePicked, isFalse);
+      // The other one takes it as a change of the settings.
+      expect(listening.speech.value.isLanguagePicked, isFalse);
+    });
+
+    test('is for its text alone where the policy says so', () async {
+      final harness = await LiveSpeechHarness.start();
+      harness
+          .recogniser(LiveSpeechPolicy.android.copyWith(keepsPicked: false))
+          .listen('a', languages: [_en])
+        ..begin()
+        ..pickLanguage(_uz);
+      await LiveSpeechHarness.settle();
+      expect(harness.store.state.value.chosen, isEmpty);
+    });
 
     test('chosen in the settings is what it writes already', () async {
       final harness = await LiveSpeechHarness.start();
