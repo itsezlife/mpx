@@ -82,6 +82,7 @@ mpx_cues                 ---> mpx_core                    (short samples and hap
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
+mpx_speech               ---> mpx_core                    (speech on the device: models, languages, sound)
 mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
                               mpx_library, mpx_editor     library grid, the picker's editor, file browser)
@@ -358,6 +359,14 @@ own models: ML Kit subject segmentation through Play services on Android
 instance mask on iOS 17 and macOS 14. Elsewhere it is unavailable and the cut
 is made by hand. No model is bundled. ADR 0014.
 
+### mpx_speech
+
+The core's seams of speech on the device. Built so far: `SpeechModelStore`
+(the core's `SpeechModels`) over a `SpeechModelSource` and a
+`SpeechModelStorage`, with `deliver` for a recogniser; `SpeechCandidates`,
+`SpeechRouter` and `LanguageWatch`, which decide the language and its model
+without hearing anything; `ClipResampler` and `LiveResampler`. ADR 0020.
+
 ### mpx_library
 
 The device media library and the file intake, a plugin that declares no
@@ -627,7 +636,7 @@ its events; an error without one is a defect. `RecordingDiagnostics` in
 - Native names (C symbols, libraries, asset ids, channel ids, env vars) start
   with the `mpx` prefix and the owning component: `mpx_lottie_*`, `dev.mpx.frame_texture`,
   `MPX_VIDEO_FFMPEG_DIR`, `http_bytes_cache_*` / `hbc_*`. No `chat_` remains.
-- `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_library`, `mpx_capture` and
+- `mpx_ui`, `mpx_editor`, `mpx_segmentation`, `mpx_speech`, `mpx_library`, `mpx_capture` and
   `mpx_transfer` are optional.
   Nothing below them imports them, and none imports another except
   `mpx_ui -> mpx_library` and `mpx_ui -> mpx_editor`; they meet at seams in `mpx_core` (ADR 0012).
