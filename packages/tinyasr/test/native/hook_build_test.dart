@@ -1,9 +1,53 @@
+import 'dart:io';
+
+import 'package:code_assets/code_assets.dart';
 import 'package:test/test.dart';
 
 // The hook is not part of lib/: it is reached by path.
 import '../../hook/src/cargo_build.dart';
+import '../../hook/src/targets.dart';
 
 void main() {
+  group('compileCrate', () {
+    late Directory temp;
+
+    setUp(() => temp = Directory.systemTemp.createTempSync('compile_crate'));
+    tearDown(() => temp.deleteSync(recursive: true));
+
+    /// A cargo that fails saying [message].
+    String cargoSaying(String message) {
+      final cargo = File('${temp.path}/cargo')
+        ..writeAsStringSync('#!/bin/sh\necho "$message" >&2\nexit 101\n');
+      Process.runSync('chmod', ['+x', cargo.path]);
+      return cargo.path;
+    }
+
+    Future<File> compile(String message) => compileCrate(
+      cargo: cargoSaying(message),
+      crate: temp.uri,
+      targetDir: temp.uri,
+      target: TinyasrTarget(OS.current, Architecture.current),
+      environment: const {},
+    );
+
+    test('tells a missing Rust target from a broken crate', () async {
+      await expectLater(
+        compile("error[E0463]: can't find crate for core"),
+        throwsA(
+          isA<RustTargetMissing>().having(
+            (e) => '$e',
+            'message',
+            contains('rustup target add'),
+          ),
+        ),
+      );
+      await expectLater(
+        compile('error: expected one of'),
+        throwsA(isA<ProcessException>()),
+      );
+    }, testOn: '!windows');
+  });
+
   group('missingTargetHint', () {
     test(
       'suggests rustup target add when cargo says the target is missing',

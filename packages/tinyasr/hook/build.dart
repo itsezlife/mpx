@@ -146,10 +146,13 @@ Future<Uri?> _compile(
       environment: Platform.environment,
     );
     return library.uri;
+    // The app did not ask for a source build, so what this machine lacks for
+    // one is a missing library with a warning that says what to install, not a
+    // failed build; a forced build fails loudly like a missing cargo does.
   } on AndroidNdkUnavailable catch (e) {
-    // The app did not ask for a source build, so a missing NDK is a missing
-    // library with an actionable warning, not a failed build; a forced
-    // build fails loudly like a missing cargo does.
+    if (forced) rethrow;
+    return _warn('$e');
+  } on RustTargetMissing catch (e) {
     if (forced) rethrow;
     return _warn('$e');
   }

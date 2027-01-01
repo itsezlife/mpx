@@ -22,7 +22,8 @@ import 'targets.dart';
 /// Builds on the running host. Throws [UnsupportedError] when it cannot
 /// build [target],
 /// [AndroidNdkUnavailable] when an Android build has no usable NDK (before
-/// cargo starts), [ProcessException] when cargo fails, and [StateError] when
+/// cargo starts), [RustTargetMissing] when Rust is there without the target,
+/// [ProcessException] when cargo fails, and [StateError] when
 /// cargo succeeded but wrote a library for the wrong architecture or without
 /// 16 KB alignment.
 Future<File> compileCrate({
@@ -64,12 +65,12 @@ Future<File> compileCrate({
   if (result.exitCode != 0) {
     final output = '${result.stdout}\n${result.stderr}';
     final hint = missingTargetHint(output, triple);
+    if (hint != null) throw RustTargetMissing(target, hint);
     throw ProcessException(
       cargo,
       arguments,
-      'cargo failed building the tinyasr crate '
-      '(exit ${result.exitCode}).\n'
-      '$output${hint == null ? '' : '\n$hint'}',
+      'cargo failed building the tinyasr crate (exit ${result.exitCode}).\n'
+      '$output',
       result.exitCode,
     );
   }
@@ -90,6 +91,23 @@ String? missingTargetHint(String output, String target) =>
         output.contains('target may not be installed')
     ? 'rustup target add $target'
     : null;
+
+/// Thrown when Rust is installed and cannot build for a target yet.
+final class RustTargetMissing implements Exception {
+  /// Creates the failure for [target], put right by the command [hint].
+  const RustTargetMissing(this.target, this.hint);
+
+  /// What was to be built.
+  final TinyasrTarget target;
+
+  /// The command that adds it.
+  final String hint;
+
+  @override
+  String toString() =>
+      'Rust cannot build the native library of tinyasr for $target yet; run '
+      '`$hint`.';
+}
 
 /// Thrown when no `cargo` executable can be found.
 final class CargoNotFound implements Exception {
