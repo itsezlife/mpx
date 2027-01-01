@@ -411,6 +411,12 @@ Two minutes of each sound, the process's memory footprint at most, of which some
 | Four voices at once | over 1.5 GB after 70 s | 614 MB | 416 MB |
 | Another language | over 1.5 GB after 40 s | 613 MB | 321 MB |
 
+The library has bounds of its own since `tinyasr-e415ca0`: past 20 s it drops what it
+wrote no word on, takes an earlier sentence end that is sure, and waits no longer for
+a slow device. Alone, 92 s of French heard by the Russian model now take 562 MB at
+most, before 4.3 GB. `renewsAfter` stays: it acts earlier, and where there are words
+without an end. The table is from before.
+
 Longer it does not grow. Six minutes live of the last two took 556 and 641 MB at
 most, and 340 to 500 MB most of the time; recordings of 20 minutes 822 and 756 MB at
 most, the sound itself among it.
