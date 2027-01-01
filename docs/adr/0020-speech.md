@@ -23,7 +23,7 @@ the models, the language rules and the resamplers, see
 | Models | A source interface (list, bytes from an offset). The default is a built-in list of public files pinned by revision and SHA-256. Resume, check, unpack, keep and delete stand above it. Only the user deletes |
 | Engine | One for the app, one recognition model in memory. Live speech comes first; files run one at a time and yield |
 | Language | One per run. Live starts in the likeliest and hears everything again on a sure verdict; a file is identified first |
-| Sound | Made 16 kHz mono on the recogniser's isolate. A round's sound comes from the system's decoder in `mpx_player`; Linux has none |
+| Sound | Made 16 kHz mono off the main isolate. A round's sound comes from the system's decoder in `mpx_player`; Linux has none |
 | Resources | One per-platform policy: threads, beam, unloading, memory, heat, power, silence |
 
 ## Built as: the seams
