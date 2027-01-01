@@ -16,7 +16,9 @@ on:
     paths: &paths
       - packages/tinyasr/native/**
       - packages/tinyasr/hook/**
-      - packages/tinyasr/lib/assets/**
+      - packages/tinyasr/lib/**
+      - packages/tinyasr/test/**
+      - packages/tinyasr/tool/**
       - .github/workflows/tinyasr.yml
   push:
     paths: *paths
@@ -108,12 +110,37 @@ jobs:
         # The host's own, through the hook, as an app gets it.
         if: matrix.name != 'android'
         shell: bash
-        run: dart test test/binding
+        run: dart test test/library
       - uses: actions/upload-artifact@v4
         with:
           name: tinyasr-${{ matrix.name }}
           path: ${{ runner.temp }}/natives
           if-no-files-found: error
+
+  # Recognition itself. A model is downloaded by its hash and is never in the
+  # repository, so the other suites skip these tests.
+  models:
+    name: Recognition with real models
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.11.5
+      - name: Resolve the package alone
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+          dart pub get
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
+      - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: Test
+        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" dart test -r expanded test/library
 
   web:
     runs-on: ubuntu-latest

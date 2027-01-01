@@ -62,3 +62,24 @@ different things. The client is also useful with no chat and no mpx.
   hook runner hands a hook a fixed list of variables.
 - The manifest counts only for the sources it was built from, so after a change
   to them an app without Rust has no library until a release; CI warns.
+
+## Built as: the lower layer (2027-01-01)
+
+- **One seam** under it, `TinyasrBinding`: the functions of the two headers over
+  addresses as numbers, and a few on the library's memory. Native code and a
+  page differ only there, and tests put a fake in its place.
+- **Lifetimes.** Models count their open runs: to close or change them under one
+  is a `StateError`. An object nobody closed is freed by a finalizer, models
+  after the last of their runs.
+- **Checked before the call**: a beam over 64 (the library reserves room for it
+  at once, or never ends), threads over 64, samples that are not finite, a text
+  with a zero inside, a context score that is not positive, a sample rate out of
+  1 to 768 kHz, lists of another length than the languages, an empty list of
+  candidates (the library takes it for all), and any use after a close. The room
+  for a log-mel picture comes from the model file, not from the header's 80
+  bands. A damaged model file is not checked: a host loads files of a known hash.
+- **Left out**: the two `*_set_parallel_for` on native targets. The library has
+  its own threads, and a callback into Dart cannot come from a foreign one.
+- **Cores** are chosen with `sched_setaffinity` of the system's C library, called
+  from Dart around one synchronous call. The library's threads inherit it when
+  they start. No function of ours in the crate was needed.

@@ -4,8 +4,8 @@ An unofficial client of [tinyasr](https://github.com/dkaraush/tinyasr), a speech
 recognition library that runs on the device: sound stays there and no network is
 needed. This package is not made or endorsed by the library's authors.
 
-It depends on no other package of this repository. So far it delivers the
-library on every platform and says whether it is there; recognition comes next.
+It depends on no other package of this repository. It delivers the library on
+every platform and gives its whole API in Dart.
 
 ## Install
 
@@ -27,16 +27,38 @@ downloads the ones it needs.
 ```dart
 import 'package:tinyasr/tinyasr.dart';
 
-switch (TinyasrLibrary.availability) {
-  case TinyasrAvailable(:final version):
-    print('tinyasr $version');
-  case TinyasrUnavailable(:final reason):
-    print('no recognition here: $reason');
+final library = await TinyasrLibrary.open();
+final models = library.loadModels(
+  recognizer: const TinyasrModelData.file('/models/en-ru-uk.tzf'),
+  voiceDetector: const TinyasrModelData.file('/models/silero_vad.onnx'),
+);
+
+// A recording: push what there is, take the pieces that are ready.
+final file = models.startFile(language: 'ru')
+  ..push(samples) // mono, 16 kHz, -1 to 1
+  ..finish();
+for (var words = file.next(); words != null; words = file.next()) {
+  print(TinyasrWord.textOf(words));
 }
+file.close();
+models.close();
 ```
 
-On the web the answer is always `TinyasrUnavailable` for now: the module is in
-the app, and the client does not load it yet.
+- `TinyasrLibrary.availability` says whether the library is there.
+- `models.startSession` is for live speech: each `push` gives what changed, as
+  `TinyasrTextEvent`s.
+- `library.loadIdentifier` loads the model that tells which language is spoken.
+- **Every call works in the isolate it is made in and returns when it is done**,
+  which takes up to seconds. Call it from an isolate of yours.
+- An object is closed by `close()`. Models refuse to close while a session or a
+  file of theirs is open.
+- What the library refuses is a `TinyasrException` with the reason; an argument
+  it could not survive is an `ArgumentError` before it gets there.
+- A damaged model file can end the process: check a download by its hash before
+  it is loaded.
+- `TinyasrCpu.holding` keeps a call to some of a phone's cores.
+
+On the web the client does not load the module yet.
 
 ## The native library
 
@@ -95,6 +117,15 @@ newer. 32-bit x86 and Windows on ARM have no library.
 
 Both need a browser with WebAssembly SIMD, and a page with a content security
 policy has to allow `'wasm-unsafe-eval'`.
+
+## Tests with models
+
+The tests of recognition itself are skipped without models:
+
+```sh
+dart tool/fetch_models.dart <folder>
+TINYASR_TEST_MODELS=<folder> dart test test/library
+```
 
 ## A new version of the library
 
