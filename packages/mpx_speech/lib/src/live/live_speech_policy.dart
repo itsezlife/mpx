@@ -73,7 +73,7 @@ final class LiveSpeechPolicy {
   /// How long nothing is said before the engine begins anew, since it keeps the
   /// sound of a silence; null for never.
   ///
-  /// Ten minutes of silence grow it by 36 MB, and by 3 to 5 MB with any value
+  /// Ten minutes of silence grow it by 36 MB, and by 3 or 4 MB with any value
   /// up to 30 s. A shorter one only costs more work: 10 s twice as much as 30.
   final Duration? renewsAfter;
 

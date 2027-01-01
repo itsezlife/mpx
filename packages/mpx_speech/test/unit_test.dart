@@ -16,6 +16,7 @@ import 'language/speech_router_test.dart' as speech_router_test;
 import 'live/device_record_recogniser_test.dart'
     as device_record_recogniser_test;
 import 'live/heard_sound_test.dart' as heard_sound_test;
+import 'live/live_speech_models_test.dart' as live_speech_models_test;
 import 'live/live_speech_policy_test.dart' as live_speech_policy_test;
 import 'models/repository_model_source_test.dart'
     as repository_model_source_test;
@@ -40,6 +41,7 @@ void main() {
   group('speech_router_test', speech_router_test.main);
   group('device_record_recogniser_test', device_record_recogniser_test.main);
   group('heard_sound_test', heard_sound_test.main);
+  group('live_speech_models_test', live_speech_models_test.main);
   group('live_speech_policy_test', live_speech_policy_test.main);
   group('repository_model_source_test', repository_model_source_test.main);
   group('speech_fetch_policy_test', speech_fetch_policy_test.main);

@@ -1,7 +1,7 @@
 # mpx_speech
 
-Optional speech recognition for mpx, on the device. It writes recordings down;
-live speech is not in it yet.
+Optional speech recognition for mpx, on the device. It writes down recordings,
+and live speech while it is said.
 
 ## Install
 
@@ -98,6 +98,35 @@ One recording is heard at a time. Live speech interrupts it, and it begins anew
 after that. It goes on for as long as somebody listens, so a host listens from
 above the screen that shows it. `ClipHearingPolicy` has the waits and how often
 the text is told.
+
+## Live speech
+
+`DeviceRecordRecogniser` is the core's `RecordRecogniser`, which a recording
+session of `mpx_capture` writes with:
+
+```dart
+final recogniser = DeviceRecordRecogniser(
+  engine: engine, // see below
+  models: models,
+  policy: LiveSpeechPolicy.of(SoundPlatform.android),
+  lastHeard: lastHeard, // a LastHeardLanguage over your settings
+  isKeyboardUp: () => isKeyboardUp,
+);
+```
+
+It starts in the likeliest language. When another one is heard for certain it
+writes everything anew, from the first word; the old text stays until then. Give
+the likely languages with each recording, and let a person pick another one from
+`LiveSpeech.languages`.
+
+- A model that is missing is fetched while the sound is kept
+- On iOS a model is fetched only for a language that was chosen, picked or
+  heard, since what the keyboards tell may not leave the device. Otherwise the
+  stage is `LiveSpeechStage.needsModel`: show a button that calls
+  `pickLanguage` with its language
+- The last ten minutes can be written anew. They take 19 MB at most
+- `LiveSpeechPolicy` has these rules and the rest, with a preset for each
+  platform
 
 ## The engine
 

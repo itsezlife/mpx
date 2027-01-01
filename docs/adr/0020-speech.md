@@ -10,7 +10,8 @@ and the record session over the live one, see [Built as](#built-as-the-seams);
 the models, the language rules and the resamplers, see
 [Built as: the package](#built-as-the-package); the engine's owner, see
 [Built as: the engine](#built-as-the-engine); the recogniser of recordings, see
-[Built as: recordings](#built-as-recordings). Live speech is not built)
+[Built as: recordings](#built-as-recordings); that of live speech, see
+[Built as: live speech](#built-as-live-speech))
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -23,7 +24,7 @@ the models, the language rules and the resamplers, see
 | Models | A source interface (list, bytes from an offset). The default is a built-in list of public files pinned by revision and SHA-256. Resume, check, unpack, keep and delete stand above it. Only the user deletes |
 | Engine | One for the app, one recognition model in memory. Live speech comes first; files run one at a time and yield |
 | Language | One per run. Live starts in the likeliest and hears everything again on a sure verdict; a file is identified first |
-| Sound | Made 16 kHz mono off the main isolate. A round's sound comes from the system's decoder in `mpx_player`; Linux has none |
+| Sound | Made 16 kHz mono; a recording's off the main isolate, live sound on it, where it costs a thousandth of the time. A round's sound comes from the system's decoder in `mpx_player`; Linux has none |
 | Resources | One per-platform policy: threads, beam, unloading, memory, heat, power, silence |
 
 ## Built as: the seams
@@ -284,6 +285,79 @@ On an M-series Mac with four threads, 12 minutes of synthetic speech took 11.5 s
 63 times as fast as it was said, the first text after 0.7 s, and the isolate that
 asked waited 14 ms at most (JIT). A phone was not measured; the bench is
 `packages/mpx_speech/example`.
+
+## Built as: live speech
+
+`DeviceRecordRecogniser` is the core's `RecordRecogniser` over the same three. Each
+`listen` has its own sound, its own watch over the language and, for each language
+it writes in, a writer with its own turn of the engine.
+
+| State | Sound comes | A pause | Another language is sure, or picked | The end |
+| --- | --- | --- | --- | --- |
+| `kept` | Kept. A model that is here is loaded ahead | The sound is broken there | A pick is remembered; nothing is fetched | Done, without a text |
+| `loading`, `downloading` | Kept | The same | The other model is waited for instead | Waited for; silence alone is done |
+| `needsModel` | Kept, and the identifier hears it | The same | Fetched, if it was heard or picked | `noModel` |
+| `listening` | Written, at most 1 s ahead of what the engine heard | The run is finished, every word committed, and the turn given back | The old writer goes on until the files are here; then a new one hears everything | The run is finished, then done |
+
+- **The sound is kept as 16-bit integers at 16 kHz**, 1.9 MB a minute. What was
+  written goes after ten minutes: another language then begins behind the words
+  that stay. What nobody heard yet never goes.
+- **On the main isolate.** Resampling and measuring take 1.2 ms for a second of
+  sound (AOT, M-series Mac), 0.02 ms a block. Recordings are read faster than they
+  are said, and go elsewhere.
+- **A silence starts the engine anew**, `renewsAfter`. See below.
+- **Words that are committed stay**, also where the paragraph model would set
+  them again at the end.
+- **A switch that fails** goes back to the writer before it, from where that was,
+  and is not tried again until a person picks.
+- **A breakdown** is tried again once for each place in the sound, from the last
+  committed word.
+- **The last language** is one value the host stores (`LastHeardLanguage`): it is
+  read at each start and written when the identifier is sure.
+- While somebody waits for the last words, a second of work without a change tells
+  the same value again, so that the session does not take a long silence for a
+  recogniser that hangs.
+
+### A silence
+
+The library keeps the sound of a silence: it is cut from its memory only with the
+words before it. After `renewsAfter` without a word a run is given up, not finished
+(no word is open, so nothing is lost), and a new one begins a second before that
+point. A silence by `SpeechMeter` too is forgotten, and another language does not
+hear it again. Words before and after pauses of 4, 5, 6, 7 and 23 s, with a renewal
+every 5 s, are the same with the real model.
+
+Ten minutes of a quiet room, M-series Mac, memory footprint from the first minute
+to the last:
+
+| `renewsAfter` | Growth | Work |
+| --- | --- | --- |
+| never | 36 MB, still growing | 12.5 s |
+| 5 s | 3 MB | 19.3 s |
+| 10 s | 4 MB | 16.1 s |
+| 15 s | 3 MB | 19.3 s (a busier machine) |
+| **30 s** | **4 MB** | **14.7 s** |
+| 60 s | 7 MB | 15.5 s (a busier machine) |
+
+Up to 30 s the memory is the same, and each renewal costs work. Open: sound the
+library takes for speech and writes nothing for grows it as well, and is renewed
+the same; speech without an end to a sentence is not, since its words are open.
+
+### By platform: `LiveSpeechPolicy`
+
+| | Android | iOS | desktop | web |
+| --- | --- | --- | --- | --- |
+| A model is fetched for a language that is only likely | yes | no | yes | yes |
+
+On iOS the terms of the keyboard list forbid that anything made from it leaves the
+device, and a download names the language. There a model is fetched for a language
+that was chosen, picked or heard; the identifier serves every language and may come
+at any time. `LiveSpeechStage.needsModel` was added to the seam for what waits. It
+also says that automatic downloads are off.
+
+With a model in memory a word is there 0.35 s after it was said (0.22 to 0.50), and
+committed 2.3 s after it (JIT, M-series Mac, load average 5.7). 115 s that were kept
+took 26 s to catch up. A phone was not measured.
 
 ## Consequences
 

@@ -120,7 +120,7 @@ jobs:
           find lib test -name "*.dart" ! -name "*.*.dart" -print0
           | xargs -0 dart format --set-exit-if-changed --line-length 80 -o none
 
-  # A recording written down by the library and a model. The other suites skip
+  # Recordings and live speech written down by the library and a model. The other suites skip
   # it: a model is downloaded by its hash and is never in the repository.
   speech-models:
     runs-on: ubuntu-latest
@@ -148,7 +148,7 @@ jobs:
         run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
       - name: Test
         working-directory: packages/mpx_speech
-        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" flutter test -r expanded --concurrency 1 test/clip/clip_speech_models_test.dart
+        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" flutter test -r expanded --concurrency 1 test/clip/clip_speech_models_test.dart test/live/live_speech_models_test.dart
 
   # Tests against the browser's own API, in the runner's Chrome.
   core-web:
