@@ -410,26 +410,26 @@ neither the app nor the next opening. An opening fails after 3 s.
 ### Dictation
 
 Three more phases and intents of the same session behind the host's
-recogniser seam (V-56), with the Android reference as the default and off by
-policy elsewhere. Without the seam the gesture and its buttons are not
-shown.
-On-device recognition is not built here.
+recogniser seam (V-56), on by policy on every platform. Without the seam the
+gesture and its buttons are not shown.
 
 Built as follows; the table with every state is chat_scroll_view
 `.scratch/audio/record-gesture-table.md`, S-90 to S-133 and G-90 to G-114.
+**Amended by ADR 0020**: the recogniser, the switches, where the sound is
+tapped and how a text ends. The rows here say what holds now.
 
 | Area | Decision |
 | --- | --- |
-| Phases | `dictatingHeld`, `dictatingLocked`, `dictationPaused`, each with a `LiveDictation` (text, time, level). Starting and finishing are the session's own |
-| Intents | `dictate`, `keepText`, `sendText`. Lock, pause, resume and cancel serve both. `RecordIntent.pause` is new for the gesture's pause button |
-| The entry | `RecordSpeech`, a value the host gives the session: `RecordRecogniser` (a stream of sound in, a stream of `SpokenText` out, each text the whole so far), `RecordTextSink` (into the field, or sent), `accessFor` (not at all, beside a voice, instead of a voice) and the user's setting for the live transcript |
+| Phases | `dictatingHeld`, `dictatingLocked`, `dictationPaused`, each with a `LiveDictation` (the recogniser's `LiveSpeech`, time, level). Starting and finishing are the session's own |
+| Intents | `dictate`, `keepText`, `sendText`, `skipLastWords`, `pickLanguage`. Lock, pause, resume and cancel serve both. `RecordIntent.pause` is new for the gesture's pause button |
+| The entry | `RecordSpeech`, a value the host gives the session: `RecordRecogniser` (ADR 0020), `RecordTextSink` (into the field, or sent), `accessFor` (not at all, beside a voice, instead of a voice) the user's setting for the live transcript, and the languages that are likely |
 | `SpokenText` | Words with their times, so that a trim drops those outside it. A recogniser without word times gives one piece |
 | What is offered | `RecordSession.dictationFor`: none, slide or hold. A control hands it to the gesture policy (`RecordGestureContext.dictation`). Without the entry it is none and `dictate` is false |
-| Switches | `RecordSpeechPolicy` in `RecordSessionPolicy.speech`: all on for Android, all off elsewhere. The slide is off while voices are written down |
+| Switches | `RecordSpeechPolicy` in `RecordSessionPolicy.speech`: on everywhere but for the slide, with what differs by platform in ADR 0020. Where a host turns the slide on, it is off while voices are written down |
 | The slide | `RecordDictationAim`, a value of the slide rules, in Android's preset only |
 | The sound of a dictation | `DictationRecorder` in `mpx_capture`: the PCM hand, 48 kHz, no file. A host's recogniser resamples. The claim is `SoundArbitrationPolicy.dictation`, read at each opening; null files none |
-| The sound of a transcript | A tap of the voice recorder (`onSound`): the samples as they go into the file. No second microphone or claim. Sound before the lock is held until the lock asks the recogniser, 192 kB a second |
-| The end | Finishing until the recogniser's last words, at most `lastWordsWithin` (3 s), then the text goes to the sink. What was said is lost by a cancel only |
+| The sound of a transcript | A tap of the voice recorder (`onSound`): the samples as they were heard, before the file's beginning and end are shaped. No second microphone or claim. The recogniser has it from the start and is asked at the lock |
+| The end | Finishing until the recogniser's last words, however late a model loads, then the text goes to the sink. The person can skip the wait or leave it (ADR 0020). What was said is lost by a cancel only, and on the desktop by leaving |
 | A take | `RecordedTake.transcript`, which the host's store keeps with a draft. A sent take has none: no message carries one |
 
 The transcription seam of the chat's content model takes a finished item. It

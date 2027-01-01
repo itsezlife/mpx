@@ -3,7 +3,9 @@ import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_seams.dart';
 import 'package:mpx_core/src/recording/record_skin_policy.dart';
 import 'package:mpx_core/src/recording/record_speech.dart';
+import 'package:mpx_core/src/recording/record_speech_policy.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
+import 'package:mpx_core/src/speech/spoken_language.dart';
 
 /// Something a recording did that may be heard or felt. It names no sound:
 /// whoever listens decides.
@@ -78,7 +80,9 @@ enum RecordLeave {
 ///   before it is open, and its recording begins as described. Where it is not
 ///   known it is absent.
 /// - An intent the phase does not take is ignored. While the phase is
-///   finishing every intent is, so a take is handed over once.
+///   finishing every intent is, so a take is handed over once. The one
+///   exception is a wait for last words (`RecordPhase.finishing`'s `speech`),
+///   which takes [skipLastWords], [cancel], [pickLanguage] and [leave].
 /// - A refusal is the phase refused, then idle in the same turn. When going on
 ///   is refused nothing is lost: refused is followed by what it was before.
 /// - The camera of a round is changed and lit while it records, one change at a
@@ -105,10 +109,24 @@ enum RecordLeave {
 /// - The take a sender or a store gets has the session's trim and view once.
 ///   One the sender did not take is in its preview again.
 /// - A dictation records no voice and writes no file. Its text is in the phase,
-///   and goes to the host's [RecordTextSink] when it ends. The end is
-///   finishing until the last words are there. What was said is lost by
-///   [cancel] only: a dictation whose microphone is taken is paused, and one
-///   that fails or whose owner leaves keeps its text.
+///   and goes to the host's [RecordTextSink] when it ends. What was said is
+///   lost by [cancel] only: a dictation whose microphone is taken is paused, and
+///   one that fails or whose owner leaves keeps its text. Where a text may not
+///   go into the field ([RecordSpeechPolicy.keepsText]), one that is let go or
+///   left is thrown away, and one that fails is paused with its text.
+/// - The end of a dictation, and a text that goes in place of a take, are
+///   finishing until the last words are there, however late a model loads. A
+///   recogniser that stands still while it should write has broken down
+///   ([RecordSpeechPolicy.stalledAfter]). An owner that leaves does not end the
+///   wait: it goes on without a phase, and the session is free.
+/// - A text that lacks its end is never sent unseen. When the recogniser breaks
+///   down in the wait, the phase is refused with its reason, and then what it
+///   was before, or idle with the text in the field. A take in which no word
+///   was found is in its preview again.
+/// - A take whose last words are still to come is in its preview at once, and
+///   they come there.
+/// - A recogniser that fails never touches a voice: the recording goes on, and
+///   its take is whole.
 /// - A session without the host's [RecordSpeech] offers no dictation, writes
 ///   no voice down, and ignores the intents for them.
 /// - A cue is told with the phase it belongs to already in place.
@@ -137,19 +155,34 @@ abstract interface class RecordSession {
   /// What a control offers of dictation for [ownerKey] now.
   RecordDictationOffer dictationFor(Object ownerKey);
 
+  /// Tells when an answer of [dictationFor] may have changed; null when it
+  /// never does.
+  Listenable? get dictationChanges;
+
   /// Starts to write down what is said, for [ownerKey]. In idle it is held, as
   /// after [start]; a held or starting voice of the same owner is thrown away
   /// for it, and it is locked at once. False, and nothing done, in every other
   /// phase and while [dictationFor] offers nothing.
   bool dictate(Object ownerKey);
 
-  /// Ends a dictation: its text goes to the owner's field.
+  /// Ends a dictation: its text goes to the owner's field. In a preview, puts
+  /// what is written down of the take there and throws the voice away; ignored
+  /// there when nothing is written and nothing more is to come, and where
+  /// [RecordSpeechPolicy.keepsText] is false.
   void keepText();
 
-  /// Ends a dictation and sends its text; or sends what was written down of
-  /// the take in the preview, and throws the take away. Ignored in a preview
-  /// without a text.
+  /// As [keepText], with the text sent and not kept. A text that was not taken
+  /// is in its dictation or its preview again.
   void sendText();
+
+  /// Ends the wait for last words: what is written by now goes where it was
+  /// to go. Ignored when nothing waits.
+  void skipLastWords();
+
+  /// Has what is being said written down in [language] alone, from the start
+  /// of this sound on; null tells it from the sound again. Ignored unless a
+  /// text is being written, or still waited for.
+  void pickLanguage(SpokenLanguage? language);
 
   /// Lets a held recording or dictation go on by itself. While starting it is
   /// locked once it runs.
@@ -168,7 +201,9 @@ abstract interface class RecordSession {
   /// [RecordRules.maySend] lets it.
   void send();
 
-  /// Throws the recording, the take or the dictation away.
+  /// Throws the recording, the take or the dictation away. While the last words
+  /// of a take's text are waited for, it goes back to the preview and nothing
+  /// is lost.
   void cancel();
 
   /// Makes [kind] the next recording's, in idle only, and remembers it for

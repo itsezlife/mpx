@@ -12,16 +12,19 @@ import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/record_speech_policy.dart';
 import 'package:mpx_core/src/recording/record_trim_rules.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
-import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/recording/testing/fake_record_sender.dart';
 import 'package:mpx_core/src/recording/testing/fake_record_take_store.dart';
+import 'package:mpx_core/src/speech/live_speech.dart';
+import 'package:mpx_core/src/speech/spoken_language.dart';
+import 'package:mpx_core/src/speech/spoken_text.dart';
 
 /// A [RecordSession] without a recorder: no microphone, no file, no clock.
 ///
 /// It moves through the phases as the contract says. A test lets time pass
 /// with [record] and, in a preview that plays, with [listen], says what was
-/// spoken with [hear] and what goes wrong with [refuseNext] and
-/// [refuseNextPlay].
+/// spoken with [hear] and [tellSpeech], and what goes wrong with [refuseNext]
+/// and [refuseNextPlay]. With [holdsWords] the last words of a text are waited
+/// for until [endWords].
 final class FakeRecordSession implements RecordSession {
   /// Creates a session in idle.
   FakeRecordSession({
@@ -46,6 +49,7 @@ final class FakeRecordSession implements RecordSession {
     this.longest = const {},
     this.speech,
     this.speechPolicy = RecordSpeechPolicy.android,
+    this.holdsWords = false,
   }) : store = store ?? FakeRecordTakeStore(),
        sender = sender ?? FakeRecordSender();
 
@@ -100,6 +104,10 @@ final class FakeRecordSession implements RecordSession {
   /// Which uses of [speech] there are.
   final RecordSpeechPolicy speechPolicy;
 
+  /// Whether the last words of a text are still to come when its sound ends,
+  /// until [endWords].
+  bool holdsWords;
+
   /// Whether the next start asks the person and waits for [answer]; used up by
   /// it.
   bool asksNext = false;
@@ -136,9 +144,12 @@ final class FakeRecordSession implements RecordSession {
   int _files = 0;
   String _path = '';
 
-  /// What was said in the recording under way; null when it is not written
-  /// down.
-  SpokenText? _said;
+  /// What was said in the recording under way, in the dictation, or in the take
+  /// whose last words are still to come; null when it is not written down.
+  LiveSpeech? _said;
+
+  /// The end that waits for its last words.
+  _Ending? _ending;
 
   /// What was said in the take it goes on from, and how long that is.
   SpokenText _saidBefore = const SpokenText();
@@ -190,12 +201,58 @@ final class FakeRecordSession implements RecordSession {
 
   /// Hears [text], the whole of it since the dictation or the recording began
   /// or went on from a take.
-  void hear(SpokenText text) {
-    _changeDictation((dictation) => dictation.copyWith(text: text));
-    if (_said == null) return;
-    _said = _saidBefore.followedBy(text, at: _before);
-    _change((recording) => recording);
+  void hear(SpokenText text) => _tell(
+    (speech) =>
+        speech.copyWith(text: _saidBefore.followedBy(text, at: _before)),
+  );
+
+  /// Makes [change] to what the recogniser says of itself: its stage, its
+  /// language.
+  void tellSpeech(LiveSpeech Function(LiveSpeech speech) change) =>
+      _tell(change);
+
+  /// Lets the last words of [holdsWords] come: [text] is then the whole of it,
+  /// as for [hear]; without it nothing more was said.
+  void endWords([SpokenText? text]) {
+    if (text != null) hear(text);
+    if (_ending case final ending?) return ending.end();
+    if (_phase.value case final RecordPhase$Preview preview
+        when preview.awaitsWords) {
+      _said = null;
+      _go(_with(preview, preview.take, speech: _over(preview.speech!)));
+    }
   }
+
+  void _tell(LiveSpeech Function(LiveSpeech speech) change) {
+    if (_ending case final ending?) {
+      ending.said = change(ending.said);
+      if (!ending.isLeft) _go(_waitingFor(ending));
+      return;
+    }
+    final before = _said;
+    if (before == null) return;
+    final said = _said = change(before);
+    _changeDictation((dictation) => dictation.copyWith(speech: said));
+    _change((recording) => recording);
+    if (_phase.value case final RecordPhase$Preview preview
+        when preview.awaitsWords) {
+      _go(_withSaid(preview, said));
+    }
+  }
+
+  static RecordPhase _waitingFor(_Ending ending) => RecordPhase.finishing(
+    ownerKey: ending.ownerKey,
+    kind: ending.kind,
+    speech: ending.kept,
+  );
+
+  RecordPhase$Preview _withSaid(RecordPhase$Preview preview, LiveSpeech said) =>
+      _with(preview, preview.take.withTranscript(said.text), speech: said);
+
+  static LiveSpeech _over(LiveSpeech speech) => speech.copyWith(
+    text: speech.text.committed,
+    stage: const LiveSpeechStage.done(),
+  );
 
   /// Lets [time] pass in a preview, which is heard if it plays.
   void listen(Duration time) {
@@ -209,6 +266,7 @@ final class FakeRecordSession implements RecordSession {
       _with(
         preview,
         preview.take,
+        speech: preview.speech,
         playback: position < end
             ? RecordPlayback(isPlaying: true, position: position)
             : RecordPlayback(position: end),
@@ -223,7 +281,9 @@ final class FakeRecordSession implements RecordSession {
   /// one.
   void show(RecordPicture picture) {
     if (_phase.value case final RecordPhase$Preview preview) {
-      return _go(_with(preview, preview.take, picture: picture));
+      return _go(
+        _with(preview, preview.take, picture: picture, speech: preview.speech),
+      );
     }
     _change((recording) => recording.copyWith(picture: picture));
   }
@@ -258,7 +318,7 @@ final class FakeRecordSession implements RecordSession {
       case RecordPhase$RecordingLocked(:final recording):
         _go(
           RecordPhase.recordingLocked(
-            change(recording).copyWith(transcript: _said),
+            change(recording).copyWith(speech: _said),
           ),
         );
       case RecordPhase():
@@ -368,8 +428,10 @@ final class FakeRecordSession implements RecordSession {
       );
       return _idle(kind);
     }
+    _saidBefore = const SpokenText();
+    _before = Duration.zero;
     if (dictates) {
-      final dictation = LiveDictation(ownerKey: ownerKey);
+      final dictation = _dictationOf(ownerKey);
       return _go(
         _locks
             ? RecordPhase.dictatingLocked(dictation)
@@ -380,10 +442,8 @@ final class FakeRecordSession implements RecordSession {
     _said =
         kind == RecordKind.voice &&
             (speech?.transcribesFor(ownerKey, speechPolicy) ?? false)
-        ? const SpokenText()
+        ? _listening(ownerKey)
         : null;
-    _saidBefore = const SpokenText();
-    _before = Duration.zero;
     _path = '/recordings/${++_files}';
     final recording = LiveRecording(
       ownerKey: ownerKey,
@@ -393,11 +453,19 @@ final class FakeRecordSession implements RecordSession {
     );
     _go(
       _locks
-          ? RecordPhase.recordingLocked(recording.copyWith(transcript: _said))
+          ? RecordPhase.recordingLocked(recording.copyWith(speech: _said))
           : RecordPhase.recordingHeld(recording),
       _raised ? RecordCue.raised : RecordCue.started,
     );
   }
+
+  LiveSpeech _listening(Object ownerKey) => LiveSpeech(
+    stage: const LiveSpeechStage.listening(),
+    languages: speech!.languagesFor(ownerKey),
+  );
+
+  LiveDictation _dictationOf(Object ownerKey) =>
+      LiveDictation(ownerKey: ownerKey, speech: _said = _listening(ownerKey));
 
   void _step(RecordStartStep step) {
     if (_phase.value case final RecordPhase$Starting starting) {
@@ -413,7 +481,7 @@ final class FakeRecordSession implements RecordSession {
         _locks = true;
       case RecordPhase$RecordingHeld(:final recording):
         _go(
-          RecordPhase.recordingLocked(recording.copyWith(transcript: _said)),
+          RecordPhase.recordingLocked(recording.copyWith(speech: _said)),
           RecordCue.locked,
         );
       case RecordPhase$DictatingHeld(:final dictation):
@@ -430,6 +498,9 @@ final class FakeRecordSession implements RecordSession {
       speech?.offerFor(ownerKey, speechPolicy) ?? RecordDictationOffer.none;
 
   @override
+  Listenable? get dictationChanges => speech?.changes;
+
+  @override
   bool dictate(Object ownerKey) {
     final before = _phase.value;
     if (_disposed ||
@@ -439,16 +510,24 @@ final class FakeRecordSession implements RecordSession {
     }
     switch (before) {
       case RecordPhase$Idle():
-        _locks = false;
+        _locks = speechPolicy.locksDictation;
         final turn = ++_turn;
-        _go(RecordPhase.starting(ownerKey: ownerKey, kind: before.kind));
+        _go(
+          RecordPhase.starting(
+            ownerKey: ownerKey,
+            kind: before.kind,
+            isLocked: _locks,
+          ),
+        );
         unawaited(_open(turn, ownerKey, before.kind, dictates: true));
         return true;
       case RecordPhase$Starting() || RecordPhase$RecordingHeld()
           when before.ownerKey == ownerKey:
         _turn++;
+        _saidBefore = const SpokenText();
+        _before = Duration.zero;
         _go(
-          RecordPhase.dictatingLocked(LiveDictation(ownerKey: ownerKey)),
+          RecordPhase.dictatingLocked(_dictationOf(ownerKey)),
           RecordCue.started,
         );
         return true;
@@ -458,56 +537,119 @@ final class FakeRecordSession implements RecordSession {
   }
 
   @override
-  void keepText() {
-    if (_dictates && _dropsStarting()) return;
-    final dictation = _dictation;
-    if (dictation == null) return;
-    unawaited(_endDictation(dictation, sends: false));
+  void keepText() => _endText(sends: false);
+
+  @override
+  void sendText() => _endText(sends: true);
+
+  @override
+  void skipLastWords() {
+    if (_phase.value case RecordPhase$Finishing(speech: _?)) _ending?.end();
   }
 
   @override
-  void sendText() {
+  void pickLanguage(SpokenLanguage? language) => _tell(
+    (speech) => speech.copyWith(
+      text: _saidBefore,
+      language: () => language,
+      isLanguagePicked: language != null,
+    ),
+  );
+
+  void _endText({required bool sends}) {
     if (_dictates && _dropsStarting()) return;
     if (_dictation case final dictation?) {
-      unawaited(_endDictation(dictation, sends: true));
+      if (!sends && !speechPolicy.keepsText) {
+        return _idle(RecordKind.voice, RecordCue.cancelled);
+      }
+      unawaited(
+        _endWith(
+          _Ending(
+            ownerKey: dictation.ownerKey,
+            sends: sends,
+            said: dictation.speech,
+            dictation: dictation,
+          ),
+          waits: holdsWords,
+        ),
+      );
     } else if (_phase.value case final RecordPhase$Preview preview) {
-      unawaited(_sendTextOf(preview));
+      final waits = preview.awaitsWords;
+      if (speech == null ||
+          (!sends && !speechPolicy.keepsText) ||
+          (!waits && (preview.take.keptTranscript?.isEmpty ?? true))) {
+        return;
+      }
+      unawaited(
+        _endWith(
+          _Ending(
+            ownerKey: preview.ownerKey,
+            sends: sends,
+            said: preview.speech ?? LiveSpeech(text: preview.take.transcript!),
+            preview: preview,
+          ),
+          waits: waits,
+        ),
+      );
     }
   }
 
-  Future<void> _endDictation(
-    LiveDictation dictation, {
-    required bool sends,
-  }) async {
-    final LiveDictation(:ownerKey, :text) = dictation;
+  Future<void> _endWith(_Ending ending, {required bool waits}) async {
+    final _Ending(:ownerKey, :kind, :sends) = ending;
     final turn = ++_turn;
-    _go(RecordPhase.finishing(ownerKey: ownerKey, kind: RecordKind.voice));
+    if (waits) {
+      _ending = ending;
+      if (!ending.isLeft) _go(_waitingFor(ending));
+      await ending.words;
+      if (ending.isTakenBack) return;
+      _ending = null;
+    }
+    final text = ending.kept.text.text;
+    final sink = speech!.sink;
+    if (ending.isLeft) {
+      if (text.isEmpty) return;
+      final sent = sends && await sink.send(ownerKey, text);
+      if (!sent && ending.preview == null && speechPolicy.keepsText) {
+        sink.keep(ownerKey, text);
+      }
+      if (sent && ending.preview != null) unawaited(store.delete(ownerKey));
+      return;
+    }
+    _go(RecordPhase.finishing(ownerKey: ownerKey, kind: kind));
     await null;
     if (_disposed || turn != _turn) return;
-    if (text.isEmpty) return _idle(RecordKind.voice, RecordCue.tooShort);
-    if (!sends) {
-      speech!.sink.keep(ownerKey, text.text);
-      return _idle(RecordKind.voice, RecordCue.stopped);
+    final preview = ending.preview;
+    if (text.isEmpty) {
+      return preview == null
+          ? _idle(kind, RecordCue.tooShort)
+          : _go(_paused(_settled(preview, ending.said)));
     }
-    final sent = await speech!.sink.send(ownerKey, text.text);
-    if (_disposed || turn != _turn) return;
-    if (sent) return _idle(RecordKind.voice, RecordCue.sent);
-    _go(RecordPhase.dictationPaused(dictation.copyWith(level: 0)));
+    if (!sends) {
+      sink.keep(ownerKey, text);
+    } else {
+      final sent = await sink.send(ownerKey, text);
+      if (_disposed || turn != _turn) return;
+      if (!sent) {
+        return _go(
+          preview == null
+              ? RecordPhase.dictationPaused(
+                  ending.dictation!.copyWith(level: 0, speech: ending.said),
+                )
+              : _paused(_settled(preview, ending.said)),
+        );
+      }
+    }
+    if (preview != null) unawaited(store.delete(ownerKey));
+    _idle(kind, sends ? RecordCue.sent : RecordCue.stopped);
   }
 
-  Future<void> _sendTextOf(RecordPhase$Preview preview) async {
-    final RecordPhase$Preview(:ownerKey, :take) = preview;
-    final text = take.keptTranscript?.text ?? '';
-    final speech = this.speech;
-    if (text.isEmpty || speech == null) return;
-    final turn = ++_turn;
-    _go(RecordPhase.finishing(ownerKey: ownerKey, kind: take.kind));
-    final sent = await speech.sink.send(ownerKey, text);
-    if (_disposed || turn != _turn) return;
-    if (!sent) return _go(_paused(preview));
-    unawaited(store.delete(ownerKey));
-    _idle(take.kind, RecordCue.sent);
-  }
+  /// [preview] with all that was [said] and no more to come.
+  RecordPhase$Preview _settled(RecordPhase$Preview preview, LiveSpeech said) =>
+      _with(
+        preview,
+        preview.take.withTranscript(said.text),
+        speech: preview.speech == null ? null : _over(said),
+      );
 
   LiveDictation? get _dictation => switch (_phase.value) {
     RecordPhase$DictatingHeld(:final dictation) ||
@@ -569,10 +711,13 @@ final class FakeRecordSession implements RecordSession {
         final kept = _cut(take);
         _path = kept.path;
         // Without what was said before, the text would lack its beginning.
-        _said = speech?.transcribesFor(ownerKey, speechPolicy) ?? false
+        final heard = speech?.transcribesFor(ownerKey, speechPolicy) ?? false
             ? take.keptTranscript
             : null;
-        _saidBefore = _said ?? const SpokenText();
+        _said = heard == null
+            ? null
+            : _listening(ownerKey).copyWith(text: heard);
+        _saidBefore = heard ?? const SpokenText();
         _before = kept.duration;
         _go(
           RecordPhase.recordingLocked(
@@ -584,7 +729,7 @@ final class FakeRecordSession implements RecordSession {
               offersViewOnce: offersViewOnce,
               viewOnce: kept.viewOnce,
               camera: kept.kind == RecordKind.round ? camera : null,
-              transcript: _said,
+              speech: _said,
             ),
           ),
           RecordCue.resumed,
@@ -650,6 +795,16 @@ final class FakeRecordSession implements RecordSession {
   void cancel() {
     final before = _phase.value;
     switch (before) {
+      case RecordPhase$Finishing(speech: _?):
+        final ending = _ending!..takeBack();
+        _ending = null;
+        _turn++;
+        if (ending.preview case final preview?) {
+          _said = ending.said;
+          _go(_paused(_withSaid(preview, ending.said)));
+        } else {
+          _idle(before.kind, RecordCue.cancelled);
+        }
       case RecordPhase$Idle() ||
           RecordPhase$Finishing() ||
           RecordPhase$Refused():
@@ -698,6 +853,7 @@ final class FakeRecordSession implements RecordSession {
       _with(
         preview,
         cut,
+        speech: preview.speech,
         playback: playback == null
             ? null
             : RecordPlayback(
@@ -723,6 +879,7 @@ final class FakeRecordSession implements RecordSession {
       _with(
         preview,
         preview.take,
+        speech: preview.speech,
         playback: RecordPlayback(
           isPlaying: reason == null,
           position: playback.position < end ? playback.position : start,
@@ -742,6 +899,7 @@ final class FakeRecordSession implements RecordSession {
         _with(
           preview,
           preview.take,
+          speech: preview.speech,
           playback: RecordPlayback(
             position: playback.position,
             refusal: playback.refusal,
@@ -763,6 +921,7 @@ final class FakeRecordSession implements RecordSession {
         _with(
           preview,
           preview.take,
+          speech: preview.speech,
           playback: RecordPlayback(
             isPlaying: settled && played,
             refusal: playback.refusal,
@@ -788,7 +947,13 @@ final class FakeRecordSession implements RecordSession {
       case RecordPhase$Paused(:final recording) when recording.offersViewOnce:
         _go(RecordPhase.paused(recording.copyWith(viewOnce: viewOnce)));
       case final RecordPhase$Preview preview when preview.offersViewOnce:
-        _go(_with(preview, preview.take.withViewOnce(viewOnce: viewOnce)));
+        _go(
+          _with(
+            preview,
+            preview.take.withViewOnce(viewOnce: viewOnce),
+            speech: preview.speech,
+          ),
+        );
       case RecordPhase():
         break;
     }
@@ -815,8 +980,28 @@ final class FakeRecordSession implements RecordSession {
   RecordLeave leave(Object ownerKey, {bool mayAsk = true}) {
     final before = _phase.value;
     if (before.ownerKey != ownerKey) return RecordLeave.mayLeave;
-    if (_dictation case LiveDictation(:final text)) {
-      if (!text.isEmpty) speech!.sink.keep(ownerKey, text.text);
+    if (_dictation case final dictation?) {
+      _idle(before.kind);
+      if (speechPolicy.keepsText) {
+        unawaited(
+          _endWith(
+            _Ending(
+              ownerKey: ownerKey,
+              sends: false,
+              said: dictation.speech,
+              dictation: dictation,
+            )..isLeft = true,
+            waits: holdsWords,
+          ),
+        );
+      }
+      return RecordLeave.mayLeave;
+    }
+    if (before case RecordPhase$Finishing(speech: _?)) {
+      final ending = _ending!..isLeft = true;
+      if (ending.preview case final preview?) {
+        unawaited(store.write(ownerKey, _settled(preview, ending.said).take));
+      }
       _idle(before.kind);
       return RecordLeave.mayLeave;
     }
@@ -860,6 +1045,12 @@ final class FakeRecordSession implements RecordSession {
     if (_disposed) return;
     _disposed = true;
     _turn++;
+    if (_ending case final ending?) {
+      ending
+        ..isLeft = true
+        ..end();
+      await null;
+    }
     await _cues.close();
   }
 
@@ -891,6 +1082,10 @@ final class FakeRecordSession implements RecordSession {
     recording.ownerKey,
     _takeOf(recording),
     offersViewOnce: recording.offersViewOnce,
+    speech: switch (recording.speech) {
+      final speech? when !holdsWords => _over(speech),
+      final speech => speech,
+    },
   );
 
   /// The preview of [take], standing at its start.
@@ -898,9 +1093,11 @@ final class FakeRecordSession implements RecordSession {
     Object ownerKey,
     RecordedTake take, {
     required bool offersViewOnce,
+    LiveSpeech? speech,
   }) => RecordPhase$Preview(
     ownerKey: ownerKey,
     take: take,
+    speech: speech,
     offersViewOnce: offersViewOnce,
     canRecordOn: recordsOn.contains(take.kind),
     trimRules: (trimRules?.offersFor(take.duration) ?? false)
@@ -915,6 +1112,7 @@ final class FakeRecordSession implements RecordSession {
     return _with(
       preview,
       preview.take,
+      speech: preview.speech,
       playback: switch (preview.playback) {
         RecordPlayback(:final position) => RecordPlayback(position: position),
         null => null,
@@ -922,12 +1120,13 @@ final class FakeRecordSession implements RecordSession {
     );
   }
 
-  RecordPhase _with(
+  RecordPhase$Preview _with(
     RecordPhase$Preview preview,
     RecordedTake take, {
     RecordPlayback? playback,
     RecordPicture? picture,
-  }) => RecordPhase.preview(
+    LiveSpeech? speech,
+  }) => RecordPhase$Preview(
     ownerKey: preview.ownerKey,
     take: take,
     offersViewOnce: preview.offersViewOnce,
@@ -935,6 +1134,7 @@ final class FakeRecordSession implements RecordSession {
     trimRules: preview.trimRules,
     playback: playback ?? preview.playback,
     picture: picture ?? preview.picture,
+    speech: speech,
   );
 
   RecordedTake _takeOf(LiveRecording recording) => RecordedTake(
@@ -964,5 +1164,46 @@ final class FakeRecordSession implements RecordSession {
       ),
       viewOnce: take.viewOnce,
     );
+  }
+}
+
+/// The end of a text: where it goes, and whether anyone still waits for it.
+final class _Ending {
+  _Ending({
+    required this.ownerKey,
+    required this.sends,
+    required this.said,
+    this.dictation,
+    this.preview,
+  });
+
+  final Object ownerKey;
+  final bool sends;
+  final LiveDictation? dictation;
+  final RecordPhase$Preview? preview;
+
+  /// What was said so far.
+  LiveSpeech said;
+
+  /// Whether the owner is gone, so that no phase shows the end.
+  bool isLeft = false;
+  bool isTakenBack = false;
+  final Completer<void> _words = Completer();
+
+  RecordKind get kind => preview?.kind ?? RecordKind.voice;
+
+  Future<void> get words => _words.future;
+
+  /// The part of [said] that goes: what the trim of the take keeps.
+  LiveSpeech get kept =>
+      said.copyWith(text: said.text.within(preview?.take.trim));
+
+  void end() {
+    if (!_words.isCompleted) _words.complete();
+  }
+
+  void takeBack() {
+    isTakenBack = true;
+    end();
   }
 }

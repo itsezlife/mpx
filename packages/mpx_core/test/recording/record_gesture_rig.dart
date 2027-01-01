@@ -162,6 +162,7 @@ final class RecordGestureRig {
     RecordIntent$Dictate() => 'dictate',
     RecordIntent$KeepText() => 'keep',
     RecordIntent$SendText() => 'text',
+    RecordIntent$SkipLastWords() => 'skip',
     RecordIntent$StopToPreview() => 'preview',
     RecordIntent$Send() => 'send',
     RecordIntent$Cancel() => 'cancel',

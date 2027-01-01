@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:mpx_core/src/recording/spoken_text.dart';
+import 'package:mpx_core/src/speech/spoken_text.dart';
 
 /// What a recording records.
 enum RecordKind {

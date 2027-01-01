@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Breaking**: the record session is over the new `RecordRecogniser` of
+  `mpx_core`, whose changelog says how to move. It waits for last words without a
+  limit, in the background too, and loses none to a model that loads late.
+- **Breaking**: dictation and the live transcript are on for iOS, the desktop and
+  the web where the host gives a `RecordSpeech`. Set
+  `RecordSessionPolicy.speech` to `RecordSpeechPolicy.off` to keep them off.
+- `VoiceRecorder.start`'s `onSound` gives the sound as it was heard, at once: on
+  the desktop its beginning was silent and its end held back. Another
+  implementation calls it before it shapes the file.
+- The sound before the lock is no longer held by the session, and how much of it
+  is kept has a limit (`RecordSpeechPolicy.keptBeforeLock`).
 - On Android a round video begins with a picture: the black frames many cameras
   open with are neither shown nor recorded, so the preview, the cover and every
   loop are free of a black flash. `RoundVideoConfig.longestBlack` bounds the

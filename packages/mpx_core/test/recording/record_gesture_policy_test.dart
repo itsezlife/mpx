@@ -312,6 +312,7 @@ void main() {
         RecordIntent.dictate(),
         RecordIntent.keepText(),
         RecordIntent.sendText(),
+        RecordIntent.skipLastWords(),
         RecordIntent.togglePreview(),
       ]) {
         expect(intent.isForControl, isFalse);

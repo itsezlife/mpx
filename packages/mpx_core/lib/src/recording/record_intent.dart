@@ -31,6 +31,9 @@ sealed class RecordIntent {
   /// [RecordSession.sendText].
   const factory RecordIntent.sendText() = RecordIntent$SendText;
 
+  /// [RecordSession.skipLastWords].
+  const factory RecordIntent.skipLastWords() = RecordIntent$SkipLastWords;
+
   /// [RecordSession.stopToPreview].
   const factory RecordIntent.stopToPreview() = RecordIntent$StopToPreview;
 
@@ -73,6 +76,7 @@ sealed class RecordIntent {
     RecordIntent$Dictate() ||
     RecordIntent$KeepText() ||
     RecordIntent$SendText() ||
+    RecordIntent$SkipLastWords() ||
     RecordIntent$TogglePreview() => false,
   };
 
@@ -102,6 +106,8 @@ sealed class RecordIntent {
         session.keepText();
       case RecordIntent$SendText():
         session.sendText();
+      case RecordIntent$SkipLastWords():
+        session.skipLastWords();
       case RecordIntent$TogglePreview():
         final isPlaying = switch (session.phase.value) {
           RecordPhase$Preview(:final playback?) => playback.isPlaying,
@@ -284,6 +290,21 @@ final class RecordIntent$SendText extends RecordIntent {
 
   @override
   String toString() => 'RecordIntent.sendText()';
+}
+
+/// See [RecordIntent.skipLastWords].
+final class RecordIntent$SkipLastWords extends RecordIntent {
+  /// Creates the intent.
+  const RecordIntent$SkipLastWords();
+
+  @override
+  bool operator ==(Object other) => other is RecordIntent$SkipLastWords;
+
+  @override
+  int get hashCode => (RecordIntent$SkipLastWords).hashCode;
+
+  @override
+  String toString() => 'RecordIntent.skipLastWords()';
 }
 
 /// See [RecordIntent.showHint].

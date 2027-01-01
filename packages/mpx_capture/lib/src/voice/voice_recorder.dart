@@ -29,8 +29,10 @@ abstract interface class VoiceRecorder {
   /// [onto] the recording goes on after the kept part of that take; its file
   /// is another one than [outputPath] and is left as it is. [opensAfter] is
   /// called once the sound is given and holds the microphone back, as until a
-  /// start sound is over. [onSound] gets the recorded sound as it goes into
-  /// the file, without the take it goes on from; it changes no sample.
+  /// start sound is over. [onSound] gets each block as it was heard, without
+  /// the take it goes on from: after the host's processor, and before the
+  /// beginning and the end are made silent and soft for the file. It is as long
+  /// as the file's sound, and changes no sample.
   VoiceRecording start({
     required String outputPath,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),

@@ -1,30 +1,8 @@
-import 'dart:typed_data';
-
-import 'package:mpx_core/src/audio/ogg_opus_codec.dart';
+import 'package:flutter/foundation.dart';
+import 'package:mpx_core/src/recording/record_recogniser.dart';
 import 'package:mpx_core/src/recording/record_session.dart';
 import 'package:mpx_core/src/recording/record_speech_policy.dart';
-import 'package:mpx_core/src/recording/spoken_text.dart';
-
-/// Writes down what is said, while it is said. The host backs it with its
-/// recogniser, on the device or on a server.
-///
-/// ## Contract
-///
-/// - The sound is one channel at [OggOpusCodec.sampleRate], each sample -1 to
-///   1, in blocks of any length. It may stand still for as long as a recording
-///   is paused, and the first blocks may come faster than they were said.
-/// - Each text is the whole of it so far and replaces the one before, timed
-///   from the first sample.
-/// - Once the sound is done the last words come and the stream is done.
-/// - A listener that cancels lets the recogniser go; nothing comes after.
-/// - A recogniser that fails gives an error and is done.
-///
-/// `RecordRecogniserContract` (in `testing.dart`) holds every implementation
-/// to this.
-abstract interface class RecordRecogniser {
-  /// Begins to listen to [sound], for [ownerKey]. The stream has one listener.
-  Stream<SpokenText> recognise(Object ownerKey, Stream<Float32List> sound);
-}
+import 'package:mpx_core/src/speech/spoken_language.dart';
 
 /// Where the text of a dictation goes.
 ///
@@ -46,7 +24,9 @@ abstract interface class RecordTextSink {
 }
 
 /// Whether speech can be written down for an owner now, as the host answers
-/// it: whether text may be sent there, a language is known, a model is ready.
+/// it: whether text may be sent there, and whether a recogniser could work. A
+/// model that still has to be fetched is no reason against it: the run tells
+/// of it (`LiveSpeechStage`).
 enum RecordSpeechAccess {
   /// It cannot.
   none,
@@ -79,6 +59,8 @@ final class RecordSpeech {
     required this.sink,
     this.accessFor = _besideVoice,
     this.wantsTranscript = _always,
+    this.languagesFor = _noLanguages,
+    this.changes,
   });
 
   /// Who writes down.
@@ -93,6 +75,15 @@ final class RecordSpeech {
   /// The user's setting for the live transcript; it counts only where the
   /// policy has one.
   final bool Function() wantsTranscript;
+
+  /// The languages an owner is likely to speak in, likeliest first: of the
+  /// keyboard in use, of the others, of the app. Read at the start of each
+  /// recording. Empty leaves it to the recogniser.
+  final List<SpokenLanguage> Function(Object ownerKey) languagesFor;
+
+  /// Tells when [accessFor] or [wantsTranscript] may answer something else;
+  /// null when they never change.
+  final Listenable? changes;
 
   /// What [policy] offers of dictation for [ownerKey].
   RecordDictationOffer offerFor(Object ownerKey, RecordSpeechPolicy policy) =>
@@ -119,4 +110,6 @@ final class RecordSpeech {
       RecordSpeechAccess.besideVoice;
 
   static bool _always() => true;
+
+  static List<SpokenLanguage> _noLanguages(Object ownerKey) => const [];
 }

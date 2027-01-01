@@ -102,19 +102,26 @@ void main() {
   });
 
   group('FakeRecordSession, dictation', () {
-    RecordDictationContract.run((host) {
-      final session = FakeRecordSession(
-        store: host.store,
-        sender: host.sender,
-        rules: host.rules,
-        speech: host.speech,
-      );
-      return RecordSessionHarness(
-        session: session,
-        record: session.record,
-        refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
-      );
-    }, hear: (session, text) => (session as FakeRecordSession).hear(text));
+    RecordDictationContract.run(
+      (host) {
+        final session = FakeRecordSession(
+          store: host.store,
+          sender: host.sender,
+          rules: host.rules,
+          speech: host.speech,
+          speechPolicy: RecordDictationHost.policy,
+        );
+        return RecordSessionHarness(
+          session: session,
+          record: session.record,
+          refuseNext: () => session.refuseNext = const RecordRefusal.failed(),
+        );
+      },
+      hear: (session, text) => (session as FakeRecordSession).hear(text),
+      holdWords: (session) => (session as FakeRecordSession).holdsWords = true,
+      endWords: (session, text) =>
+          (session as FakeRecordSession).endWords(text),
+    );
   });
 
   group('FakeRecordTextSink', () {
@@ -132,26 +139,36 @@ void main() {
   group('FakeRecordRecogniser', () {
     RecordRecogniserContract.run(() {
       final recogniser = FakeRecordRecogniser();
+      void say() =>
+          recogniser.last.say(RecordDictationContract.wordsOf('one two'));
       return RecordRecogniserHarness(
         recogniser: recogniser,
         speech: [Float32List(4800)],
-        afterSpeech: () =>
-            recogniser.last.say(RecordDictationContract.wordsOf('one two')),
+        hears: say,
+        holdModel: () =>
+            recogniser.beginsWith = const LiveSpeechStage.loading(),
+        releaseModel: () {
+          say();
+          recogniser.last.go(const LiveSpeechStage.listening());
+        },
+        breakDown: () => recogniser.last.fail(),
       );
     });
 
-    test('says what became of a listening', () async {
+    test('says what became of a listening', () {
       final recogniser = FakeRecordRecogniser(endsWithSound: false);
-      final errors = <Object>[];
-      recogniser
-          .recognise('owner', Stream.value(Float32List(480)))
-          .listen(null, onError: errors.add);
-      await pumpEventQueue();
+      recogniser.listen('owner')
+        ..hear(Float32List(480))
+        ..begin()
+        ..end();
       expect(recogniser.last.samples, 480);
-      expect(recogniser.last.isSoundDone, isTrue);
+      expect(recogniser.last.isSoundOver, isTrue);
       expect(recogniser.last.isOver, isFalse);
-      recogniser.last.fail();
-      expect(errors, hasLength(1));
+      recogniser.last.fail(const SpeechFailure.unavailable());
+      expect(
+        recogniser.last.speech.value.stage,
+        const LiveSpeechStage.failed(SpeechFailure.unavailable()),
+      );
       expect(recogniser.last.isOver, isTrue);
     });
   });

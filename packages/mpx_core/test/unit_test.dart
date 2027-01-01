@@ -150,6 +150,8 @@ import 'sound/sound_holders_listenable_test.dart'
 import 'sound/sound_measurement_test.dart' as sound_measurement_test;
 import 'sound/sound_policies_test.dart' as sound_policies_test;
 import 'sound/web_sound_hands_test.dart' as web_sound_hands_test;
+import 'speech/speech_contracts_test.dart' as speech_contracts_test;
+import 'speech/speech_values_test.dart' as speech_values_test;
 import 'texture/fake_frame_texture_host_contract_test.dart'
     as fake_frame_texture_host_contract_test;
 import 'texture/frame_texture_pool_test.dart' as frame_texture_pool_test;
@@ -326,6 +328,8 @@ void main() {
   group('sound_measurement_test', sound_measurement_test.main);
   group('sound_policies_test', sound_policies_test.main);
   group('web_sound_hands_test', web_sound_hands_test.main);
+  group('speech_contracts_test', speech_contracts_test.main);
+  group('speech_values_test', speech_values_test.main);
   group('record_contracts_test', record_contracts_test.main);
   group('record_dictation_gesture_test', record_dictation_gesture_test.main);
   group('record_gesture_policy_test', record_gesture_policy_test.main);

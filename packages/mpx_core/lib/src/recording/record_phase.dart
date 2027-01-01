@@ -4,8 +4,10 @@ import 'package:mpx_core/src/recording/record_picture.dart';
 import 'package:mpx_core/src/recording/record_playback.dart';
 import 'package:mpx_core/src/recording/record_trim_rules.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
-import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/sound/sound_verdict.dart';
+import 'package:mpx_core/src/speech/live_speech.dart';
+import 'package:mpx_core/src/speech/speech_failure.dart';
+import 'package:mpx_core/src/speech/spoken_text.dart';
 
 /// Why a recording did not start, or could not go on.
 @immutable
@@ -21,6 +23,11 @@ sealed class RecordRefusal {
 
   /// The host's rules say no.
   const factory RecordRefusal.notAllowed() = RecordRefusal$NotAllowed;
+
+  /// What was said could not be written down, in a dictation or in a text
+  /// that was to be sent or kept.
+  const factory RecordRefusal.speech(SpeechFailure reason) =
+      RecordRefusal$Speech;
 
   /// The device, the recorder or the file failed.
   const factory RecordRefusal.failed() = RecordRefusal$Failed;
@@ -75,6 +82,25 @@ final class RecordRefusal$NotAllowed extends RecordRefusal {
   String toString() => 'RecordRefusal.notAllowed()';
 }
 
+/// See [RecordRefusal.speech].
+final class RecordRefusal$Speech extends RecordRefusal {
+  /// Creates the refusal.
+  const RecordRefusal$Speech(this.reason);
+
+  /// The recogniser's reason.
+  final SpeechFailure reason;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RecordRefusal$Speech && other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(RecordRefusal$Speech, reason);
+
+  @override
+  String toString() => 'RecordRefusal.speech($reason)';
+}
+
 /// See [RecordRefusal.failed].
 final class RecordRefusal$Failed extends RecordRefusal {
   /// Creates the refusal.
@@ -104,7 +130,7 @@ final class LiveRecording {
     this.viewOnce = false,
     this.picture,
     this.camera,
-    this.transcript,
+    this.speech,
   });
 
   /// Whose recording it is.
@@ -134,8 +160,12 @@ final class LiveRecording {
   /// What the camera of a round video can do and does; null for a voice.
   final RecordCamera? camera;
 
-  /// What was said so far, from the lock on; null when it is not written down.
-  final SpokenText? transcript;
+  /// What was said so far and what its recogniser does, from the lock on; null
+  /// when it is not written down.
+  final LiveSpeech? speech;
+
+  /// The text of [speech].
+  SpokenText? get transcript => speech?.text;
 
   /// A copy with the given values replaced.
   LiveRecording copyWith({
@@ -145,7 +175,7 @@ final class LiveRecording {
     bool? viewOnce,
     RecordPicture? picture,
     RecordCamera? camera,
-    SpokenText? transcript,
+    LiveSpeech? speech,
   }) => LiveRecording(
     ownerKey: ownerKey,
     kind: kind,
@@ -156,7 +186,7 @@ final class LiveRecording {
     viewOnce: viewOnce ?? this.viewOnce,
     picture: picture ?? this.picture,
     camera: camera ?? this.camera,
-    transcript: transcript ?? this.transcript,
+    speech: speech ?? this.speech,
   );
 
   @override
@@ -171,7 +201,7 @@ final class LiveRecording {
       other.viewOnce == viewOnce &&
       other.picture == picture &&
       other.camera == camera &&
-      other.transcript == transcript;
+      other.speech == speech;
 
   @override
   int get hashCode => Object.hash(
@@ -184,7 +214,7 @@ final class LiveRecording {
     viewOnce,
     picture,
     camera,
-    transcript,
+    speech,
   );
 
   @override
@@ -199,7 +229,7 @@ final class LiveDictation {
   /// Creates a dictation.
   const LiveDictation({
     required this.ownerKey,
-    this.text = const SpokenText(),
+    this.speech = const LiveSpeech(),
     this.elapsed = Duration.zero,
     this.level = 0,
   });
@@ -207,8 +237,11 @@ final class LiveDictation {
   /// Whose dictation it is.
   final Object ownerKey;
 
-  /// What was said so far.
-  final SpokenText text;
+  /// What was said so far and what its recogniser does.
+  final LiveSpeech speech;
+
+  /// The text of [speech].
+  SpokenText get text => speech.text;
 
   /// How long was listened; pauses do not count.
   final Duration elapsed;
@@ -218,12 +251,12 @@ final class LiveDictation {
 
   /// A copy with the given values replaced.
   LiveDictation copyWith({
-    SpokenText? text,
+    LiveSpeech? speech,
     Duration? elapsed,
     double? level,
   }) => LiveDictation(
     ownerKey: ownerKey,
-    text: text ?? this.text,
+    speech: speech ?? this.speech,
     elapsed: elapsed ?? this.elapsed,
     level: level ?? this.level,
   );
@@ -232,16 +265,16 @@ final class LiveDictation {
   bool operator ==(Object other) =>
       other is LiveDictation &&
       other.ownerKey == ownerKey &&
-      other.text == text &&
+      other.speech == speech &&
       other.elapsed == elapsed &&
       other.level == level;
 
   @override
-  int get hashCode => Object.hash(ownerKey, text, elapsed, level);
+  int get hashCode => Object.hash(ownerKey, speech, elapsed, level);
 
   @override
   String toString() =>
-      'LiveDictation($ownerKey, $text, $elapsed, level: $level)';
+      'LiveDictation($ownerKey, $speech, $elapsed, level: $level)';
 }
 
 /// How far a recording that starts has come. A start goes through them in this
@@ -273,6 +306,7 @@ sealed class RecordPhase {
     required RecordKind kind,
     RecordStartStep step,
     RecordCamera? camera,
+    bool isLocked,
   }) = RecordPhase$Starting;
 
   /// Recording for as long as it is held.
@@ -297,6 +331,7 @@ sealed class RecordPhase {
     RecordTrimRules? trimRules,
     RecordPlayback? playback,
     RecordPicture? picture,
+    LiveSpeech? speech,
   }) = RecordPhase$Preview;
 
   /// Writing down what is said for as long as it is held. No voice is
@@ -316,6 +351,7 @@ sealed class RecordPhase {
   const factory RecordPhase.finishing({
     required Object ownerKey,
     required RecordKind kind,
+    LiveSpeech? speech,
   }) = RecordPhase$Finishing;
 
   /// The recording was refused. The session goes to idle right after, in the
@@ -363,6 +399,7 @@ final class RecordPhase$Starting extends RecordPhase {
     required this.kind,
     this.step = RecordStartStep.checking,
     this.camera,
+    this.isLocked = false,
   });
 
   @override
@@ -380,6 +417,10 @@ final class RecordPhase$Starting extends RecordPhase {
   /// camera is open says it with the recording.
   final RecordCamera? camera;
 
+  /// Whether it stands by itself already, so that letting the button go does
+  /// not end it: a dictation of a platform that locks one from its start.
+  final bool isLocked;
+
   /// A copy with the given values replaced.
   RecordPhase$Starting copyWith({
     RecordStartStep? step,
@@ -389,6 +430,7 @@ final class RecordPhase$Starting extends RecordPhase {
     kind: kind,
     step: step ?? this.step,
     camera: camera ?? this.camera,
+    isLocked: isLocked,
   );
 
   @override
@@ -397,11 +439,12 @@ final class RecordPhase$Starting extends RecordPhase {
       other.ownerKey == ownerKey &&
       other.kind == kind &&
       other.step == step &&
-      other.camera == camera;
+      other.camera == camera &&
+      other.isLocked == isLocked;
 
   @override
   int get hashCode =>
-      Object.hash(RecordPhase$Starting, ownerKey, kind, step, camera);
+      Object.hash(RecordPhase$Starting, ownerKey, kind, step, camera, isLocked);
 
   @override
   String toString() =>
@@ -494,6 +537,7 @@ final class RecordPhase$Preview extends RecordPhase {
     this.trimRules,
     this.playback,
     this.picture,
+    this.speech,
   });
 
   @override
@@ -520,6 +564,15 @@ final class RecordPhase$Preview extends RecordPhase {
   /// The recorded picture of a round video, once it gives frames.
   final RecordPicture? picture;
 
+  /// What the recogniser does for this take, or did at last: more words may
+  /// come into its transcript until the stage is over. Its text is that of the
+  /// whole take, as [RecordedTake.transcript] is. Null where none was asked, and
+  /// for a take that was kept.
+  final LiveSpeech? speech;
+
+  /// Whether words may still come into the take's transcript.
+  bool get awaitsWords => !(speech?.stage.isOver ?? true);
+
   @override
   RecordKind get kind => take.kind;
 
@@ -532,7 +585,8 @@ final class RecordPhase$Preview extends RecordPhase {
       other.canRecordOn == canRecordOn &&
       other.trimRules == trimRules &&
       other.playback == playback &&
-      other.picture == picture;
+      other.picture == picture &&
+      other.speech == speech;
 
   @override
   int get hashCode => Object.hash(
@@ -544,6 +598,7 @@ final class RecordPhase$Preview extends RecordPhase {
     trimRules,
     playback,
     picture,
+    speech,
   );
 
   @override
@@ -631,7 +686,11 @@ final class RecordPhase$DictationPaused extends RecordPhase {
 /// See [RecordPhase.finishing].
 final class RecordPhase$Finishing extends RecordPhase {
   /// Creates the phase.
-  const RecordPhase$Finishing({required this.ownerKey, required this.kind});
+  const RecordPhase$Finishing({
+    required this.ownerKey,
+    required this.kind,
+    this.speech,
+  });
 
   @override
   final Object ownerKey;
@@ -639,14 +698,22 @@ final class RecordPhase$Finishing extends RecordPhase {
   @override
   final RecordKind kind;
 
+  /// The text whose last words are waited for, with what its recogniser does:
+  /// a model may still be on its way. The wait has no end of its own; the
+  /// person ends it with `skipLastWords` or `cancel`. Null while nothing is
+  /// waited for but the hand-over itself.
+  final LiveSpeech? speech;
+
   @override
   bool operator ==(Object other) =>
       other is RecordPhase$Finishing &&
       other.ownerKey == ownerKey &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.speech == speech;
 
   @override
-  int get hashCode => Object.hash(RecordPhase$Finishing, ownerKey, kind);
+  int get hashCode =>
+      Object.hash(RecordPhase$Finishing, ownerKey, kind, speech);
 
   @override
   String toString() => 'RecordPhase.finishing($ownerKey, ${kind.name})';

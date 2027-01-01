@@ -1,0 +1,128 @@
+# ADR 0020: Recognition on the device
+
+Speech becomes text behind seams of `mpx_core`: a recogniser of finished
+recordings, one of live sound, a control of the models on the device, and the
+sound of a clip as samples. A package of its own will implement them over an
+on-device engine. A service implements the same seams without it.
+
+**Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
+and the record session over the live one, see [Built as](#built-as-the-seams).
+The package, the engine and the models are not built yet, so no recogniser has
+run behind the live seam)
+**Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
+0016 (playback), ADR 0019 (the engine's client)
+
+## Decided
+
+| Concern | Decision |
+| --- | --- |
+| Seams | In `mpx_core`: a file recogniser beside `RecordRecogniser`, a control of speech models, a clip's sound as PCM. `RecordRecogniser` has languages, a state, committed and provisional words and typed failures |
+| Package | `mpx_speech` implements them over the engine's client. No other package depends on it |
+| Models | A source interface (list, bytes from an offset). The default is a built-in list of public files pinned by revision and SHA-256. Resume, check, unpack, keep and delete stand above it. Only the user deletes |
+| Engine | One for the app, one recognition model in memory. Live speech comes first; files run one at a time and yield |
+| Language | One per run. Live starts in the likeliest and hears everything again on a sure verdict; a file is identified first |
+| Sound | Made 16 kHz mono on the recogniser's isolate. A round's sound comes from the system's decoder in `mpx_player`; Linux has none |
+| Resources | One per-platform policy: threads, beam, unloading, memory, heat, power, silence |
+
+## Built as: the seams
+
+### Words
+
+| Type | What it is |
+| --- | --- |
+| `SpokenWord`, `SpokenText` | The one word type of live speech, files and takes: start, end, and whether it is provisional. The flag is on the word, since a text joined from two runs may have an unfinished middle |
+| `SpokenText.untimed` | The text of a recogniser without word times. A trim takes nothing from it |
+| `SpokenText.ranges` | Where each word is in the text, in characters: the conversion for a reader that marks words that way |
+| `SpokenLanguage` | A tag; case and `_` for `-` make no difference |
+| `SpeechFailure` | Unavailable, no model (not fetched, or the fetch failed), language unknown, language not supported, too long, no speech, sound not supported, unreachable, too many, failed. Sound not supported, unreachable and too many are for a file or a service |
+
+### A finished recording: `ClipRecogniser`
+
+`hear(clip, language:)` is a stream of `ClipHearing`: waiting, downloading,
+hearing with the text so far, then heard or failed. It never gives an error,
+and cancelling it is letting go. `SpokenClip` lends its file when its turn
+comes: a device reads the sound out of it, a service sends it as it is. Each
+gets its decoders when it is made, so the seam carries neither samples nor a
+codec. `refusalOf` answers at once what is known without trying; a host
+chooses between two recognisers by it.
+
+### The sound of a clip: `ClipSounds`
+
+`supports(mimeType)` is the answer "not here", at once. `open` gives a sound
+that is read in pieces, at the file's own rate and channels.
+
+### The models: `SpeechModels`
+
+A state and commands without a widget. Files and languages are two lists, since
+one file serves several languages: a person chooses languages, and what is
+fetched and deleted are files. An update is its own entry, and the file that is
+here serves until it is in. Detection is the same thing as no language chosen.
+
+### Live sound: `RecordRecogniser`
+
+It was a stream in and a stream out. It is an object now (`RecordListening`):
+blocks are pushed, and there is one value to listen to (`LiveSpeech`: text,
+stage, language, whether it was picked, the languages to pick from).
+
+- **No queue in the session.** Blocks go to the recogniser from the first one,
+  and it keeps them as it likes: 16 kHz integers and not 48 kHz floats. Before
+  `begin` it recognises and fetches nothing and no sound leaves the device.
+- **How much is kept is the policy's**: `keptBeforeLock` (10 min) and
+  `longestWritten` (10 min on Android and the desktop). Sound after that is not
+  given, and nothing after it: a gap would shift the time of every later word.
+- **The blocks are as they were heard**, after the host's processor and before
+  the recorder makes the beginning and the end silent and soft for the file. The
+  tap was behind that step, where the desktop's first 0.4 s are silence and the
+  last piece is held back.
+- **A pause finishes the text.** It is told once the last sound of the pause was
+  given.
+- **Languages** come from the host at each start, likeliest first. A recording
+  that goes on from its take begins with the language that was heard, and keeps
+  one that was picked.
+
+### How a text ends
+
+The three seconds after which last words were given up are gone.
+
+| What ends | What happens |
+| --- | --- |
+| A voice, into its preview | The preview is there at once. The last words come into it; `RecordPhase$Preview.speech` says what the recogniser does |
+| A dictation, or a text sent or kept in place of a take | `finishing` with its `speech`: the text so far, and a model that downloads or loads. There is no limit to that |
+| The person waits no more | `skipLastWords` sends or keeps what is there. `cancel` throws a dictation away, and puts a take back into its preview |
+| The owner leaves the screen | The session is free, and the wait goes on without a phase. An owner that comes back to a take finds the wait again |
+| A take is left with words to come | It is in the store at once, and again with its last words |
+| The recogniser hangs | Ten seconds without a change while it listens are a failure (`stalledAfter`). Loading and downloading do not count, and neither does the time an app is suspended |
+| The recogniser fails in the wait | A text that lacks its end is not sent unseen: a dictation's goes to the field, a take is in its preview again, and the phase is refused with the reason first |
+| The app goes to the background | The words keep coming as long as the system lets it run. They were cut there |
+| The session is disposed | What is there goes to the field, or stays with the take |
+
+A tap on cancel is the only gesture a control's policy passes on in the wait. A
+second tap on send, which comes easily, cuts no text short; skipping needs a
+control of its own.
+
+### By platform: `RecordSpeechPolicy`
+
+| | Android | iOS | desktop | web |
+| --- | --- | --- | --- | --- |
+| A locked voice is written down | yes | yes | yes | yes |
+| A slide turns a held voice into a dictation | no | no | no | no |
+| The button dictates where no voice may be recorded | yes | yes | yes | yes |
+| That dictation is locked from its start | no | yes | no | no |
+| A text may go into the field | yes | yes | no | yes |
+| A dictation ends after silence | no | no | no | 30 s |
+| How much of one sound is written down | 10 min | all | 10 min | all |
+
+The slide stays in the gesture policy for a host that turns it on
+(`slides: true`). On the desktop a dictation is sent or thrown away; one whose
+recogniser fails stands still with its text. iOS's reference sends after 2.5 s
+whatever came; the session waits there as everywhere.
+
+## Consequences
+
+- A server and the device stand behind one seam.
+- The record session's contract changed; its fakes and suites changed with it.
+  How to move is in the changelogs of `mpx_core` and `mpx_capture`.
+- A control has to show a wait that can be long, with a way to end it.
+- A download tells the models' host the user's address.
+- Turning the live text off while a voice is being recorded does not stop that
+  one; the setting is read at the start.

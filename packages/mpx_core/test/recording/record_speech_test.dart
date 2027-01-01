@@ -14,7 +14,6 @@ void main() {
   group('V-56, what is offered', () {
     for (final platform in SoundPlatform.values) {
       final policy = RecordSpeechPolicy.of(platform);
-      final isOn = platform == SoundPlatform.android;
 
       (RecordDictationOffer, bool) of(RecordSpeech speech) => (
         speech.offerFor('owner', policy),
@@ -31,22 +30,40 @@ void main() {
       test('S-92 (R-69) ${platform.name}: the transcript, and no slide', () {
         expect(of(speech(RecordSpeechAccess.besideVoice)), (
           RecordDictationOffer.none,
-          isOn,
+          true,
         ));
       });
 
-      test('S-93 (R-67) ${platform.name}: the slide without it', () {
+      test('S-93 (R-67) ${platform.name}: no slide without it', () {
         expect(of(speech(RecordSpeechAccess.besideVoice, wants: false)), (
-          isOn ? RecordDictationOffer.slide : RecordDictationOffer.none,
+          RecordDictationOffer.none,
           false,
         ));
       });
 
       test('S-94 (R-68) ${platform.name}: holding for a voice', () {
         expect(of(speech(RecordSpeechAccess.insteadOfVoice)), (
-          isOn ? RecordDictationOffer.hold : RecordDictationOffer.none,
+          RecordDictationOffer.hold,
           false,
         ));
+      });
+
+      test('V-56 ${platform.name}: how a text ends', () {
+        expect(
+          (
+            policy.locksDictation,
+            policy.keepsText,
+            policy.silenceEnds?.inSeconds,
+            policy.longestWritten?.inMinutes,
+            policy.keptBeforeLock.inMinutes,
+          ),
+          switch (platform) {
+            SoundPlatform.android => (false, true, null, 10, 10),
+            SoundPlatform.ios => (true, true, null, null, 10),
+            SoundPlatform.desktop => (false, false, null, 10, 10),
+            SoundPlatform.web => (false, true, 30, null, 10),
+          },
+        );
       });
     }
 
@@ -107,6 +124,44 @@ void main() {
       expect(kept.words.first.start, Duration.zero);
       expect(kept.words.last.start, const Duration(milliseconds: 600));
       expect(text.within(null), text);
+    });
+
+    test('without times a trim takes nothing away', () {
+      final untimed = SpokenText.untimed('one two');
+      expect(untimed.isTimed, isFalse);
+      expect(
+        untimed.within(const RecordTrim(second, Duration(seconds: 2))),
+        untimed,
+      );
+      expect(untimed.followedBy(text, at: second).isTimed, isFalse);
+      expect(text.isTimed, isTrue);
+    });
+
+    test('says which words may still change', () {
+      const said = SpokenText([
+        SpokenWord(' one', start: Duration.zero, end: second),
+        SpokenWord(' tw', start: second, end: second, isProvisional: true),
+      ]);
+      expect(said.isProvisional, isTrue);
+      expect(said.within(null).words.last.isProvisional, isTrue);
+      expect(said.committed.isProvisional, isFalse);
+      expect(said.committed.text, 'one tw');
+      expect(said.toString(), isNot(contains('one')));
+    });
+
+    test('says where its words are written', () {
+      const said = SpokenText([
+        SpokenWord(' One', start: Duration.zero, end: second),
+        SpokenWord(', two', start: second, end: second),
+        SpokenWord(' three ', start: second, end: second),
+      ]);
+      expect(
+        [
+          for (final (:start, :end) in said.ranges)
+            said.text.substring(start, end),
+        ],
+        ['One', ', two', 'three'],
+      );
     });
 
     test('goes on with another, with one space between', () {

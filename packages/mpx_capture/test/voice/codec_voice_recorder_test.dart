@@ -41,11 +41,13 @@ final class _Rig {
     RecordedTake? onto,
     Future<void> Function()? opensAfter,
     SoundClaim claim = const SoundClaim(SoundKind.voiceRecording),
+    void Function(Float32List samples)? onSound,
   }) => recorder.start(
     outputPath: nextPath(),
     onto: onto,
     opensAfter: opensAfter,
     claim: claim,
+    onSound: onSound,
   );
 
   Future<VoiceRecording> start({RecordedTake? onto}) async {
@@ -430,6 +432,23 @@ void main() {
         final samples = await rig.samplesOf(await recording.stop());
         expect(samples, hasLength(second * 2));
         expect(samples[second], 0.5);
+      });
+
+      test('V-14 (R-69) ${platform.name}: who listens gets it unshaped, at '
+          'once', () async {
+        setRig(_Rig(policy: policy.copyWith(startDelay: Duration.zero)));
+        final heard = <double>[];
+        final recording = rig.begin(onSound: heard.addAll);
+        await rig.settle();
+        await recording.started;
+        const second = OggOpusCodec.sampleRate;
+        rig.hand.give(Float32List(second)..fillRange(0, second, 0.5));
+        await rig.settle();
+        // Neither a silent beginning, nor an end that is held back.
+        expect(heard, hasLength(second));
+        expect(heard.every((sample) => sample == 0.5), isTrue);
+        await recording.stop();
+        expect(heard, hasLength(second));
       });
 
       test('V-13 V-14 (R-07) ${platform.name}: head and tail', () async {
