@@ -111,6 +111,9 @@ enum _Stand {
   dictatingHeld,
   dictatingLocked,
   dictationPaused,
+
+  /// It ends, and waits for its last words.
+  waiting,
   busy;
 
   static _Stand of(RecordPhase phase) => switch (phase) {
@@ -123,6 +126,7 @@ enum _Stand {
     RecordPhase$DictatingHeld() => dictatingHeld,
     RecordPhase$DictatingLocked() => dictatingLocked,
     RecordPhase$DictationPaused() => dictationPaused,
+    RecordPhase$Finishing(speech: _?) => waiting,
     RecordPhase$Finishing() || RecordPhase$Refused() => busy,
   };
 }
@@ -420,6 +424,7 @@ final class _Press {
       case _Stand.starting ||
           _Stand.held ||
           _Stand.dictatingHeld ||
+          _Stand.waiting ||
           _Stand.busy:
         break;
     }
@@ -610,7 +615,11 @@ final class _Press {
 
   /// Whether the recording this press began still hangs on it.
   bool get _holds => switch (stand) {
-    _Stand.starting || _Stand.held || _Stand.dictatingHeld => true,
+    _Stand.starting => switch (context.phase) {
+      RecordPhase$Starting(:final isLocked) => !isLocked,
+      _ => true,
+    },
+    _Stand.held || _Stand.dictatingHeld => true,
     _ => false,
   };
 
@@ -702,7 +711,8 @@ final class _Press {
             _Stand.preview ||
             _Stand.dictatingHeld ||
             _Stand.dictatingLocked ||
-            _Stand.dictationPaused,
+            _Stand.dictationPaused ||
+            _Stand.waiting,
       ) =>
         const RecordIntent.cancel(),
       (RecordButton.pause, _Stand.locked) => const RecordIntent.stopToPreview(),

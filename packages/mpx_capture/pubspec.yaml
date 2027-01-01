@@ -32,6 +32,9 @@ dependencies:
   # The web's still encoder (createImageBitmap, OffscreenCanvas).
   web: ^1.1.1
 
+dev_dependencies:
+  fake_async: ^1.3.3
+
 flutter:
   assets:
     # Under lib/assets.

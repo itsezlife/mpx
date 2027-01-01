@@ -8,6 +8,7 @@ import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_speech.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
 import 'package:mpx_core/src/sound/sound_policies.dart';
+import 'package:mpx_core/src/speech/live_speech.dart';
 import 'package:test/test.dart';
 
 import 'record_gesture_rig.dart';
@@ -279,6 +280,44 @@ void main() {
         expect(rig.said, said);
       });
     }
+
+    test('waiting for the last words, only cancel is taken', () {
+      final rig = dictating()
+        ..release()
+        ..intents.clear()
+        ..phase = const RecordPhase.finishing(
+          ownerKey: 'owner',
+          kind: RecordKind.voice,
+          speech: LiveSpeech(stage: LiveSpeechStage.loading()),
+        )
+        ..click()
+        ..tap(RecordButton.pause);
+      expect(rig.said, '-', reason: 'a second tap on send cuts no text short');
+      rig.tap(RecordButton.cancel);
+      expect(rig.said, 'cancel');
+      rig
+        ..phase = const RecordPhase.finishing(
+          ownerKey: 'owner',
+          kind: RecordKind.voice,
+        )
+        ..tap(RecordButton.cancel);
+      expect(rig.said, '-');
+    });
+
+    test('one that is locked from its start goes on after the press', () {
+      final rig = android(RecordDictationOffer.hold)
+        ..down()
+        ..pass(150)
+        ..phase = const RecordPhase.starting(
+          ownerKey: 'owner',
+          kind: RecordKind.voice,
+          isLocked: true,
+        )
+        ..intents.clear()
+        ..move(left: 200)
+        ..release(left: 200);
+      expect(rig.said, '-');
+    });
 
     test('a host that offers it elsewhere keeps the gestures there', () {
       final web = RecordGestureRig(RecordGesturePolicies.web)

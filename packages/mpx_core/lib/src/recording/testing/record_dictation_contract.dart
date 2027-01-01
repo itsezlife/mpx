@@ -4,14 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/src/recording/record_phase.dart';
 import 'package:mpx_core/src/recording/record_session.dart';
 import 'package:mpx_core/src/recording/record_speech.dart';
+import 'package:mpx_core/src/recording/record_speech_policy.dart';
 import 'package:mpx_core/src/recording/recorded_take.dart';
-import 'package:mpx_core/src/recording/spoken_text.dart';
 import 'package:mpx_core/src/recording/testing/fake_record_recogniser.dart';
 import 'package:mpx_core/src/recording/testing/fake_record_text_sink.dart';
 import 'package:mpx_core/src/recording/testing/record_session_contract.dart';
+import 'package:mpx_core/src/speech/live_speech.dart';
+import 'package:mpx_core/src/speech/spoken_language.dart';
+import 'package:mpx_core/src/speech/spoken_text.dart';
 
 /// The host's side of a [RecordDictationContract] run: hand it to the session
-/// under test, with a policy that has every use of speech.
+/// under test, with its [policy].
 final class RecordDictationHost extends RecordSessionHost {
   /// The recogniser the session must use, if it uses one.
   final FakeRecordRecogniser recogniser = FakeRecordRecogniser();
@@ -19,11 +22,19 @@ final class RecordDictationHost extends RecordSessionHost {
   /// The sink the session must use.
   final FakeRecordTextSink sink = FakeRecordTextSink();
 
+  /// A policy that has every use of speech.
+  static final RecordSpeechPolicy policy = RecordSpeechPolicy.android.copyWith(
+    slides: true,
+  );
+
   /// What the host says of speech.
   RecordSpeechAccess access = RecordSpeechAccess.besideVoice;
 
   /// The user's setting for the live transcript.
   bool wantsTranscript = true;
+
+  /// The languages the host says are spoken.
+  List<SpokenLanguage> languages = const [];
 
   /// The host's part the session must use.
   late final RecordSpeech speech = RecordSpeech(
@@ -31,6 +42,7 @@ final class RecordDictationHost extends RecordSessionHost {
     sink: sink,
     accessFor: (_) => access,
     wantsTranscript: () => wantsTranscript,
+    languagesFor: (_) => languages,
   );
 }
 
@@ -40,9 +52,13 @@ abstract final class RecordDictationContract {
   /// Runs it as a test group. [create] builds a fresh session over the host
   /// it is given, for each test. [hear] lets it hear a text, the whole of it
   /// since the dictation or the recording began or went on from a take.
+  /// [holdWords] keeps the last words of what ends from now on away, until
+  /// [endWords] gives them, as for [hear].
   static void run(
     FutureOr<RecordSessionHarness> Function(RecordDictationHost host) create, {
     required void Function(RecordSession session, SpokenText text) hear,
+    required void Function(RecordSession session) holdWords,
+    required void Function(RecordSession session, SpokenText text) endWords,
   }) {
     group('RecordSession contract, dictation', () {
       const owner = 'owner';
@@ -128,7 +144,6 @@ abstract final class RecordDictationContract {
         expect(session.dictate(owner), isFalse);
         session.keepText();
         expect(session.phase.value, isA<RecordPhase$Finishing>());
-        session.cancel();
         await settle();
         expect(session.phase.value, const RecordPhase.idle());
         expect(host.sink.kept, [(owner, 'one two')]);
@@ -381,6 +396,142 @@ abstract final class RecordDictationContract {
         session.sendText();
         await settle();
         expect(session.phase.value, before);
+      });
+
+      test('the text of a preview goes to the field', () async {
+        await record();
+        session.stopToPreview();
+        await settle();
+        session.keepText();
+        await settle();
+        expect(host.sink.kept, [(owner, 'one two three')]);
+        expect(host.store.takes, isEmpty);
+        expect(session.phase.value, const RecordPhase.idle());
+        expect(cues.last, RecordCue.stopped);
+      });
+
+      LiveSpeech? awaited() => switch (session.phase.value) {
+        RecordPhase$Finishing(:final speech) => speech,
+        RecordPhase() => null,
+      };
+
+      void endWith(String text) => endWords(session, wordsOf(text));
+
+      test('the end of a dictation waits for its last words', () async {
+        holdWords(session);
+        await dictate();
+        session.keepText();
+        await settle();
+        expect(awaited()!.text.text, 'one two');
+        session
+          ..keepText()
+          ..sendText()
+          ..resume();
+        expect(awaited(), isNotNull);
+        endWith('one two three');
+        await settle();
+        expect(host.sink.kept, [(owner, 'one two three')]);
+        expect(session.phase.value, const RecordPhase.idle());
+      });
+
+      test('the wait is skipped, with the text there is', () async {
+        holdWords(session);
+        await dictate();
+        session.sendText();
+        await settle();
+        session.skipLastWords();
+        await settle();
+        expect(host.sink.sent, [(owner, 'one two')]);
+        session.skipLastWords();
+        expect(session.phase.value, const RecordPhase.idle());
+      });
+
+      test('cancelled in the wait, a dictation is gone', () async {
+        holdWords(session);
+        await dictate();
+        session.keepText();
+        await settle();
+        session.cancel();
+        expect(session.phase.value, const RecordPhase.idle());
+        await settle();
+        expect(host.sink.kept, isEmpty);
+        expect(cues.last, RecordCue.cancelled);
+      });
+
+      test('an owner that leaves in the wait frees the session', () async {
+        holdWords(session);
+        await dictate();
+        session.sendText();
+        await settle();
+        expect(session.leave(owner), RecordLeave.mayLeave);
+        expect(session.phase.value, const RecordPhase.idle());
+        await settle();
+        expect(host.sink.sent, isEmpty);
+        endWith('one two three');
+        await settle();
+        expect(host.sink.sent, [(owner, 'one two three')]);
+        expect(session.phase.value, const RecordPhase.idle());
+      });
+
+      test('disposed in the wait, the text there is stays', () async {
+        holdWords(session);
+        await dictate();
+        session.keepText();
+        await settle();
+        await session.dispose();
+        expect(host.sink.kept, [(owner, 'one two')]);
+      });
+
+      test('the last words of a take come in its preview', () async {
+        holdWords(session);
+        await record();
+        session.stopToPreview();
+        await settle();
+        RecordPhase$Preview preview() =>
+            session.phase.value as RecordPhase$Preview;
+        expect(preview().awaitsWords, isTrue);
+        session.sendText();
+        await settle();
+        expect(awaited()!.text.text, 'one two three');
+        session.cancel();
+        await settle();
+        expect(preview().take.transcript!.text, 'one two three');
+        expect(host.sink.sent, isEmpty);
+        session.sendText();
+        endWith('one two three four');
+        await settle();
+        expect(host.sink.sent, [(owner, 'one two three four')]);
+        expect(session.phase.value, const RecordPhase.idle());
+      });
+
+      test('a take in which nothing was said stays', () async {
+        holdWords(session);
+        session
+          ..start(owner)
+          ..lock();
+        await settle();
+        await harness.record(some);
+        session.stopToPreview();
+        await settle();
+        session.sendText();
+        await settle();
+        expect(awaited(), isNotNull);
+        session.skipLastWords();
+        await settle();
+        expect(session.phase.value, isA<RecordPhase$Preview>());
+        expect(host.sink.sent, isEmpty);
+      });
+
+      test('a language is picked while it is written down', () async {
+        const language = SpokenLanguage('de');
+        await dictate();
+        session.pickLanguage(language);
+        await settle();
+        expect(dictation()!.speech.language, language);
+        expect(dictation()!.speech.isLanguagePicked, isTrue);
+        session.pickLanguage(null);
+        await settle();
+        expect(dictation()!.speech.isLanguagePicked, isFalse);
       });
 
       test('a voice without a text sends none, and gets none later', () async {

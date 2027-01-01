@@ -65,6 +65,7 @@ final class RecordSessionPolicy {
     endsInBackground: true,
     startSoundWhenRaised: true,
     skin: RecordSkinPolicies.ios,
+    speech: RecordSpeechPolicy.ios,
   );
 
   /// The desktop: nothing is kept, so leaving asks.
@@ -75,6 +76,7 @@ final class RecordSessionPolicy {
     longest: Duration(minutes: 100),
     atLongest: RecordAtLongest.sendHeld,
     skin: RecordSkinPolicies.desktop,
+    speech: RecordSpeechPolicy.desktop,
   );
 
   /// The web: nothing is kept, so leaving asks.
@@ -82,6 +84,7 @@ final class RecordSessionPolicy {
     shortest: Duration(milliseconds: 500),
     round: RoundRecordPolicy.web,
     skin: RecordSkinPolicies.web,
+    speech: RecordSpeechPolicy.web,
   );
 
   /// A voice shorter than this is dropped where it ends.

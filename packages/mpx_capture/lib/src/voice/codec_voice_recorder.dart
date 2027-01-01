@@ -317,12 +317,13 @@ final class _Recording implements VoiceRecording {
 
   void _record(Float32List sound) {
     _samples += sound.length;
+    _onSound?.call(sound);
     _encode(_shaping.add(sound));
   }
 
   void _encode(Float32List samples) {
     if (samples.isEmpty) return;
-    _onSound?.call(samples);
+
     if (_unread case final unread?) {
       unread.add(samples);
     } else {
