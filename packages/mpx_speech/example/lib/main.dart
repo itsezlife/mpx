@@ -4,9 +4,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:mpx_speech_bench/bench.dart';
+import 'package:mpx_speech_bench/live_bench.dart';
 
 /// Where the app finds its models and sounds; see the README.
 const String _folder = '/sdcard/Android/data/dev.mpx.speech_bench/files/bench';
+
+/// Built with `--dart-define=LIVE=true` it measures live speech.
+const bool _isLive = bool.fromEnvironment('LIVE');
 
 void main() => runApp(const MaterialApp(home: BenchPage()));
 
@@ -43,7 +47,9 @@ class _BenchPageState extends State<BenchPage> {
 
   Future<void> _run() async {
     try {
-      await Bench(_folder, _tell).run();
+      await (_isLive
+          ? LiveBench(_folder, _tell).run()
+          : Bench(_folder, _tell).run());
       // Whatever it is, it belongs on the screen and in the log.
       // ignore: avoid_catches_without_on_clauses
     } catch (error) {
