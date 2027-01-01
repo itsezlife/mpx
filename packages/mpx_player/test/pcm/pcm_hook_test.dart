@@ -12,7 +12,10 @@ void main() {
       mainMethod: hook.main,
       targetOS: OS.android,
       targetArchitecture: Architecture.arm64,
-      check: (input, output) => expect(output.assets.code, isEmpty),
+      check: (input, output) => expect(
+        [for (final asset in output.assets.code) asset.id],
+        ['package:mpx_player/src/clip/clip_sound_symbols.dart'],
+      ),
     );
   });
 }

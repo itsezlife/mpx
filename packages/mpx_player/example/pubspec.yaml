@@ -50,6 +50,9 @@ flutter:
     # 12 s, 256x144 H.264 with a mono AAC tone; generated with ffmpeg's test
     # sources.
     - assets/clip.mp4
+    # Tones from a known time on, for the sound of a clip: the files of
+    # ../test/files/clip_sounds, made by ../tool/clip_sound_files/make.sh.
+    - assets/clip_sounds/
     # 6 s, 25 fps, H.264 Main with B-frames and one key frame every 4 s,
     # stored as 192x108 and shown as 108x192: frame N is flat grey of luma
     # 30 + N, with a white block in the shown top left corner; ffmpeg's geq.

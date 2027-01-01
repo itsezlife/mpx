@@ -14,6 +14,8 @@ import 'backend/fake_player_engine_contract_test.dart'
     as fake_player_engine_contract_test;
 import 'backend/player_engine_table_test.dart' as player_engine_table_test;
 import 'budget/player_device_test.dart' as player_device_test;
+import 'clip/mp4_sound_track_test.dart' as mp4_sound_track_test;
+import 'clip/platform_clip_sounds_test.dart' as platform_clip_sounds_test;
 import 'feed/feed_controller_test.dart' as feed_controller_test;
 import 'feed/feed_list_policy_test.dart' as feed_list_policy_test;
 import 'feed/feed_lite_mode_test.dart' as feed_lite_mode_test;
@@ -98,6 +100,8 @@ void main() {
   );
   group('player_engine_table_test', player_engine_table_test.main);
   group('player_device_test', player_device_test.main);
+  group('mp4_sound_track_test', mp4_sound_track_test.main);
+  group('platform_clip_sounds_test', platform_clip_sounds_test.main);
   group('feed_controller_test', feed_controller_test.main);
   group('feed_list_policy_test', feed_list_policy_test.main);
   group('feed_lite_mode_test', feed_lite_mode_test.main);

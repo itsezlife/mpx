@@ -239,6 +239,8 @@ jobs:
 
   # The PCM path and its engine through the desktop's device layer, compiled by
   # the package's build hook: Linux above, Windows here. The devices are silent.
+  # Here also the sound of a clip through the system's decoder, which Linux has
+  # none of.
   player-windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -254,7 +256,7 @@ jobs:
       - name: Test
         working-directory: packages/mpx_player
         run: >
-          flutter test test/pcm
+          flutter test test/pcm test/clip
           test/now_playing/windows_now_playing_surface_test.dart
 
   # The media player interface over a session bus of its own: a real daemon, and
