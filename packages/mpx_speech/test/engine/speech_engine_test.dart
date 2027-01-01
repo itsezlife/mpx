@@ -51,6 +51,18 @@ void main() {
         call.split(' ')[1].split('/').last,
   ];
 
+  void timed(void Function(FakeAsync time) body) {
+    fakeAsync((time) {
+      start();
+      body(time);
+      unawaited(engine.dispose());
+      time.flushTimers();
+      expect(fake.library.loaded, 0);
+    });
+    // What began in that time cannot end in another.
+    start();
+  }
+
   group('a turn', () {
     test('hears a clip and gives the engine back', () async {
       final turn = engine.turn(SpeechPriority.clip);
@@ -349,18 +361,6 @@ void main() {
   });
 
   group('the memory', () {
-    void timed(void Function(FakeAsync time) body) {
-      fakeAsync((time) {
-        start();
-        body(time);
-        unawaited(engine.dispose());
-        time.flushTimers();
-        expect(fake.library.loaded, 0);
-      });
-      // What began in that time cannot end in another.
-      start();
-    }
-
     test('is given back a minute after the last use', () {
       timed((time) {
         final turn = engine.turn(SpeechPriority.clip);
@@ -551,11 +551,7 @@ void main() {
   });
 
   group('without a library', () {
-    test('says so, and asks again the next time', () async {
-      fake.library.isAvailable = false;
-      expect(engine.availability.value, isNull);
-      expect(await engine.checkAvailability(), isA<TinyasrUnavailable>());
-      expect(engine.availability.value, isA<TinyasrUnavailable>());
+    Future<void> expectNoLibrary() async {
       final turn = engine.turn(SpeechPriority.clip);
       await expectLater(
         clip(turn),
@@ -567,9 +563,84 @@ void main() {
           ),
         ),
       );
-      fake.library.isAvailable = true;
+      await turn.end();
+    }
+
+    test('says so, and starts nothing again', () async {
+      fake.library.isAvailable = false;
+      expect(engine.availability.value, isNull);
+      expect(await engine.checkAvailability(), isA<TinyasrUnavailable>());
+      expect(engine.availability.value, isA<TinyasrUnavailable>());
+      expect(await engine.version(), 0);
+      await expectNoLibrary();
+      expect(fake.setups, hasLength(1));
+    });
+
+    test('that is there, the next use tries again, but not at once', () {
+      timed((time) {
+        final told = <TinyasrAvailability?>[];
+        engine.availability.addListener(
+          () => told.add(engine.availability.value),
+        );
+        fake.library.starts = false;
+        Object? error;
+        unawaited(
+          engine.version().then<void>(
+            (_) {},
+            onError: (Object reason) => error = reason,
+          ),
+        );
+        time.elapse(Duration.zero);
+        expect(
+          engine.availability.value,
+          isA<TinyasrUnavailable>().having(
+            (answer) => answer.mayOpenLater,
+            'mayOpenLater',
+            isTrue,
+          ),
+        );
+        expect(error, isA<TinyasrException>());
+
+        // A loop of uses starts it no more often than the policy says.
+        final again = engine.policy.opensAgainAfter;
+        for (var i = 0; i < 20; i++) {
+          unawaited(expectNoLibrary());
+          time.elapse(again ~/ 10);
+        }
+        expect(fake.setups.length, inInclusiveRange(2, 3));
+
+        fake.library.starts = true;
+        time.elapse(again);
+        int? version;
+        unawaited(engine.version().then((found) => version = found));
+        time.elapse(Duration.zero);
+        expect(version, greaterThan(0));
+        expect(told.last, isA<TinyasrAvailable>());
+      });
+    });
+
+    test('because something else broke, the next use tries again', () async {
+      await engine.dispose();
+      var isBroken = true;
+      engine = SpeechEngine(
+        policy: const SpeechEnginePolicy(opensAgainAfter: Duration.zero),
+        processor: const SpeechProcessor(),
+        discard: (_) async {},
+        open: (_) => isBroken
+            ? throw StateError('no more threads')
+            : fake.library.recognizer(),
+      );
+      expect(
+        await engine.checkAvailability(),
+        isA<TinyasrUnavailable>().having(
+          (answer) => answer.mayOpenLater,
+          'mayOpenLater',
+          isTrue,
+        ),
+      );
+      isBroken = false;
+      await Future<void>.delayed(Duration.zero);
       expect(await engine.checkAvailability(), isA<TinyasrAvailable>());
-      expect(engine.availability.value, isA<TinyasrAvailable>());
     });
   });
 

@@ -57,6 +57,8 @@ final class SpeechTurnLost implements Exception {
 /// - **Everything leaves the memory** a while after the last use, and when the
 ///   system warns that memory is short.
 /// - **An engine that broke down is replaced** for the next turn.
+/// - **One that did not open is tried again** at the next use, but not at once.
+///   Where there is none on the device, nothing is tried any more.
 /// - **A file the engine refuses** is discarded; the next delivery fetches it
 ///   again, or says that it is no good.
 /// - Threads, beams and the rest are [policy]'s.
@@ -67,7 +69,8 @@ final class SpeechEngine {
   /// [isHot] says that the device has to cool (its thermal state is serious or
   /// worse), [memoryWarning] tells when the system warns of its memory.
   /// [web] is where a page finds the engine's files. [onError] hears what went
-  /// wrong with a file, for a log. [open] makes the recogniser itself, for a
+  /// wrong with a file, and why the engine broke down or did not open, for a
+  /// log. [open] makes the recogniser itself, for a
   /// test.
   SpeechEngine({
     required this.policy,
@@ -127,11 +130,19 @@ final class SpeechEngine {
   /// Completes when one of them may have a reason to look again.
   Completer<void> _freed = Completer();
 
+  /// Why it is not opened now; null when it may be.
+  TinyasrUnavailable? _refusal;
+  Timer? _refusing;
+
   Timer? _idle;
   bool _isDisposed = false;
 
+  /// Whether it was disposed, and takes no more turns.
+  bool get isDisposed => _isDisposed;
+
   /// Whether there is an engine, once that is known: after
-  /// [checkAvailability] or the first use.
+  /// [checkAvailability] or the first use. One that
+  /// [TinyasrUnavailable.mayOpenLater] is tried again at the next use.
   ValueListenable<TinyasrAvailability?> get availability => _availability;
 
   /// Finds out whether there is an engine, and which version. It starts it.
@@ -142,9 +153,21 @@ final class SpeechEngine {
       _rest();
       return opened.availability;
     } on TinyasrException catch (reason) {
-      return TinyasrUnavailable(reason.message);
+      return _refusal ?? TinyasrUnavailable(reason.message, mayOpenLater: true);
     }
   }
+
+  /// The version of the files it reads, for a `SpeechModelStore`; 0 where there
+  /// is none on this device. Fails with a [TinyasrException] when it did not
+  /// open this time.
+  Future<int> version() async => switch (await checkAvailability()) {
+    TinyasrAvailable(:final version) => version,
+    TinyasrUnavailable(mayOpenLater: false) => 0,
+    TinyasrUnavailable(:final reason) => throw TinyasrException(
+      TinyasrFault.library,
+      reason,
+    ),
+  };
 
   /// Takes a turn: live speech has it at once, a clip when it may.
   SpeechTurn turn(SpeechPriority priority) {
@@ -181,6 +204,7 @@ final class SpeechEngine {
   Future<void> dispose() async {
     if (_isDisposed) return _closing;
     _isDisposed = true;
+    _refusing?.cancel();
     _isHot?.removeListener(_goOn);
     _memoryWarning?.removeListener(_onMemoryWarning);
     for (final turn in [..._turns, ..._waiting]) {
@@ -278,32 +302,71 @@ final class SpeechEngine {
 
   // --- The engine -------------------------------------------------------------
 
-  Future<_Opened> _open() => _opened ??= () {
-    late final Future<_Opened> opened;
-    return opened = () async {
-      await _closing;
+  Future<_Opened> _open() {
+    if (_refusal case final refusal?) {
+      return Future.error(_failureOf(refusal), StackTrace.current);
+    }
+    if (_opened case final opened?) return opened;
+    final opened = _opened = _start();
+    // Before anybody hears of the failure, so that the next use starts another.
+    opened.then<void>(
+      (_) {},
+      onError: (_) {
+        if (identical(_opened, opened)) _opened = null;
+      },
+    );
+    return opened;
+  }
+
+  /// Fails with a [TinyasrException] alone, and [_refusal] has the answer then.
+  Future<_Opened> _start() async {
+    await _closing;
+    if (_refusal case final refusal?) throw _failureOf(refusal);
+    TinyasrRecognizer? recognizer;
+    TinyasrAvailability answer;
+    StackTrace? from;
+    try {
       final processor = _processor ?? SpeechProcessor.current;
       final setup = policy.setupOn(processor);
-      final recognizer = _make(setup);
-      final availability = await recognizer.availability();
-      if (!_isDisposed) _availability.value = availability;
-      switch (availability) {
-        case TinyasrAvailable(:final oneThreadBecause):
-          return _Opened(
-            recognizer,
-            availability,
-            oneThreadBecause == null
-                ? setup
-                : policy.setupOn(processor, isOneThread: true),
-          );
-        case TinyasrUnavailable(:final reason):
-          // The next use tries again: a page may get the files then.
-          if (identical(_opened, opened)) _opened = null;
-          await recognizer.close();
-          throw TinyasrException(TinyasrFault.library, reason);
+      recognizer = _make(setup);
+      answer = await recognizer.availability();
+      if (answer case TinyasrAvailable(:final oneThreadBecause)) {
+        if (!_isDisposed) _availability.value = answer;
+        return _Opened(
+          recognizer,
+          answer,
+          oneThreadBecause == null
+              ? setup
+              : policy.setupOn(processor, isOneThread: true),
+        );
       }
-    }();
-  }();
+      // No answer is no library that is missing.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error, stackTrace) {
+      from = stackTrace;
+      answer = TinyasrUnavailable('$error', mayOpenLater: true);
+    }
+    final refusal = answer as TinyasrUnavailable;
+    final failure = _failureOf(refusal);
+    _refuse(refusal);
+    if (refusal.mayOpenLater) {
+      _onError?.call(failure, from ?? StackTrace.current);
+    }
+    await recognizer?.close();
+    throw failure;
+  }
+
+  void _refuse(TinyasrUnavailable refusal) {
+    if (_isDisposed) return;
+    _refusal = refusal;
+    if (refusal.mayOpenLater) {
+      _refusing = Timer(policy.opensAgainAfter, () => _refusal = null);
+    }
+    _availability.value = refusal;
+  }
+
+  static TinyasrException _failureOf(TinyasrUnavailable refusal) =>
+      TinyasrException(TinyasrFault.library, refusal.reason);
 
   Future<T> _oneByOne<T>(Future<T> Function() work) {
     final done = _loads.then((_) => work());

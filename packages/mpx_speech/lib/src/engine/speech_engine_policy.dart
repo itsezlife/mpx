@@ -100,6 +100,7 @@ final class SpeechEnginePolicy {
     this.longestClip = const Duration(seconds: 1200),
     this.longestContext = 256,
     this.retriesAfterCrash = 1,
+    this.opensAgainAfter = const Duration(seconds: 3),
   });
 
   /// The preset of [platform].
@@ -190,6 +191,10 @@ final class SpeechEnginePolicy {
   /// new one.
   final int retriesAfterCrash;
 
+  /// How long an engine that did not open is not tried again: who asks
+  /// meanwhile hears the same at once. The next use after it tries.
+  final Duration opensAgainAfter;
+
   /// How to work on [processor]; on one thread when it gives no more
   /// ([isOneThread]), as in a page that is not isolated.
   SpeechEngineSetup setupOn(
@@ -271,6 +276,7 @@ final class SpeechEnginePolicy {
     ValueGetter<Duration?>? longestClip,
     int? longestContext,
     int? retriesAfterCrash,
+    Duration? opensAgainAfter,
   }) => SpeechEnginePolicy(
     mostThreads: mostThreads ?? this.mostThreads,
     fastFrom: fastFrom ?? this.fastFrom,
@@ -288,5 +294,6 @@ final class SpeechEnginePolicy {
     longestClip: longestClip == null ? this.longestClip : longestClip(),
     longestContext: longestContext ?? this.longestContext,
     retriesAfterCrash: retriesAfterCrash ?? this.retriesAfterCrash,
+    opensAgainAfter: opensAgainAfter ?? this.opensAgainAfter,
   );
 }
