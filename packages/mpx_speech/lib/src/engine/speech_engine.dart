@@ -529,6 +529,9 @@ final class SpeechTurn {
   SpeechModelSet? _claimed;
   SpeechTurnLoss? _loss;
 
+  /// Whether it began, or is over without that.
+  bool get hasBegun => _begun.isCompleted;
+
   /// Completes when it begins, or is over without that.
   Future<void> get begun => _begun.future;
 

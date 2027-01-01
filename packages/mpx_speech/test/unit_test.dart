@@ -3,6 +3,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'clip/clip_words_test.dart' as clip_words_test;
+import 'clip/device_clip_recogniser_test.dart' as device_clip_recogniser_test;
 import 'engine/speech_engine_policy_test.dart' as speech_engine_policy_test;
 import 'engine/speech_engine_test.dart' as speech_engine_test;
 import 'engine/speech_processor_test.dart' as speech_processor_test;
@@ -17,9 +19,12 @@ import 'models/speech_model_catalogue_test.dart' as speech_model_catalogue_test;
 import 'models/speech_model_codec_test.dart' as speech_model_codec_test;
 import 'models/speech_model_storage_test.dart' as speech_model_storage_test;
 import 'models/speech_model_store_test.dart' as speech_model_store_test;
+import 'sound/speech_meter_test.dart' as speech_meter_test;
 import 'sound/speech_resampler_test.dart' as speech_resampler_test;
 
 void main() {
+  group('clip_words_test', clip_words_test.main);
+  group('device_clip_recogniser_test', device_clip_recogniser_test.main);
   group('speech_engine_policy_test', speech_engine_policy_test.main);
   group('speech_engine_test', speech_engine_test.main);
   group('speech_processor_test', speech_processor_test.main);
@@ -33,5 +38,6 @@ void main() {
   group('speech_model_codec_test', speech_model_codec_test.main);
   group('speech_model_storage_test', speech_model_storage_test.main);
   group('speech_model_store_test', speech_model_store_test.main);
+  group('speech_meter_test', speech_meter_test.main);
   group('speech_resampler_test', speech_resampler_test.main);
 }
