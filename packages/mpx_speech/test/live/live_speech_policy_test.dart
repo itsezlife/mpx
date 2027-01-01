@@ -14,7 +14,7 @@ void main() {
       expect(policy, same(preset));
       expect(policy.fetchesForLikely, fetchesForLikely);
       expect(policy.kept, const Duration(minutes: 10));
-      expect(policy.renewsAfter, const Duration(seconds: 30));
+      expect(policy.renewsAfter, const Duration(seconds: 12));
       expect(policy.silenceBefore, const Duration(milliseconds: 250));
     });
   }

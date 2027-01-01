@@ -341,7 +341,7 @@ it writes in, a writer with its own turn of the engine.
 - **On the main isolate.** Resampling and measuring take 1.2 ms for a second of
   sound (AOT, M-series Mac), 0.02 ms a block. Recordings are read faster than they
   are said, and go elsewhere.
-- **A silence starts the engine anew**, `renewsAfter`. See below.
+- **No committed word for long starts the engine anew**, `renewsAfter`. See below.
 - **Words that are committed stay**, also where the paragraph model would set
   them again at the end.
 - **A switch that fails** goes back to the writer before it, from where that was,
@@ -354,30 +354,54 @@ it writes in, a writer with its own turn of the engine.
   the same value again, so that the session does not take a long silence for a
   recogniser that hangs.
 
-### A silence
+### Sound without an end
 
-The library keeps the sound of a silence: it is cut from its memory only with the
-words before it. After `renewsAfter` without a word a run is given up, not finished
-(no word is open, so nothing is lost), and a new one begins a second before that
-point. A silence by `SpeechMeter` too is forgotten, and another language does not
-hear it again. Words before and after pauses of 4, 5, 6, 7 and 23 s, with a renewal
-every 5 s, are the same with the real model.
+The library keeps all sound since the last word it committed, and decodes all of it
+again every 0.32 s; what that takes grows by some 30 MB for each second. It commits
+at the end of a sentence, at a pause, or after 20 s at a gap between two words. Many
+voices at once, and speech in a language that is not the chosen one, have none of
+these. A silence is kept too, which costs little.
 
-Ten minutes of a quiet room, M-series Mac, memory footprint from the first minute
-to the last:
+After `renewsAfter` (12 s) without a committed word the run is given up, and a new
+one begins:
 
-| `renewsAfter` | Growth | Work |
-| --- | --- | --- |
-| never | 36 MB, still growing | 12.5 s |
-| 5 s | 3 MB | 19.3 s |
-| 10 s | 4 MB | 16.1 s |
-| 15 s | 3 MB | 19.3 s (a busier machine) |
-| **30 s** | **4 MB** | **14.7 s** |
-| 60 s | 7 MB | 15.5 s (a busier machine) |
+| What is open | What is done |
+| --- | --- |
+| Words | They are committed up to the longest pause between two of them in the later half. The rest stays shown until the new run has written it. That run begins 4 s before the cut, so that it knows what was said, and its words before the cut are left out |
+| Words, the last over 4 s ago | All are committed. The new run begins 1 s back |
+| None | The new run begins 1 s back. A silence by `SpeechMeter` too is forgotten, and another language does not hear it again |
 
-Up to 30 s the memory is the same, and each renewal costs work. Open: sound the
-library takes for speech and writes nothing for grows it as well, and is renewed
-the same; speech without an end to a sentence is not, since its words are open.
+The run is not finished but cancelled: finishing writes the end of the sentence
+anew, and words that were shown could go.
+
+Two minutes of each sound, the process's memory footprint at most, of which some
+140 MB are there before the model is loaded (JIT, M-series Mac):
+
+| Sound | The library alone | Live | A recording |
+| --- | --- | --- | --- |
+| Speech | 273 MB | 277 MB | 267 MB |
+| Speech without pauses | 308 MB | 333 MB | 375 MB |
+| Noise | 208 MB | 220 MB | 230 MB |
+| Music | 215 MB | 239 MB | 238 MB |
+| Four voices at once | over 1.5 GB after 70 s | 614 MB | 416 MB |
+| Another language | over 1.5 GB after 40 s | 613 MB | 321 MB |
+
+Longer it does not grow. Six minutes live of the last two took 556 and 641 MB at
+most, and 340 to 500 MB most of the time; recordings of 20 minutes 822 and 756 MB at
+most, the sound itself among it.
+
+- **12 s.** Ordinary speech has a word committed within 7 s, with pauses or without,
+  so nothing is cut and the text is the same. One sentence of 38 s is cut: of its
+  107 words one was missing with any value from 12 to 16 s. The library wavers on
+  that word without a cut as well. Cut without the 4 s before it, such a sentence
+  lost or doubled up to three words.
+- **The text is not the same on a busy machine**, with a limit or without: the
+  library then decodes at other moments.
+- **A recording needs no limit.** The library reads it in pieces of 20 s at most,
+  and always gets on.
+- **Words around a silence are whole**: with pauses of 4, 5, 6, 7 and 23 s and a
+  renewal every 5 s, they are the same with the real model. Ten minutes of a quiet
+  room grow by 36 MB without a renewal, and by 3 or 4 MB with one every 5 to 30 s.
 
 ### By platform: `LiveSpeechPolicy`
 

@@ -125,6 +125,9 @@ the likely languages with each recording, and let a person pick another one from
   stage is `LiveSpeechStage.needsModel`: show a button that calls
   `pickLanguage` with its language
 - The last ten minutes can be written anew. They take 19 MB at most
+- Many voices at once, or a language the model does not write, have no end of a
+  sentence. What is shown is committed after 12 s then, and the engine begins
+  anew, so that its memory has a limit
 - `LiveSpeechPolicy` has these rules and the rest, with a preset for each
   platform
 

@@ -154,5 +154,70 @@ void main() {
         );
       }
     });
+
+    /// Hears [sound] in Russian, and gives the longest stretch of it that had
+    /// no committed word after it. Fails when a committed word changes.
+    Future<Duration> longestOpen(
+      DeviceRecordRecogniser recogniser,
+      Float32List sound,
+    ) async {
+      final listening = recogniser.listen('a', languages: [ru])
+        ..begin()
+        ..pickLanguage(ru);
+      var longest = Duration.zero;
+      var committed = const <SpokenWord>[];
+      listening.speech.addListener(() {
+        final words = listening.speech.value.text.words;
+        final sure = [...words.where((word) => !word.isProvisional)];
+        expect(sure.take(committed.length), committed);
+        committed = sure;
+        if (words.isEmpty) return;
+        final open = words.last.end - (sure.lastOrNull?.end ?? Duration.zero);
+        if (open > longest) longest = open;
+      });
+      blocksOf(sound).forEach(listening.hear);
+      listening.end();
+      await until(listening, (speech) => speech.stage.isOver);
+      return longest;
+    }
+
+    Float32List joined(List<Float32List> blocks) =>
+        Float32List.fromList([for (final block in blocks) ...block]);
+
+    test('speech without pauses stays under the limit by itself', () async {
+      final recogniser = await start(
+        policy: LiveSpeechPolicy.desktop.copyWith(renewsAfter: () => null),
+      );
+      addTearDown(stop);
+      final loud = [
+        for (final block in await voice('two_sentences'))
+          if (block.fold<double>(0, (sum, x) => sum + x * x) > .096) block,
+      ];
+      final sound = joined([for (var i = 0; i < 6; i++) ...loud]);
+      expect(
+        await longestOpen(recogniser, sound),
+        lessThan(LiveSpeechPolicy.desktop.renewsAfter!),
+      );
+    });
+
+    test('voices all at once are committed in time', () async {
+      final recogniser = await start();
+      addTearDown(stop);
+      final one = joined(await voice('two_sentences'));
+      final sound = Float32List.fromList([
+        for (var i = 0; i < 40 * 48000; i++)
+          [
+                for (final (k, speed) in [1, .9, 1.1, .82].indexed)
+                  one[((i + k * 70368) * speed).floor() % one.length],
+              ].reduce((a, b) => a + b) *
+              .3,
+      ]);
+      expect(
+        await longestOpen(recogniser, sound),
+        lessThan(
+          LiveSpeechPolicy.desktop.renewsAfter! + const Duration(seconds: 2),
+        ),
+      );
+    });
   }, skip: skip);
 }

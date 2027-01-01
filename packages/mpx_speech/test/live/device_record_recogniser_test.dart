@@ -376,7 +376,7 @@ void main() {
       List<String> begun() => [
         ...harness.library.calls.where((call) => call.startsWith('session_n')),
       ];
-      expect(begun(), hasLength(4));
+      expect(begun(), hasLength(inInclusiveRange(9, 10)));
       expect(harness.library.running, 1);
       harness.library.tellLive([_committed('after', .5)]);
       await listening.hearAll(LiveSpeechHarness.speech(1));
@@ -421,6 +421,52 @@ void main() {
           .map((call) => int.parse(call.split(' ').last))
           .fold(0, (sum, count) => sum + count);
       expect(heard / 16000, lessThan(35));
+    });
+  });
+
+  group('words that are never committed', () {
+    final policy = LiveSpeechPolicy.android.copyWith(
+      renewsAfter: () => const Duration(seconds: 12),
+    );
+
+    test('are after a while, and none that was shown goes', () async {
+      final harness = await LiveSpeechHarness.start();
+      harness.library.words = ['one', 'two', 'three'];
+      final listening = harness.recogniser(policy).listen('a', languages: [_en])
+        ..begin();
+      final texts = <String>[];
+      listening.speech.addListener(() => texts.add(listening.words));
+      for (var i = 0; i < 20; i++) {
+        await listening.hearAll(LiveSpeechHarness.speech(1));
+      }
+      for (var i = 1; i < texts.length; i++) {
+        expect(texts[i], startsWith(texts[i - 1]));
+      }
+      final words = listening.speech.value.text.words;
+      expect(words.take(3).any((word) => word.isProvisional), isFalse);
+      // The next run says its own, where it began: a second before.
+      expect(words, hasLength(6));
+      expect(words[3].start.inMilliseconds, inInclusiveRange(10500, 12500));
+      expect(
+        harness.library.calls.where((call) => call.startsWith('session_n')),
+        hasLength(2),
+      );
+      expect(harness.library.running, 1);
+    });
+
+    test('are not said twice by the one that hears them again', () async {
+      final harness = await LiveSpeechHarness.start();
+      harness.library.words = [for (var i = 0; i < 40; i++) 'w$i'];
+      final listening = harness.recogniser(policy).listen('a', languages: [_en])
+        ..begin();
+      for (var i = 0; i < 20; i++) {
+        await listening.hearAll(LiveSpeechHarness.speech(1));
+      }
+      var before = Duration.zero;
+      for (final word in listening.speech.value.text.words) {
+        expect(word.start, greaterThanOrEqualTo(before), reason: '$word');
+        before = word.end - const Duration(milliseconds: 260);
+      }
     });
   });
 
@@ -547,7 +593,6 @@ final class _Measured implements TinyasrRecognizer, TinyasrLoadedModels {
   final TinyasrRecognizer _recognizer;
   late TinyasrLoadedModels _models;
   int given = 0;
-  int heard = 0;
   int mostAhead = 0;
 
   @override
@@ -598,11 +643,13 @@ final class _MeasuredRun implements TinyasrLiveRun {
 
   final _Measured _all;
   final TinyasrLiveRun _run;
+  int _given = 0;
+  int _heard = 0;
 
   @override
   late final Stream<TinyasrEvent> events = _run.events.map((event) {
     if (event case TinyasrProgress(:final position)) {
-      _all.heard = position.inMilliseconds * 16;
+      _heard = position.inMilliseconds * 16;
     }
     return event;
   });
@@ -610,7 +657,8 @@ final class _MeasuredRun implements TinyasrLiveRun {
   @override
   void add(Float32List samples) {
     _all.given += samples.length;
-    _all.mostAhead = math.max(_all.mostAhead, _all.given - _all.heard);
+    _given += samples.length;
+    _all.mostAhead = math.max(_all.mostAhead, _given - _heard);
     _run.add(samples);
   }
 

@@ -18,7 +18,7 @@ final class LiveSpeechPolicy {
     this.kept = const Duration(minutes: 10),
     this.silenceBefore = const Duration(milliseconds: 250),
     this.mostAhead = const Duration(seconds: 1),
-    this.renewsAfter = const Duration(seconds: 30),
+    this.renewsAfter = const Duration(seconds: 12),
     this.renewalOverlap = const Duration(seconds: 1),
   });
 
@@ -70,14 +70,18 @@ final class LiveSpeechPolicy {
   /// heard. The rest waits in less memory.
   final Duration mostAhead;
 
-  /// How long nothing is said before the engine begins anew, since it keeps the
-  /// sound of a silence; null for never.
+  /// How long the engine may commit no word before it begins anew; null for
+  /// never. The words that are shown by then stay: they are committed up to a
+  /// pause between two of them, and the rest is heard again.
   ///
-  /// Ten minutes of silence grow it by 36 MB, and by 3 or 4 MB with any value
-  /// up to 30 s. A shorter one only costs more work: 10 s twice as much as 30.
+  /// It keeps the sound since the last word it committed, and hears all of it
+  /// again three times a second. In many voices at once, or in a language it
+  /// does not write, no sentence ends, and each second takes some 30 MB more.
+  /// In a silence it grows too, slowly. Speech mostly commits within 8 s; a
+  /// value below that cuts ordinary sentences.
   final Duration? renewsAfter;
 
-  /// How much of that silence is heard again then, so that a word that begins
+  /// How much of the last sound is heard again then, so that a word that begins
   /// just there is whole.
   final Duration renewalOverlap;
 

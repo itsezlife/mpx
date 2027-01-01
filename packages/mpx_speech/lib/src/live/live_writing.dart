@@ -15,9 +15,9 @@ import 'package:tinyasr/tinyasr.dart';
 /// Writes one sound down in one language, from a place in it to its end.
 ///
 /// The engine hears it in runs, one after the other. A run ends at a break of
-/// the sound, with its last words committed, and the next begins after it. In a
-/// long silence a run is given up for a new one. The engine is held only while
-/// there is something to hear.
+/// the sound, with its last words committed, and the next begins after it. One
+/// that commits no word for long is given up for a new one. The engine is held
+/// only while there is something to hear.
 final class LiveWriting {
   /// Writes what [_sound] has after [text], from [from] on. Nothing happens
   /// before [goOn].
@@ -82,6 +82,13 @@ final class LiveWriting {
   int? _settledAt;
   bool _hasNews = false;
 
+  /// The last word of a run that was given up with words open.
+  SpokenWord? _written;
+
+  /// The words that such a run showed after that one, until the next run has
+  /// written its own there.
+  List<SpokenWord> _carried = const [];
+
   /// What is written so far.
   SpokenText get text => SpokenText([..._committed, ..._open]);
 
@@ -136,7 +143,7 @@ final class LiveWriting {
       _run = run;
       _from = _given = _heard = _sound.beginning(_from);
       _spokeAt = _settledAt = null;
-      _open = const [];
+      _open = _carried;
       _isFinishing = false;
       run.events.listen((event) {
         if (identical(_run, run) && !_isStopped) _onEvent(event);
@@ -196,16 +203,17 @@ final class LiveWriting {
   void _onEvent(TinyasrEvent event) {
     switch (event) {
       case TinyasrCommitted(:final words):
-        for (final word in words) {
+        for (final word in words.where(_isNew)) {
           _committed.add(_wordOf(word, after: _committed.lastOrNull));
         }
-        if (words.isNotEmpty) {
+        if (words.isNotEmpty && _committed.isNotEmpty) {
+          _overtake(_committed.last.end);
           _settledAt = math.max(_from, _samplesOf(_committed.last.end));
           _hasNews = true;
         }
       case TinyasrProvisional(:final open, :final tail):
         final words = <SpokenWord>[];
-        for (final word in [...open, ...tail]) {
+        for (final word in [...open, ...tail].where(_isNew)) {
           words.add(
             _wordOf(
               word,
@@ -214,6 +222,8 @@ final class LiveWriting {
             ),
           );
         }
+        if (words.lastOrNull?.end case final until?) _overtake(until);
+        words.addAll(_carried);
         if (words.isEmpty && _open.isEmpty) return;
         _open = words;
         _hasNews = true;
@@ -235,7 +245,12 @@ final class LiveWriting {
         if (!_isStopped && !_mayRenew()) _give();
       case TinyasrDone():
         _from = _sound.breakAfter(_from)?.next ?? _sound.end;
-        _open = const [];
+        // Words of the run before that this one said nothing of.
+        _committed.addAll([
+          for (final word in _carried)
+            SpokenWord(word.text, start: word.start, end: word.end),
+        ]);
+        _open = _carried = const [];
         _settledAt = null;
         _run = null;
         goOn();
@@ -249,34 +264,98 @@ final class LiveWriting {
     }
   }
 
-  /// Gives the run up for a new one when nobody spoke for long. It has no open
-  /// words, so nothing is lost; and the new one hears the last moments again,
-  /// in which a word may have begun.
+  /// Gives the run up for a new one when nothing was committed for long: the
+  /// library keeps all the sound since then, and hears it again and again.
+  ///
+  /// The words that are open stay: some are committed, and the others are shown
+  /// until the new run, which hears that part again, has written its own.
   bool _mayRenew() {
     final after = _policy.renewsAfter;
     final run = _run;
-    if (run == null || after == null || _isFinishing || _open.isNotEmpty) {
-      return false;
-    }
-    final spokeAt = _spokeAt;
-    if (_heard - (spokeAt ?? _from) < _samplesOf(after)) return false;
+    if (run == null || after == null || _isFinishing) return false;
+    final written = _written;
+    final since = written == null
+        ? needsFrom
+        : math.max(needsFrom, _samplesOf(written.end));
+    if (_heard - since < _samplesOf(after)) return false;
     final overlap = _samplesOf(_policy.renewalOverlap);
-    final next = _heard - overlap;
-    // Another language need not hear it either.
-    final quietFrom = spokeAt == null ? _from : spokeAt + overlap;
-    if (quietFrom < next && _isQuiet(quietFrom, next)) {
-      _sound.forget(quietFrom, next);
+    final int next;
+    if (_open.isNotEmpty) {
+      // A sentence that stopped long ago is whole.
+      final isOver = _samplesOf(_open.last.end) < _heard - _context;
+      final count = isOver ? _open.length : _cutOf(_open);
+      _committed.addAll([
+        for (final word in _open.take(count))
+          SpokenWord(word.text, start: word.start, end: word.end),
+      ]);
+      final last = _written = _committed.last;
+      _carried = _open = _open.sublist(count);
+      // What was said before a word helps with the word.
+      next = math.max(
+        _from,
+        isOver ? _heard - overlap : _samplesOf(last.end) - _context,
+      );
+    } else {
+      next = math.max(_from, _heard - overlap);
+      // Another language need not hear a silence either.
+      final spokeAt = _spokeAt;
+      final quietFrom = spokeAt == null ? _from : spokeAt + overlap;
+      if (quietFrom < next && _isQuiet(quietFrom, next)) {
+        _sound.forget(quietFrom, next);
+      }
     }
     _from = next;
     _settledAt = null;
     _run = null;
     unawaited(run.cancel());
     goOn();
+    _onChange();
     return true;
+  }
+
+  /// The run has words of its own up to [until].
+  void _overtake(Duration until) => _carried = [
+    for (final word in _carried)
+      if (word.start >= until) word,
+  ];
+
+  /// How many of the [words] are committed when a run is given up: up to the
+  /// longest pause between two of them, in the later half so that it gets on.
+  static int _cutOf(List<SpokenWord> words) {
+    final middle = (words.first.start + words.last.end) ~/ 2;
+    var cut = math.max(1, words.length - 1);
+    var longest = Duration.zero;
+    for (var i = 1; i < words.length; i++) {
+      final pause = words[i].start - words[i - 1].end;
+      if (words[i - 1].end >= middle && pause > longest) {
+        longest = pause;
+        cut = i;
+      }
+    }
+    return cut;
   }
 
   bool _isQuiet(int from, int to) =>
       !_meter.spans.any((span) => span.start < to && span.end > from);
+
+  /// Whether [word] was not written by the run before, which heard the last
+  /// moments too: it was said after that, and is not the end of its last word
+  /// heard once more.
+  bool _isNew(TinyasrWord word) {
+    final written = _written;
+    if (written == null) return true;
+    int placeOf(Duration time) =>
+        _from + math.max(0, _samplesOf(time - _policy.silenceBefore));
+    final until = _samplesOf(written.end);
+    if (placeOf((word.start + word.end) ~/ 2) < until) return false;
+    return placeOf(word.start) >= until + _piece ||
+        _bare(word.text) != _bare(written.text);
+  }
+
+  static String _bare(String word) => word.toLowerCase().replaceAll(
+    RegExp(r'[^\p{L}\p{N}]', unicode: true),
+    '',
+  );
 
   SpokenWord _wordOf(
     TinyasrWord word, {
@@ -298,6 +377,9 @@ final class LiveWriting {
       isProvisional: isProvisional,
     );
   }
+
+  /// 4 s, as the library does it where it cuts a sentence.
+  static const int _context = 4 * SpeechSound.sampleRate;
 
   /// 320 ms, the most the models hear at a time.
   static const int _piece = 5120;
