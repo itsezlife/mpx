@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `DeviceSpeech`: the engine, its models and both recognisers in one, by one
+  `DeviceSpeechPolicy`. It follows an engine that opens later.
+- An engine that did not open is tried again at the next use, after
+  `SpeechEnginePolicy.opensAgainAfter`. Only a device without one refuses
+  recordings for good.
+- `SpeechFetchPolicy.of` and `ClipHearingPolicy.of` have a preset per platform.
+  `onlyOn` narrows a policy to some networks; `asksForModel` lets a request for a
+  text fetch its model.
+- A download nobody asked for stops where the policy turns against it. A pause is
+  kept over a restart.
+- **Breaking**: `SpeechModelStore.engineVersion` is a function; pass
+  `engine.version`. Ids are `SpeechModelId`, hashes `SpeechFileHash`.
 - `DeviceRecordRecogniser` writes live speech down while it is said, and anew
   when another language is heard. `LiveSpeechPolicy` has its rules, and
   `LastHeardLanguage` keeps the language for the next time.

@@ -361,7 +361,8 @@ is made by hand. No model is bundled. ADR 0014.
 
 ### mpx_speech
 
-The core's seams of speech on the device. `DeviceClipRecogniser` (the core's
+The core's seams of speech on the device, whole in `DeviceSpeech` by one
+`DeviceSpeechPolicy`. `DeviceClipRecogniser` (the core's
 `ClipRecogniser`); `DeviceRecordRecogniser` (the core's `RecordRecogniser`), under a
 `LiveSpeechPolicy` per platform; `SpeechModelStore`
 (the core's `SpeechModels`) over a `SpeechModelSource` and a

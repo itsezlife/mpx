@@ -2,8 +2,8 @@
 
 Speech becomes text behind seams of `mpx_core`: a recogniser of finished
 recordings, one of live sound, a control of the models on the device, and the
-sound of a clip as samples. A package of its own will implement them over an
-on-device engine. A service implements the same seams without it.
+sound of a clip as samples. `mpx_speech` implements them over an on-device
+engine. A service implements the same seams without it.
 
 **Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
 the record session over the live one and the sound of a clip, see
@@ -11,7 +11,8 @@ the record session over the live one and the sound of a clip, see
 resamplers, see [Built as: the package](#built-as-the-package); the engine's
 owner, see [Built as: the engine](#built-as-the-engine); the recogniser of
 recordings, see [Built as: recordings](#built-as-recordings); that of live speech,
-see [Built as: live speech](#built-as-live-speech))
+see [Built as: live speech](#built-as-live-speech); the whole for a host, see
+[Built as: one value for a host](#built-as-one-value-for-a-host))
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -204,11 +205,31 @@ therefore not be given a language that came from here alone.
 - **A file that is broken is not fetched twice** until the next start or until
   everything is deleted, not even when a person asks: a source that is wrong
   would spend their traffic again and again.
-- **Missing files come on any network by default, updates on an unmetered one.**
-  The identifier's updates come on any: an old one does not know new languages.
+- **What comes by itself is the platform's** (below), and the host narrows it to
+  the networks a person let media come on by themselves (`onlyOn`).
+  The identifier's updates come on any network that is left: an old one does not
+  know new languages.
+- **The rules hold for as long as a transfer lasts.** One that nobody asked for is
+  measured against them with each piece and before it is tried again; where they
+  turned against it, it stops with what it has, and goes on at the next use that
+  they let. Without a network it holds out as any other. One that a person asked
+  for goes on everywhere.
+- **A pause is a person's word** and is kept with their choices: after a restart
+  too, only asking for that model ends it.
 - **The last model takes the helpers with it** when it is deleted.
 - **On the web** the packed file is kept in pieces of 1 MiB, so a page that is
   closed loses less than that. Two tabs share a download by a lock.
+
+| By itself comes | Android | iOS | desktop | web |
+| --- | --- | --- | --- | --- |
+| A missing file | not when roaming | on any network | on any network | on an unmetered one |
+| A newer revision | on an unmetered network | on an unmetered network | on any network | on an unmetered one |
+| A newer identifier | on any network | on any network | on any network | on an unmetered one |
+| Asking for a recording's text asks for its model | no | yes | no | yes |
+
+The last row is `ClipHearingPolicy`'s (`asksForModel`). Where it says no and the
+rules are against the download, the recording ends with `noModel`, and the host
+leads to the models. Nothing comes by itself while the device saves power.
 
 ### Language
 
@@ -250,6 +271,10 @@ its own: a turn names the files it needs, and waits for them.
 - **Unloading closes the whole engine**, a minute after the last turn. In a page
   nothing else gives memory back, and there is one path for idle time, a warning
   and a breakdown. The start of an isolate is small beside a load.
+- **No engine and one that did not open are two answers** (`mayOpenLater`). Without
+  a library, or a browser that can run it, nothing is tried again. An isolate that
+  did not start or a module that was not fetched is tried again at the next use,
+  but not within 3 s (`opensAgainAfter`): who asks meanwhile fails at once.
 - **A file that is refused** is discarded by the engine, which knows which of them
   it was. A paragraph model or an identifier is done without.
 - **Shares, not a verdict.** The client tells the share of every language
@@ -418,6 +443,20 @@ also says that automatic downloads are off.
 With a model in memory a word is there 0.35 s after it was said (0.22 to 0.50), and
 committed 2.3 s after it (JIT, M-series Mac, load average 5.7). 115 s that were kept
 took 26 s to catch up. A phone was not measured.
+
+## Built as: one value for a host
+
+`DeviceSpeech` is the engine, the store and both recognisers in one, with every
+policy in `DeviceSpeechPolicy`. Each host would have put them together the same
+way, and the order is not obvious: the store offers files by the engine's version,
+which is known only once the engine opened, and the engine discards into the store.
+
+- **Everything is there when it is made**, and nothing is opened. The store asks the
+  engine for its version when it first looks, and again while that fails.
+- **Live speech is offered once the device is known**, also where the engine did not
+  open this time. Without an engine, or a place for models, it never is.
+- **When the engine opens later**, for whomever, the list of models follows.
+- The parts stay public for a host that needs another order.
 
 ## Consequences
 

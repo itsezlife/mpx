@@ -15,16 +15,16 @@ dependencies:
       path: packages/mpx_speech
 ```
 
-## Models
+## Usage
 
-`SpeechModelStore` implements `mpx_core`'s `SpeechModels`: a list of languages
-to show in settings, with downloads that pause, go on and update.
+`DeviceSpeech` is everything in one. Make it with the app:
 
 ```dart
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_speech/mpx_speech.dart';
 
-final models = SpeechModelStore(
+final speech = DeviceSpeech(
+  policy: DeviceSpeechPolicy.of(SoundPlatform.android),
   // A directory of its own. On the web, the name of a cache.
   storage: SpeechModelStorage('${support.path}/speech'),
   // What automatic downloads go by.
@@ -32,6 +32,37 @@ final models = SpeechModelStore(
     network: isMetered ? SpeechNetwork.metered : SpeechNetwork.unmetered,
     isSavingPower: isSavingPower,
   ),
+  isHot: isHot, // a ValueListenable: the thermal state is serious or worse
+  memoryWarning: memoryWarning, // a Listenable
+  codec: LibopusCodec(), // Ogg/Opus voices, from mpx_opus
+  sounds: clipSounds, // the sound of videos, where the platform reads it
+  candidates: () => likelyLanguages,
+  onError: log,
+);
+
+speech.recogniser; // hears recordings
+speech.live; // writes down who speaks now, once the device is known
+speech.models; // for a settings surface
+```
+
+Nothing is opened before `start()` or the first use. An engine that did not open
+is tried again at the next use; on a device without one, recordings are refused
+and `live` stays null. `DeviceSpeech.none()` is for a place where nothing can be
+kept.
+
+The parts are public too, and described below.
+
+## Models
+
+`SpeechModelStore` implements `mpx_core`'s `SpeechModels`: a list of languages
+to show in settings, with downloads that pause, go on and update.
+
+```dart
+final models = SpeechModelStore(
+  storage: SpeechModelStorage('${support.path}/speech'),
+  policy: SpeechFetchPolicy.of(SoundPlatform.android),
+  conditions: conditions,
+  engineVersion: engine.version,
 );
 
 models.state.addListener(show);
@@ -42,7 +73,9 @@ models.download(const SpokenLanguage('en'));
 - Every file is checked against its SHA-256; a wrong one is deleted
 - A model serves several languages. Deleting one deletes them all
 - The old revision of a model works until the new one is in
-- `SpeechFetchPolicy` says what is fetched without being asked for.
+- A pause lasts until a person asks for the model again, also after a restart
+- `SpeechFetchPolicy` says what is fetched without being asked for, and stops it
+  when the network or the power changes.
   `SpeechFetchPolicy.whenAsked` is for a person who turned that off
 
 Nothing is fetched before a person or a recogniser asks. The files come from a
@@ -78,6 +111,7 @@ Models are in the browser's Cache Storage.
 final recogniser = DeviceClipRecogniser(
   engine: engine, // see below
   models: models,
+  policy: ClipHearingPolicy.of(SoundPlatform.android),
   codec: LibopusCodec(), // Ogg/Opus voices, from mpx_opus
   sounds: clipSounds, // the sound of videos, where the platform reads it
   candidates: () => likelyLanguages,
@@ -143,15 +177,14 @@ final engine = SpeechEngine(
   isHot: isHot, // a ValueListenable: the thermal state is serious or worse
   memoryWarning: memoryWarning, // a Listenable
 );
-if (await engine.checkAvailability() case TinyasrAvailable(:final version)) {
-  // SpeechModelStore(engineVersion: version, ...)
-}
+// SpeechModelStore(engineVersion: engine.version, ...)
 ```
 
 - Live speech begins at once; a recording gives way to it
 - One recogniser is in memory. It leaves a minute after the last use, or when
   the system warns that memory is short
-- An engine that broke down is replaced for the next turn
+- An engine that broke down is replaced for the next turn. One that did not open
+  is tried again at the next use, after three seconds
 - `SpeechEnginePolicy` has the threads, the beams and every limit, with a
   preset for each platform
 

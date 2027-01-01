@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Breaking**: `SpeechModel.id` and `SpeechModelLanguage.modelId` are a
+  `SpeechModelId`. Write `SpeechModelId('id')` where one is made.
 - **Breaking**: `RecordRecogniser.recognise` is `listen`, which gives a
   `RecordListening`: push each block with `hear`, and put what was given to the
   stream of texts into its `speech`, a `LiveSpeech` with the stage, the language

@@ -60,6 +60,9 @@ different things. The client is also useful with no chat and no mpx.
   file that `dart run tinyasr:web_threads` fetches by its hash.
 - **No environment variable** forces a source build, only the user define: the
   hook runner hands a hook a fixed list of variables.
+- **The build hook repeats `mpx_lottie`'s**: fetching by hash, compiling with Rust,
+  and the warning without either. This package may depend on no other here, and a
+  shared one for two hooks would be such a dependency.
 - The manifest counts only for the sources it was built from, so after a change
   to them an app without Rust has no library until a release; CI warns.
 
