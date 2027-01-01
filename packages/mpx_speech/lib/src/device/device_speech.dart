@@ -56,7 +56,7 @@ abstract interface class DeviceSpeech {
   }) = _DeviceSpeech;
 
   /// Where nothing can be kept, and so nothing is heard.
-  factory DeviceSpeech.none() = _NoSpeech;
+  const factory DeviceSpeech.none() = _NoSpeech;
 
   /// Hears recordings. On a device without an engine it refuses them once that
   /// is known; what is asked of it before waits.
@@ -187,15 +187,13 @@ final class _DeviceSpeech implements DeviceSpeech {
 }
 
 final class _NoSpeech implements DeviceSpeech {
-  _NoSpeech();
-
-  final ValueNotifier<RecordRecogniser?> _live = ValueNotifier(null);
+  const _NoSpeech();
 
   @override
   ClipRecogniser get recogniser => const _NoRecogniser();
 
   @override
-  ValueListenable<RecordRecogniser?> get live => _live;
+  ValueListenable<RecordRecogniser?> get live => const _NeverLive();
 
   @override
   SpeechModels? get models => null;
@@ -205,6 +203,20 @@ final class _NoSpeech implements DeviceSpeech {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// Null, and never anything else: there is nothing to let go of.
+final class _NeverLive implements ValueListenable<RecordRecogniser?> {
+  const _NeverLive();
+
+  @override
+  RecordRecogniser? get value => null;
+
+  @override
+  void addListener(VoidCallback listener) {}
+
+  @override
+  void removeListener(VoidCallback listener) {}
 }
 
 final class _NoRecogniser implements ClipRecogniser {

@@ -168,7 +168,7 @@ void main() {
 
   test('where nothing can be kept nothing is heard', () async {
     storage.isMissing = true;
-    for (final speech in [make(), DeviceSpeech.none()]) {
+    for (final speech in [make(), const DeviceSpeech.none()]) {
       await speech.start();
       expect(
         speech.recogniser.refusalOf(clip()),
