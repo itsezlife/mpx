@@ -24,6 +24,22 @@ void main() {
     expect(Mp4SoundTrack.of(file('test/files/round.mp4'))?.sampleRate, 16000);
   });
 
+  test('says what comes before the sound', () {
+    for (final (name, samples, rate) in [
+      ('mark_48000.mp4', 1024, 48000),
+      ('mark_44100_stereo.mp4', 1024, 44100),
+      // Its edit list begins with nothing, then with the first sample.
+      ('begins_late.mp4', 0, 48000),
+      ('round_apple.mp4', 2112, 48000),
+    ]) {
+      expect(
+        Mp4SoundTrack.of(clip(name))!.before.inMicroseconds,
+        closeTo(samples * 1e6 / rate, 1),
+        reason: name,
+      );
+    }
+  });
+
   test('a picture alone has tracks and no sound', () {
     expect(Mp4SoundTrack.of(clip('no_sound.mp4')), isNull);
     expect(Mp4SoundTrack.hasTracks(clip('no_sound.mp4')), isTrue);

@@ -28,6 +28,17 @@ flutter test --dart-define=BY_EAR=true --name "by ear" \
   integration_test/sound_alone_test.dart -d <device>
 ```
 
+## The sound of a clip
+
+`integration_test/clip_sounds_test.dart` holds `PlatformClipSounds` to its contract
+on the device's own decoder, with tones at known times. Nothing is heard. On a
+phone the run removes the example app and its data when it is done. A Mac needs no
+build of the app: `flutter test test/clip` in the package.
+
+```shell
+flutter test integration_test/clip_sounds_test.dart -d <device>
+```
+
 ## In a browser
 
 ```shell

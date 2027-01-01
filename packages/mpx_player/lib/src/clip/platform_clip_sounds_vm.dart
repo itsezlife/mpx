@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:mpx_core/mpx_core.dart';
 import 'package:mpx_player/src/clip/clip_sound_symbols.dart';
+import 'package:mpx_player/src/clip/mp4_sound_track.dart';
 import 'package:mpx_player/src/clip/platform_clip_sounds.dart';
 
 /// Those of this device.
@@ -132,7 +133,12 @@ Future<void> _closeAway(int address) => Isolate.run(
 
 _Opened _open(String path, String mimeType) => using((arena) {
   final info = arena<ClipSoundInfoStruct>();
-  final sound = clipSoundOpen(_text(path, arena), _text(mimeType, arena), info);
+  final sound = clipSoundOpen(
+    _text(path, arena),
+    _text(mimeType, arena),
+    Platform.isWindows ? _beforeSoundOf(path).inMicroseconds : 0,
+    info,
+  );
   final ClipSoundInfoStruct(:error, :detail) = info.ref;
   if (sound == nullptr) throw _failure(error, detail);
   return (
@@ -143,10 +149,44 @@ _Opened _open(String path, String mimeType) => using((arena) {
   );
 });
 
+/// What of the sound of the file at [path] comes before its start, out of the one
+/// box of an MP4 that says so.
+Duration _beforeSoundOf(String path) {
+  try {
+    final file = File(path).openSync();
+    try {
+      final length = file.lengthSync();
+      var at = 0;
+      while (length - at >= 16) {
+        file.setPositionSync(at);
+        final head = ByteData.sublistView(file.readSync(16));
+        final size = switch (head.getUint32(0)) {
+          0 => length - at,
+          1 => head.getUint64(8),
+          final size => size,
+        };
+        if (size < 8 || size > length - at) break;
+        // `moov`.
+        if (head.getUint32(4) == 0x6D6F6F76) {
+          file.setPositionSync(at);
+          return Mp4SoundTrack.of(file.readSync(size))?.before ?? Duration.zero;
+        }
+        at += size;
+      }
+    } finally {
+      file.closeSync();
+    }
+  } on FileSystemException {
+    // The decoder says what is wrong with the file.
+  }
+  return Duration.zero;
+}
+
 Float32List _read(int address, int count, int channels) => using((arena) {
   final samples = arena<Float>(count * channels);
-  final read = clipSoundRead(Pointer.fromAddress(address), samples, count);
-  if (read < 0) throw _failure(read);
+  final sound = Pointer<ClipSoundHandle>.fromAddress(address);
+  final read = clipSoundRead(sound, samples, count);
+  if (read < 0) throw _failure(read, clipSoundDetail(sound));
   return Float32List.fromList(samples.asTypedList(read * channels));
 });
 
@@ -159,7 +199,7 @@ Pointer<Uint8> _text(String text, Allocator allocator) {
   return copy;
 }
 
-ClipSoundFailed _failure(int number, [int? detail]) =>
+ClipSoundFailed _failure(int number, int detail) =>
     ClipSoundFailed(switch (number) {
       ClipSoundNumber.unsupported => ClipSoundFailed.unsupported,
       ClipSoundNumber.noSound => ClipSoundFailed.noSound,

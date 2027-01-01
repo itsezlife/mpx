@@ -46,9 +46,11 @@ MPX_CLIP_SOUND_EXPORT int32_t mpx_clip_sound_is_available(void);
 
 // Opens the first sound track of the file at `path`. What `mime_type` says it
 // is counts more than the file's name. Null, with `info->error`, when it cannot
-// be read. Texts are UTF-8.
+// be read. Texts are UTF-8. `before` is how many microseconds of its samples come
+// before its start, where the system does not leave them out by itself.
 MPX_CLIP_SOUND_EXPORT mpx_clip_sound* mpx_clip_sound_open(
-    const char* path, const char* mime_type, mpx_clip_sound_info* info);
+    const char* path, const char* mime_type, int64_t before,
+    mpx_clip_sound_info* info);
 
 // Writes the next `count` samples of each channel, interleaved and within -1
 // and 1, and gives how many there were: fewer at the end, 0 after it, and a
@@ -59,6 +61,10 @@ MPX_CLIP_SOUND_EXPORT mpx_clip_sound* mpx_clip_sound_open(
 MPX_CLIP_SOUND_EXPORT int64_t mpx_clip_sound_read(mpx_clip_sound* sound,
                                                   float* samples,
                                                   int64_t count);
+
+// The system's own number of the last error, for a log.
+MPX_CLIP_SOUND_EXPORT int32_t
+mpx_clip_sound_detail(const mpx_clip_sound* sound);
 
 // Frees it and its decoder.
 MPX_CLIP_SOUND_EXPORT void mpx_clip_sound_close(void* sound);

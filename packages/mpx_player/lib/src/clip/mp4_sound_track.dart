@@ -1,13 +1,18 @@
 import 'dart:typed_data';
 
-/// What the boxes of an MP4 say of its first sound track. A browser decodes a
-/// file to whatever rate it is asked for, and says nothing of the file's own;
-/// it does not tell a file without sound from a broken one either.
+/// What the boxes of an MP4 say of its first sound track, where the system's
+/// decoder does not: a browser decodes a file to whatever rate it is asked for
+/// and tells no file without sound from a broken one, and Windows gives what the
+/// encoder put before the sound as if it were sound.
 final class Mp4SoundTrack {
-  const Mp4SoundTrack._(this.sampleRate);
+  const Mp4SoundTrack._({required this.sampleRate, required this.before});
 
   /// Samples a second of one channel, or null when it says none.
   final int? sampleRate;
+
+  /// How much of its samples comes before the track begins: an encoder's
+  /// priming, or what was cut off.
+  final Duration before;
 
   /// Whether [file] is an MP4 or a QuickTime file at all.
   static bool isMp4(Uint8List file) =>
@@ -32,7 +37,11 @@ final class Mp4SoundTrack {
       if (media == null || handler == null || handler.length < 12) continue;
       if (_Box.typeAt(data, handler.start + 8) != 'soun') continue;
       return Mp4SoundTrack._(
-        _rateOf(media.child('minf')?.child('stbl')?.child('stsd')),
+        sampleRate: _rateOf(media.child('minf')?.child('stbl')?.child('stsd')),
+        before: _beforeOf(
+          track.child('edts')?.child('elst'),
+          media.child('mdhd'),
+        ),
       );
     }
     return null;
@@ -51,6 +60,32 @@ final class Mp4SoundTrack {
     if (entries == null || entries.length < at + 4) return null;
     final rate = entries.data.getUint32(entries.start + at) >> 16;
     return rate == 0 ? null : rate;
+  }
+
+  // Where in its samples the first edit begins that is not an empty one.
+  static Duration _beforeOf(_Box? edits, _Box? head) {
+    if (edits == null || head == null || edits.length < 8) return Duration.zero;
+    final data = edits.data;
+    // Times are of 64 bits in the later version of each box.
+    final isHeadWide = head.length > 0 && data.getUint8(head.start) == 1;
+    final scaleAt = isHeadWide ? 20 : 12;
+    if (head.length < scaleAt + 4) return Duration.zero;
+    final scale = data.getUint32(head.start + scaleAt);
+    final isWide = data.getUint8(edits.start) == 1;
+    final width = isWide ? 20 : 12;
+    final count = data.getUint32(edits.start + 4);
+    for (var i = 0; i < count; i++) {
+      final at = edits.start + 8 + i * width;
+      if (at + width > edits.end || scale == 0) break;
+      final time = isWide
+          ? data.getInt32(at + 8) * 0x100000000 + data.getUint32(at + 12)
+          : data.getInt32(at + 4);
+      if (time < 0) continue;
+      return Duration(
+        microseconds: (time * Duration.microsecondsPerSecond / scale).round(),
+      );
+    }
+    return Duration.zero;
   }
 }
 

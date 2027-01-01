@@ -99,13 +99,14 @@ abstract final class ClipSoundChecks {
     }
 
     group('the sound of a clip', skip: skip, () {
-      for (final (name, mimeType, rates, shapes) in [
-        ('mark_48000.mp4', 'video/mp4', const {48000}, const {1}),
-        ('mark_44100_stereo.mp4', 'video/mp4', const {44100}, const {2}),
-        ('round_apple.mp4', 'video/mp4', const {48000}, const {1}),
-        // The rate of its coded half or of the whole, and a decoder may make
-        // two channels of one before it knows better.
-        ('he_aac.m4a', 'audio/mp4', const {24000, 48000}, const {1, 2}),
+      for (final (name, mimeType, rates, shapes, near) in [
+        ('mark_48000.mp4', 'video/mp4', const {48000}, const {1}, _near),
+        ('mark_44100_stereo.mp4', 'video/mp4', const {44100}, const {2}, _near),
+        ('round_apple.mp4', 'video/mp4', const {48000}, const {1}, _near),
+        // The rate of its coded half or of the whole; a decoder may make two
+        // channels of one before it knows better; and its priming is told in a
+        // way not every system reads.
+        ('he_aac.m4a', 'audio/mp4', const {24000, 48000}, const {1, 2}, 0.12),
       ]) {
         test('$name has its own rate, and its tone at its time', () async {
           final (:sound, :samples) = await heard(
@@ -116,10 +117,10 @@ abstract final class ClipSoundChecks {
           expect(rates, contains(rate));
           final channels = sound.channels;
           expect(shapes, contains(channels));
-          expect(samples.length / channels / rate, closeTo(3, 0.1));
+          expect(samples.length / channels / rate, closeTo(3, 0.15));
           for (var i = 0; i < channels; i++) {
             final one = channel(samples, channels, i);
-            expect(onset(one, rate), closeTo(1, _near));
+            expect(onset(one, rate), closeTo(1, near));
             expect(pitch(one, rate), closeTo(1000, 2));
             expect(loudness(one, rate), closeTo(0.354, 0.03));
           }

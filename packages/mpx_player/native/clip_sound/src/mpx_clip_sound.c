@@ -20,6 +20,7 @@ struct mpx_clip_sound {
   int64_t skipped;
   // What the source ended with: 1 while it goes on.
   int32_t state;
+  int32_t detail;
   int32_t sample_rate;
   int32_t channels;
 };
@@ -29,15 +30,15 @@ int32_t mpx_clip_sound_is_available(void) {
 }
 
 // Makes `piece` the next one, or sets `state` when there is none.
-static void next_piece(mpx_clip_sound* sound, int32_t* detail) {
+static void next_piece(mpx_clip_sound* sound) {
   sound->given = 0;
   sound->piece.count = 0;
-  sound->state = mpx_clip_source_next(sound->source, &sound->piece, detail);
+  sound->state = mpx_clip_source_next(sound->source, &sound->piece, &sound->detail);
   if (sound->state != 1) sound->piece.count = 0;
 }
 
 mpx_clip_sound* mpx_clip_sound_open(const char* path, const char* mime_type,
-                                    mpx_clip_sound_info* info) {
+                                    int64_t before, mpx_clip_sound_info* info) {
   memset(info, 0, sizeof(*info));
   info->duration = -1;
   mpx_clip_source* source = mpx_clip_source_open(path, mime_type, info);
@@ -51,7 +52,8 @@ mpx_clip_sound* mpx_clip_sound_open(const char* path, const char* mime_type,
   sound->source = source;
   // The first piece is decoded now: the rate and the channels of the decoded
   // sound may be others than the track's (HE-AAC).
-  next_piece(sound, &info->detail);
+  next_piece(sound);
+  info->detail = sound->detail;
   if (sound->state == 1) {
     info->sample_rate = sound->piece.sample_rate;
     info->channels = sound->piece.channels;
@@ -59,6 +61,9 @@ mpx_clip_sound* mpx_clip_sound_open(const char* path, const char* mime_type,
         sound->piece.time * (int64_t)info->sample_rate / 1000000;
     if (start > 0) sound->silence = start;
     if (start < 0) sound->skipped = -start;
+    if (before > 0) {
+      sound->skipped += before * (int64_t)info->sample_rate / 1000000;
+    }
   }
   if (sound->state < 0) {
     info->error = sound->state;
@@ -91,8 +96,7 @@ int64_t mpx_clip_sound_read(mpx_clip_sound* sound, float* samples,
     }
     const int64_t left = sound->piece.count - sound->given;
     if (left == 0) {
-      int32_t detail = 0;
-      if (sound->state == 1) next_piece(sound, &detail);
+      if (sound->state == 1) next_piece(sound);
       if (sound->state != 1) break;
       // Samples of two shapes cannot go out as one sound.
       if (sound->piece.sample_rate != sound->sample_rate ||
@@ -125,6 +129,10 @@ int64_t mpx_clip_sound_read(mpx_clip_sound* sound, float* samples,
   }
   if (done == 0 && sound->state < 0) return sound->state;
   return done;
+}
+
+int32_t mpx_clip_sound_detail(const mpx_clip_sound* sound) {
+  return sound->detail;
 }
 
 void mpx_clip_sound_close(void* address) {

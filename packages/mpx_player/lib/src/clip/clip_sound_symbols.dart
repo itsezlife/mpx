@@ -42,12 +42,14 @@ external int clipSoundIsAvailable();
   Pointer<ClipSoundHandle> Function(
     Pointer<Uint8>,
     Pointer<Uint8>,
+    Int64,
     Pointer<ClipSoundInfoStruct>,
   )
 >(symbol: 'mpx_clip_sound_open')
 external Pointer<ClipSoundHandle> clipSoundOpen(
   Pointer<Uint8> path,
   Pointer<Uint8> mimeType,
+  int before,
   Pointer<ClipSoundInfoStruct> info,
 );
 
@@ -59,6 +61,11 @@ external int clipSoundRead(
   Pointer<Float> samples,
   int count,
 );
+
+@Native<Int32 Function(Pointer<ClipSoundHandle>)>(
+  symbol: 'mpx_clip_sound_detail',
+)
+external int clipSoundDetail(Pointer<ClipSoundHandle> sound);
 
 @Native<Void Function(Pointer<Void>)>(symbol: 'mpx_clip_sound_close')
 external void clipSoundClose(Pointer<Void> sound);
