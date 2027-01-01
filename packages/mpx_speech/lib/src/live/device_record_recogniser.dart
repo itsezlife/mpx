@@ -557,7 +557,8 @@ final class _Listening implements RecordListening {
       onLost: (reason) {
         if (identical(writing, _writing)) _onLost(writing, reason);
       },
-    )..goOn();
+    );
+    writing.goOn();
     _tell();
     _mayFinish();
   }

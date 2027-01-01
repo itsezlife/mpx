@@ -22,7 +22,7 @@ final class LiveSpeechHarness {
     Set<String> here = const {'detector', 'identifier', 'shared', 'own'},
     FakeTinyasr? library,
     SpeechFetchPolicy fetches = const SpeechFetchPolicy(goesOnAfter: []),
-    List<SpeechModelFile>? Function()? listed,
+    bool isOffline = false,
     SpeechEnginePolicy limits = const SpeechEnginePolicy(),
   }) async {
     final storage = FakeSpeechModelStorage();
@@ -33,7 +33,7 @@ final class LiveSpeechHarness {
       await storage.land(file, record: _recordOf(file));
     }
     final source = FakeSpeechModelSource();
-    if (listed != null) source.files = listed();
+    if (isOffline) source.files = null;
     final store = SpeechModelStore(
       storage: storage,
       source: source,
@@ -63,7 +63,7 @@ final class LiveSpeechHarness {
   FakeTinyasr get library => engine.library;
 
   DeviceRecordRecogniser recogniser([
-    LiveSpeechPolicy policy = const LiveSpeechPolicy(),
+    LiveSpeechPolicy policy = LiveSpeechPolicy.android,
   ]) => DeviceRecordRecogniser(
     engine: engine.engine,
     models: store,
@@ -88,7 +88,8 @@ final class LiveSpeechHarness {
     engine.engine.dispose().ignore();
   }
 
-  /// [seconds] of somebody speaking: a tone with a short break in each half
+  /// [seconds] of somebody speaking, in which the library says a word a second
+  /// from a quarter of a second before: a tone with a short break in each half
   /// second, in blocks of 20 ms.
   static List<Float32List> speech(num seconds) => _blocks(
     seconds,
