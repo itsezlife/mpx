@@ -158,6 +158,11 @@ int32_t mpx_clip_source_next(mpx_clip_source* handle, mpx_clip_piece* piece,
   }
 }
 
+int32_t mpx_clip_source_is_trimmed(const mpx_clip_source* handle) {
+  (void)handle;
+  return 1;
+}
+
 void mpx_clip_source_close(mpx_clip_source* handle) {
   @autoreleasepool {
     MpxClipSource* source = (MpxClipSource*)CFBridgingRelease(handle);

@@ -133,10 +133,13 @@ Future<void> _closeAway(int address) => Isolate.run(
 
 _Opened _open(String path, String mimeType) => using((arena) {
   final info = arena<ClipSoundInfoStruct>();
+  final goesByEdits = Platform.isIOS || Platform.isMacOS;
+  final track = goesByEdits ? null : _trackOf(path);
   final sound = clipSoundOpen(
     _text(path, arena),
     _text(mimeType, arena),
-    Platform.isWindows ? _beforeSoundOf(path).inMicroseconds : 0,
+    track?.start.inMicroseconds ?? 0,
+    track?.before.inMicroseconds ?? 0,
     info,
   );
   final ClipSoundInfoStruct(:error, :detail) = info.ref;
@@ -149,9 +152,9 @@ _Opened _open(String path, String mimeType) => using((arena) {
   );
 });
 
-/// What of the sound of the file at [path] comes before its start, out of the one
-/// box of an MP4 that says so.
-Duration _beforeSoundOf(String path) {
+/// What the MP4 at [path] says of its sound, out of the one box that does; null
+/// for another file.
+Mp4SoundTrack? _trackOf(String path) {
   try {
     final file = File(path).openSync();
     try {
@@ -169,7 +172,7 @@ Duration _beforeSoundOf(String path) {
         // `moov`.
         if (head.getUint32(4) == 0x6D6F6F76) {
           file.setPositionSync(at);
-          return Mp4SoundTrack.of(file.readSync(size))?.before ?? Duration.zero;
+          return Mp4SoundTrack.of(file.readSync(size));
         }
         at += size;
       }
@@ -179,7 +182,7 @@ Duration _beforeSoundOf(String path) {
   } on FileSystemException {
     // The decoder says what is wrong with the file.
   }
-  return Duration.zero;
+  return null;
 }
 
 Float32List _read(int address, int count, int channels) => using((arena) {

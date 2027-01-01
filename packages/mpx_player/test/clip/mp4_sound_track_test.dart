@@ -40,6 +40,14 @@ void main() {
     }
   });
 
+  test('says when the sound begins', () {
+    expect(Mp4SoundTrack.of(clip('mark_48000.mp4'))!.start, Duration.zero);
+    expect(
+      Mp4SoundTrack.of(clip('begins_late.mp4'))!.start.inMicroseconds,
+      closeTo(478667, 1),
+    );
+  });
+
   test('a picture alone has tracks and no sound', () {
     expect(Mp4SoundTrack.of(clip('no_sound.mp4')), isNull);
     expect(Mp4SoundTrack.hasTracks(clip('no_sound.mp4')), isTrue);

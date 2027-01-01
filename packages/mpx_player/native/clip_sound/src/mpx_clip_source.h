@@ -36,6 +36,9 @@ mpx_clip_source* mpx_clip_source_open(const char* path, const char* mime_type,
 int32_t mpx_clip_source_next(mpx_clip_source* source, mpx_clip_piece* piece,
                              int32_t* detail);
 
+// Whether the system itself leaves out what comes before the track's start.
+int32_t mpx_clip_source_is_trimmed(const mpx_clip_source* source);
+
 void mpx_clip_source_close(mpx_clip_source* source);
 
 #ifdef __cplusplus

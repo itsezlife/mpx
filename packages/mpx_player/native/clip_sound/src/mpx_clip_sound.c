@@ -38,7 +38,8 @@ static void next_piece(mpx_clip_sound* sound) {
 }
 
 mpx_clip_sound* mpx_clip_sound_open(const char* path, const char* mime_type,
-                                    int64_t before, mpx_clip_sound_info* info) {
+                                    int64_t start, int64_t before,
+                                    mpx_clip_sound_info* info) {
   memset(info, 0, sizeof(*info));
   info->duration = -1;
   mpx_clip_source* source = mpx_clip_source_open(path, mime_type, info);
@@ -57,12 +58,15 @@ mpx_clip_sound* mpx_clip_sound_open(const char* path, const char* mime_type,
   if (sound->state == 1) {
     info->sample_rate = sound->piece.sample_rate;
     info->channels = sound->piece.channels;
-    const int64_t start =
-        sound->piece.time * (int64_t)info->sample_rate / 1000000;
-    if (start > 0) sound->silence = start;
-    if (start < 0) sound->skipped = -start;
-    if (before > 0) {
-      sound->skipped += before * (int64_t)info->sample_rate / 1000000;
+    const int64_t rate = info->sample_rate;
+    int64_t first = sound->piece.time;
+    // A system that knows of the late start says about the same.
+    if (first >= 0 && first < start / 2) first = start;
+    if (first > 0) sound->silence = first * rate / 1000000;
+    if (first < 0) {
+      sound->skipped = -first * rate / 1000000;
+    } else if (before > 0 && !mpx_clip_source_is_trimmed(source)) {
+      sound->skipped = before * rate / 1000000;
     }
   }
   if (sound->state < 0) {

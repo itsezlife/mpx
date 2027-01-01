@@ -33,6 +33,7 @@ struct mpx_clip_source {
   int32_t sample_rate;
   int32_t channels;
   int32_t encoding;
+  bool is_trimmed;
   bool is_fed;
   bool is_done;
 };
@@ -108,6 +109,12 @@ mpx_clip_source* mpx_clip_source_open(const char* path, const char* mime_type,
       duration > 0) {
     info->duration = duration;
   }
+
+  // The codec leaves out what the extractor tells it to. An older one reads no
+  // edit list and tells nothing.
+  int32_t delay = 0;
+  source->is_trimmed =
+      AMediaFormat_getInt32(format, "encoder-delay", &delay) && delay > 0;
 
   // The text of the type is the format's.
   source->codec = AMediaCodec_createDecoderByType(type);
@@ -234,6 +241,10 @@ int32_t mpx_clip_source_next(mpx_clip_source* source, mpx_clip_piece* piece,
     return 1;
   }
   return 0;
+}
+
+int32_t mpx_clip_source_is_trimmed(const mpx_clip_source* source) {
+  return source->is_trimmed;
 }
 
 void mpx_clip_source_close(mpx_clip_source* source) {

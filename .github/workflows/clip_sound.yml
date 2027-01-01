@@ -29,9 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # An old Android and a present one. The set's oldest is 24, whose
-        # emulator never ends installing the app here.
-        api: [26, 34]
+        # They differ in how they read an edit list. The set's oldest is 24,
+        # whose emulator never ends installing the app here.
+        api: [26, 30, 34]
     name: Android ${{ matrix.api }}
     runs-on: ubuntu-latest
     timeout-minutes: 45

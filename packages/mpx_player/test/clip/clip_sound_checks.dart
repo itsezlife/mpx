@@ -120,7 +120,7 @@ abstract final class ClipSoundChecks {
           expect(samples.length / channels / rate, closeTo(3, 0.15));
           for (var i = 0; i < channels; i++) {
             final one = channel(samples, channels, i);
-            expect(onset(one, rate), closeTo(1, near));
+            expect(onset(one, rate), closeTo(1, near), reason: 'channel $i');
             expect(pitch(one, rate), closeTo(1000, 2));
             expect(loudness(one, rate), closeTo(0.354, 0.03));
           }

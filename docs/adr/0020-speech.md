@@ -71,7 +71,8 @@ that is read in pieces, at the file's own rate and channels.
 - **Zero is the file's zero.** What an encoder puts before it is left out, and a
   track that begins later has silence before it, so a word's time is the
   player's time. Windows leaves in what comes before zero (21 ms of one encoder,
-  44 ms of Apple's), so it is read out of the MP4's edit list there. A browser
+  44 ms of Apple's), and Android 8 heeds no edit list at all, so the list is
+  read by the package there and applied where the system did not. A browser
   may not put silence before: Chrome does not.
 - **The rate and channels are those of the decoded sound**, known once its first
   piece is decoded: HE-AAC's track may say half the rate.

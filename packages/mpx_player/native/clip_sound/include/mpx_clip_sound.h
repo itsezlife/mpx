@@ -46,10 +46,11 @@ MPX_CLIP_SOUND_EXPORT int32_t mpx_clip_sound_is_available(void);
 
 // Opens the first sound track of the file at `path`. What `mime_type` says it
 // is counts more than the file's name. Null, with `info->error`, when it cannot
-// be read. Texts are UTF-8. `before` is how many microseconds of its samples come
-// before its start, where the system does not leave them out by itself.
+// be read. Texts are UTF-8. `start` is when the track
+// begins and `before` how much of its samples comes before that, in
+// microseconds, as the file says: each is heeded where the system does not.
 MPX_CLIP_SOUND_EXPORT mpx_clip_sound* mpx_clip_sound_open(
-    const char* path, const char* mime_type, int64_t before,
+    const char* path, const char* mime_type, int64_t start, int64_t before,
     mpx_clip_sound_info* info);
 
 // Writes the next `count` samples of each channel, interleaved and within -1

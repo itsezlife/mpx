@@ -278,4 +278,6 @@ int32_t mpx_clip_source_next(mpx_clip_source* source, mpx_clip_piece* piece,
   return MPX_CLIP_SOUND_UNREADABLE;
 }
 
+int32_t mpx_clip_source_is_trimmed(const mpx_clip_source*) { return 0; }
+
 void mpx_clip_source_close(mpx_clip_source* source) { delete source; }

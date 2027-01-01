@@ -43,12 +43,14 @@ external int clipSoundIsAvailable();
     Pointer<Uint8>,
     Pointer<Uint8>,
     Int64,
+    Int64,
     Pointer<ClipSoundInfoStruct>,
   )
 >(symbol: 'mpx_clip_sound_open')
 external Pointer<ClipSoundHandle> clipSoundOpen(
   Pointer<Uint8> path,
   Pointer<Uint8> mimeType,
+  int start,
   int before,
   Pointer<ClipSoundInfoStruct> info,
 );
