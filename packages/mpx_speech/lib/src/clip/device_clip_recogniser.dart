@@ -111,7 +111,7 @@ final class DeviceClipRecogniser implements ClipRecogniser {
             .firstOrNull;
         if (joined == null) _jobs.add(joined = _Job(clip, language));
         job = joined..join(out);
-        _working ??= _work().whenComplete(() => _working = null);
+        _working ??= _work();
       },
       onCancel: () {
         if (job case final job? when job.leave(out)) {
@@ -142,6 +142,8 @@ final class DeviceClipRecogniser implements ClipRecogniser {
       _jobs.remove(job);
       job.end(last);
     }
+    // At once: who hears the last event may ask for the next already.
+    _working = null;
   }
 
   /// The last event of [job]. Never fails.

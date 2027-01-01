@@ -301,6 +301,16 @@ void main() {
       expect(order, ['a', 'b', 'c']);
     });
 
+    test('hears who asks the moment the one before ends', () async {
+      await install(_en);
+      final next = Completer<ClipHearing>();
+      recogniser.hear(clip(), language: _en).listen((event) {
+        if (event is! ClipHearing$Heard) return;
+        next.complete(last(clip(), language: _en));
+      });
+      expect(await next.future, isA<ClipHearing$Heard>());
+    });
+
     test('joins who asks for the same', () async {
       await install(_en);
       library.hold();
