@@ -3,6 +3,7 @@ import 'package:mpx_speech/src/engine/speech_engine.dart';
 import 'package:mpx_speech/src/engine/speech_engine_policy.dart';
 import 'package:mpx_speech/src/engine/speech_processor.dart';
 import 'package:mpx_speech/src/models/speech_model_delivery.dart';
+import 'package:mpx_speech/src/models/speech_model_file.dart';
 import 'package:mpx_speech/src/models/speech_model_storage.dart';
 import 'package:tinyasr/testing.dart';
 
@@ -73,7 +74,7 @@ final class FakeSpeechEngine {
 
   /// A file that loads.
   static SpeechModelData fileOf(String id) => SpeechModelData(
-    sha256: id,
+    sha256: SpeechFileHash(id),
     path: '/models/$id',
     read: () async => Uint8List(8),
   );

@@ -76,7 +76,7 @@ final class SpeechModelCatalogue {
   }.toList();
 
   /// The model with [id]; null when there is none.
-  SpeechModelEntry? entryOf(String id) =>
+  SpeechModelEntry? entryOf(SpeechModelId id) =>
       entries.where((entry) => entry.file.id == id).firstOrNull;
 
   /// The model for [language] where [others] may be spoken too: a better one

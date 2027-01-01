@@ -168,6 +168,9 @@ final class SpeechModelsState {
       'SpeechModelsState(${listing.name}, $models, chosen: $chosen)';
 }
 
+/// The name of a [SpeechModel], the same for each of its revisions.
+extension type const SpeechModelId(String value) implements String {}
+
 /// A language a person can choose.
 @immutable
 final class SpeechModelLanguage {
@@ -183,7 +186,7 @@ final class SpeechModelLanguage {
   final SpokenLanguage language;
 
   /// The [SpeechModel.id] of the model that serves it.
-  final String modelId;
+  final SpeechModelId modelId;
 
   /// The ways it can be written; empty when there is only one.
   final List<SpokenLanguage> variants;
@@ -219,7 +222,7 @@ final class SpeechModel {
   });
 
   /// What tells it from the others.
-  final String id;
+  final SpeechModelId id;
 
   /// The bytes to fetch for it, with those of what it needs beside it that is
   /// not here; its own once it is here.

@@ -63,7 +63,9 @@ final class Bench {
         open: () async => ClipFile.bytes(file),
       );
       await models.lookAgain();
-      await models.deliver(modelId: 'en-ru-uk', isAsked: true).drain<void>();
+      await models
+          .deliver(modelId: const SpeechModelId('en-ru-uk'), isAsked: true)
+          .drain<void>();
       await _quiet();
       final before = _memory;
 

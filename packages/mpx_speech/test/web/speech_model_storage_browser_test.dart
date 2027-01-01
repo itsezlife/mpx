@@ -25,7 +25,7 @@ void main() {
 
   final bytes = Uint8List.fromList(utf8.encode('model' * 1000));
   final file = SpeechModelFile.checked(
-    id: 'one',
+    id: const SpeechModelId('one'),
     kind: SpeechModelKind.detector,
     version: 1,
     size: bytes.length,
@@ -132,7 +132,9 @@ void main() {
     );
     addTearDown(store.dispose);
     Future<SpeechDeliveryFailure> failure() async =>
-        (await store.deliver(modelId: 'own', isAsked: true).last
+        (await store
+                    .deliver(modelId: const SpeechModelId('own'), isAsked: true)
+                    .last
                 as SpeechModelDelivery$Failed)
             .reason;
     final first = failure();

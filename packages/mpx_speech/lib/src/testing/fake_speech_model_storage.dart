@@ -5,9 +5,9 @@ import 'package:mpx_speech/src/models/speech_model_storage.dart';
 
 /// A [SpeechModelStorage] in memory. It checks the hash and unpacks nothing.
 final class FakeSpeechModelStorage implements SpeechModelStorage {
-  final Map<String, Uint8List> _models = {};
-  final Map<String, String> _records = {};
-  final Map<String, Uint8List> _parts = {};
+  final Map<SpeechFileHash, Uint8List> _models = {};
+  final Map<SpeechFileHash, String> _records = {};
+  final Map<SpeechFileHash, Uint8List> _parts = {};
   String? _choices;
 
   /// Fails the next calls that would write, as a full disk does.
@@ -33,7 +33,8 @@ final class FakeSpeechModelStorage implements SpeechModelStorage {
   }
 
   @override
-  Future<SpeechModelPart> part(String sha256) async => _Part(this, sha256);
+  Future<SpeechModelPart> part(SpeechFileHash sha256) async =>
+      _Part(this, sha256);
 
   @override
   Future<void> land(SpeechModelFile file, {required String record}) async {
@@ -48,17 +49,18 @@ final class FakeSpeechModelStorage implements SpeechModelStorage {
   }
 
   @override
-  Future<bool> holds(String sha256) async => _models.containsKey(sha256);
+  Future<bool> holds(SpeechFileHash sha256) async =>
+      _models.containsKey(sha256);
 
   @override
-  SpeechModelData dataOf(String sha256) => SpeechModelData(
+  SpeechModelData dataOf(SpeechFileHash sha256) => SpeechModelData(
     sha256: sha256,
     read: () async =>
         _models[sha256] ?? (throw StateError('The model was deleted')),
   );
 
   @override
-  Future<void> remove(String sha256) async {
+  Future<void> remove(SpeechFileHash sha256) async {
     _models.remove(sha256);
     _records.remove(sha256);
     _parts.remove(sha256);
@@ -71,7 +73,8 @@ final class FakeSpeechModelStorage implements SpeechModelStorage {
   }
 
   @override
-  Future<T> alone<T>(String sha256, Future<T> Function() work) => work();
+  Future<T> alone<T>(SpeechFileHash sha256, Future<T> Function() work) =>
+      work();
 
   void _write() {
     if (isFull) throw const FakeStorageFull();
@@ -89,7 +92,7 @@ final class _Part implements SpeechModelPart {
   _Part(this._storage, this._sha256);
 
   final FakeSpeechModelStorage _storage;
-  final String _sha256;
+  final SpeechFileHash _sha256;
 
   Uint8List get _bytes => _storage._parts[_sha256] ?? Uint8List(0);
 

@@ -19,7 +19,7 @@ void main() {
     final packed = gzip.encode(unpacked);
     server.files[path] = packed;
     return SpeechModelFile.checked(
-      id: path,
+      id: SpeechModelId(path),
       kind: kind,
       languages: [
         if (kind == SpeechModelKind.recogniser) const SpokenLanguage('en'),
@@ -149,7 +149,9 @@ void main() {
     expect(server.ranges, hasLength(greaterThan(1)));
     expect(server.ranges, isNot(contains(null)));
     final ready =
-        await second.deliver(modelId: 'models/one.gz').first
+        await second
+                .deliver(modelId: const SpeechModelId('models/one.gz'))
+                .first
             as SpeechModelDelivery$Ready;
     expect(File(ready.files.recogniser!.path!).readAsBytesSync(), model);
     expect(await ready.files.recogniser!.read(), model);

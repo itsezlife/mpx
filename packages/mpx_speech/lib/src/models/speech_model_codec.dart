@@ -29,7 +29,7 @@ final class SpeechModelFileCodec extends Codec<SpeechModelFile, String> {
 typedef SpeechChoices = ({
   List<SpokenLanguage> chosen,
   List<SpokenLanguage> variants,
-  List<String> paused,
+  List<SpeechModelId> paused,
 });
 
 /// [SpeechChoices] as a storage keeps them:
@@ -148,10 +148,10 @@ extension type _Fields(Map<String, Object?> _fields) {
     final other => throw FormatException('$key is no $T', other),
   };
 
-  List<String> ids(String key) => [
+  List<SpeechModelId> ids(String key) => [
     for (final id in read<List<Object?>?>(key) ?? const [])
       if (id is String)
-        id
+        SpeechModelId(id)
       else
         throw FormatException('$key has something else than ids', id),
   ];

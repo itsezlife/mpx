@@ -55,7 +55,9 @@ final class LiveBench {
         '${_engine.policy.setupOn(SpeechProcessor.current)}',
       );
       await _models.lookAgain();
-      await _models.deliver(modelId: 'en-ru-uk', isAsked: true).drain<void>();
+      await _models
+          .deliver(modelId: const SpeechModelId('en-ru-uk'), isAsked: true)
+          .drain<void>();
       final voice = await _voice();
       await _pace(policy, voice);
       await _catchUp(policy, voice);

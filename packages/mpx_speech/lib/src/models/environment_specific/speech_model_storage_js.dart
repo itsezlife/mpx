@@ -27,8 +27,8 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
   static const String _root = 'https://mpx-speech.invalid/';
   static const String _choices = '${_root}choices';
 
-  static String _modelOf(String sha256) => '$_root$sha256/model';
-  static String _recordOf(String sha256) => '$_root$sha256/record';
+  static String _modelOf(SpeechFileHash sha256) => '$_root$sha256/model';
+  static String _recordOf(SpeechFileHash sha256) => '$_root$sha256/record';
 
   web.Cache? _cache;
 
@@ -43,8 +43,8 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
     }
     final cache = await _opened();
     final entries = await _entries(cache);
-    final records = <String, String>{};
-    final parts = <String, int>{};
+    final records = <SpeechFileHash, String>{};
+    final parts = <SpeechFileHash, int>{};
     for (final MapEntry(key: sha256, value: names) in entries.entries) {
       if (names.contains('record') && names.contains('model')) {
         if (await _text(cache, _recordOf(sha256)) case final record?) {
@@ -71,7 +71,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
   }
 
   @override
-  Future<SpeechModelPart> part(String sha256) async {
+  Future<SpeechModelPart> part(SpeechFileHash sha256) async {
     final cache = await _opened();
     final pieces = _pieces((await _entries(cache))[sha256] ?? const {});
     return _Part(cache, sha256, pieces.isEmpty ? 0 : pieces.last.end);
@@ -98,7 +98,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
   }
 
   @override
-  Future<bool> holds(String sha256) async {
+  Future<bool> holds(SpeechFileHash sha256) async {
     final cache = await _opened();
     final record = await cache.match(_recordOf(sha256).toJS).toDart;
     final model = await cache.match(_modelOf(sha256).toJS).toDart;
@@ -106,7 +106,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
   }
 
   @override
-  SpeechModelData dataOf(String sha256) => SpeechModelData(
+  SpeechModelData dataOf(SpeechFileHash sha256) => SpeechModelData(
     sha256: sha256,
     read: () async {
       final cache = await _opened();
@@ -117,7 +117,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
   );
 
   @override
-  Future<void> remove(String sha256) async {
+  Future<void> remove(SpeechFileHash sha256) async {
     final cache = await _opened();
     await cache.delete(_recordOf(sha256).toJS).toDart;
     await cache.delete(_modelOf(sha256).toJS).toDart;
@@ -129,7 +129,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
       _put(await _opened(), _choices, choices.toJS);
 
   @override
-  Future<T> alone<T>(String sha256, Future<T> Function() work) {
+  Future<T> alone<T>(SpeechFileHash sha256, Future<T> Function() work) {
     // What the work gives goes past the lock: an error that went through it
     // would come back in a box of the browser's.
     final done = Completer<T>();
@@ -151,30 +151,31 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
     return done.future;
   }
 
-  Future<void> _whenFree(String sha256, Future<void> Function() work) => web
-      .window
-      .navigator
-      .locks
-      .request(
-        _lockOf(sha256),
-        web.LockOptions(ifAvailable: true),
-        ((web.Lock? lock) =>
-                (lock == null ? Future<void>.value() : work()).then(_done).toJS)
-            .toJS,
-      )
-      .toDart;
+  Future<void> _whenFree(SpeechFileHash sha256, Future<void> Function() work) =>
+      web.window.navigator.locks
+          .request(
+            _lockOf(sha256),
+            web.LockOptions(ifAvailable: true),
+            ((web.Lock? lock) => (lock == null ? Future<void>.value() : work())
+                    .then(_done)
+                    .toJS)
+                .toJS,
+          )
+          .toDart;
 
   static JSAny? _done(Object? _) => null;
 
-  String _lockOf(String sha256) => 'mpx-speech/$name/$sha256';
+  String _lockOf(SpeechFileHash sha256) => 'mpx-speech/$name/$sha256';
 
   /// What there is of every file, by its hash.
-  Future<Map<String, Set<String>>> _entries(web.Cache cache) async {
-    final entries = <String, Set<String>>{};
+  Future<Map<SpeechFileHash, Set<String>>> _entries(web.Cache cache) async {
+    final entries = <SpeechFileHash, Set<String>>{};
     for (final request in (await cache.keys().toDart).toDart) {
       final names = request.url.substring(_root.length).split('/');
       if (names.length < 2) continue;
-      (entries[names.first] ??= {}).add(names.skip(1).join('/'));
+      (entries[SpeechFileHash(names.first)] ??= {}).add(
+        names.skip(1).join('/'),
+      );
     }
     return entries;
   }
@@ -194,7 +195,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
     ];
   }
 
-  Future<Uint8List> _whole(web.Cache cache, String sha256) async {
+  Future<Uint8List> _whole(web.Cache cache, SpeechFileHash sha256) async {
     final pieces = _pieces((await _entries(cache))[sha256] ?? const {});
     final whole = Uint8List(pieces.isEmpty ? 0 : pieces.last.end);
     for (final piece in pieces) {
@@ -208,7 +209,7 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
     return whole;
   }
 
-  Future<void> _removePieces(web.Cache cache, String sha256) async {
+  Future<void> _removePieces(web.Cache cache, SpeechFileHash sha256) async {
     for (final name in (await _entries(cache))[sha256] ?? const <String>{}) {
       if (!name.startsWith('part/')) continue;
       await cache.delete('$_root$sha256/$name'.toJS).toDart;
@@ -251,7 +252,7 @@ final class _Part implements SpeechModelPart {
   static const int _pieceLength = 1 << 20;
 
   final web.Cache _cache;
-  final String _sha256;
+  final SpeechFileHash _sha256;
   final BytesBuilder _waiting = BytesBuilder();
   int _kept;
 

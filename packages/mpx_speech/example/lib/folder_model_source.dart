@@ -24,7 +24,7 @@ final class FolderModelSource implements SpeechModelSource {
   Future<List<SpeechModelFile>> models() async => [
     for (final MapEntry(key: name, value: kind) in _files.entries)
       SpeechModelFile.checked(
-        id: name.split('.').first,
+        id: SpeechModelId(name.split('.').first),
         kind: kind,
         version: 1,
         size: await File('$folder/$name').length(),

@@ -119,7 +119,7 @@ final class SpeechRouter {
   /// What live speech goes on in when [language] is heard: the model with the
   /// id [current] if it writes it, else one that is here, else the best to
   /// fetch. Null when it is not [audible].
-  SpeechRoute? switchTo(SpokenLanguage language, {String? current}) {
+  SpeechRoute? switchTo(SpokenLanguage language, {SpeechModelId? current}) {
     if (!audible.contains(language.base)) return null;
     final model = current == null ? null : catalogue.entryOf(current);
     if (model != null && model.serves(language)) return _in(model, language);

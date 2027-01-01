@@ -19,6 +19,10 @@ enum SpeechModelKind {
   bool get isRequired => this == detector;
 }
 
+/// The SHA-256 of a file, in lower-case hex: what tells it from any other, its
+/// other revisions among them.
+extension type const SpeechFileHash(String hex) implements String {}
+
 /// One file of a model as a source offers it.
 @immutable
 final class SpeechModelFile {
@@ -43,7 +47,7 @@ final class SpeechModelFile {
     required String sha256,
     this.languages = const [],
     this.location = '',
-  }) : sha256 = sha256.toLowerCase() {
+  }) : sha256 = SpeechFileHash(sha256.toLowerCase()) {
     if (!isSha256(this.sha256)) {
       throw FormatException('sha256 of $id is not a hash', sha256);
     }
@@ -56,7 +60,7 @@ final class SpeechModelFile {
 
   /// What tells it from other files, the same in every revision of it. A file
   /// for other languages is another one and has an [id] of its own.
-  final String id;
+  final SpeechModelId id;
 
   /// What it is for.
   final SpeechModelKind kind;
@@ -74,7 +78,7 @@ final class SpeechModelFile {
 
   /// The SHA-256 of those bytes, in lower case. Another hash is another
   /// revision.
-  final String sha256;
+  final SpeechFileHash sha256;
 
   /// Where its source finds it. Nobody else reads it.
   final String location;

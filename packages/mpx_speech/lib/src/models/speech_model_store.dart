@@ -75,28 +75,28 @@ final class SpeechModelStore implements SpeechModels {
   List<SpeechModelFile> _listed = const [];
 
   /// What is here, by hash.
-  final Map<String, SpeechModelFile> _installed = {};
+  final Map<SpeechFileHash, SpeechModelFile> _installed = {};
 
   /// How much is here of what is not, by hash.
-  final Map<String, int> _parts = {};
+  final Map<SpeechFileHash, int> _parts = {};
 
   /// The hashes of files that were no good.
-  final Set<String> _broken = {};
+  final Set<SpeechFileHash> _broken = {};
 
   /// The recognisers that did not arrive when they were last asked for.
-  final Set<String> _failed = {};
+  final Set<SpeechModelId> _failed = {};
 
   /// What is being fetched or paused, by the recogniser it is for.
-  final Map<String?, _Job> _jobs = {};
+  final Map<SpeechModelId?, _Job> _jobs = {};
 
   /// The recognisers a person paused. It is kept over a restart.
-  final Set<String> _paused = {};
+  final Set<SpeechModelId> _paused = {};
 
   /// What was being fetched until the rules were against it.
-  final Set<String?> _held = {};
+  final Set<SpeechModelId?> _held = {};
 
   /// The transfers, by hash.
-  final Map<String, _Fetch> _fetches = {};
+  final Map<SpeechFileHash, _Fetch> _fetches = {};
 
   /// What follows from [_listed], [_installed] and [_variants], made again
   /// when one of them changes: progress is told too often for it.
@@ -244,7 +244,7 @@ final class SpeechModelStore implements SpeechModels {
   /// The files [deliver] would give at once, when they are here. Nothing is
   /// fetched for it, not even what is newer: a recogniser can get ready with
   /// them before anybody asks for a text.
-  SpeechModelSet? filesOf(String? modelId) => _setOf(modelId);
+  SpeechModelSet? filesOf(SpeechModelId? modelId) => _setOf(modelId);
 
   /// Gives the files of the recogniser [modelId], or only those that tell a
   /// language when it is null, and fetches what is missing.
@@ -258,7 +258,10 @@ final class SpeechModelStore implements SpeechModels {
   ///
   /// Who stops listening stops waiting; what is being fetched arrives all the
   /// same.
-  Stream<SpeechModelDelivery> deliver({String? modelId, bool isAsked = false}) {
+  Stream<SpeechModelDelivery> deliver({
+    SpeechModelId? modelId,
+    bool isAsked = false,
+  }) {
     late final StreamController<SpeechModelDelivery> out;
     StreamSubscription<void>? changes;
     SpeechModelDelivery? last;
@@ -493,16 +496,17 @@ final class SpeechModelStore implements SpeechModels {
   SpeechModelFile? _installedOf(SpeechModelKind kind) =>
       _installed.values.where((file) => file.kind == kind).firstOrNull;
 
-  SpeechModelFile? _installedWith(String id) =>
+  SpeechModelFile? _installedWith(SpeechModelId id) =>
       _installed.values.where((file) => file.id == id).firstOrNull;
 
-  SpeechModelFile? _listedWith(String id) => switch (catalogue.entryOf(id)) {
-    SpeechModelEntry(:final file) when _listed.contains(file) => file,
-    _ => null,
-  };
+  SpeechModelFile? _listedWith(SpeechModelId id) =>
+      switch (catalogue.entryOf(id)) {
+        SpeechModelEntry(:final file) when _listed.contains(file) => file,
+        _ => null,
+      };
 
   /// The files for an engine; null while one it cannot do without is missing.
-  SpeechModelSet? _setOf(String? modelId) {
+  SpeechModelSet? _setOf(SpeechModelId? modelId) {
     final detector = _installedOf(SpeechModelKind.detector);
     final identifier = _installedOf(SpeechModelKind.identifier);
     final paragraphs = _installedOf(SpeechModelKind.paragraphs);
@@ -569,7 +573,7 @@ final class SpeechModelStore implements SpeechModels {
     );
   }
 
-  SpeechModel _modelNow(String id) {
+  SpeechModel _modelNow(SpeechModelId id) {
     final here = _installedWith(id);
     final listed = _listedWith(id);
     final isReady =
@@ -640,7 +644,10 @@ final class SpeechModelStore implements SpeechModels {
 
   /// What is not here in its newest revision, in the order it is fetched, as
   /// far as it may be.
-  List<SpeechModelFile> _wanted(String? modelId, {required bool isAsked}) {
+  List<SpeechModelFile> _wanted(
+    SpeechModelId? modelId, {
+    required bool isAsked,
+  }) {
     late final conditions = _conditions();
     bool isWanted(SpeechModelFile file, {required bool isUpdate}) =>
         !_installed.containsKey(file.sha256) &&
@@ -667,7 +674,10 @@ final class SpeechModelStore implements SpeechModels {
   }
 
   /// Why what is missing will not be fetched; null when it will.
-  SpeechDeliveryFailure? _refusalOf(String? modelId, {required bool isAsked}) {
+  SpeechDeliveryFailure? _refusalOf(
+    SpeechModelId? modelId, {
+    required bool isAsked,
+  }) {
     if (_listing == SpeechModelsListing.unavailable) {
       return SpeechDeliveryFailure.unavailable;
     }
@@ -688,7 +698,7 @@ final class SpeechModelStore implements SpeechModels {
         : null;
   }
 
-  void _begin(String? modelId, {required bool isAsked}) {
+  void _begin(SpeechModelId? modelId, {required bool isAsked}) {
     if (isAsked && _paused.remove(modelId)) _keepChoices();
     if (_jobs[modelId] case final job?) {
       if (!isAsked) return;
@@ -708,7 +718,7 @@ final class SpeechModelStore implements SpeechModels {
     unawaited(_run(modelId, job));
   }
 
-  Future<void> _run(String? modelId, _Job job) async {
+  Future<void> _run(SpeechModelId? modelId, _Job job) async {
     final stopped = job.stopped;
     _tell();
     for (final file in job.files) {
@@ -911,7 +921,7 @@ final class SpeechModelStore implements SpeechModels {
 
   /// Forgets the files with these hashes at once, and deletes them when
   /// nothing writes them any more.
-  void _forget(Set<String> hashes) {
+  void _forget(Set<SpeechFileHash> hashes) {
     _rethink();
     for (final sha256 in hashes) {
       _installed.remove(sha256);

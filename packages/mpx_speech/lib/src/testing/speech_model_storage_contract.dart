@@ -29,7 +29,7 @@ abstract final class SpeechModelStorageContract {
 
       SpeechModelFile fileOf(List<int> bytes, {String? hash}) =>
           SpeechModelFile.checked(
-            id: 'one',
+            id: const SpeechModelId('one'),
             kind: SpeechModelKind.recogniser,
             languages: const [SpokenLanguage('en')],
             version: 1,
@@ -37,7 +37,7 @@ abstract final class SpeechModelStorageContract {
             sha256: hash ?? sha256.convert(bytes).toString(),
           );
 
-      Future<void> add(String sha256, List<int> bytes) async {
+      Future<void> add(SpeechFileHash sha256, List<int> bytes) async {
         final part = await storage.part(sha256);
         await part.add(bytes);
         await part.close();

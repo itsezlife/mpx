@@ -79,7 +79,9 @@ final class CrowdBench {
     });
     try {
       await _models.lookAgain();
-      await _models.deliver(modelId: 'en-ru-uk', isAsked: true).drain<void>();
+      await _models
+          .deliver(modelId: const SpeechModelId('en-ru-uk'), isAsked: true)
+          .drain<void>();
       final voice = await _voice();
       final sounds = <(String, Float32List Function(), SpokenLanguage)>[
         ('speech', () => _mix([voice], loud: 1), _ru),

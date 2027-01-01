@@ -153,8 +153,12 @@ void main() {
       'en ru, *en de, en-US en-GB',
       candidates: 'en ru de',
     );
-    String? to(String tag, [String? current]) =>
-        _tell(router.switchTo(SpokenLanguage(tag), current: current));
+    String? to(String tag, [String? current]) => _tell(
+      router.switchTo(
+        SpokenLanguage(tag),
+        current: current == null ? null : SpeechModelId(current),
+      ),
+    );
     expect(to('en', 'en ru'), 'en ru > en');
     expect(to('en'), 'en de > en');
     expect(to('ru', 'en de'), 'en ru > ru');

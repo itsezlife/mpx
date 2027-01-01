@@ -49,7 +49,7 @@ void main() {
     const given = (
       chosen: [SpokenLanguage('en'), SpokenLanguage('uz')],
       variants: [SpokenLanguage('uz-Cyrl')],
-      paused: ['en-ru'],
+      paused: [SpeechModelId('en-ru')],
     );
     final read = choices.decode(choices.encode(given));
     expect(read.chosen, given.chosen);

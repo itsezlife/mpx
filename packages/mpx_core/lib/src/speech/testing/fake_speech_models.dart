@@ -14,15 +14,21 @@ final class FakeSpeechModels implements SpeechModels {
   static const SpeechModelsState sample = SpeechModelsState(
     listing: SpeechModelsListing.listed,
     models: [
-      SpeechModel(id: 'shared', size: 1000),
-      SpeechModel(id: 'own', size: 500),
+      SpeechModel(id: SpeechModelId('shared'), size: 1000),
+      SpeechModel(id: SpeechModelId('own'), size: 500),
     ],
     languages: [
-      SpeechModelLanguage(language: SpokenLanguage('en'), modelId: 'shared'),
-      SpeechModelLanguage(language: SpokenLanguage('de'), modelId: 'shared'),
+      SpeechModelLanguage(
+        language: SpokenLanguage('en'),
+        modelId: SpeechModelId('shared'),
+      ),
+      SpeechModelLanguage(
+        language: SpokenLanguage('de'),
+        modelId: SpeechModelId('shared'),
+      ),
       SpeechModelLanguage(
         language: SpokenLanguage('uz'),
-        modelId: 'own',
+        modelId: SpeechModelId('own'),
         variants: [SpokenLanguage('uz-Latn'), SpokenLanguage('uz-Cyrl')],
         variant: SpokenLanguage('uz-Latn'),
       ),

@@ -137,8 +137,8 @@ final class _Listening implements RecordListening {
   _Target _target = const _Target.none();
 
   /// The models that did not work, and those that were fetched again.
-  final Set<String> _refused = {};
-  final Set<String> _again = {};
+  final Set<SpeechModelId> _refused = {};
+  final Set<SpeechModelId> _again = {};
 
   /// How often the engine broke down since it got on, and where.
   int _crashes = 0;

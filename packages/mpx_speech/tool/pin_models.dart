@@ -139,11 +139,11 @@ String _entry({
   final tags = languages.map((tag) => "SpokenLanguage('$tag')").join(', ');
   return '''
 SpeechModelFile(
-  id: '$id',
+  id: SpeechModelId('$id'),
   kind: SpeechModelKind.$kind,${tags.isEmpty ? '' : 'languages: [$tags],'}
   version: $version,
   size: $size,
-  sha256: '$sha256',
+  sha256: SpeechFileHash('$sha256'),
   location: '$location',
 ),''';
 }

@@ -30,9 +30,9 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
     r'^([0-9a-f]{64})\.(part|model|json)(\.new)?$|^choices\.json\.new$',
   );
 
-  String _partOf(String sha256) => p.join(path, '$sha256.part');
-  String _modelOf(String sha256) => p.join(path, '$sha256.model');
-  String _recordOf(String sha256) => p.join(path, '$sha256.json');
+  String _partOf(SpeechFileHash sha256) => p.join(path, '$sha256.part');
+  String _modelOf(SpeechFileHash sha256) => p.join(path, '$sha256.model');
+  String _recordOf(SpeechFileHash sha256) => p.join(path, '$sha256.json');
 
   @override
   Future<SpeechStorageContents> open() async {
@@ -49,10 +49,10 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
         }
       }
     }
-    final records = <String, String>{};
-    final parts = <String, int>{};
+    final records = <SpeechFileHash, String>{};
+    final parts = <SpeechFileHash, int>{};
     for (final MapEntry(key: name, value: file) in files.entries) {
-      final sha256 = p.basenameWithoutExtension(name);
+      final sha256 = SpeechFileHash(p.basenameWithoutExtension(name));
       switch (p.extension(name)) {
         case '.json' when files.containsKey('$sha256.model'):
           records[sha256] = await file.readAsString();
@@ -73,7 +73,7 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
   }
 
   @override
-  Future<SpeechModelPart> part(String sha256) async {
+  Future<SpeechModelPart> part(SpeechFileHash sha256) async {
     final file = await File(_partOf(sha256)).open(mode: FileMode.append);
     return _Part(file, await file.length());
   }
@@ -88,12 +88,12 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
   }
 
   @override
-  Future<bool> holds(String sha256) async =>
+  Future<bool> holds(SpeechFileHash sha256) async =>
       File(_recordOf(sha256)).existsSync() &&
       File(_modelOf(sha256)).existsSync();
 
   @override
-  SpeechModelData dataOf(String sha256) {
+  SpeechModelData dataOf(SpeechFileHash sha256) {
     final model = _modelOf(sha256);
     return SpeechModelData(
       sha256: sha256,
@@ -103,7 +103,7 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
   }
 
   @override
-  Future<void> remove(String sha256) async {
+  Future<void> remove(SpeechFileHash sha256) async {
     await _delete(_recordOf(sha256));
     await _delete(_partOf(sha256));
     await _delete(_modelOf(sha256));
@@ -114,7 +114,8 @@ final class SpeechModelStorage$VM implements SpeechModelStorage {
       _replace(p.join(path, _choices), choices);
 
   @override
-  Future<T> alone<T>(String sha256, Future<T> Function() work) => work();
+  Future<T> alone<T>(SpeechFileHash sha256, Future<T> Function() work) =>
+      work();
 
   static Future<void> _land(
     String from,

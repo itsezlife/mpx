@@ -411,7 +411,7 @@ void main() {
       await arrive();
       expect(statusOf(_en), const SpeechModelStatus.ready());
       final ready =
-          await store.deliver(modelId: 'shared').first
+          await store.deliver(modelId: const SpeechModelId('shared')).first
               as SpeechModelDelivery$Ready;
       expect(ready.files.identifier, isNull);
     });
@@ -509,7 +509,9 @@ void main() {
     test('comes behind the old one when a recogniser asks', () async {
       await withUpdate();
       final old = FakeSpeechModelSource.sample[2].sha256;
-      final states = await store.deliver(modelId: 'shared').toList();
+      final states = await store
+          .deliver(modelId: const SpeechModelId('shared'))
+          .toList();
       expect(
         (states.single as SpeechModelDelivery$Ready).files.recogniser!.sha256,
         old,
@@ -523,7 +525,7 @@ void main() {
     test('does not come by itself where the policy is against it', () async {
       await withUpdate();
       conditions = const SpeechFetchConditions(network: SpeechNetwork.metered);
-      await store.deliver(modelId: 'shared').toList();
+      await store.deliver(modelId: const SpeechModelId('shared')).toList();
       await pumpEventQueue();
       expect(source.reads, isEmpty);
     });
@@ -553,7 +555,9 @@ void main() {
     test('fetches what is needed and tells how far it is', () async {
       await start(policy: _atOnce.copyWith(tellsEvery: Duration.zero));
       final states = <SpeechModelDelivery>[];
-      final done = store.deliver(modelId: 'own').forEach(states.add);
+      final done = store
+          .deliver(modelId: const SpeechModelId('own'))
+          .forEach(states.add);
       await pumpEventQueue();
       source.arrive(20);
       await arrive();
@@ -582,8 +586,10 @@ void main() {
 
     test('two who wait share one', () async {
       await start();
-      final first = store.deliver(modelId: 'own').last;
-      final second = store.deliver(modelId: 'own', isAsked: true).last;
+      final first = store.deliver(modelId: const SpeechModelId('own')).last;
+      final second = store
+          .deliver(modelId: const SpeechModelId('own'), isAsked: true)
+          .last;
       await arrive();
       expect(await first, isA<SpeechModelDelivery$Ready>());
       expect(await second, await first);
@@ -608,14 +614,14 @@ void main() {
     test('asked for before the list is here waits for it', () async {
       store = SpeechModelStore(storage: storage, source: source);
       addTearDown(store.dispose);
-      final last = store.deliver(modelId: 'own').last;
+      final last = store.deliver(modelId: const SpeechModelId('own')).last;
       await arrive();
       expect(await last, isA<SpeechModelDelivery$Ready>());
     });
 
     test('that nobody listens to any more arrives all the same', () async {
       await start();
-      await store.deliver(modelId: 'own').first;
+      await store.deliver(modelId: const SpeechModelId('own')).first;
       await arrive();
       expect(statusOf(_uz), const SpeechModelStatus.ready());
     });
@@ -624,7 +630,9 @@ void main() {
       String modelId = 'own',
       bool isAsked = false,
     }) async {
-      final last = store.deliver(modelId: modelId, isAsked: isAsked).last;
+      final last = store
+          .deliver(modelId: SpeechModelId(modelId), isAsked: isAsked)
+          .last;
       await pumpEventQueue();
       return (await last as SpeechModelDelivery$Failed).reason;
     }
@@ -635,7 +643,9 @@ void main() {
         await start(policy: SpeechFetchPolicy.whenAsked);
         expect(await failureOf(), SpeechDeliveryFailure.notAllowed);
         expect(source.reads, isEmpty);
-        final asked = store.deliver(modelId: 'own', isAsked: true).last;
+        final asked = store
+            .deliver(modelId: const SpeechModelId('own'), isAsked: true)
+            .last;
         await arrive();
         expect(await asked, isA<SpeechModelDelivery$Ready>());
       },
@@ -649,7 +659,9 @@ void main() {
       await pumpEventQueue();
       expect(await failureOf(), SpeechDeliveryFailure.notAllowed);
       expect(source.reading, isEmpty);
-      final asked = store.deliver(modelId: 'own', isAsked: true).last;
+      final asked = store
+          .deliver(modelId: const SpeechModelId('own'), isAsked: true)
+          .last;
       await arrive();
       expect(await asked, isA<SpeechModelDelivery$Ready>());
     });
@@ -677,7 +689,7 @@ void main() {
       await pumpEventQueue();
       store.dispose();
       await start();
-      final last = store.deliver(modelId: 'own').last;
+      final last = store.deliver(modelId: const SpeechModelId('own')).last;
       await arrive();
       expect(await last, isA<SpeechModelDelivery$Ready>());
     });
@@ -690,7 +702,7 @@ void main() {
             goesOnAfter: [Duration.zero],
           ),
         );
-        final last = store.deliver(modelId: 'own').last;
+        final last = store.deliver(modelId: const SpeechModelId('own')).last;
         await pumpEventQueue();
         source.arrive(10);
         await pumpEventQueue();
@@ -719,7 +731,7 @@ void main() {
           expect(await failureOf(), SpeechDeliveryFailure.notAllowed);
 
           conditions = const SpeechFetchConditions();
-          final next = store.deliver(modelId: 'own').last;
+          final next = store.deliver(modelId: const SpeechModelId('own')).last;
           await pumpEventQueue();
           expect(source.reads.last, (id: 'detector', offset: 20));
           await arrive();
@@ -754,7 +766,9 @@ void main() {
 
       test('goes on once a person asks for it too', () async {
         final last = await begin();
-        final asked = store.deliver(modelId: 'own', isAsked: true).last;
+        final asked = store
+            .deliver(modelId: const SpeechModelId('own'), isAsked: true)
+            .last;
         conditions = spared.first;
         await arrive();
         expect(await last, isA<SpeechModelDelivery$Ready>());
@@ -768,7 +782,7 @@ void main() {
         await failureOf(modelId: 'none'),
         SpeechDeliveryFailure.notOffered,
       );
-      final last = store.deliver(modelId: 'own').last;
+      final last = store.deliver(modelId: const SpeechModelId('own')).last;
       await pumpEventQueue();
       source.fail();
       await pumpEventQueue();
@@ -780,7 +794,7 @@ void main() {
 
     test('ends when the store is disposed', () async {
       await start();
-      final last = store.deliver(modelId: 'own').last;
+      final last = store.deliver(modelId: const SpeechModelId('own')).last;
       await pumpEventQueue();
       store.dispose();
       expect(
@@ -799,7 +813,7 @@ void main() {
       store.download(_en);
       await arrive();
       final ready =
-          await store.deliver(modelId: 'shared').first
+          await store.deliver(modelId: const SpeechModelId('shared')).first
               as SpeechModelDelivery$Ready;
       await store.discard(ready.files.recogniser!);
       await pumpEventQueue();
@@ -923,7 +937,7 @@ void main() {
     expect(store.state.value.listing, SpeechModelsListing.failed);
     expect(statusOf(_en), const SpeechModelStatus.ready());
     expect(
-      await store.deliver(modelId: 'shared').last,
+      await store.deliver(modelId: const SpeechModelId('shared')).last,
       isA<SpeechModelDelivery$Ready>(),
     );
     source.files = FakeSpeechModelSource.sample;
@@ -944,7 +958,7 @@ void main() {
     await start();
     expect(store.state.value.listing, SpeechModelsListing.unavailable);
     expect(
-      await store.deliver(modelId: 'own').last,
+      await store.deliver(modelId: const SpeechModelId('own')).last,
       const SpeechModelDelivery.failed(SpeechDeliveryFailure.unavailable),
     );
   });
@@ -994,7 +1008,7 @@ void main() {
     addTearDown(store.dispose);
     await pumpEventQueue();
     expect(source.asked, 0);
-    final last = store.deliver(modelId: 'own').last;
+    final last = store.deliver(modelId: const SpeechModelId('own')).last;
     await arrive();
     expect(await last, isA<SpeechModelDelivery$Ready>());
   });
@@ -1015,7 +1029,7 @@ void main() {
       ..delete(_en)
       ..deleteAll()
       ..refresh();
-    await store.discard(storage.dataOf(files.first));
+    await store.discard(storage.dataOf(SpeechFileHash(files.first)));
     await pumpEventQueue();
     expect(source.reads, isEmpty);
     expect(storage.files, files);

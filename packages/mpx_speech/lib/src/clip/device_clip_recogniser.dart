@@ -275,7 +275,7 @@ final class DeviceClipRecogniser implements ClipRecogniser {
   Future<SpeechModelDelivery> _deliver(
     _Job job, {
     required void Function() onArriving,
-    String? modelId,
+    SpeechModelId? modelId,
     SpokenLanguage? language,
   }) async {
     final last = Completer<SpeechModelDelivery>();

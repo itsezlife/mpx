@@ -6,6 +6,7 @@ import 'package:mpx_speech/src/engine/speech_engine_policy.dart';
 import 'package:mpx_speech/src/engine/speech_processor.dart';
 import 'package:mpx_speech/src/language/language_shares.dart';
 import 'package:mpx_speech/src/models/speech_model_delivery.dart';
+import 'package:mpx_speech/src/models/speech_model_file.dart';
 import 'package:mpx_speech/src/models/speech_model_storage.dart';
 import 'package:tinyasr/tinyasr.dart';
 
@@ -758,5 +759,5 @@ final class _Opened {
   final SpeechEngineSetup setup;
 
   ({SpeechModelSet files, TinyasrLoadedModels models})? loaded;
-  ({String sha256, TinyasrLoadedIdentifier identifier})? identifier;
+  ({SpeechFileHash sha256, TinyasrLoadedIdentifier identifier})? identifier;
 }

@@ -36,26 +36,26 @@ abstract interface class SpeechModelStorage {
   Future<SpeechStorageContents> open();
 
   /// The part of the file [sha256], to go on with at its end.
-  Future<SpeechModelPart> part(String sha256);
+  Future<SpeechModelPart> part(SpeechFileHash sha256);
 
   /// Makes the part of [file] the file, unpacked, with [record] beside it.
   Future<void> land(SpeechModelFile file, {required String record});
 
   /// Whether the file [sha256] landed.
-  Future<bool> holds(String sha256);
+  Future<bool> holds(SpeechFileHash sha256);
 
   /// The file [sha256], for an engine.
-  SpeechModelData dataOf(String sha256);
+  SpeechModelData dataOf(SpeechFileHash sha256);
 
   /// Deletes the file [sha256] and its part.
-  Future<void> remove(String sha256);
+  Future<void> remove(SpeechFileHash sha256);
 
   /// Keeps [choices] in the place of the ones before.
   Future<void> keepChoices(String choices);
 
   /// Does [work] on the file [sha256] while nobody else who shares the storage
   /// (another tab) does any.
-  Future<T> alone<T>(String sha256, Future<T> Function() work);
+  Future<T> alone<T>(SpeechFileHash sha256, Future<T> Function() work);
 }
 
 /// What a [SpeechModelStorage] has.
@@ -69,10 +69,10 @@ final class SpeechStorageContents {
   });
 
   /// The record of every file that landed, by its SHA-256.
-  final Map<String, String> records;
+  final Map<SpeechFileHash, String> records;
 
   /// How many bytes of a file that did not land are here, by its SHA-256.
-  final Map<String, int> parts;
+  final Map<SpeechFileHash, int> parts;
 
   /// What [SpeechModelStorage.keepChoices] kept.
   final String? choices;
@@ -97,7 +97,7 @@ final class SpeechModelData {
   const SpeechModelData({required this.sha256, required this.read, this.path});
 
   /// What tells the file from others, for a report that it is broken.
-  final String sha256;
+  final SpeechFileHash sha256;
 
   /// The path of the unpacked file; null in a browser.
   final String? path;

@@ -341,7 +341,7 @@ void main() {
 
     test('is discarded when it cannot be read', () async {
       final gone = SpeechModelData(
-        sha256: 'gone',
+        sha256: const SpeechFileHash('gone'),
         read: () async => throw StateError('deleted'),
       );
       final turn = engine.turn(SpeechPriority.clip);

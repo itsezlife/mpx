@@ -30,7 +30,7 @@ final class FakeSpeechModelSource implements SpeechModelSource {
     int version = 1,
     int revision = 1,
   }) => SpeechModelFile.checked(
-    id: id,
+    id: SpeechModelId(id),
     kind: kind,
     languages: [for (final tag in languages) SpokenLanguage(tag)],
     version: version,
