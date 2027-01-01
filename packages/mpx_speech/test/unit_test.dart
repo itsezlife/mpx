@@ -1,0 +1,31 @@
+/// The one test entrypoint of the package: every suite, in one process.
+library;
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'language/language_watch_test.dart' as language_watch_test;
+import 'language/speech_candidates_test.dart' as speech_candidates_test;
+import 'language/speech_language_rules_test.dart' as speech_language_rules_test;
+import 'language/speech_router_test.dart' as speech_router_test;
+import 'models/repository_model_source_test.dart'
+    as repository_model_source_test;
+import 'models/speech_fetch_policy_test.dart' as speech_fetch_policy_test;
+import 'models/speech_model_catalogue_test.dart' as speech_model_catalogue_test;
+import 'models/speech_model_codec_test.dart' as speech_model_codec_test;
+import 'models/speech_model_storage_test.dart' as speech_model_storage_test;
+import 'models/speech_model_store_test.dart' as speech_model_store_test;
+import 'sound/speech_resampler_test.dart' as speech_resampler_test;
+
+void main() {
+  group('language_watch_test', language_watch_test.main);
+  group('speech_candidates_test', speech_candidates_test.main);
+  group('speech_language_rules_test', speech_language_rules_test.main);
+  group('speech_router_test', speech_router_test.main);
+  group('repository_model_source_test', repository_model_source_test.main);
+  group('speech_fetch_policy_test', speech_fetch_policy_test.main);
+  group('speech_model_catalogue_test', speech_model_catalogue_test.main);
+  group('speech_model_codec_test', speech_model_codec_test.main);
+  group('speech_model_storage_test', speech_model_storage_test.main);
+  group('speech_model_store_test', speech_model_store_test.main);
+  group('speech_resampler_test', speech_resampler_test.main);
+}
