@@ -3,6 +3,8 @@ library;
 
 export 'src/clip/clip_hearing_policy.dart';
 export 'src/clip/device_clip_recogniser.dart';
+export 'src/device/device_speech.dart';
+export 'src/device/device_speech_policy.dart';
 export 'src/engine/speech_engine.dart';
 export 'src/engine/speech_engine_policy.dart';
 export 'src/engine/speech_processor.dart';
