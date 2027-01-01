@@ -517,6 +517,42 @@ void main() {
     });
   });
 
+  test('who asks for a text asks for its model where the policy says '
+      'so', () async {
+    await recogniser.dispose();
+    for (final asks in [false, true]) {
+      start(
+        fetches: SpeechFetchPolicy.whenAsked,
+        hears: ClipHearingPolicy(tellsEvery: Duration.zero, asksForModel: asks),
+      );
+      final ends = last(clip(), language: _en);
+      await pumpEventQueue();
+      expect(source.reading.isNotEmpty, asks);
+      while (source.reading.isNotEmpty) {
+        source.arrive();
+        await pumpEventQueue();
+      }
+      expect(
+        await ends,
+        asks
+            ? isA<ClipHearing$Heard>()
+            : const ClipHearing.failed(SpeechFailure.noModel(language: _en)),
+      );
+      if (!asks) await recogniser.dispose();
+    }
+  });
+
+  for (final (platform, asks) in [
+    (SoundPlatform.android, false),
+    (SoundPlatform.ios, true),
+    (SoundPlatform.desktop, false),
+    (SoundPlatform.web, true),
+  ]) {
+    test('the preset of ${platform.name}', () {
+      expect(ClipHearingPolicy.of(platform).asksForModel, asks);
+    });
+  }
+
   group('it says why not:', () {
     test('no library', () async {
       await install(_en);
@@ -531,6 +567,19 @@ void main() {
       );
       expect(told, 1);
       expect(recogniser.refusalOf(clip()), const SpeechFailure.unavailable());
+    });
+
+    test('an engine that did not open, this time', () async {
+      await install(_en);
+      await recogniser.dispose();
+      start(policy: const SpeechEnginePolicy(opensAgainAfter: Duration.zero));
+      library.starts = false;
+      await expectFailed(clip(), const SpeechFailure.failed(), language: _en);
+      expect(recogniser.refusalOf(clip()), isNull);
+
+      library.starts = true;
+      await pumpEventQueue();
+      expect(await last(clip(), language: _en), isA<ClipHearing$Heard>());
     });
 
     test('no place for models', () async {

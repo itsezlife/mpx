@@ -23,7 +23,11 @@ import 'package:tinyasr/tinyasr.dart';
 /// - A hearing goes on while somebody listens to it: a host that wants it to
 ///   outlive a screen listens from above that screen.
 /// - The language is told from the sound unless it is given. A model that is
-///   missing is fetched if the store's policy lets it.
+///   missing is fetched if the store's policy lets it, or the
+///   [ClipHearingPolicy] counts the request as one for the model.
+/// - Without an engine on the device every recording is refused. One that only
+///   did not open is a failure of the recording that asked, and the next one
+///   tries it again.
 final class DeviceClipRecogniser implements ClipRecogniser {
   /// Creates it. [codec] reads Ogg/Opus and [sounds] every other file; what
   /// neither reads is refused.
@@ -68,7 +72,10 @@ final class DeviceClipRecogniser implements ClipRecogniser {
   bool _isDisposed = false;
 
   bool get _isMissingNow =>
-      _engine.availability.value is TinyasrUnavailable ||
+      switch (_engine.availability.value) {
+        TinyasrUnavailable(:final mayOpenLater) => !mayOpenLater,
+        TinyasrAvailable() || null => false,
+      } ||
       _models.state.value.listing == SpeechModelsListing.unavailable;
 
   void _look() => _isMissing.value = _isMissingNow;
@@ -153,6 +160,9 @@ final class DeviceClipRecogniser implements ClipRecogniser {
     var hasRefusedFile = false;
     try {
       if (refusalOf(job.clip) case final reason?) throw _NotHeard(reason);
+      // First: what there are models for depends on the engine.
+      await job.until(_engine.version());
+      if (refusalOf(job.clip) case final reason?) throw _NotHeard(reason);
       file = await _fileOf(job);
       while (true) {
         try {
@@ -189,7 +199,7 @@ final class DeviceClipRecogniser implements ClipRecogniser {
           const SpeechFailure.soundNotSupported(),
         ClipSoundFailed(code: ClipSoundFailed.noSound) =>
           const SpeechFailure.noSpeech(),
-        TinyasrException(fault: TinyasrFault.library) =>
+        TinyasrException(fault: TinyasrFault.library) when _isMissing.value =>
           const SpeechFailure.unavailable(),
         TinyasrException(fault: TinyasrFault.language) =>
           SpeechFailure.languageNotSupported(job.route?.language),
@@ -269,14 +279,16 @@ final class DeviceClipRecogniser implements ClipRecogniser {
     SpokenLanguage? language,
   }) async {
     final last = Completer<SpeechModelDelivery>();
-    final listening = _models.deliver(modelId: modelId).listen((delivery) {
-      if (delivery case SpeechModelDelivery$Arriving(:final download)) {
-        onArriving();
-        job.tell(ClipHearing.downloading(download, language: language));
-      } else if (!last.isCompleted) {
-        last.complete(delivery);
-      }
-    });
+    final listening = _models
+        .deliver(modelId: modelId, isAsked: _policy.asksForModel)
+        .listen((delivery) {
+          if (delivery case SpeechModelDelivery$Arriving(:final download)) {
+            onArriving();
+            job.tell(ClipHearing.downloading(download, language: language));
+          } else if (!last.isCompleted) {
+            last.complete(delivery);
+          }
+        });
     try {
       return await job.until(
         modelId == null

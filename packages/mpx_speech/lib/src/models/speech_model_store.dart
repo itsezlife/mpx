@@ -40,7 +40,7 @@ final class SpeechModelStore implements SpeechModels {
   SpeechModelStore({
     required SpeechModelStorage storage,
     SpeechModelSource? source,
-    this.policy = const SpeechFetchPolicy(),
+    this.policy = SpeechFetchPolicy.ios,
     SpeechFetchConditions Function()? conditions,
     Future<int> Function()? engineVersion,
     bool looksAtOnce = true,
