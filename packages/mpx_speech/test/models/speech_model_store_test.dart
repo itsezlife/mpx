@@ -23,7 +23,7 @@ void main() {
 
   Future<SpeechModelStore> start({
     SpeechFetchPolicy policy = _atOnce,
-    int? engineVersion,
+    Future<int> Function()? engineVersion,
   }) async {
     store = SpeechModelStore(
       storage: storage,
@@ -654,6 +654,114 @@ void main() {
       expect(await asked, isA<SpeechModelDelivery$Ready>());
     });
 
+    test('leaves what a person paused before a restart', () async {
+      await start();
+      store.download(_uz);
+      await pumpEventQueue();
+      source.arrive(10);
+      await pumpEventQueue();
+      store.pause(_uz);
+      await pumpEventQueue();
+      store.dispose();
+
+      await start();
+      expect(statusOf(_uz), isA<SpeechModelStatus$Paused>());
+      source.reads.clear();
+      expect(await failureOf(), SpeechDeliveryFailure.notAllowed);
+      expect(source.reads, isEmpty);
+
+      // Asked for, it is not paused any more, also after another restart.
+      store.download(_uz);
+      await pumpEventQueue();
+      source.arrive(10);
+      await pumpEventQueue();
+      store.dispose();
+      await start();
+      final last = store.deliver(modelId: 'own').last;
+      await arrive();
+      expect(await last, isA<SpeechModelDelivery$Ready>());
+    });
+
+    group('that nobody asked for', () {
+      Future<Future<SpeechModelDelivery>> begin() async {
+        await start(
+          policy: const SpeechFetchPolicy(
+            missingOn: {SpeechNetwork.unmetered},
+            goesOnAfter: [Duration.zero],
+          ),
+        );
+        final last = store.deliver(modelId: 'own').last;
+        await pumpEventQueue();
+        source.arrive(10);
+        await pumpEventQueue();
+        return last;
+      }
+
+      const spared = [
+        SpeechFetchConditions(network: SpeechNetwork.roaming),
+        SpeechFetchConditions(isSavingPower: true),
+      ];
+
+      test('stops where the rules are against it, and goes on at the next '
+          'use', () async {
+        for (final now in spared) {
+          storage = FakeSpeechModelStorage();
+          conditions = const SpeechFetchConditions();
+          final last = await begin();
+          conditions = now;
+          source.arrive(10);
+          await pumpEventQueue();
+          expect(source.reading, isEmpty);
+          expect(
+            await last,
+            const SpeechModelDelivery.failed(SpeechDeliveryFailure.notAllowed),
+          );
+          expect(await failureOf(), SpeechDeliveryFailure.notAllowed);
+
+          conditions = const SpeechFetchConditions();
+          final next = store.deliver(modelId: 'own').last;
+          await pumpEventQueue();
+          expect(source.reads.last, (id: 'detector', offset: 20));
+          await arrive();
+          expect(await next, isA<SpeechModelDelivery$Ready>());
+          store.dispose();
+        }
+      });
+
+      test('does not go on by itself after a break then', () async {
+        final last = await begin();
+        conditions = spared.first;
+        source
+          ..reads.clear()
+          ..fail();
+        await pumpEventQueue();
+        expect(source.reads, isEmpty);
+        expect(
+          await last,
+          const SpeechModelDelivery.failed(SpeechDeliveryFailure.notAllowed),
+        );
+      });
+
+      test('holds out without a network for as long as any', () async {
+        final last = await begin();
+        conditions = const SpeechFetchConditions(network: SpeechNetwork.none);
+        source.fail();
+        await pumpEventQueue();
+        expect(source.reading, ['detector']);
+        await arrive();
+        expect(await last, isA<SpeechModelDelivery$Ready>());
+      });
+
+      test('goes on once a person asks for it too', () async {
+        final last = await begin();
+        final asked = store.deliver(modelId: 'own', isAsked: true).last;
+        conditions = spared.first;
+        await arrive();
+        expect(await last, isA<SpeechModelDelivery$Ready>());
+        expect(await asked, isA<SpeechModelDelivery$Ready>());
+      });
+    });
+
     test('of what there is not, or what does not arrive, says so', () async {
       await start();
       expect(
@@ -830,7 +938,7 @@ void main() {
   });
 
   test('without an engine or a place to keep it there is no speech', () async {
-    await start(engineVersion: 0);
+    await start(engineVersion: () async => 0);
     expect(store.state.value.listing, SpeechModelsListing.unavailable);
     storage.isMissing = true;
     await start();
@@ -839,6 +947,79 @@ void main() {
       await store.deliver(modelId: 'own').last,
       const SpeechModelDelivery.failed(SpeechDeliveryFailure.unavailable),
     );
+  });
+
+  test('an engine that did not open is asked again at the next look', () async {
+    Exception? broken = Exception('no module');
+    var asked = 0;
+    await start(
+      engineVersion: () async {
+        asked++;
+        if (broken case final reason?) throw reason;
+        return 1;
+      },
+    );
+    expect(store.state.value.listing, SpeechModelsListing.failed);
+    expect(source.asked, 0);
+    expect(errors, [broken]);
+
+    broken = null;
+    final listings = <SpeechModelsListing>[];
+    store.state.addListener(() => listings.add(store.state.value.listing));
+    await store.lookAgain();
+    expect(listings.first, SpeechModelsListing.looking);
+    expect(listings.last, SpeechModelsListing.listed);
+    await store.lookAgain();
+    expect(asked, 2);
+  });
+
+  test('what an older engine cannot read is not offered', () async {
+    source.files = [
+      ...source.files!,
+      FakeSpeechModelSource.file('new', languages: const ['fr'], version: 9),
+    ];
+    await start(engineVersion: () async => 8);
+    const fr = SpokenLanguage('fr');
+    expect(store.state.value.modelOf(fr), isNull);
+    expect(store.state.value.modelOf(_en), isNotNull);
+  });
+
+  test('made to wait, it looks at nothing before the first use', () async {
+    store = SpeechModelStore(
+      storage: storage,
+      source: source,
+      policy: _atOnce,
+      looksAtOnce: false,
+    );
+    addTearDown(store.dispose);
+    await pumpEventQueue();
+    expect(source.asked, 0);
+    final last = store.deliver(modelId: 'own').last;
+    await arrive();
+    expect(await last, isA<SpeechModelDelivery$Ready>());
+  });
+
+  test('disposed, it does nothing that is asked', () async {
+    await start();
+    store.download(_en);
+    await arrive();
+    final files = [...storage.files];
+    store.dispose();
+    source.reads.clear();
+    final kept = (await storage.open()).choices;
+    store
+      ..download(_uz)
+      ..pause(_en)
+      ..choose(const [_en])
+      ..pickVariant(const SpokenLanguage('uz-Cyrl'))
+      ..delete(_en)
+      ..deleteAll()
+      ..refresh();
+    await store.discard(storage.dataOf(files.first));
+    await pumpEventQueue();
+    expect(source.reads, isEmpty);
+    expect(storage.files, files);
+    expect((await storage.open()).choices, kept);
   });
 }
 

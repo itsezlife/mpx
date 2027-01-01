@@ -23,20 +23,23 @@ final class SpeechModelFileCodec extends Codec<SpeechModelFile, String> {
   Converter<String, SpeechModelFile> get decoder => const _FileDecoder();
 }
 
-/// What a person chose: the languages to write down in, and the variant of
-/// each language that has more than one.
+/// What a person chose: the languages to write down in, the variant of each
+/// language that has more than one, and the ids of the recognisers whose
+/// download they paused.
 typedef SpeechChoices = ({
   List<SpokenLanguage> chosen,
   List<SpokenLanguage> variants,
+  List<String> paused,
 });
 
 /// [SpeechChoices] as a storage keeps them:
 ///
 /// ```json
-/// {"format": 1, "chosen": ["en"], "variants": ["uz-Cyrl"]}
+/// {"format": 1, "chosen": ["en"], "variants": ["uz-Cyrl"],
+///  "paused": ["en-ru"]}
 /// ```
 ///
-/// Anything else fails with a [FormatException] that names the field.
+/// `paused` may be missing. Anything else fails with a [FormatException] that names the field.
 final class SpeechChoicesCodec extends Codec<SpeechChoices, String> {
   /// Creates the codec.
   const SpeechChoicesCodec();
@@ -59,6 +62,7 @@ abstract final class _Key {
   static const location = 'location';
   static const chosen = 'chosen';
   static const variants = 'variants';
+  static const paused = 'paused';
 }
 
 const int _format = 1;
@@ -108,6 +112,7 @@ final class _ChoicesEncoder extends Converter<SpeechChoices, String> {
     _Key.format: _format,
     _Key.chosen: [for (final language in input.chosen) language.tag],
     _Key.variants: [for (final language in input.variants) language.tag],
+    _Key.paused: input.paused,
   });
 }
 
@@ -120,6 +125,7 @@ final class _ChoicesDecoder extends Converter<String, SpeechChoices> {
     return (
       chosen: fields.languages(_Key.chosen),
       variants: fields.languages(_Key.variants),
+      paused: fields.ids(_Key.paused),
     );
   }
 }
@@ -141,6 +147,14 @@ extension type _Fields(Map<String, Object?> _fields) {
     final T value => value,
     final other => throw FormatException('$key is no $T', other),
   };
+
+  List<String> ids(String key) => [
+    for (final id in read<List<Object?>?>(key) ?? const [])
+      if (id is String)
+        id
+      else
+        throw FormatException('$key has something else than ids', id),
+  ];
 
   List<SpokenLanguage> languages(String key) => [
     for (final tag in read<List<Object?>>(key))

@@ -25,38 +25,46 @@ import 'package:mpx_speech/src/models/speech_model_storage.dart';
 ///   deleted and not fetched again until the next start or [deleteAll].
 /// - A newer revision takes the place of a file once it is in.
 final class SpeechModelStore implements SpeechModels {
-  /// Keeps models in [storage] and begins to look what is there.
+  /// Keeps models in [storage] and begins to look what is there; with
+  /// [looksAtOnce] false not before the first [refresh] or [deliver].
   ///
   /// [source] is where they come from, the public repository unless a host has
-  /// its own. [engineVersion] is the version of the engine: files for a newer
-  /// one are not offered, and with 0 (there is no engine) nothing is.
-  /// [conditions] tells what [policy] goes by. [onError] hears what went wrong
-  /// with a file, for a log.
+  /// its own. [engineVersion] finds out the version of the engine
+  /// (`SpeechEngine.version`): files for a newer one are not offered, and with
+  /// 0 (there is no engine) nothing is. While it fails there is no list, and
+  /// each look asks it again. Without it every file suits.
+  ///
+  /// [conditions] tells what [policy] goes by. It is asked again and again
+  /// while something is fetched that nobody asked for. [onError] hears what
+  /// went wrong, for a log.
   SpeechModelStore({
     required SpeechModelStorage storage,
     SpeechModelSource? source,
     this.policy = const SpeechFetchPolicy(),
     SpeechFetchConditions Function()? conditions,
-    this.engineVersion,
+    Future<int> Function()? engineVersion,
+    bool looksAtOnce = true,
     void Function(Object error, StackTrace stackTrace)? onError,
   }) : _storage = storage,
        _source = source ?? RepositoryModelSource(),
        _conditions = conditions ?? SpeechFetchConditions.new,
+       _askVersion = engineVersion,
        _onError = onError {
-    refresh();
+    if (looksAtOnce) refresh();
   }
 
   /// Which files are fetched without being asked for. A host sets another one
   /// when a person changes the setting.
   SpeechFetchPolicy policy;
 
-  /// The version of the engine; null when every file suits it.
-  final int? engineVersion;
-
   final SpeechModelStorage _storage;
   final SpeechModelSource _source;
   final SpeechFetchConditions Function() _conditions;
+  final Future<int> Function()? _askVersion;
   final void Function(Object error, StackTrace stackTrace)? _onError;
+
+  /// The version of the engine; null when it is not known, or every file suits.
+  int? _version;
 
   final ValueNotifier<SpeechModelsState> _state = ValueNotifier(
     const SpeechModelsState(),
@@ -80,6 +88,12 @@ final class SpeechModelStore implements SpeechModels {
 
   /// What is being fetched or paused, by the recogniser it is for.
   final Map<String?, _Job> _jobs = {};
+
+  /// The recognisers a person paused. It is kept over a restart.
+  final Set<String> _paused = {};
+
+  /// What was being fetched until the rules were against it.
+  final Set<String?> _held = {};
 
   /// The transfers, by hash.
   final Map<String, _Fetch> _fetches = {};
@@ -108,7 +122,7 @@ final class SpeechModelStore implements SpeechModels {
   SpeechModelCatalogue get catalogue => _catalogue ??= SpeechModelCatalogue.of(
     listed: _listed,
     installed: _installed.values,
-    engineVersion: engineVersion,
+    engineVersion: _version,
   );
 
   /// The variant a person picked of each language that has more than one.
@@ -124,6 +138,7 @@ final class SpeechModelStore implements SpeechModels {
 
   @override
   void download(SpokenLanguage language) {
+    if (_isDisposed) return;
     final model = _state.value.modelOf(language);
     if (model == null) return;
     final status = model.update?.status ?? model.status;
@@ -135,6 +150,7 @@ final class SpeechModelStore implements SpeechModels {
 
   @override
   void pause(SpokenLanguage language) {
+    if (_isDisposed) return;
     final model = _state.value.modelOf(language);
     if (model == null) return;
     final status = model.update?.status ?? model.status;
@@ -142,17 +158,21 @@ final class SpeechModelStore implements SpeechModels {
     final job = _jobs[model.id];
     if (job == null) return;
     job.isPaused = true;
+    _paused.add(model.id);
+    _keepChoices();
     _stop(job);
     _tell();
   }
 
   @override
   void delete(SpokenLanguage language) {
+    if (_isDisposed) return;
     final state = _state.value;
     final model = state.modelOf(language);
     if (model == null) return;
     if (_jobs.remove(model.id) case final job?) _stop(job);
     _failed.remove(model.id);
+    _paused.remove(model.id);
     _chosen = [
       for (final chosen in _chosen)
         if (state.modelOf(chosen)?.id != model.id) chosen,
@@ -173,9 +193,11 @@ final class SpeechModelStore implements SpeechModels {
 
   @override
   void deleteAll() {
+    if (_isDisposed) return;
     _jobs.values.forEach(_stop);
     _jobs.clear();
     _failed.clear();
+    _paused.clear();
     _broken.clear();
     _chosen = const [];
     _forget({..._installed.keys, ..._parts.keys, ..._fetches.keys});
@@ -185,6 +207,7 @@ final class SpeechModelStore implements SpeechModels {
 
   @override
   void pickVariant(SpokenLanguage variant) {
+    if (_isDisposed) return;
     final entry = _state.value.entryOf(variant);
     if (entry == null || !entry.variants.contains(variant)) return;
     _variants = [
@@ -199,6 +222,7 @@ final class SpeechModelStore implements SpeechModels {
 
   @override
   void choose(List<SpokenLanguage> languages) {
+    if (_isDisposed) return;
     final state = _state.value;
     _chosen = [
       for (final language in {...languages})
@@ -226,7 +250,9 @@ final class SpeechModelStore implements SpeechModels {
   /// language when it is null, and fetches what is missing.
   ///
   /// With [isAsked] a person waits for it: it is fetched on any network, and
-  /// goes on when it was paused. Otherwise the [policy] decides. An older
+  /// goes on when it was paused. Otherwise the [policy] decides, for as long as
+  /// it lasts: where the rules turn against it, it stops and goes on at the
+  /// next use that they let. An older
   /// revision that is here is given at once, and the newer one comes behind it
   /// where the policy lets it.
   ///
@@ -254,6 +280,7 @@ final class SpeechModelStore implements SpeechModels {
       }
       if (_jobs[modelId] case final job? when !job.isPaused) {
         hasBegun = true;
+        if (isAsked) job.isAsked = true;
         final next = SpeechModelDelivery.arriving(_progressOf(job));
         if (next != last) out.add(last = next);
         return;
@@ -261,7 +288,7 @@ final class SpeechModelStore implements SpeechModels {
       if (hasBegun) {
         return end(
           SpeechModelDelivery.failed(
-            _jobs[modelId] == null
+            _jobs[modelId] == null && !_held.contains(modelId)
                 ? SpeechDeliveryFailure.didNotArrive
                 : SpeechDeliveryFailure.notAllowed,
           ),
@@ -289,6 +316,7 @@ final class SpeechModelStore implements SpeechModels {
           ),
         );
         look();
+        if (_listing == SpeechModelsListing.looking) refresh();
       },
       onCancel: () => changes?.cancel(),
     );
@@ -298,9 +326,10 @@ final class SpeechModelStore implements SpeechModels {
   /// Deletes a file an engine could not load. It is not fetched again until
   /// the next start, unless it was only gone: another tab can delete it.
   Future<void> discard(SpeechModelData data) async {
+    if (_isDisposed) return;
     final wasHere = await _storage.holds(data.sha256);
     final file = _installed[data.sha256];
-    if (file == null) return;
+    if (file == null || _isDisposed) return;
     if (wasHere) {
       _broken.add(data.sha256);
       if (file.kind == SpeechModelKind.recogniser) _failed.add(file.id);
@@ -322,7 +351,9 @@ final class SpeechModelStore implements SpeechModels {
   // ---- What there is ----
 
   Future<void> _refresh() async {
-    if ((engineVersion ?? 1) <= 0) {
+    final hasVersion = await _readVersion();
+    if (_isDisposed) return;
+    if ((_version ?? 1) <= 0) {
       _listing = SpeechModelsListing.unavailable;
       return _tell();
     }
@@ -341,6 +372,11 @@ final class SpeechModelStore implements SpeechModels {
       _write(_readAgain);
       await _writes;
     }
+    if (!hasVersion) {
+      // What is here can still be seen and deleted.
+      _listing = SpeechModelsListing.failed;
+      return _tell();
+    }
     try {
       _listed = await _source.models();
       _rethink();
@@ -353,6 +389,24 @@ final class SpeechModelStore implements SpeechModels {
       }
     }
     _tell();
+  }
+
+  /// Whether [_version] is known, or need not be.
+  Future<bool> _readVersion() async {
+    final ask = _askVersion;
+    if (ask == null || _version != null) return true;
+    if (_listing == SpeechModelsListing.failed) {
+      _listing = SpeechModelsListing.looking;
+      _tell();
+    }
+    try {
+      _version = await ask();
+      _rethink();
+      return true;
+    } on Object catch (error, stackTrace) {
+      _onError?.call(error, stackTrace);
+      return false;
+    }
   }
 
   /// Finds what another tab fetched or deleted. Between two writes, so that
@@ -371,9 +425,12 @@ final class SpeechModelStore implements SpeechModels {
     _readFiles(contents);
     if (contents.choices case final choices?) {
       try {
-        final (:chosen, :variants) = const SpeechChoicesCodec().decode(choices);
+        final (:chosen, :variants, :paused) = const SpeechChoicesCodec().decode(
+          choices,
+        );
         _chosen = chosen;
         _variants = variants;
+        _paused.addAll(paused);
       } on FormatException catch (error, stackTrace) {
         _onError?.call(error, stackTrace);
       }
@@ -400,11 +457,13 @@ final class SpeechModelStore implements SpeechModels {
   void _clearAway() {
     if (_listed.isEmpty) return;
     final listed = {for (final file in _listed) file.sha256};
-    _jobs.removeWhere(
-      (_, job) =>
+    _jobs.removeWhere((modelId, job) {
+      final isGone =
           job.isPaused &&
-          !job.files.every((file) => listed.contains(file.sha256)),
-    );
+          !job.files.every((file) => listed.contains(file.sha256));
+      if (isGone) _paused.remove(modelId);
+      return isGone;
+    });
     final installed = _installed.values.toList();
     _forget({
       for (final sha256 in _parts.keys)
@@ -423,7 +482,7 @@ final class SpeechModelStore implements SpeechModels {
   SpeechModelFile? _helper(SpeechModelKind kind) {
     SpeechModelFile? newest;
     for (final file in _listed) {
-      if (file.kind != kind || file.version > (engineVersion ?? file.version)) {
+      if (file.kind != kind || file.version > (_version ?? file.version)) {
         continue;
       }
       if (newest == null || file.version > newest.version) newest = file;
@@ -557,7 +616,7 @@ final class SpeechModelStore implements SpeechModels {
     if (_failed.contains(file.id)) {
       return const SpeechModelStatus.absent(hasFailed: true);
     }
-    if ((_parts[file.sha256] ?? 0) > 0) {
+    if ((_parts[file.sha256] ?? 0) > 0 || _paused.contains(file.id)) {
       return SpeechModelStatus.paused(
         _progressOf(_Job(_wanted(file.id, isAsked: true))),
       );
@@ -622,7 +681,7 @@ final class SpeechModelStore implements SpeechModels {
     ];
     if (missing.contains(null)) return SpeechDeliveryFailure.notOffered;
     if (isAsked) return null;
-    final isPaused = _jobs[modelId]?.isPaused ?? false;
+    final isPaused = _paused.contains(modelId);
     final wanted = _wanted(modelId, isAsked: false);
     return isPaused || !missing.every(wanted.contains)
         ? SpeechDeliveryFailure.notAllowed
@@ -630,17 +689,22 @@ final class SpeechModelStore implements SpeechModels {
   }
 
   void _begin(String? modelId, {required bool isAsked}) {
+    if (isAsked && _paused.remove(modelId)) _keepChoices();
     if (_jobs[modelId] case final job?) {
-      if (job.isPaused && isAsked) {
+      if (!isAsked) return;
+      job.isAsked = true;
+      if (job.isPaused) {
         job.isPaused = false;
         unawaited(_run(modelId, job..goesOn()));
       }
       return;
     }
+    if (_paused.contains(modelId)) return;
     final files = _wanted(modelId, isAsked: isAsked);
     if (files.isEmpty) return;
-    final job = _jobs[modelId] = _Job(files);
+    final job = _jobs[modelId] = _Job(files, isAsked: isAsked);
     _failed.remove(modelId);
+    _held.remove(modelId);
     unawaited(_run(modelId, job));
   }
 
@@ -678,6 +742,37 @@ final class SpeechModelStore implements SpeechModels {
     for (final fetch in _fetches.values) {
       if (fetch.holders.remove(job) && fetch.holders.isEmpty) fetch.cancel();
     }
+  }
+
+  /// Whether somebody who waits for [fetch] asked for it, or the rules still let
+  /// it come by itself.
+  bool _mayGoOn(_Fetch fetch) {
+    if (fetch.holders.any((job) => job.isAsked)) return true;
+    final conditions = _conditions();
+    // Without a network it breaks by itself, and holds out as the policy says.
+    if (conditions.network == SpeechNetwork.none) {
+      return policy.whileSavingPower || !conditions.isSavingPower;
+    }
+    final file = fetch.file;
+    final before = file.kind == SpeechModelKind.recogniser
+        ? _installedWith(file.id)
+        : _installedOf(file.kind);
+    return policy.allows(
+      file.kind,
+      isUpdate: before != null,
+      conditions: conditions,
+    );
+  }
+
+  /// Stops [fetch] and everything that waits for it, until the next use.
+  void _hold(_Fetch fetch) {
+    for (final MapEntry(key: modelId, value: job) in _jobs.entries.toList()) {
+      if (!fetch.holders.contains(job)) continue;
+      _jobs.remove(modelId);
+      _held.add(modelId);
+      _stop(job);
+    }
+    _tell();
   }
 
   _Fetch _fetchOf(SpeechModelFile file) {
@@ -739,6 +834,7 @@ final class SpeechModelStore implements SpeechModels {
           job.isPaused &&
           job.counted.every((file) => _installed.containsKey(file.sha256)),
     );
+    if (_paused.remove(file.id)) _keepChoices();
     _forget(before.toSet()..remove(file.sha256));
   }
 
@@ -751,7 +847,9 @@ final class SpeechModelStore implements SpeechModels {
       final before = part.length;
       try {
         _came(fetch, before);
-        if (before < file.size) await _readInto(part, fetch);
+        if (before < file.size) {
+          _mayGoOn(fetch) ? await _readInto(part, fetch) : _hold(fetch);
+        }
       } finally {
         await part.close();
         _came(fetch, part.length);
@@ -796,6 +894,7 @@ final class SpeechModelStore implements SpeechModels {
         await part.add(pieces.current);
         _came(fetch, part.length);
         if (part.length > file.size) return;
+        if (part.length < file.size && !_mayGoOn(fetch)) return _hold(fetch);
         if (sinceTold.elapsed >= policy.tellsEvery) {
           sinceTold.reset();
           _tell();
@@ -829,6 +928,7 @@ final class SpeechModelStore implements SpeechModels {
     final choices = const SpeechChoicesCodec().encode((
       chosen: _chosen,
       variants: _variants,
+      paused: [..._paused],
     ));
     _write(() => _storage.keepChoices(choices));
   }
@@ -845,9 +945,13 @@ final class SpeechModelStore implements SpeechModels {
 
 /// What is fetched for one recogniser, in order.
 final class _Job {
-  _Job(this.files);
+  _Job(this.files, {this.isAsked = false});
 
   final List<SpeechModelFile> files;
+
+  /// Whether a person asked for it. Otherwise it goes on only as long as the
+  /// rules let it.
+  bool isAsked;
 
   bool isPaused = false;
 

@@ -49,9 +49,17 @@ void main() {
     const given = (
       chosen: [SpokenLanguage('en'), SpokenLanguage('uz')],
       variants: [SpokenLanguage('uz-Cyrl')],
+      paused: ['en-ru'],
     );
     final read = choices.decode(choices.encode(given));
     expect(read.chosen, given.chosen);
     expect(read.variants, given.variants);
+    expect(read.paused, given.paused);
+  });
+
+  test('choices kept before there were pauses are read', () {
+    final read = choices.decode('{"format":1,"chosen":["en"],"variants":[]}');
+    expect(read.chosen, [const SpokenLanguage('en')]);
+    expect(read.paused, isEmpty);
   });
 }
