@@ -19,24 +19,36 @@ final class TinyasrRecognizerClient implements TinyasrRecognizer {
   TinyasrRecognizerClient(this._start);
 
   final Future<TinyasrLink> Function() _start;
-  Future<TinyasrLink>? _starting;
+  Future<TinyasrLink?>? _starting;
   final Map<int, Completer<TinyasrReply>> _calls = {};
   final Map<int, _Run> _runs = {};
   int _lastId = 0;
   TinyasrException? _lost;
   Future<void>? _closing;
 
-  Future<TinyasrLink> get _link => _starting ??= _start().then((link) {
-    link.listen(onReply: _onReply, onLost: _onLost);
-    return link;
-  });
+  /// Null when the isolate or the worker did not start, which counts as lost.
+  Future<TinyasrLink?> get _link => _starting ??= () async {
+    try {
+      final link = await _start();
+      link.listen(onReply: _onReply, onLost: _onLost);
+      return link;
+      // A system or a browser that allows no more of them, in its own words.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      _onLost('$error');
+      return null;
+    }
+  }();
 
   void _checkOpen() {
     if (_closing != null) throw StateError('The recogniser is closed.');
   }
 
-  void _send(TinyasrRequest Function(TinyasrLink link) request) =>
-      unawaited(_link.then((link) => link.send(request(link))));
+  void _send(TinyasrRequest Function(TinyasrLink link) request) => unawaited(
+    _link.then((link) {
+      if (link != null && _lost == null) link.send(request(link));
+    }),
+  );
 
   Future<TinyasrReply> _ask(
     TinyasrRequest Function(int id, TinyasrLink link) request,
@@ -154,7 +166,7 @@ final class TinyasrRecognizerClient implements TinyasrRecognizer {
         // It was lost on the way: there is nothing left to release.
       }
     }
-    await (await starting).end();
+    await (await starting)?.end();
     // Calls the engine had no time for.
     _onLost('the recogniser was closed');
   }();

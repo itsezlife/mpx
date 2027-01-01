@@ -43,6 +43,24 @@ void main() {
     expect(() => TinyasrRecognizer(cores: {-1}), throwsArgumentError);
   });
 
+  test(
+    'an isolate that does not start is a library that is not there',
+    () async {
+      final recognizer = TinyasrRecognizerClient(
+        () async => throw StateError('no more isolates'),
+      );
+      expect(await recognizer.availability(), isA<TinyasrUnavailable>());
+      await expectLater(
+        recognizer.loadModels(
+          recognizer: const TinyasrModelData.file('a'),
+          voiceDetector: const TinyasrModelData.file('b'),
+        ),
+        throwsA(isA<TinyasrException>()),
+      );
+      await recognizer.close();
+    },
+  );
+
   test('an isolate that is lost fails what runs and what is asked', () async {
     final link = _LostLink();
     final recognizer = TinyasrRecognizerClient(() async => link);
