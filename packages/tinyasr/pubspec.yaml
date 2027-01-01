@@ -32,3 +32,10 @@ dependencies:
 
 dev_dependencies:
   test: ^1.25.0
+
+flutter:
+  assets:
+    # Under lib/assets. Built by .github/workflows/tinyasr.yml from native/, and
+    # committed from its artifact: no build hook runs in a web build.
+    - path: packages/tinyasr/assets/tinyasr.wasm
+      platforms: [web]

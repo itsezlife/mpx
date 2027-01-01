@@ -52,6 +52,7 @@ jobs:
           - mpx_capture/example
           - mpx_transfer
           - mpx_library
+          - tinyasr
           - mpx
           - mpx/example
     defaults:

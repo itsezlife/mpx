@@ -67,6 +67,10 @@ final class PrebuiltUnavailable extends PrebuiltFetch {
 ///
 /// Cleanup never decides the outcome: a file that cannot be deleted is a
 /// note in the reason, not an exception and not a different verdict.
+///
+/// A fetch that gives nothing is made [attempts] times in all, [retryDelay]
+/// apart: the hook runner keeps what a hook concluded, so a moment without a
+/// network would cost the app its library until `flutter clean`.
 Future<PrebuiltFetch> fetchPrebuilt({
   required PrebuiltArtifact artifact,
   required Uri url,
@@ -74,6 +78,30 @@ Future<PrebuiltFetch> fetchPrebuilt({
   required String? Function(Uint8List library) problemOf,
   Duration timeout = const Duration(seconds: 60),
   Duration maxDuration = const Duration(minutes: 15),
+  int attempts = 1,
+  Duration retryDelay = const Duration(seconds: 2),
+}) async {
+  for (var attempt = 1; ; attempt++) {
+    final result = await _fetchOnce(
+      artifact: artifact,
+      url: url,
+      cacheDir: cacheDir,
+      problemOf: problemOf,
+      timeout: timeout,
+      maxDuration: maxDuration,
+    );
+    if (result is PrebuiltReady || attempt >= attempts) return result;
+    await Future<void>.delayed(retryDelay);
+  }
+}
+
+Future<PrebuiltFetch> _fetchOnce({
+  required PrebuiltArtifact artifact,
+  required Uri url,
+  required Directory cacheDir,
+  required String? Function(Uint8List library) problemOf,
+  required Duration timeout,
+  required Duration maxDuration,
 }) async {
   final dir = Directory('${cacheDir.path}/${artifact.sha256}');
   final file = File('${dir.path}/${artifact.file}');

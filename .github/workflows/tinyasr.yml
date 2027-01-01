@@ -1,0 +1,241 @@
+name: tinyasr library
+
+# The library of packages/tinyasr for every target, from the sources in the
+# package: eleven native libraries and the two WebAssembly modules, each held
+# to the headers (native/tool/check_exports.dart).
+#
+# The last job lays them out as one artifact, `tinyasr-release`, the files a
+# release takes. Publishing stays a maintainer's step (packages/tinyasr/README.md,
+# "A new version of the library").
+#
+# lib/assets/tinyasr.wasm is in the package, because no build hook runs in a web
+# build. It is committed from the artifact of this run, and the web job fails
+# while the file in the package is another.
+on:
+  pull_request:
+    paths: &paths
+      - packages/tinyasr/native/**
+      - packages/tinyasr/hook/**
+      - packages/tinyasr/lib/assets/**
+      - .github/workflows/tinyasr.yml
+  push:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tinyasr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The compiler of the native libraries; native/tool/build_web.sh names the
+  # web's own.
+  RUST: 1.99.1
+
+defaults:
+  run:
+    working-directory: packages/tinyasr
+
+jobs:
+  sources:
+    name: The library's own tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: The sources are the pinned commit's
+        run: native/tool/vendor.sh --check
+      - name: Test
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          cargo "+$RUST" test --release --features c-api \
+            --manifest-path native/third_party/tinyasr/Cargo.toml
+
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            keys: macos-arm64,macos-x64,ios-arm64,ios-arm64-simulator,ios-x64-simulator
+            targets: aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+            name: apple
+          - os: ubuntu-latest
+            keys: android-arm64,android-arm,android-x64
+            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+            name: android
+          # The oldest images: a library needs the C library of its builder or
+          # a newer one.
+          - os: ubuntu-22.04
+            keys: linux-x64
+            targets: x86_64-unknown-linux-gnu
+            name: linux-x64
+          - os: ubuntu-22.04-arm
+            keys: linux-arm64
+            targets: aarch64-unknown-linux-gnu
+            name: linux-arm64
+          - os: windows-latest
+            keys: windows-x64
+            targets: x86_64-pc-windows-msvc
+            name: windows-x64
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          # The Dart of the Flutter that the other workflows pin.
+          sdk: 3.11.5
+      - name: Rust
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+          rustup target add ${{ matrix.targets }}
+      - name: Resolve the package alone
+        # The workspace needs Flutter; these tools need three packages.
+        shell: bash
+        run: |
+          sed -i.bak '/^resolution: workspace$/d' pubspec.yaml
+          dart pub get
+      - name: Build, and compare the exports with the headers
+        shell: bash
+        run: dart native/tool/build_prebuilts.dart "$RUNNER_TEMP/natives" ${{ matrix.keys }}
+      - name: The library loads and answers
+        # The host's own, through the hook, as an app gets it.
+        if: matrix.name != 'android'
+        shell: bash
+        run: dart test test/binding
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-${{ matrix.name }}
+          path: ${{ runner.temp }}/natives
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.11.5
+      - name: Resolve the package alone
+        run: |
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+          dart pub get
+      - name: Build
+        run: native/tool/build_web.sh
+      - name: Compare the exports with the headers
+        run: |
+          dart native/tool/check_exports.dart lib/assets/tinyasr.wasm web
+          dart native/tool/check_exports.dart native/.build/tinyasr-threads.wasm web-threads
+      - name: Both modules answer
+        run: node native/tool/ask_web.mjs lib/assets/tinyasr.wasm native/.build/tinyasr-threads.wasm
+      - name: Size on the wire
+        run: |
+          for file in lib/assets/tinyasr.wasm native/.build/tinyasr-threads.wasm; do
+            echo "$file $(wc -c < "$file") gzip $(gzip -9c "$file" | wc -c) brotli $(brotli -c "$file" | wc -c)"
+          done
+      - name: Release file
+        run: |
+          mkdir -p "$RUNNER_TEMP/natives"
+          cp native/.build/tinyasr-threads.wasm "$RUNNER_TEMP/natives/libtinyasr_ffi-web-threads.wasm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-web-threads
+          path: ${{ runner.temp }}/natives
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-wasm
+          path: packages/tinyasr/lib/assets/tinyasr.wasm
+      - name: The file in the package is this one
+        run: |
+          if ! git ls-files --error-unmatch lib/assets/tinyasr.wasm ||
+             ! git diff --exit-code --stat -- lib/assets/tinyasr.wasm; then
+            echo "::error::Commit the tinyasr-wasm artifact of this run as packages/tinyasr/lib/assets/tinyasr.wasm"
+            exit 1
+          fi
+
+  release-files:
+    needs: [sources, native, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.11.5
+      - name: Resolve the package alone
+        run: |
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+          dart pub get
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tinyasr-*
+          path: ${{ runner.temp }}/artifacts
+      - name: One file for every key
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          mv "$RUNNER_TEMP"/artifacts/*/libtinyasr_ffi-* "$RUNNER_TEMP/release/"
+          dart native/tool/assemble_manifest.dart "$RUNNER_TEMP/release" --require-all \
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/tinyasr-${GITHUB_SHA::7}/" \
+            --out "$RUNNER_TEMP/prebuilts.json"
+          cat "$RUNNER_TEMP/prebuilts.json"
+          ls -l "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-release
+          path: ${{ runner.temp }}/release
+      - name: The published libraries are of these sources
+        # Without it an app on a machine with no Rust has no library and only
+        # a line in its build log.
+        run: |
+          built=$(grep sourceHash "$RUNNER_TEMP/prebuilts.json")
+          if ! grep -qF "$built" native/prebuilts.json; then
+            echo "::warning::native/prebuilts.json is not of these sources: publish the tinyasr-release artifact and commit its manifest"
+          fi
+
+  # What an app gets on a machine with no Rust: the published library, or
+  # before there is one a warning and an app that says it has none.
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: android, os: ubuntu-latest }
+          - { platform: ios, os: macos-15 }
+          - { platform: macos, os: macos-15 }
+          - { platform: linux, os: ubuntu-latest }
+          - { platform: windows, os: windows-latest }
+          - { platform: web, os: ubuntu-latest }
+    name: app on ${{ matrix.platform }} without Rust
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: The desktop's toolkit
+        if: matrix.platform == 'linux'
+        run: sudo apt-get update && sudo apt-get install --yes ninja-build libgtk-3-dev
+      - name: Take Rust away
+        # The hook looks on PATH and in the user's folder.
+        shell: bash
+        run: |
+          while found=$(command -v cargo); do
+            echo "$found"
+            case $found in
+              "$HOME"/* | /[a-z]/Users/*) rm -f "$found" "$found.exe" ;;
+              *) sudo rm -f "$found" ;;
+            esac
+            hash -r
+          done
+      - shell: bash
+        run: native/tool/clean_app.sh ${{ matrix.platform }}

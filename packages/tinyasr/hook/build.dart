@@ -116,6 +116,7 @@ Future<Uri?> _download(
   final result = await fetchPrebuilt(
     artifact: artifact,
     url: url,
+    attempts: 3,
     problemOf: (library) => artifactProblem(library, target),
     cacheDir: Directory.fromUri(
       input.outputDirectoryShared.resolve('tinyasr_prebuilts/'),

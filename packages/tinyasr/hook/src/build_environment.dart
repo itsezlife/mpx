@@ -19,6 +19,10 @@ const _defaultAndroidApi = 21;
 /// library aligned to 16 KB also loads on a 4 KB device.
 const _androidPageFlags = ['-C', 'link-arg=-Wl,-z,max-page-size=16384'];
 
+/// The library's kernels for 32-bit ARM are NEON in every build, and Rust leaves
+/// it out of that target. Every device Android still runs on has it.
+const _armv7Flags = ['-C', 'target-feature=+neon'];
+
 /// Room in the Mach-O load commands: the Flutter tool rewrites a bundled
 /// dylib's install name to a path in the app's build folder with
 /// install_name_tool, which fails when the new name does not fit (a long
@@ -45,7 +49,10 @@ Map<String, String> cargoBuildEnvironment({
 }) {
   final flags = [
     ...switch (target.os) {
-      OS.android => _androidPageFlags,
+      OS.android => [
+        ..._androidPageFlags,
+        if (target.arch == Architecture.arm) ..._armv7Flags,
+      ],
       OS.iOS || OS.macOS => _appleHeaderPadFlags,
       OS.windows => _windowsRuntimeFlags,
       _ => const <String>[],
