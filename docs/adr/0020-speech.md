@@ -9,8 +9,8 @@ on-device engine. A service implements the same seams without it.
 and the record session over the live one, see [Built as](#built-as-the-seams);
 the models, the language rules and the resamplers, see
 [Built as: the package](#built-as-the-package); the engine's owner, see
-[Built as: the engine](#built-as-the-engine). No recogniser has run behind the
-seams yet)
+[Built as: the engine](#built-as-the-engine); the recogniser of recordings, see
+[Built as: recordings](#built-as-recordings). Live speech is not built)
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -238,6 +238,46 @@ after a breakdown. Windows and Linux on x86 do not say which cores are for speed
 all count there, and on Windows half of the threads are taken for cores. The
 client's web reference changes the beam of files by how fast the last one went;
 that is not carried over.
+
+## Built as: recordings
+
+`DeviceClipRecogniser` is the core's `ClipRecogniser` over the engine, the store
+and the router.
+
+| Step | What happens | What can end it |
+| --- | --- | --- |
+| Asked | A request for the same recording in the same language joins the one there is | Unavailable, sound not supported, too long: at once, without a turn in the queue |
+| Its turn | The file is lent | Unreachable, also after 120 s; a file that comes later is given back |
+| The language | An asked one goes first. Otherwise the identifier is fetched (30 s at most), the first 90 s are read, and the speech in them, at most 30 s, is identified | Language unknown, language not supported |
+| The model | Fetched if the policy lets it. The engine's turn is given back meanwhile | No model, with or without a failed fetch |
+| Heard | 0.25 s of silence, what was read, then the rest in pieces of 4 s. The text is told every 0.5 s at most | Too long, no speech, failed |
+
+- **Interrupted, it stays at the head of the queue** and begins anew with its next
+  turn. The language is not asked for again, and the file is not lent again.
+- **Nobody listens, nobody hears.** The last listener that leaves stops the work.
+- **Off the main isolate**: the codec and `ClipSounds` decode off it already. Each
+  piece is then made 16 kHz and measured in a short isolate of its own
+  (`compute`), which hands its result over without a copy. A worker that stays
+  would save its start, a fraction of a millisecond for 4 s of sound, and need an
+  owner. In a page a piece is made between two others.
+- **A whole file is in memory only compressed**, since the codec takes it so. Its
+  samples never are: at most the first 90 s, at 16 kHz.
+- **How much is speech** is `SpeechMeter`'s: frames of 30 ms, 12 dB above the
+  quietest tenth and above -55 dBFS, with seven frames around each. It takes the
+  samples of a file and the integers of live sound.
+- **A warning of memory is a failure** of the recording that is heard: the seam
+  has no state for it, and beginning anew would load the model again at once.
+- **A model that does not load** is discarded and asked for once more. Where its
+  file was only gone it comes again; otherwise there is no model.
+- The writer's name is the model's id and the first eight digits of its hash.
+
+Not carried over from the references: a second look at the language with the whole
+recording, and ending the engine when a page is hidden.
+
+On an M-series Mac with four threads, 12 minutes of synthetic speech took 11.5 s,
+63 times as fast as it was said, the first text after 0.7 s, and the isolate that
+asked waited 14 ms at most (JIT). A phone was not measured; the bench is
+`packages/mpx_speech/example`.
 
 ## Consequences
 
