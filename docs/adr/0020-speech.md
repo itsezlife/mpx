@@ -6,8 +6,8 @@ sound of a clip as samples. A package of its own will implement them over an
 on-device engine. A service implements the same seams without it.
 
 **Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
-and the record session over the live one, see [Built as](#built-as-the-seams);
-the models, the language rules and the resamplers, see
+the record session over the live one and the sound of a clip, see
+[Built as](#built-as-the-seams); the models, the language rules and the resamplers, see
 [Built as: the package](#built-as-the-package). The engine is not built yet, so
 no recogniser has run behind the seams)
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
