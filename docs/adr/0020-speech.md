@@ -6,9 +6,10 @@ sound of a clip as samples. A package of its own will implement them over an
 on-device engine. A service implements the same seams without it.
 
 **Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
-and the record session over the live one, see [Built as](#built-as-the-seams).
-The package, the engine and the models are not built yet, so no recogniser has
-run behind the live seam)
+and the record session over the live one, see [Built as](#built-as-the-seams);
+the models, the language rules and the resamplers, see
+[Built as: the package](#built-as-the-package). The engine is not built yet, so
+no recogniser has run behind the seams)
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -144,6 +145,51 @@ All are read again when the app comes to the front. iOS asks for a reason to rea
 the list: the package's privacy manifest gives `54BD.1`, by which neither the list
 nor what is made from it may leave the device. A recogniser on a server may
 therefore not be given a language that came from here alone.
+
+## Built as: the package
+
+### Models
+
+| Part | What it is |
+| --- | --- |
+| `SpeechModelSource` | A list, and the bytes of a file from an offset. `RepositoryModelSource` has the pinned list (`PinnedSpeechModels`, made by `tool/pin_models.dart`) and a public repository |
+| `SpeechModelStorage` | A directory, or a cache of the browser. A file lands when its hash is right, unpacked, its record after it |
+| `SpeechModelStore` | The core's `SpeechModels`, and `deliver` for a recogniser: the files of one model, or of the identifier alone |
+| `SpeechModelCatalogue` | Which models are offered and which serves a language: 1000 for each step of quality, 10 for each other candidate, 1 when it is here |
+| `SpeechFetchPolicy` | What is fetched without being asked for, by network and power saving, and how a transfer holds out. The store reads no system; the host tells the conditions |
+
+- **Neither the bytes cache nor the transfer jobs keep the files.** The cache
+  evicts by age and size, checks no hash, and has no ranges on the web. A model
+  stays until a person deletes it.
+- **A model is ready with the voice detector.** The identifier is fetched
+  before it and may fail; the paragraph model comes after it, silently.
+- **A file that is broken is not fetched twice** until the next start or until
+  everything is deleted, not even when a person asks: a source that is wrong
+  would spend their traffic again and again.
+- **Missing files come on any network by default, updates on an unmetered one.**
+  The identifier's updates come on any: an old one does not know new languages.
+- **The last model takes the helpers with it** when it is deleted.
+- **On the web** the packed file is kept in pieces of 1 MiB, so a page that is
+  closed loses less than that. Two tabs share a download by a lock.
+
+### Language
+
+`SpeechRouter` is a value over the catalogue, the candidates and what was
+chosen; `LanguageWatch` follows one live speech. Neither hears anything.
+
+- A language without a keyboard is refused when its model is here for another
+  candidate that is not English.
+- One chosen language turns the identifier off. Of several, it tells which:
+  a run has one language.
+- A clip is not limited to candidates or chosen languages: anybody speaks in it.
+- An unsure clip fetches nothing (`fetchesForUnsure`).
+
+### Sound
+
+A file: the mean of the channels and of each three samples. Live: a windowed
+sinc of 63 taps cut at 7.2 kHz, every third sample made, 16-bit integers out.
+Other rates are interpolated, after a mean of three where at least two samples
+become one. Blocks may be cut anywhere.
 
 ## Consequences
 
