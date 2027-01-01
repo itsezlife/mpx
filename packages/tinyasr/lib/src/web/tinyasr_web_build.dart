@@ -6,12 +6,12 @@ abstract final class TinyasrWebBuild {
   /// The hash of the sources they are built from (`native/`), which each
   /// module knows of itself. A test holds it to what is there.
   static const String sources =
-      '564c6a6fa0d5f89686e43cf254e187c454aea63f26f732dd51091fb6e59e5788';
+      'f65b3b3f148a4c6df03121925596b25be774c86f517b183d93a7a11f3e06e577';
 
   /// The hashes of the two scripts under `lib/assets`, by which a browser knows
   /// one it has kept from a new one.
   static const String worker =
-      '6d10fc0ea02166aedd94244d4c4a4b9c6f615cde1bcf0eefb6f2a2fa3e7818e8';
+      'ac6fe152a5a179feab755a0c72b2d5048a8747729c4fed9e5c5b163c0788f014';
 
   /// See [worker].
   static const String thread =

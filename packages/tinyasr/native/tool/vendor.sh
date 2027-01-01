@@ -11,7 +11,7 @@ set -eu
 
 REPOSITORY=https://github.com/itsezlife/tinyasr
 # Branch `patched`: upstream's tip and our fixes, a commit each.
-COMMIT=f6030619c5021d4b528ad9b0da6291f7274e62f3
+COMMIT=f656a311829f213b2ba514ef067e4d2cd6d60f60
 
 copy=$PWD/native/third_party/tinyasr
 work=$(mktemp -d)

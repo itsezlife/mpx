@@ -2447,7 +2447,13 @@ impl Model {
         let search = || {
             if beam > 1 {
                 if let Some(dur) = &self.dur {
-                    return self.beam_tdt(dur, enc, te, lang, beam, ctx);
+                    let best = self.beam_tdt(dur, enc, te, lang, beam, ctx);
+                    // The beam compares whole texts. On a short or cut-off clip the words are spread over many
+                    // spellings, each less likely than writing nothing, so its best can be empty where most of the
+                    // probability is on words. Greedy is cheap next to the beam: its text stays if the beam lost most.
+                    let mut dec = Decoding::new(self, lang);
+                    let greedy = self.greedy_tdt(dur, enc, te, lang, &mut dec, 0);
+                    return if lost_text(&best, &greedy) { greedy } else { best };
                 }
                 let mut hyps = self.start_beam(lang);
                 self.beam_rnnt(enc, te, lang, &mut hyps, 0, beam, ctx);
@@ -2456,7 +2462,12 @@ impl Model {
                         h.logp += cg.finalize(h.ctx);
                     }
                 }
-                return Model::best(&hyps);
+                let best = Model::best(&hyps);
+                // The one-token-per-frame RNN-T beam can end on the all-blank hypothesis for a whole sentence of
+                // fast speech (seen on 8-28 s pieces of dictation). Greedy is cheap: keep it when the beam lost most.
+                let mut dec = Decoding::new(self, lang);
+                let g = self.greedy(enc, te, lang, &mut dec, 0);
+                return if best.len() * 2 < g.len() { g } else { best };
             }
             let mut dec = Decoding::new(self, lang);
             self.greedy(enc, te, lang, &mut dec, 0)
@@ -2491,7 +2502,7 @@ impl Model {
             let mut last = vec![0.0; HEAD_K * d];
             last[(HEAD_K - n) * d..].copy_from_slice(&enc[(te - n) * d..te * d]);
             let ids: Vec<u32> = toks.iter().map(|t| t.id).filter(|&i| i != 12).collect();
-            let mut ctx = vec![0u32; self.context];
+            let mut ctx = start_context(self.context);
             ctx.extend(&ids);
             let mut y = self.decoder_y(&ctx);
             if let Some(l) = &self.lstm {  // hybrid decoder: + the LSTM output after [blank] + the text (eou_head.py)
@@ -2515,6 +2526,11 @@ impl Model {
         Stream::new(self, lang)
     }
 
+}
+
+/// Whether a beam search wrote less than half the tokens greedy did.
+fn lost_text(beam: &[Token], greedy: &[Token]) -> bool {
+    beam.len() * 2 < greedy.len()
 }
 
 /// Decoder context (last `context` tokens) and its projected output.
@@ -2745,6 +2761,17 @@ mod tests {
 
     fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs.iter().map(|&(k, v)| (k.into(), v.into())).collect()
+    }
+
+    #[test]
+    fn beam_that_lost_most_text() {
+        let toks = |n: u32| (0..n).map(|id| Token { id, frame: id, logp: 0.0 }).collect::<Vec<_>>();
+        let lost = |beam, greedy| lost_text(&toks(beam), &toks(greedy));
+        assert!(lost(0, 1)); // nothing where greedy wrote a word
+        assert!(lost(1, 8)); // a lone quote mark for a sentence
+        assert!(!lost(4, 8));
+        assert!(!lost(8, 6)); // the beam's own text otherwise, also when shorter
+        assert!(!lost(0, 0));
     }
 
     #[test]
