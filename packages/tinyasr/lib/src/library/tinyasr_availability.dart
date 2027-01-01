@@ -22,14 +22,21 @@ final class TinyasrAvailable extends TinyasrAvailability {
       '${oneThreadBecause == null ? '' : ', one thread: $oneThreadBecause'})';
 }
 
-/// There is no library, so nothing can be recognised; the app runs on.
+/// Nothing can be recognised; the app runs on.
 final class TinyasrUnavailable extends TinyasrAvailability {
   /// Creates the answer with its [reason].
-  const TinyasrUnavailable(this.reason);
+  const TinyasrUnavailable(this.reason, {this.mayOpenLater = false});
 
   /// Why, for a log.
   final String reason;
 
+  /// Whether only this try failed: the library is there, but its isolate or
+  /// worker did not start, or a page could not fetch its module. A new
+  /// recogniser may have it. Otherwise there is no library on this platform or
+  /// in this browser.
+  final bool mayOpenLater;
+
   @override
-  String toString() => 'TinyasrUnavailable($reason)';
+  String toString() =>
+      'TinyasrUnavailable($reason${mayOpenLater ? ', this time' : ''})';
 }

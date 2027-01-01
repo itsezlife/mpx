@@ -43,6 +43,10 @@ final class FakeTinyasr {
   /// Whether there is a library.
   bool isAvailable;
 
+  /// Whether the library that is there starts: without it each recogniser that
+  /// is opened fails for this time.
+  bool starts = true;
+
   /// The language an identifier finds; null when nobody speaks.
   String? get spoken => _binding.detectResult == 1 ? _binding.detected : null;
   set spoken(String? language) => _binding
@@ -71,23 +75,26 @@ final class FakeTinyasr {
 
   /// The recogniser over this library. Each call makes another.
   TinyasrRecognizer recognizer() => TinyasrRecognizerClient(
-    () async => _Link(
-      (tell) => TinyasrEngine(
-        open: () async => isAvailable
-            ? TinyasrLibrary.over(_binding)
-            : throw const TinyasrException(
-                TinyasrFault.library,
-                'there is no library',
-              ),
-        tell: tell,
-        rest: () async {
-          await Future<void>.delayed(Duration.zero);
-          await _held?.future;
-        },
-        threads: 1,
-        cores: const {},
-      ),
-    ),
+    hasLibrary: () => isAvailable,
+    () async => !starts
+        ? throw StateError('it does not start')
+        : _Link(
+            (tell) => TinyasrEngine(
+              open: () async => isAvailable
+                  ? TinyasrLibrary.over(_binding)
+                  : throw const TinyasrException(
+                      TinyasrFault.library,
+                      'there is no library',
+                    ),
+              tell: tell,
+              rest: () async {
+                await Future<void>.delayed(Duration.zero);
+                await _held?.future;
+              },
+              threads: 1,
+              cores: const {},
+            ),
+          ),
   );
 
   /// Stops the work after the step that runs, until [resume]: a file that is

@@ -6,6 +6,7 @@ import 'package:tinyasr/src/library/tinyasr_availability.dart';
 import 'package:tinyasr/src/library/tinyasr_context.dart';
 import 'package:tinyasr/src/library/tinyasr_event.dart';
 import 'package:tinyasr/src/library/tinyasr_exception.dart';
+import 'package:tinyasr/src/library/tinyasr_library.dart';
 import 'package:tinyasr/src/library/tinyasr_model_data.dart';
 import 'package:tinyasr/src/recognizer/tinyasr_link.dart';
 import 'package:tinyasr/src/recognizer/tinyasr_message.dart';
@@ -15,10 +16,14 @@ import 'package:tinyasr/src/recognizer/tinyasr_recognizer.dart';
 /// over a link and hands out what comes back.
 final class TinyasrRecognizerClient implements TinyasrRecognizer {
   /// Creates a recogniser that starts its engine with [_start] at the first
-  /// call.
-  TinyasrRecognizerClient(this._start);
+  /// call. [hasLibrary] says whether there is one to start, as
+  /// [TinyasrLibrary.availability] does without it.
+  TinyasrRecognizerClient(this._start, {bool Function()? hasLibrary})
+    : _hasLibrary =
+          hasLibrary ?? (() => TinyasrLibrary.availability is TinyasrAvailable);
 
   final Future<TinyasrLink> Function() _start;
+  final bool Function() _hasLibrary;
   Future<TinyasrLink?>? _starting;
   final Map<int, Completer<TinyasrReply>> _calls = {};
   final Map<int, _Run> _runs = {};
@@ -105,7 +110,7 @@ final class TinyasrRecognizerClient implements TinyasrRecognizer {
         oneThreadBecause: reply.oneThreadBecause,
       );
     } on TinyasrException catch (reason) {
-      return TinyasrUnavailable(reason.message);
+      return TinyasrUnavailable(reason.message, mayOpenLater: _hasLibrary());
     }
   }
 

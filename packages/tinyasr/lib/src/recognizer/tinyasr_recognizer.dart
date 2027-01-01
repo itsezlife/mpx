@@ -48,8 +48,8 @@ abstract interface class TinyasrRecognizer {
   }
 
   /// Whether there is a library, which this opens. Never fails: without one
-  /// this is where a caller learns of it, and every other call fails with
-  /// [TinyasrFault.library].
+  /// this is where a caller learns of it, and every other call fails. Where
+  /// [TinyasrUnavailable.mayOpenLater], another recogniser may have it.
   Future<TinyasrAvailability> availability();
 
   /// Loads a [recognizer] (`.tzf`) with the [voiceDetector]

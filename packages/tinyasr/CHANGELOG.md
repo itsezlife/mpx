@@ -8,6 +8,8 @@
 - The web: a module with one thread as an asset, and one with threads that
   `dart run tinyasr:web_threads` fetches for a host to serve.
 - `TinyasrLibrary.availability`: whether the library is there, and its version.
+  `TinyasrUnavailable.mayOpenLater` tells a library that did not open this time
+  from none at all.
 - The library's whole API in Dart, synchronous: live sessions, files,
   paragraphs, context, and the identifier of a language. Models cannot go while
   a run uses them, and arguments the library would not survive are refused

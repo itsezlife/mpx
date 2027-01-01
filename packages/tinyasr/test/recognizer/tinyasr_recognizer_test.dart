@@ -44,12 +44,25 @@ void main() {
   });
 
   test(
-    'an isolate that does not start is a library that is not there',
+    'an isolate that does not start is a library that is not there this time',
     () async {
-      final recognizer = TinyasrRecognizerClient(
-        () async => throw StateError('no more isolates'),
+      TinyasrRecognizer start({required bool hasLibrary}) =>
+          TinyasrRecognizerClient(
+            () async => throw StateError('no more isolates'),
+            hasLibrary: () => hasLibrary,
+          );
+      Matcher unavailable({required bool mayOpenLater}) =>
+          isA<TinyasrUnavailable>().having(
+            (answer) => answer.mayOpenLater,
+            'mayOpenLater',
+            mayOpenLater,
+          );
+      expect(
+        await start(hasLibrary: false).availability(),
+        unavailable(mayOpenLater: false),
       );
-      expect(await recognizer.availability(), isA<TinyasrUnavailable>());
+      final recognizer = start(hasLibrary: true);
+      expect(await recognizer.availability(), unavailable(mayOpenLater: true));
       await expectLater(
         recognizer.loadModels(
           recognizer: const TinyasrModelData.file('a'),
