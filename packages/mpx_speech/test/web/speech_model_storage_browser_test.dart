@@ -99,12 +99,11 @@ void main() {
     const uz = SpokenLanguage('uz');
     final first = await start();
     first.download(uz);
-    for (final id in ['detector', 'identifier']) {
-      await until(() => source.reading.contains(id));
-      source.arrive();
-    }
-    await until(() => source.reading.contains('own'));
-    source.arrive(200);
+    await until(() => source.reading.length == 3);
+    source
+      ..arrive(null, 'detector')
+      ..arrive(null, 'identifier')
+      ..arrive(200);
     await Future<void>.delayed(const Duration(milliseconds: 20));
     first
       ..pause(uz)
@@ -138,12 +137,13 @@ void main() {
                 as SpeechModelDelivery$Failed)
             .reason;
     final first = failure();
-    while (source.reading.isEmpty) {
+    while (source.reading.length < 3) {
       await Future<void>.delayed(const Duration(milliseconds: 1));
     }
-    source.arrive();
+    source.arrive(null, 'detector');
     expect(await first, SpeechDeliveryFailure.didNotArrive);
+    source.reads.clear();
     expect(await failure(), SpeechDeliveryFailure.didNotArrive);
-    expect(source.reads, hasLength(1));
+    expect(source.reads, isEmpty);
   });
 }

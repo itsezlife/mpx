@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -126,9 +127,18 @@ void main() {
         state.listing == SpeechModelsListing.listed;
 
     server.breaksAfter = 100000;
+    final isSmallOneHere = Completer<void>();
+    server.waits['models/one.gz'] = isSmallOneHere.future;
     final first = open(const []);
     await until(first, isListed);
     first.download(en);
+    // Two stores over one directory are not open at once in an app: the first
+    // is to be done with the small file before it goes.
+    final beside = SpeechModelStorage(directory.path);
+    while (!await beside.holds(files.first.sha256)) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+    isSmallOneHere.complete();
     await until(
       first,
       (state) =>
@@ -141,13 +151,17 @@ void main() {
     addTearDown(second.dispose);
     final paused = await until(second, isListed);
     expect(paused.modelOf(en)!.status, isA<SpeechModelStatus$Paused>());
-    server.ranges.clear();
+    server.asked.clear();
     second.download(en);
     await until(second, (state) => state.modelOf(en)!.isReady);
 
     // It never asked for what it had.
-    expect(server.ranges, hasLength(greaterThan(1)));
-    expect(server.ranges, isNot(contains(null)));
+    final ranges = [
+      for (final (path, range) in server.asked)
+        if (path == 'models/one.gz') range,
+    ];
+    expect(ranges, hasLength(greaterThan(1)));
+    expect(ranges, isNot(contains(null)));
     final ready =
         await second
                 .deliver(modelId: const SpeechModelId('models/one.gz'))

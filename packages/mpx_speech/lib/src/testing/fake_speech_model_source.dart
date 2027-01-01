@@ -56,9 +56,11 @@ final class FakeSpeechModelSource implements SpeechModelSource {
   /// The ids of the files that are being read now.
   List<String> get reading => [for (final t in _transfers) t.file.id];
 
-  /// Lets [bytes] more of everything that is read now arrive, or the rest.
-  void arrive([int? bytes]) {
+  /// Lets [bytes] more of everything that is read now arrive, or the rest; or
+  /// only of the file [id].
+  void arrive([int? bytes, String? id]) {
     for (final transfer in [..._transfers]) {
+      if (id != null && transfer.file.id != id) continue;
       final left = transfer.file.size - transfer.position;
       final count = bytes == null || bytes > left ? left : bytes;
       final whole = broken.contains(transfer.file.id)
@@ -71,9 +73,10 @@ final class FakeSpeechModelSource implements SpeechModelSource {
     }
   }
 
-  /// Breaks everything that is read now.
-  void fail() {
+  /// Breaks everything that is read now, or only the file [id].
+  void fail([String? id]) {
     for (final transfer in [..._transfers]) {
+      if (id != null && transfer.file.id != id) continue;
       transfer.controller.addError(const FakeSourceGone());
       _end(transfer);
     }

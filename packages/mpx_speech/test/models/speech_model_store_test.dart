@@ -38,7 +38,7 @@ void main() {
     return store;
   }
 
-  /// Lets everything arrive, one file after the other.
+  /// Lets everything arrive.
   Future<void> arrive() async {
     await pumpEventQueue();
     while (source.reading.isNotEmpty) {
@@ -84,10 +84,6 @@ void main() {
       await start();
       store.download(_en);
       await pumpEventQueue();
-      source.arrive(); // the detector
-      await pumpEventQueue();
-      source.arrive(); // the identifier
-      await pumpEventQueue();
       source.arrive(300);
       await pumpEventQueue();
       store.dispose();
@@ -131,7 +127,7 @@ void main() {
         time.elapse(const Duration(milliseconds: 999));
         expect(source.reading, isEmpty);
         time.elapse(const Duration(milliseconds: 1));
-        expect(source.reads.last, (id: 'detector', offset: 10));
+        expect(source.reads, contains((id: 'detector', offset: 10)));
         source.fail();
         time.elapse(const Duration(seconds: 5));
         // What it brings gives it all the waits again.
@@ -141,7 +137,7 @@ void main() {
         time.elapse(const Duration(seconds: 1));
         source.fail();
         time.elapse(const Duration(seconds: 5));
-        expect(source.reads.last, (id: 'detector', offset: 20));
+        expect(source.reads, contains((id: 'detector', offset: 20)));
         expect(statusOf(_uz), isA<SpeechModelStatus$Downloading>());
         source.fail();
         time.flushMicrotasks();
@@ -232,9 +228,14 @@ void main() {
       expect(statusOf(_en), const SpeechModelStatus.absent(hasFailed: true));
       expect(source.reading, isEmpty);
       storage.isFull = false;
+      source.reads.clear();
       store.download(_en);
       await pumpEventQueue();
-      expect(source.reads.last, (id: 'detector', offset: 10));
+      expect(source.reads, [
+        (id: 'detector', offset: 10),
+        (id: 'identifier', offset: 10),
+        (id: 'shared', offset: 10),
+      ]);
       await arrive();
       expect(statusOf(_en), const SpeechModelStatus.ready());
     });
@@ -245,17 +246,18 @@ void main() {
         ..download(_en)
         ..download(_uz);
       await pumpEventQueue();
-      expect(source.reading, ['detector']);
+      expect(source.reading, ['detector', 'identifier', 'shared', 'own']);
       // One lets go; the other still waits.
       store.pause(_en);
       await pumpEventQueue();
-      expect(source.reading, ['detector']);
+      expect(source.reading, ['detector', 'identifier', 'own']);
       await arrive();
       expect(statusOf(_uz), const SpeechModelStatus.ready());
       expect(statusOf(_en), isA<SpeechModelStatus$Paused>());
       expect(source.reads.map((read) => read.id), [
         'detector',
         'identifier',
+        'shared',
         'own',
       ]);
     });
@@ -285,9 +287,9 @@ void main() {
             SpeechDownload(received: 0, total: 1100),
           ),
         );
-        source.arrive();
+        source.arrive(null, 'detector');
         time.flushMicrotasks();
-        source.arrive(30);
+        source.arrive(30, 'identifier');
         time.flushMicrotasks();
         store.pause(_en);
         time.flushMicrotasks();
@@ -321,7 +323,7 @@ void main() {
 
       store.download(_en);
       await pumpEventQueue();
-      source.arrive(); // the detector
+      source.arrive(null, 'detector');
       await pumpEventQueue();
       expect(sizeOf(_en), 1100);
       expect(
@@ -359,55 +361,71 @@ void main() {
   });
 
   group('what a recogniser needs', () {
-    test(
-      'comes in order, the paragraphs last and waited for by nobody',
-      () async {
-        source.files = [
-          FakeSpeechModelSource.file(
-            'paragraphs',
-            kind: SpeechModelKind.paragraphs,
-          ),
-          ...source.files!,
-        ];
-        await start();
-        store.download(_en);
-        await pumpEventQueue();
-        for (var i = 0; i < 3; i++) {
-          source.arrive();
-          await pumpEventQueue();
-        }
-        expect(statusOf(_en), const SpeechModelStatus.ready());
-        expect(source.reading, ['paragraphs']);
-        source.fail();
-        await pumpEventQueue();
-        expect(statusOf(_en), const SpeechModelStatus.ready());
-        expect(source.reads.map((read) => read.id), [
-          'detector',
-          'identifier',
-          'shared',
+    test('comes with the paragraphs behind it, waited for by nobody', () async {
+      source.files = [
+        FakeSpeechModelSource.file(
           'paragraphs',
-        ]);
-      },
-    );
-
-    test('without the detector it is not ready', () async {
+          kind: SpeechModelKind.paragraphs,
+        ),
+        ...source.files!,
+      ];
       await start();
       store.download(_en);
       await pumpEventQueue();
+      source.arrive();
+      await pumpEventQueue();
+      expect(statusOf(_en), const SpeechModelStatus.ready());
+      expect(source.reading, ['paragraphs']);
       source.fail();
       await pumpEventQueue();
+      expect(statusOf(_en), const SpeechModelStatus.ready());
+      expect(source.reads.map((read) => read.id), [
+        'detector',
+        'identifier',
+        'shared',
+        'paragraphs',
+      ]);
+    });
+
+    test('comes side by side: nothing waits for another answer', () async {
+      await start();
+      store.download(_en);
+      await pumpEventQueue();
+      expect(source.reading, ['detector', 'identifier', 'shared']);
+      source.arrive(40);
+      await pumpEventQueue();
+      expect(
+        statusOf(_en),
+        const SpeechModelStatus.downloading(
+          SpeechDownload(received: 120, total: 1100),
+        ),
+      );
+      store.pause(_en);
+      await pumpEventQueue();
+      expect(source.reading, isEmpty);
+      store.download(_en);
+      await arrive();
+      expect(statusOf(_en), const SpeechModelStatus.ready());
+    });
+
+    test('without the detector it is not ready, and the rest stops', () async {
+      await start();
+      store.download(_en);
+      await pumpEventQueue();
+      source.fail('detector');
+      await pumpEventQueue();
       expect(statusOf(_en), const SpeechModelStatus.absent(hasFailed: true));
-      expect(source.reads.map((read) => read.id), ['detector']);
+      expect(source.reading, isEmpty);
     });
 
     test('without the identifier it is', () async {
       await start();
       store.download(_en);
       await pumpEventQueue();
-      source.arrive();
+      source.arrive(null, 'detector');
       await pumpEventQueue();
-      expect(source.reading, ['identifier']);
-      source.fail();
+      expect(source.reading, ['identifier', 'shared']);
+      source.fail('identifier');
       await arrive();
       expect(statusOf(_en), const SpeechModelStatus.ready());
       final ready =
@@ -534,12 +552,6 @@ void main() {
       await start();
       store.download(_en);
       await pumpEventQueue();
-      source
-        ..arrive()
-        ..reads.clear();
-      await pumpEventQueue();
-      source.arrive();
-      await pumpEventQueue();
       source.arrive(100);
       await pumpEventQueue();
       store.pause(_en);
@@ -559,7 +571,7 @@ void main() {
           .deliver(modelId: const SpeechModelId('own'))
           .forEach(states.add);
       await pumpEventQueue();
-      source.arrive(20);
+      source.arrive(20, 'own');
       await arrive();
       await done;
       expect(
@@ -733,7 +745,7 @@ void main() {
           conditions = const SpeechFetchConditions();
           final next = store.deliver(modelId: const SpeechModelId('own')).last;
           await pumpEventQueue();
-          expect(source.reads.last, (id: 'detector', offset: 20));
+          expect(source.reads, contains((id: 'detector', offset: 20)));
           await arrive();
           expect(await next, isA<SpeechModelDelivery$Ready>());
           store.dispose();
@@ -759,7 +771,7 @@ void main() {
         conditions = const SpeechFetchConditions(network: SpeechNetwork.none);
         source.fail();
         await pumpEventQueue();
-        expect(source.reading, ['detector']);
+        expect(source.reading, ['detector', 'identifier', 'own']);
         await arrive();
         expect(await last, isA<SpeechModelDelivery$Ready>());
       });
@@ -1037,6 +1049,7 @@ void main() {
   });
 }
 
+/// [bytes] are the detector's; nothing else arrives.
 final class _OneStream implements SpeechModelSource {
   const _OneStream(this.files, this.bytes);
 
@@ -1047,5 +1060,8 @@ final class _OneStream implements SpeechModelSource {
   Future<List<SpeechModelFile>> models() async => files;
 
   @override
-  Stream<List<int>> read(SpeechModelFile file, {int offset = 0}) => bytes;
+  Stream<List<int>> read(SpeechModelFile file, {int offset = 0}) =>
+      file.kind == SpeechModelKind.detector
+      ? bytes
+      : StreamController<List<int>>().stream;
 }

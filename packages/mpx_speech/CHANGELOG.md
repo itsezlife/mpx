@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- What a model needs is fetched side by side, so a first download takes about as
+  long as the model alone.
+- A language chosen with `SpeechModelStore.choose` is taken up by a text that is
+  being written. When its model, or that of a picked language, has to be fetched,
+  the words of the other language go at once.
 - `DeviceSpeech`: the engine, its models and both recognisers in one, by one
   `DeviceSpeechPolicy`. It follows an engine that opens later.
 - An engine that did not open is tried again at the next use, after

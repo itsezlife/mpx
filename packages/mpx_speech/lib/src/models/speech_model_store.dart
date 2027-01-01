@@ -642,8 +642,7 @@ final class SpeechModelStore implements SpeechModels {
 
   // ---- Fetching ----
 
-  /// What is not here in its newest revision, in the order it is fetched, as
-  /// far as it may be.
+  /// What is not here in its newest revision, as far as it may be fetched.
   List<SpeechModelFile> _wanted(
     SpeechModelId? modelId, {
     required bool isAsked,
@@ -720,26 +719,46 @@ final class SpeechModelStore implements SpeechModels {
 
   Future<void> _run(SpeechModelId? modelId, _Job job) async {
     final stopped = job.stopped;
-    _tell();
-    for (final file in job.files) {
-      if (_installed.containsKey(file.sha256)) continue;
+    final failed = Completer<void>();
+
+    bool isNeeded(SpeechModelFile file) =>
+        file.kind.isRequired ||
+        file.kind == SpeechModelKind.recogniser ||
+        modelId == null && file.kind == SpeechModelKind.identifier;
+
+    Future<void> bring(SpeechModelFile file) async {
+      if (_installed.containsKey(file.sha256)) return;
       final fetch = _fetchOf(file)..holders.add(job);
       final hasArrived = await Future.any([
         fetch.done.future,
         stopped.future.then((_) => false),
+        failed.future.then((_) => false),
       ]);
-      if (stopped.isCompleted) return;
-      if (hasArrived) {
-        _tell();
-        continue;
-      }
-      final isNeeded =
-          file.kind.isRequired ||
-          file.kind == SpeechModelKind.recogniser ||
-          modelId == null && file.kind == SpeechModelKind.identifier;
-      if (isNeeded) {
-        if (modelId != null) _failed.add(modelId);
-        break;
+      if (stopped.isCompleted || failed.isCompleted) return;
+      if (hasArrived) return _tell();
+      if (isNeeded(file)) failed.complete();
+    }
+
+    _tell();
+    if (job.counted.any(
+      (file) => isNeeded(file) && _broken.contains(file.sha256),
+    )) {
+      // The others would be fetched for nothing.
+      failed.complete();
+    } else {
+      // Side by side: the wait for each answer is longer than a small file
+      // takes.
+      await Future.wait(job.counted.map(bring));
+    }
+    if (stopped.isCompleted) return;
+    if (failed.isCompleted) {
+      if (modelId != null) _failed.add(modelId);
+      _letGo(job);
+    } else {
+      // Nobody waits for the rest, so it does not take from what is waited for.
+      for (final file in job.files) {
+        if (!job.counted.contains(file)) await bring(file);
+        if (stopped.isCompleted) return;
       }
     }
     _jobs.remove(modelId);
@@ -749,6 +768,11 @@ final class SpeechModelStore implements SpeechModels {
   /// Lets go of what [job] waits for. What nobody else waits for stops.
   void _stop(_Job job) {
     if (!job.stopped.isCompleted) job.stopped.complete();
+    _letGo(job);
+  }
+
+  /// Ends what is fetched for [job] alone.
+  void _letGo(_Job job) {
     for (final fetch in _fetches.values) {
       if (fetch.holders.remove(job) && fetch.holders.isEmpty) fetch.cancel();
     }
@@ -953,7 +977,7 @@ final class SpeechModelStore implements SpeechModels {
   }
 }
 
-/// What is fetched for one recogniser, in order.
+/// What is fetched for one recogniser.
 final class _Job {
   _Job(this.files, {this.isAsked = false});
 

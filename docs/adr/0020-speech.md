@@ -202,6 +202,11 @@ therefore not be given a language that came from here alone.
   stays until a person deletes it.
 - **A model is ready with the voice detector.** The identifier is fetched
   before it and may fail; the paragraph model comes after it, silently.
+- **What a recogniser needs is fetched side by side**: the detector, the identifier
+  and the model. One after another, the wait for each answer doubled the time of a
+  first download (21.5 s against 9.6 s for 39 MB on the same line). Without the
+  detector or the model the rest is stopped; the identifier may fail. The
+  paragraphs come behind, and nobody waits for them.
 - **A file that is broken is not fetched twice** until the next start or until
   everything is deleted, not even when a person asks: a source that is wrong
   would spend their traffic again and again.
@@ -359,6 +364,14 @@ it writes in, a writer with its own turn of the engine.
 | `loading`, `downloading` | Kept | The same | The other model is waited for instead | Waited for; silence alone is done |
 | `needsModel` | Kept, and the identifier hears it | The same | Fetched, if it was heard or picked | `noModel` |
 | `listening` | Written, at most 1 s ahead of what the engine heard | The run is finished, every word committed, and the turn given back | The old writer goes on until the files are here; then a new one hears everything | The run is finished, then done |
+
+A language that a person picks, or chooses alone in the settings while a text is
+written, replaces what was heard. Where its model has to be fetched, the words of
+the other language are not shown from then on, only the download: a text that goes on
+in a language the person just left reads as if the pick had been ignored. The old
+writer stays behind it, and its words come back when the model does not arrive. A
+change in the settings that leaves the language of the text among the chosen ones
+starts nothing anew.
 
 - **The sound is kept as 16-bit integers at 16 kHz**, 1.9 MB a minute. What was
   written goes after ten minutes: another language then begins behind the words

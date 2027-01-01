@@ -17,7 +17,10 @@ final class ModelServer {
   final Map<String, List<int>> files = {};
 
   /// The ranges that were asked for, where the files are; null for none.
-  final List<String?> ranges = [];
+  List<String?> get ranges => [for (final (_, range) in asked) range];
+
+  /// The files that were asked for, each with its range.
+  final List<(String path, String? range)> asked = [];
 
   /// The headers of the requests, as they came first.
   final List<Map<String, List<String>>> headers = [];
@@ -26,6 +29,9 @@ final class ModelServer {
   int? breaksAfter;
 
   bool servesRanges = true;
+
+  /// What the answer for a file waits for, by path.
+  final Map<String, Future<void>> waits = {};
 
   Uri get root => Uri.parse('http://127.0.0.1:${_server.port}/repository/');
 
@@ -47,8 +53,9 @@ final class ModelServer {
         request.requestedUri.replace(pathSegments: ['elsewhere', ...path]),
       );
     }
+    await waits[path.join('/')];
     final range = request.headers.value(HttpHeaders.rangeHeader);
-    ranges.add(range);
+    asked.add((path.join('/'), range));
     var start = 0;
     if (range != null && servesRanges) {
       start = int.parse(range.substring('bytes='.length, range.length - 1));
