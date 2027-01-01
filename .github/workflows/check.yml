@@ -52,6 +52,7 @@ jobs:
           - mpx_capture/example
           - mpx_transfer
           - mpx_library
+          - mpx_speech
           - mpx
           - mpx/example
     defaults:
