@@ -33,6 +33,36 @@ final class _OneByOne implements RecordRecogniser {
   }) => last = next.listen(ownerKey, languages: languages);
 }
 
+/// Hears, and breaks when an identifier is asked for.
+final class _NoIdentifier implements TinyasrRecognizer {
+  _NoIdentifier(this._recognizer);
+
+  final TinyasrRecognizer _recognizer;
+
+  @override
+  Future<TinyasrAvailability> availability() => _recognizer.availability();
+
+  @override
+  Future<TinyasrLoadedModels> loadModels({
+    required TinyasrModelData recognizer,
+    required TinyasrModelData voiceDetector,
+    TinyasrModelData? paragraphs,
+  }) => _recognizer.loadModels(
+    recognizer: recognizer,
+    voiceDetector: voiceDetector,
+    paragraphs: paragraphs,
+  );
+
+  @override
+  Future<TinyasrLoadedIdentifier> loadIdentifier({
+    required TinyasrModelData model,
+    required TinyasrModelData voiceDetector,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> close() => _recognizer.close();
+}
+
 void main() {
   RecordRecogniserContract.run(() async {
     final ready = await LiveSpeechHarness.start(
@@ -486,6 +516,69 @@ void main() {
       expect(listening.words, 'word word');
       expect(listening.stage, const LiveSpeechStage.done());
       expect(harness.engine.setups, hasLength(2));
+      // Nobody sees it, but the log has it.
+      expect(
+        harness.engine.errors.single,
+        isA<TinyasrException>().having(
+          (error) => error.fault,
+          'fault',
+          TinyasrFault.crashed,
+        ),
+      );
+    });
+
+    test('an engine that did not open this time is a failure of this speech '
+        'alone', () async {
+      final harness = await LiveSpeechHarness.start(
+        limits: const SpeechEnginePolicy(opensAgainAfter: Duration.zero),
+      );
+      harness.library.starts = false;
+      Future<RecordListening> speak() async {
+        final listening = harness.recogniser().listen('a', languages: [_en])
+          ..begin();
+        await listening.hearAll(LiveSpeechHarness.speech(1));
+        listening.end();
+        await LiveSpeechHarness.settle();
+        return listening;
+      }
+
+      expect(
+        (await speak()).stage,
+        isA<LiveSpeechStage$Failed>().having(
+          (stage) => stage.reason,
+          'reason',
+          isA<SpeechFailure$Failed>(),
+        ),
+      );
+      expect(harness.errors, isNotEmpty);
+      harness.library.starts = true;
+      expect((await speak()).stage, const LiveSpeechStage.done());
+    });
+
+    test('an identifier that breaks is told to a log, and the text goes '
+        'on', () async {
+      final harness = await LiveSpeechHarness.start();
+      final errors = <Object>[];
+      final engine = SpeechEngine(
+        policy: const SpeechEnginePolicy(),
+        processor: const SpeechProcessor(),
+        discard: harness.store.discard,
+        open: (_) => _NoIdentifier(harness.library.recognizer()),
+      );
+      addTearDown(engine.dispose);
+      final listening = DeviceRecordRecogniser(
+        engine: engine,
+        models: harness.store,
+        policy: LiveSpeechPolicy.android,
+        onError: (error, _) => errors.add(error),
+      ).listen('a', languages: [_en, _de])..begin();
+      await listening.hearAll(LiveSpeechHarness.speech(5));
+      listening.end();
+      await LiveSpeechHarness.settle();
+      expect(listening.stage, const LiveSpeechStage.done());
+      expect(listening.words, isNotEmpty);
+      expect(errors, everyElement(isA<UnimplementedError>()));
+      expect(errors, isNotEmpty);
     });
 
     test('without a library it says so', () async {

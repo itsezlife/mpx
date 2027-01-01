@@ -70,8 +70,7 @@ final class SpeechEngine {
   /// worse), [memoryWarning] tells when the system warns of its memory.
   /// [web] is where a page finds the engine's files. [onError] hears what went
   /// wrong with a file, and why the engine broke down or did not open, for a
-  /// log. [open] makes the recogniser itself, for a
-  /// test.
+  /// log. [open] makes the recogniser itself, for a test.
   SpeechEngine({
     required this.policy,
     required Future<void> Function(SpeechModelData file) discard,
@@ -377,7 +376,8 @@ final class SpeechEngine {
 
   /// The engine broke down: everybody who uses it is told, and it is not used
   /// again.
-  void _onCrashed() {
+  void _onCrashed(TinyasrException reason, StackTrace stackTrace) {
+    _onError?.call(reason, stackTrace);
     _unload();
     _takeBack(SpeechTurnLoss.crashed);
     _goOn();
@@ -391,11 +391,11 @@ final class SpeechEngine {
       final result = await work();
       turn._check();
       return result;
-    } on Object catch (reason) {
+    } on Object catch (reason, stackTrace) {
       // An engine that is closed under the work has words of its own for it.
       turn._check();
       if (reason case TinyasrException(fault: TinyasrFault.crashed)) {
-        _onCrashed();
+        _onCrashed(reason, stackTrace);
         turn._check();
       }
       rethrow;
@@ -714,10 +714,12 @@ final class _Run implements TinyasrLiveRun {
     StreamTransformer.fromHandlers(
       handleData: (event, out) {
         if (event case TinyasrFailed(
-          reason: TinyasrException(fault: TinyasrFault.crashed),
+          reason: TinyasrException(fault: TinyasrFault.crashed) && final reason,
         )) {
           // Unless it is over, and with it what broke down.
-          if (_turn._loss == null) _turn._engine._onCrashed();
+          if (_turn._loss == null) {
+            _turn._engine._onCrashed(reason, StackTrace.current);
+          }
           return;
         }
         if (event is TinyasrDone || event is TinyasrFailed) {

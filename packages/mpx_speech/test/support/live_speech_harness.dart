@@ -58,6 +58,9 @@ final class LiveSpeechHarness {
   final FakeSpeechModelStorage storage;
   final SpeechModelStore store;
   final FakeSpeechEngine engine;
+
+  /// What the recogniser told a log.
+  final List<Object> errors = [];
   final LastHeardLanguage lastHeard = LastHeardLanguage.inMemory();
 
   FakeTinyasr get library => engine.library;
@@ -69,6 +72,7 @@ final class LiveSpeechHarness {
     models: store,
     policy: policy,
     lastHeard: lastHeard,
+    onError: (error, _) => errors.add(error),
   );
 
   /// Lets everything work until nothing is left to do.

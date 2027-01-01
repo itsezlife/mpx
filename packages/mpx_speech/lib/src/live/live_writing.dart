@@ -33,7 +33,7 @@ final class LiveWriting {
     required this.route,
     required SpeechModelSet files,
     required VoidCallback onChange,
-    required void Function(Object reason) onLost,
+    required void Function(Object reason, StackTrace stackTrace) onLost,
     List<SpokenWord> text = const [],
     int from = 0,
   }) : _engine = engine,
@@ -53,7 +53,7 @@ final class LiveWriting {
   final LiveSpeechPolicy _policy;
   final SpeechModelSet _files;
   final VoidCallback _onChange;
-  final void Function(Object reason) _onLost;
+  final void Function(Object reason, StackTrace stackTrace) _onLost;
 
   /// The model and the language.
   final SpeechRoute route;
@@ -151,9 +151,10 @@ final class LiveWriting {
       run.add(Float32List(_samplesOf(_policy.silenceBefore)));
       _onChange();
       goOn();
-    } on Object catch (reason) {
-      // What ended the turn is told by the turn.
-      if (reason is! SpeechTurnLost) _lose(reason);
+    } on SpeechTurnLost {
+      // The turn tells of it.
+    } on Object catch (reason, stackTrace) {
+      _lose(reason, stackTrace);
     }
   }
 
@@ -161,7 +162,8 @@ final class LiveWriting {
     final turn = _engine.turn(SpeechPriority.live);
     unawaited(
       turn.over.then((loss) {
-        if (identical(_turn, turn)) _lose(SpeechTurnLost(loss));
+        if (identical(_turn, turn))
+          _lose(SpeechTurnLost(loss), StackTrace.current);
       }),
     );
     return turn;
@@ -169,7 +171,7 @@ final class LiveWriting {
 
   /// The engine is gone. What it had committed stays, and what it had not is
   /// heard again by the next one.
-  void _lose(Object reason) {
+  void _lose(Object reason, StackTrace stackTrace) {
     if (_isStopped) return;
     _from = needsFrom;
     _settledAt = null;
@@ -177,7 +179,7 @@ final class LiveWriting {
     _isStarting = false;
     unawaited(_turn?.end());
     _turn = null;
-    _onLost(reason);
+    _onLost(reason, stackTrace);
   }
 
   /// Gives the run what it may have now, and ends it where the sound breaks.
@@ -256,7 +258,7 @@ final class LiveWriting {
         goOn();
         _onChange();
       case TinyasrFailed(:final reason):
-        _lose(reason);
+        _lose(reason, StackTrace.current);
       // Paragraphs would change words that are committed.
       case TinyasrReplaced():
       case TinyasrPhraseEnd():

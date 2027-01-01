@@ -30,22 +30,26 @@ final class DeviceRecordRecogniser implements RecordRecogniser {
   /// [lastHeard] keeps the language from one speech to the next; a host that
   /// wants it kept longer than the app runs gives its own. [isKeyboardUp] says
   /// whether the keyboard is on the screen: then its language comes before the
-  /// last one that was heard.
+  /// last one that was heard. [onError] hears what went wrong and why, for a
+  /// log, also where the text goes on without it.
   DeviceRecordRecogniser({
     required SpeechEngine engine,
     required SpeechModelStore models,
     required this.policy,
     LastHeardLanguage? lastHeard,
     ValueGetter<bool>? isKeyboardUp,
+    void Function(Object error, StackTrace stackTrace)? onError,
   }) : _engine = engine,
        _models = models,
        _lastHeard = lastHeard ?? LastHeardLanguage.inMemory(),
-       _isKeyboardUp = isKeyboardUp;
+       _isKeyboardUp = isKeyboardUp,
+       _onError = onError;
 
   final SpeechEngine _engine;
   final SpeechModelStore _models;
   final LastHeardLanguage _lastHeard;
   final ValueGetter<bool>? _isKeyboardUp;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
 
   /// How it is done here.
   final LiveSpeechPolicy policy;
@@ -64,6 +68,7 @@ final class DeviceRecordRecogniser implements RecordRecogniser {
       lastHeard: _lastHeard.language,
       isKeyboardUp: _isKeyboardUp?.call() ?? false,
     ),
+    _onError,
   );
 }
 
@@ -83,6 +88,7 @@ final class _Listening implements RecordListening {
     this._policy,
     this._lastHeard,
     this._candidates,
+    this._onError,
   ) : _watch = LanguageWatch(rules: _policy.language) {
     _speech.value = LiveSpeech(languages: _languages);
     _models.state.addListener(_onModels);
@@ -94,6 +100,7 @@ final class _Listening implements RecordListening {
   final LiveSpeechPolicy _policy;
   final LastHeardLanguage _lastHeard;
   final List<SpokenLanguage> _candidates;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
 
   final _Speech _speech = _Speech();
   final LiveResampler _resampler = LiveResampler(
@@ -112,12 +119,7 @@ final class _Listening implements RecordListening {
   /// What the identifier was sure of.
   SpokenLanguage? _heard;
 
-  /// The files the identifier needs, once they are here.
-  SpeechModelSet? _identifier;
-  StreamSubscription<SpeechModelDelivery>? _identifierComes;
-  bool _identifierIsAsked = false;
-  bool _identifierFailed = false;
-  bool _isIdentifying = false;
+  _Identifier _identifier = const _Identifier.unasked();
 
   /// How much speech there was when it was last asked at an end.
   Duration? _askedAtEnd;
@@ -131,13 +133,8 @@ final class _Listening implements RecordListening {
   /// Shown until [_writing] has a word of its own.
   _Before? _before;
 
-  /// What is being fetched to go on in, and how far it is.
-  SpeechRoute? _next;
-  StreamSubscription<SpeechModelDelivery>? _nextComes;
-  SpeechDownload? _download;
-
-  /// What a person has to ask for.
-  SpeechRoute? _missing;
+  /// What to go on in.
+  _Target _target = const _Target.none();
 
   /// The models that did not work, and those that were fetched again.
   final Set<String> _refused = {};
@@ -196,7 +193,7 @@ final class _Listening implements RecordListening {
       _watch = LanguageWatch(rules: _policy.language);
       _askedAtEnd = null;
       _heard = null;
-      if (_isBegun && _missing != null) _route();
+      if (_isBegun && _target.missing != null) _route();
       _look();
     } else {
       final isListed =
@@ -283,7 +280,7 @@ final class _Listening implements RecordListening {
   /// The identifier is sure that [language] is spoken.
   void _onHeard(SpokenLanguage language) {
     _heard = _lastHeard.language = language.base;
-    final current = _next ?? _missing ?? _writing?.route;
+    final current = _target.route ?? _writing?.route;
     final route = _router.switchTo(language, current: current?.model.file.id);
     if (route == null || _refused.contains(route.model.file.id)) return;
     _goTo(route);
@@ -291,7 +288,9 @@ final class _Listening implements RecordListening {
 
   /// Asks the identifier when it is time.
   void _look() {
-    if (!_listensForLanguage || !_hasIdentifier() || _isIdentifying) return;
+    if (!_listensForLanguage) return;
+    final identifier = _findIdentifier();
+    if (identifier == null) return;
     _lookedAt = _sound.end;
     final speech = _speechHeard;
     final isDue = _watch.isDue(
@@ -299,17 +298,18 @@ final class _Listening implements RecordListening {
       speech: speech,
       isWriting: _writing?.hasWords ?? false,
     );
-    if (isDue) unawaited(_identify(speech));
+    if (isDue) unawaited(_identify(identifier, speech));
   }
 
   /// Asks it a last time in a pause, where less has to do.
   void _lookAtEnd() {
-    if (!_listensForLanguage || _isIdentifying) return;
+    if (!_listensForLanguage || _identifier is _Identifier$Asked) return;
     final speech = _speechHeard;
     if (_askedAtEnd == speech) return;
-    if (_watch.isDueAtEnd(speech: speech) && _hasIdentifier()) {
+    final isDue = _watch.isDueAtEnd(speech: speech);
+    if (isDue ? _findIdentifier() : null case final identifier?) {
       _askedAtEnd = speech;
-      unawaited(_identify(speech, isAtEnd: true));
+      unawaited(_identify(identifier, speech, isAtEnd: true));
     } else if (_watch.confirmed == null) {
       if (_watch.atEnd(speech: speech) case final heard?) _onHeard(heard);
     }
@@ -321,53 +321,79 @@ final class _Listening implements RecordListening {
       _isBegun &&
       !_isOver &&
       _picked == null &&
-      (_router.isTold || _missing != null && _router.audible.isNotEmpty);
+      (_router.isTold || _target.missing != null && _router.audible.isNotEmpty);
 
-  /// Whether the identifier is here; fetches it when it is not.
-  bool _hasIdentifier() {
-    _identifier = _models.filesOf(null) ?? _identifier;
-    if (_identifier != null) return true;
-    if (_identifierIsAsked) return false;
+  /// The files of an identifier that is free to be asked. Fetches it when it is
+  /// not here.
+  SpeechModelSet? _findIdentifier() {
+    final identifier = _identifier;
+    if (identifier is _Identifier$Asked) return null;
+    if (_models.filesOf(null) case final files?) {
+      _setIdentifier(_Identifier.here(files));
+      return files;
+    }
+    switch (identifier) {
+      case _Identifier$Here(:final files):
+        return files;
+      case _Identifier$Unasked():
+        _fetchIdentifier();
+      case _Identifier$Coming() || _Identifier$Failed() || _Identifier$Asked():
+        break;
+    }
+    return null;
+  }
+
+  void _fetchIdentifier() {
     // First: what it begins is told at once, and leads here again.
-    _identifierIsAsked = true;
-    _identifierComes = _models.deliver().listen((delivery) {
-      if (_isOver) return;
+    final coming = _Identifier$Coming();
+    _setIdentifier(coming);
+    coming.comes = _models.deliver().listen((delivery) {
+      if (_isOver || !identical(coming, _identifier)) return;
       switch (delivery) {
         case SpeechModelDelivery$Arriving():
           break;
         case SpeechModelDelivery$Ready(:final files):
-          _identifier = files;
+          _setIdentifier(_Identifier.here(files));
           _sound.isOver ? _lookAtEnd() : _look();
           _mayFinish();
         case SpeechModelDelivery$Failed():
           // The language stays what it is.
-          _identifierFailed = true;
+          _setIdentifier(const _Identifier.failed());
           _mayFinish();
       }
     });
-    return false;
+    if (!identical(coming, _identifier)) coming.cancel();
   }
 
-  Future<void> _identify(Duration speech, {bool isAtEnd = false}) async {
-    _isIdentifying = true;
+  void _setIdentifier(_Identifier next) {
+    if (_identifier case final _Identifier$Coming coming) coming.cancel();
+    _identifier = next;
+  }
+
+  Future<void> _identify(
+    SpeechModelSet files,
+    Duration speech, {
+    bool isAtEnd = false,
+  }) async {
+    _setIdentifier(_Identifier.asked(files));
     final watch = _watch;
     LanguageShares? shares;
     SpeechTurn? turn;
     try {
       turn = _engine.turn(SpeechPriority.live);
       shares = await turn.identify(
-        _identifier!,
+        files,
         _sound.readAll(_meter.spans, most: _samplesOf(speech)),
         candidates: _router.audible,
       );
       // The text goes on without it, and whoever writes it hears of the
       // engine's end.
-      // ignore: avoid_catches_without_on_clauses
-    } catch (_) {
+    } on Object catch (error, stackTrace) {
+      _report(error, stackTrace);
     } finally {
       unawaited(turn?.end());
     }
-    _isIdentifying = false;
+    _setIdentifier(_Identifier.here(files));
     if (_isOver) return;
     if (identical(watch, _watch)) {
       final heard = isAtEnd
@@ -391,43 +417,44 @@ final class _Listening implements RecordListening {
     final writing = _writing;
     if (writing != null && !isAgain && _isSame(writing.route, route)) {
       // It is what it writes already.
-      _dropNext();
-      _missing = null;
+      _setTarget(const _Target.none());
       return _tell();
     }
-    final next = _next;
-    if (next != null && _isSame(next, route)) return;
-    _dropNext();
-    _next = route;
-    _nextComes = _models
+    final target = _target;
+    if (target is _Target$Coming && _isSame(target.route, route)) return;
+    final coming = _Target$Coming(route, missing: target.missing);
+    _setTarget(coming);
+    coming.comes = _models
         .deliver(
           modelId: route.model.file.id,
           isAsked: _picked?.isSameBase(route.language) ?? false,
         )
-        .listen((delivery) => _onDelivery(route, delivery));
+        .listen((delivery) => _onDelivery(coming, delivery));
+    if (!identical(coming, _target)) coming.cancel();
     _tell();
   }
 
-  void _onDelivery(SpeechRoute route, SpeechModelDelivery delivery) {
-    if (_isOver || !identical(route, _next)) return;
+  void _onDelivery(_Target$Coming coming, SpeechModelDelivery delivery) {
+    if (_isOver || !identical(coming, _target)) return;
+    final route = coming.route;
     switch (delivery) {
       case SpeechModelDelivery$Arriving(:final download):
-        _missing = null;
-        _download = download;
+        coming
+          ..missing = null
+          ..download = download;
         _tell();
       case SpeechModelDelivery$Ready(:final files):
-        _missing = null;
-        _dropNext();
+        _setTarget(const _Target.none());
         _write(route, files);
       case SpeechModelDelivery$Failed(reason: SpeechDeliveryFailure.notAllowed):
         _wait(route);
       case SpeechModelDelivery$Failed(
         reason: SpeechDeliveryFailure.unavailable,
       ):
-        _dropNext();
+        _setTarget(const _Target.none());
         _fail(const SpeechFailure.unavailable());
       case SpeechModelDelivery$Failed():
-        _dropNext();
+        _setTarget(const _Target.none());
         _refuse(
           route,
           SpeechFailure.noModel(
@@ -438,17 +465,14 @@ final class _Listening implements RecordListening {
     }
   }
 
-  void _dropNext() {
-    unawaited(_nextComes?.cancel());
-    _nextComes = null;
-    _next = null;
-    _download = null;
+  void _setTarget(_Target next) {
+    if (_target case final _Target$Coming coming) coming.cancel();
+    _target = next;
   }
 
   /// Waits for a person to ask for the model of [route].
   void _wait(SpeechRoute route) {
-    _dropNext();
-    _missing = route;
+    _setTarget(_Target.missing(route));
     _tell();
     _look();
     _mayFinish();
@@ -458,7 +482,7 @@ final class _Listening implements RecordListening {
     if (_isOver) return;
     if (!_isBegun) {
       _warm();
-    } else if (_missing case final missing?) {
+    } else if (_target.missing case final missing?) {
       final id = missing.model.file.id;
       final isComing = switch (_models.state.value.models
           .where((model) => model.id == id)
@@ -474,7 +498,7 @@ final class _Listening implements RecordListening {
         final route = _router.start(mayFetch: (_) => false);
         if (route != null) _goTo(route);
       }
-    } else if (_writing == null && _next == null) {
+    } else if (_writing == null && _target is _Target$None) {
       _route();
     }
     // Whether there is anything to tell apart depends on what there is.
@@ -559,7 +583,8 @@ final class _Listening implements RecordListening {
         _tell();
         _mayFinish();
       },
-      onLost: (reason) {
+      onLost: (reason, stackTrace) {
+        _report(reason, stackTrace);
         if (identical(writing, _writing)) _onLost(writing, reason);
       },
     );
@@ -571,9 +596,16 @@ final class _Listening implements RecordListening {
   void _onLost(LiveWriting writing, Object reason) {
     final route = writing.route;
     switch (reason) {
-      case StateError() || SpeechTurnLost(loss: SpeechTurnLoss.ended):
-      case TinyasrException(fault: TinyasrFault.library):
+      case _ when _engine.isDisposed:
+      case SpeechTurnLost(loss: SpeechTurnLoss.ended):
         _fail(const SpeechFailure.unavailable());
+      case TinyasrException(fault: TinyasrFault.library):
+        // Whether this device has none, or it only did not open.
+        _fail(switch (_engine.availability.value) {
+          TinyasrUnavailable(mayOpenLater: false) =>
+            const SpeechFailure.unavailable(),
+          _ => SpeechFailure.failed(reason),
+        });
       case SpeechTurnLost(loss: SpeechTurnLoss.crashed):
       case TinyasrException(fault: TinyasrFault.crashed):
         if (writing.needsFrom > _crashedAt) _crashes = 0;
@@ -610,7 +642,14 @@ final class _Listening implements RecordListening {
   /// otherwise it fails with [reason].
   void _refuse(SpeechRoute route, SpeechFailure reason) {
     _refused.add(route.model.file.id);
-    _missing = null;
+    switch (_target) {
+      case final _Target$Coming coming:
+        coming.missing = null;
+      case _Target$Missing():
+        _setTarget(const _Target.none());
+      case _Target$None():
+        break;
+    }
     _heard = null;
     // A language nobody can have is not picked.
     _picked = null;
@@ -649,15 +688,16 @@ final class _Listening implements RecordListening {
   // --- The end ----------------------------------------------------------------
 
   void _mayFinish() {
-    if (_isOver || !_sound.isOver || _isIdentifying) return;
+    if (_isOver || !_sound.isOver || _identifier is _Identifier$Asked) return;
     final writing = _writing;
     if (writing == null && _meter.isSilent) {
       return _finish(const LiveSpeechStage.done());
     }
     // The next stage follows from what is fetched.
-    if (_next != null) return;
+    final target = _target;
+    if (target is _Target$Coming) return;
     if (writing == null && _waitsForIdentifier) return;
-    if (_missing case final missing?) {
+    if (target case _Target$Missing(route: final missing)) {
       return _fail(SpeechFailure.noModel(language: missing.language.base));
     }
     if (writing != null && writing.isCaughtUp) {
@@ -668,10 +708,13 @@ final class _Listening implements RecordListening {
   /// Whether the identifier is on its way, and could still let a model be
   /// fetched.
   bool get _waitsForIdentifier =>
-      _missing != null &&
-      _identifierIsAsked &&
-      _identifier == null &&
-      !_identifierFailed;
+      _target.missing != null && _identifier is _Identifier$Coming;
+
+  /// Tells a log. What ended a turn the engine has told itself.
+  void _report(Object error, StackTrace stackTrace) {
+    if (error is SpeechTurnLost || _engine.isDisposed) return;
+    _onError?.call(error, stackTrace);
+  }
 
   void _fail(SpeechFailure reason) => _finish(LiveSpeechStage.failed(reason));
 
@@ -685,8 +728,8 @@ final class _Listening implements RecordListening {
   void _close() {
     _isOver = true;
     _models.state.removeListener(_onModels);
-    _dropNext();
-    unawaited(_identifierComes?.cancel());
+    _setTarget(const _Target.none());
+    _setIdentifier(const _Identifier.unasked());
     _writing?.stop();
     _sound.clear();
   }
@@ -719,10 +762,10 @@ final class _Listening implements RecordListening {
 
   LiveSpeechStage _stageNow() {
     if (!_isBegun) return const LiveSpeechStage.kept();
-    if (_missing case final missing?) {
+    if (_target.missing case final missing?) {
       return LiveSpeechStage.needsModel(missing.language.base);
     }
-    if (_download case final download?) {
+    if (_target case _Target$Coming(:final download?)) {
       return LiveSpeechStage.downloading(download);
     }
     return _writing?.isHearing ?? false
@@ -760,6 +803,98 @@ final class _Listening implements RecordListening {
 
   static Duration _durationOf(int samples) =>
       Duration(microseconds: samples * 1000000 ~/ SpeechSound.sampleRate);
+}
+
+/// How the identifier stands.
+sealed class _Identifier {
+  const _Identifier();
+
+  const factory _Identifier.unasked() = _Identifier$Unasked;
+  const factory _Identifier.here(SpeechModelSet files) = _Identifier$Here;
+  const factory _Identifier.asked(SpeechModelSet files) = _Identifier$Asked;
+  const factory _Identifier.failed() = _Identifier$Failed;
+}
+
+/// Nobody needed it yet.
+final class _Identifier$Unasked extends _Identifier {
+  const _Identifier$Unasked();
+}
+
+/// It is on its way.
+final class _Identifier$Coming extends _Identifier {
+  StreamSubscription<SpeechModelDelivery>? comes;
+
+  void cancel() => unawaited(comes?.cancel());
+}
+
+/// It can be asked.
+final class _Identifier$Here extends _Identifier {
+  const _Identifier$Here(this.files);
+
+  final SpeechModelSet files;
+}
+
+/// It is asked which language this is.
+final class _Identifier$Asked extends _Identifier {
+  const _Identifier$Asked(this.files);
+
+  final SpeechModelSet files;
+}
+
+/// It did not come.
+final class _Identifier$Failed extends _Identifier {
+  const _Identifier$Failed();
+}
+
+/// What the text goes on in, when that is not what it is written in.
+sealed class _Target {
+  const _Target();
+
+  const factory _Target.none() = _Target$None;
+  const factory _Target.missing(SpeechRoute route) = _Target$Missing;
+
+  SpeechRoute? get route;
+
+  /// What a person has to ask for.
+  SpeechRoute? get missing;
+}
+
+final class _Target$None extends _Target {
+  const _Target$None();
+
+  @override
+  SpeechRoute? get route => null;
+
+  @override
+  SpeechRoute? get missing => null;
+}
+
+/// Its model is being fetched or looked up.
+final class _Target$Coming extends _Target {
+  _Target$Coming(this.route, {this.missing});
+
+  @override
+  final SpeechRoute route;
+
+  /// What was missing before, until something arrives.
+  @override
+  SpeechRoute? missing;
+
+  StreamSubscription<SpeechModelDelivery>? comes;
+  SpeechDownload? download;
+
+  void cancel() => unawaited(comes?.cancel());
+}
+
+/// Its model is for a person to ask for.
+final class _Target$Missing extends _Target {
+  const _Target$Missing(this.route);
+
+  @override
+  final SpeechRoute route;
+
+  @override
+  SpeechRoute get missing => route;
 }
 
 /// Tells again, now and then, what has not changed while somebody waits for the
