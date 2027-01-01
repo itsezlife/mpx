@@ -18,6 +18,8 @@ export 'src/edit/testing/enhance_reference.dart';
 export 'src/edit/testing/frame_loop_samples.dart';
 export 'src/edit/testing/picture_reference.dart';
 export 'src/edit/testing/tone_reference.dart';
+export 'src/keyboard/testing/fake_keyboard_languages.dart';
+export 'src/keyboard/testing/keyboard_languages_contract.dart';
 export 'src/pipeline/testing/asset_fetcher_contract.dart';
 export 'src/pipeline/testing/decoder_contract.dart';
 export 'src/pipeline/testing/fake_auto_download_policy.dart';

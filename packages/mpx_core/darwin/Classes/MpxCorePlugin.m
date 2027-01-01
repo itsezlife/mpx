@@ -327,6 +327,9 @@ int32_t mpx_frame_texture_count(void) {
   /* The arbiter's hand on the app's sound; its channel is `dev.mpx.sound`. */
   MpxSoundChannel* _sound;
   FlutterMethodChannel* _soundChannel;
+  /* The languages of the keyboards; their channel is `dev.mpx.keyboard`. */
+  MpxKeyboardChannel* _keyboards;
+  FlutterMethodChannel* _keyboardChannel;
 #if TARGET_OS_IOS
   /* The sensors at the ear; their channel is `dev.mpx.ear`. */
   MpxEarChannel* _ear;
@@ -341,6 +344,7 @@ int32_t mpx_frame_texture_count(void) {
                                   binaryMessenger:[registrar messenger]];
   [registrar addMethodCallDelegate:plugin channel:channel];
   [plugin openSoundChannel:[registrar messenger]];
+  [plugin openKeyboardChannel:[registrar messenger]];
 #if TARGET_OS_IOS
   [plugin openEarChannel:[registrar messenger]];
 #endif
@@ -392,6 +396,19 @@ int32_t mpx_frame_texture_count(void) {
   }];
   _sound = sound;
   _soundChannel = channel;
+}
+
+- (void)openKeyboardChannel:(NSObject<FlutterBinaryMessenger>*)messenger {
+  FlutterMethodChannel* channel = [FlutterMethodChannel methodChannelWithName:@"dev.mpx.keyboard"
+                                                              binaryMessenger:messenger];
+  MpxKeyboardChannel* keyboards = [[MpxKeyboardChannel alloc] initWithTell:^{
+    [channel invokeMethod:@"changed" arguments:nil];
+  }];
+  [channel setMethodCallHandler:^(FlutterMethodCall* call, FlutterResult result) {
+    if (![keyboards handle:call.method answer:result]) result(FlutterMethodNotImplemented);
+  }];
+  _keyboards = keyboards;
+  _keyboardChannel = channel;
 }
 
 - (instancetype)initWithTextures:(NSObject<FlutterTextureRegistry>*)textures {
@@ -462,6 +479,8 @@ int32_t mpx_frame_texture_count(void) {
   dispatch_source_cancel(_memoryPressure);
   [_soundChannel setMethodCallHandler:nil];
   [_sound detach];
+  [_keyboardChannel setMethodCallHandler:nil];
+  [_keyboards detach];
 #if TARGET_OS_IOS
   [_earChannel setMethodCallHandler:nil];
   [_ear detach];
