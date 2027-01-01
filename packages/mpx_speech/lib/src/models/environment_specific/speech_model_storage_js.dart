@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
@@ -128,17 +129,26 @@ final class SpeechModelStorage$JS implements SpeechModelStorage {
       _put(await _opened(), _choices, choices.toJS);
 
   @override
-  Future<T> alone<T>(String sha256, Future<T> Function() work) async {
-    late T result;
-    await web.window.navigator.locks
+  Future<T> alone<T>(String sha256, Future<T> Function() work) {
+    // What the work gives goes past the lock: an error that went through it
+    // would come back in a box of the browser's.
+    final done = Completer<T>();
+    Future<void> run() async {
+      try {
+        done.complete(await work());
+      } on Object catch (error, stackTrace) {
+        done.completeError(error, stackTrace);
+      }
+    }
+
+    web.window.navigator.locks
         .request(
           _lockOf(sha256),
-          ((web.Lock? _) =>
-                  work().then((value) => result = value).then(_done).toJS)
-              .toJS,
+          ((web.Lock? _) => run().then(_done).toJS).toJS,
         )
-        .toDart;
-    return result;
+        .toDart
+        .then<void>((_) {}, onError: done.completeError);
+    return done.future;
   }
 
   Future<void> _whenFree(String sha256, Future<void> Function() work) => web
