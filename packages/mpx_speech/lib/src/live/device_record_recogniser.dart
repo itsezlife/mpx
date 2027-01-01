@@ -89,7 +89,8 @@ final class _Listening implements RecordListening {
     this._lastHeard,
     this._candidates,
     this._onError,
-  ) : _watch = LanguageWatch(rules: _policy.language) {
+  ) : _watch = LanguageWatch(rules: _policy.language),
+      _chosen = _models.state.value.chosen {
     _speech.value = LiveSpeech(languages: _languages);
     _models.state.addListener(_onModels);
     _warm();
@@ -135,6 +136,13 @@ final class _Listening implements RecordListening {
 
   /// What to go on in.
   _Target _target = const _Target.none();
+
+  /// What a person asked for and had to be fetched, until it has a word: what
+  /// was written in another language is not shown meanwhile.
+  SpeechRoute? _asked;
+
+  /// The languages that were chosen when it was last looked.
+  List<SpokenLanguage> _chosen;
 
   /// The models that did not work, and those that were fetched again.
   final Set<SpeechModelId> _refused = {};
@@ -189,10 +197,8 @@ final class _Listening implements RecordListening {
     if (_isOver) return;
     if (language == null) {
       if (_picked == null) return;
-      _picked = null;
-      _watch = LanguageWatch(rules: _policy.language);
-      _askedAtEnd = null;
-      _heard = null;
+      _picked = _asked = null;
+      _listenAnew();
       if (_isBegun && _target.missing != null) _route();
       _look();
     } else {
@@ -206,6 +212,29 @@ final class _Listening implements RecordListening {
     }
     _tell();
     _mayFinish();
+  }
+
+  /// Forgets which language was heard.
+  void _listenAnew() {
+    _watch = LanguageWatch(rules: _policy.language);
+    _askedAtEnd = null;
+    _heard = null;
+  }
+
+  /// Takes what was chosen in the settings meanwhile, in place of what was
+  /// picked before: what is written goes on if it is among them.
+  void _onChosen(List<SpokenLanguage> chosen) {
+    _chosen = chosen;
+    _picked = null;
+    _listenAnew();
+    _refused.clear();
+    _again.clear();
+    if (!_isBegun) return;
+    final current = _target.route ?? _writing?.route;
+    if (current == null ||
+        chosen.isNotEmpty && !chosen.any(current.language.isSameBase)) {
+      _route();
+    }
   }
 
   @override
@@ -417,6 +446,7 @@ final class _Listening implements RecordListening {
     final writing = _writing;
     if (writing != null && !isAgain && _isSame(writing.route, route)) {
       // It is what it writes already.
+      _asked = null;
       _setTarget(const _Target.none());
       return _tell();
     }
@@ -442,6 +472,9 @@ final class _Listening implements RecordListening {
         coming
           ..missing = null
           ..download = download;
+        if ((_picked ?? _onlyOne)?.isSameBase(route.language) ?? false) {
+          _asked = route;
+        }
         _tell();
       case SpeechModelDelivery$Ready(:final files):
         _setTarget(const _Target.none());
@@ -479,6 +512,9 @@ final class _Listening implements RecordListening {
   }
 
   void _onModels() {
+    if (_isOver) return;
+    final chosen = _models.state.value.chosen;
+    if (!listEquals(chosen, _chosen)) _onChosen(chosen);
     if (_isOver) return;
     if (!_isBegun) {
       _warm();
@@ -545,16 +581,13 @@ final class _Listening implements RecordListening {
         );
       }
     }
-    final start = _durationOf(_sound.start);
     _startWriting(
       route,
       files,
       from: _sound.start,
-      text: [
-        for (final word
-            in _before?.text.committed.words ?? const <SpokenWord>[])
-          if (word.end <= start) word,
-      ],
+      text: _notHeardAgain(
+        _before?.text.committed ?? const SpokenText([]),
+      ).words,
     );
   }
 
@@ -579,7 +612,12 @@ final class _Listening implements RecordListening {
       text: text,
       onChange: () {
         if (!identical(writing, _writing)) return;
-        if (writing.hasWords) _before = null;
+        if (writing.hasWords) {
+          _before = null;
+          if (_asked case final asked? when _isSame(asked, route)) {
+            _asked = null;
+          }
+        }
         _tell();
         _mayFinish();
       },
@@ -652,7 +690,7 @@ final class _Listening implements RecordListening {
     }
     _heard = null;
     // A language nobody can have is not picked.
-    _picked = null;
+    _picked = _asked = null;
     if (_writing case final writing? when !_isSame(writing.route, route)) {
       _tell();
       return _mayFinish();
@@ -720,6 +758,7 @@ final class _Listening implements RecordListening {
 
   void _finish(LiveSpeechStage stage) {
     if (_isOver) return;
+    _asked = null;
     final last = _speechNow();
     _close();
     _speech.value = last.copyWith(text: last.text.committed, stage: stage);
@@ -742,16 +781,26 @@ final class _Listening implements RecordListening {
 
   LiveSpeech _speechNow() {
     final writing = _writing;
+    final text = switch (_before) {
+      final before? => before.text.committed,
+      null => writing?.text ?? const SpokenText([]),
+    };
     return LiveSpeech(
-      text: switch (_before) {
-        final before? => before.text.committed,
-        null => writing?.text ?? const SpokenText([]),
-      },
+      text: _asked == null ? text : _notHeardAgain(text.committed),
       stage: _stageNow(),
       language: _picked ?? _heard ?? _onlyOne,
       isLanguagePicked: _picked != null,
       languages: _languages,
     );
+  }
+
+  /// The words of [text] whose sound is no longer kept.
+  SpokenText _notHeardAgain(SpokenText text) {
+    final start = _durationOf(_sound.start);
+    return SpokenText([
+      for (final word in text.words)
+        if (word.end <= start) word,
+    ]);
   }
 
   /// The language a person chose to speak, if it is one alone.

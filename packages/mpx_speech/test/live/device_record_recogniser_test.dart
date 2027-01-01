@@ -265,6 +265,80 @@ void main() {
       expect(listening.words, 'one two');
     });
 
+    for (final (name, ask)
+        in <(String, void Function(LiveSpeechHarness, RecordListening))>[
+          ('picked', (_, listening) => listening.pickLanguage(_uz)),
+          (
+            'chosen in the settings',
+            (harness, _) => harness.store.choose([_uz]),
+          ),
+        ]) {
+      test('$name while another is written is heard from the start', () async {
+        final harness = await LiveSpeechHarness.start();
+        final listening = harness.recogniser().listen('a', languages: [_en])
+          ..begin();
+        await listening.hearAll(LiveSpeechHarness.speech(1.7));
+        expect(listening.words, 'one two');
+        harness.library.words = ['bir', 'ikki'];
+        ask(harness, listening);
+        await LiveSpeechHarness.settle();
+        expect(listening.words, 'bir ikki');
+        expect(listening.speech.value.language, _uz);
+      });
+
+      test('$name takes the words of the other away while its model '
+          'comes', () async {
+        final harness = await LiveSpeechHarness.start(
+          here: {'detector', 'identifier', 'shared'},
+        );
+        final listening = harness.recogniser().listen('a', languages: [_en])
+          ..begin();
+        await listening.hearAll(LiveSpeechHarness.speech(1.7));
+        final texts = <String>{};
+        ask(harness, listening);
+        await LiveSpeechHarness.settle();
+        listening.speech.addListener(() => texts.add(listening.words));
+        expect(listening.words, isEmpty);
+        expect(listening.stage, isA<LiveSpeechStage$Downloading>());
+        harness.library.words = ['bir', 'ikki', 'uch'];
+        await listening.hearAll(LiveSpeechHarness.speech(1));
+        await harness.arrive();
+        expect(listening.words, 'bir ikki uch');
+        expect(texts.join(' '), isNot(contains('one')));
+      });
+
+      test('$name gives the words back when its model does not come', () async {
+        final harness = await LiveSpeechHarness.start(
+          here: {'detector', 'identifier', 'shared'},
+        );
+        final listening = harness.recogniser().listen('a', languages: [_en])
+          ..begin();
+        await listening.hearAll(LiveSpeechHarness.speech(1.7));
+        ask(harness, listening);
+        await LiveSpeechHarness.settle();
+        harness.source.fail();
+        await LiveSpeechHarness.settle();
+        expect(listening.words, 'one two');
+        expect(listening.stage, const LiveSpeechStage.listening());
+      });
+    }
+
+    test('chosen in the settings is what it writes already', () async {
+      final harness = await LiveSpeechHarness.start();
+      final listening = harness.recogniser().listen('a', languages: [_en])
+        ..begin();
+      await listening.hearAll(LiveSpeechHarness.speech(1.7));
+      final calls = harness.library.calls.length;
+      harness.store.choose([_en, _uz]);
+      harness.store.choose([_en]);
+      await LiveSpeechHarness.settle();
+      expect(
+        harness.library.calls.skip(calls),
+        isNot(contains(startsWith('session_new'))),
+      );
+      expect(listening.words, 'one two');
+    });
+
     test('is offered with the likely ones first', () async {
       final harness = await LiveSpeechHarness.start();
       final listening = harness.recogniser().listen('a', languages: [_uz, _de]);
