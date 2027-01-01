@@ -5,16 +5,22 @@ import 'package:tinyasr/src/binding/tinyasr_binding.dart';
 import 'package:tinyasr/src/library/tinyasr_exception.dart';
 
 /// The library without a library: memory in a map, answers a test writes, and
-/// a failure for what would crash the real one.
-final class FakeBinding extends TinyasrBinding {
+/// a [StateError] for what would crash the real one. `FakeTinyasr` is the way
+/// to it.
+final class FakeTinyasrBinding extends TinyasrBinding {
+  /// Creates it with nothing loaded.
+  FakeTinyasrBinding();
+
   final Map<int, Uint8List> _memory = {};
   int _next = 16;
 
-  /// Models, sessions, files and identifiers that were not freed.
+  /// Models that were not freed.
   final Set<int> models = {};
 
   /// By session or file, the models it works on.
   final Map<int, int> runs = {};
+
+  /// Identifiers that were not freed.
   final Set<int> identifiers = {};
 
   /// The calls made, by the headers' names.
@@ -26,11 +32,16 @@ final class FakeBinding extends TinyasrBinding {
   /// Whether a refusal leaves the reason as it was.
   bool refusesSilently = false;
 
-  /// What each push answers, then `[]`.
+  /// What a sound says in each second of it, by the second's number; null for
+  /// silence.
+  String? Function(int second) wordAt = (second) => '$second';
+
+  /// What the next pushes answer, as the library writes it; after them what
+  /// [wordAt] says.
   final List<String> pushes = [];
 
-  /// What a finish answers.
-  String finished = '[]';
+  /// What a finish answers in place of what [wordAt] says.
+  String? finished;
 
   /// Called as a step of real work begins.
   void Function(String call)? onWork;
@@ -38,12 +49,22 @@ final class FakeBinding extends TinyasrBinding {
   /// What is thrown by the next step of work, once.
   Exception? breaks;
 
+  /// What the models hear.
   List<String> languages = ['en', 'ru'];
-  String? detected = 'ru';
-  int detectResult = 1;
-  double positionPerPiece = 1;
 
-  final Map<int, _FakeFile> _files = {};
+  /// What an identifier finds, and what it answers: 1 found, 0 nobody speaks.
+  String? detected = 'ru';
+
+  /// See [detected].
+  int detectResult = 1;
+
+  /// How likely [detected] is.
+  double probability = .75;
+
+  /// How much of a sound is speech.
+  double speechShare = .5;
+
+  final Map<int, _FakeSound> _sounds = {};
 
   /// Blocks that were not released.
   int get blocks => _memory.length - _strings.length;
@@ -207,6 +228,7 @@ final class FakeBinding extends TinyasrBinding {
     if (!languages.contains(text(language))) refusal ??= 'not its language';
     if (_refused(error)) return 0;
     runs[++_next] = models;
+    _sounds[_next] = _FakeSound();
     return _next;
   }
 
@@ -225,15 +247,35 @@ final class FakeBinding extends TinyasrBinding {
   int sessionPush(int session, int samples, int count) {
     _use(runs.keys, session);
     _work('session_push $count');
-    return _string(pushes.isEmpty ? '[]' : pushes.removeAt(0));
+    final sound = _sounds[session]!;
+    final before = sound.seconds.ceil();
+    sound.seconds += count / 16000;
+    if (pushes.isNotEmpty) return _string(pushes.removeAt(0));
+    // A word is open from the second it is said in, until the finish.
+    return _string(
+      sound.seconds.ceil() == before
+          ? '[]'
+          : '[{"type":"partial","open":${_words(0, sound)},"tail":[]}]',
+    );
   }
 
   @override
   int sessionFinish(int session) {
     _use(runs.keys, session);
     _work('session_finish');
-    return _string(finished);
+    return _string(
+      finished ??
+          '[{"type":"commit","words":${_words(0, _sounds[session]!)}},'
+              '{"type":"partial","open":[],"tail":[]}]',
+    );
   }
+
+  /// What was said in the seconds from [first] to the end of [sound].
+  String _words(int first, _FakeSound sound) => jsonEncode([
+    for (var second = first; second < sound.seconds; second++)
+      if (wordAt(second) case final word?)
+        {'text': word, 'start': second, 'end': second + .5},
+  ]);
 
   @override
   int sessionLang(int session) => _string('ru');
@@ -265,11 +307,8 @@ final class FakeBinding extends TinyasrBinding {
   void sessionFree(int session) => fileFree(session);
 
   @override
-  int fileNew(int models, int lang, int beam, int error, int size) {
-    final file = _run(models, lang, error, 'file_new');
-    if (file != 0) _files[file] = _FakeFile();
-    return file;
-  }
+  int fileNew(int models, int lang, int beam, int error, int size) =>
+      _run(models, lang, error, 'file_new');
 
   @override
   void fileSetContext(
@@ -283,45 +322,49 @@ final class FakeBinding extends TinyasrBinding {
   @override
   void filePush(int file, int samples, int count) {
     _use(runs.keys, file);
-    _files[file]!.seconds += count / 16000;
+    _sounds[file]!.seconds += count / 16000;
   }
 
   @override
   void fileFinish(int file) {
     _use(runs.keys, file);
-    _files[file]!.isFinished = true;
+    _sounds[file]!.isFinished = true;
   }
 
   @override
   int fileLang(int file) => _string('ru');
 
-  /// A piece is a second with one word, which is its number.
+  /// A piece is a second.
   @override
   int fileNext(int file) {
     _use(runs.keys, file);
-    final state = _files[file]!;
     _work('file_next');
-    final left = state.seconds - state.heard;
-    if (left <= 0 || (left < 1 && !state.isFinished)) return 0;
-    final start = state.heard;
-    state.heard += left < 1 ? left : 1;
+    final sound = _sounds[file]!;
+    final left = sound.seconds - sound.heard;
+    if (left <= 0 || (left < 1 && !sound.isFinished)) return 0;
+    final second = sound.heard.round();
+    sound.heard += left < 1 ? left : 1;
+    final word = wordAt(second);
     return _string(
-      '[{"text":"${start.round()}","start":$start,"end":${state.heard}}]',
+      jsonEncode([
+        if (word != null) {'text': word, 'start': second, 'end': sound.heard},
+      ]),
     );
   }
 
   @override
-  double fileProgress(int file) => _files[file]!.heard / _files[file]!.seconds;
+  double fileProgress(int file) =>
+      _sounds[file]!.heard / _sounds[file]!.seconds;
 
   @override
-  double filePosition(int file) => _files[file]!.heard;
+  double filePosition(int file) => _sounds[file]!.heard;
 
   @override
   void fileFree(int file) {
     _use(runs.keys, file);
     calls.add('run_free');
     runs.remove(file);
-    _files.remove(file);
+    _sounds.remove(file);
   }
 
   @override
@@ -380,7 +423,10 @@ final class FakeBinding extends TinyasrBinding {
     _use(identifiers, model);
     _work('lid_detect ${text(candidates)}');
     write(language, Uint8List.fromList([...utf8.encode(detected ?? ''), 0]));
-    write(probability, Float32List.fromList([.75]).buffer.asUint8List());
+    write(
+      probability,
+      Float32List.fromList([this.probability]).buffer.asUint8List(),
+    );
     return detectResult;
   }
 
@@ -394,16 +440,16 @@ final class FakeBinding extends TinyasrBinding {
   @override
   int lidSetVad(int model, int vad, int size) => size == 0 ? -1 : 0;
 
-  /// Half of the sound is speech.
   @override
-  int lidSpeech(int model, int samples, int count, int out) => count ~/ 2;
+  int lidSpeech(int model, int samples, int count, int out) =>
+      (count * speechShare).round();
 
   @override
   int lidLogMel(int model, int samples, int count, int sampleRate, int out) =>
       0;
 }
 
-final class _FakeFile {
+final class _FakeSound {
   double seconds = 0;
   double heard = 0;
   bool isFinished = false;

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:tinyasr/src/binding/tinyasr_binding.dart';
 import 'package:tinyasr/src/library/tinyasr_availability.dart';
 import 'package:tinyasr/src/library/tinyasr_exception.dart';
+import 'package:tinyasr/src/library/tinyasr_model_data.dart';
 import 'package:tinyasr/src/web/tinyasr_web_build.dart';
 import 'package:tinyasr/src/web/tinyasr_web_files.dart';
 import 'package:tinyasr/src/web/tinyasr_web_module.dart';
@@ -355,6 +356,19 @@ final class TinyasrBinding$JS extends TinyasrBinding {
   @override
   ({int address, int size}) readFile(String path, TinyasrFault fault) =>
       throw TinyasrException(fault, 'a page has no files: give the bytes');
+
+  @override
+  Future<TinyasrModelData> fetch(
+    TinyasrModelData model,
+    TinyasrFault fault,
+  ) async {
+    if (model is! TinyasrModelFile) return model;
+    // From the browser's memory into the module's, past Dart's.
+    final bytes = await TinyasrWebModule.bytes(model.path, fault);
+    final address = allocate(math.max(bytes.length, 1));
+    _Bytes(_memory.buffer, address, bytes.length).set(bytes);
+    return TinyasrModelMemory(address, bytes.length);
+  }
 
   // --- tinyasr.h and tinylid.h ---------------------------------------------
 

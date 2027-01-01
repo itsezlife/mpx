@@ -24,39 +24,67 @@ downloads the ones it needs.
 
 ## Usage
 
+`TinyasrRecognizer` does the work in an isolate, in a page in a worker, so the
+interface is never held:
+
 ```dart
 import 'package:tinyasr/tinyasr.dart';
 
-final library = await TinyasrLibrary.open();
-final models = library.loadModels(
+final recognizer = TinyasrRecognizer(threads: 2);
+if (await recognizer.availability() case TinyasrUnavailable(:final reason)) {
+  print('no recognition here: $reason');
+  return;
+}
+final models = await recognizer.loadModels(
   recognizer: const TinyasrModelData.file('/models/en-ru-uk.tzf'),
   voiceDetector: const TinyasrModelData.file('/models/silero_vad.onnx'),
 );
 
-// A recording: push what there is, take the pieces that are ready.
-final file = models.startFile(language: 'ru')
-  ..push(samples) // mono, 16 kHz, -1 to 1
-  ..finish();
-for (var words = file.next(); words != null; words = file.next()) {
-  print(TinyasrWord.textOf(words));
+// A recording, as a stream of samples: mono, 16 kHz, -1 to 1.
+final run = models.startFile(language: 'ru', sound: samples);
+await for (final event in run.events) {
+  switch (event) {
+    case TinyasrCommitted(:final words):
+      print(TinyasrWord.textOf(words));
+    case TinyasrFailed(:final reason):
+      print('failed: $reason');
+    default:
+  }
 }
-file.close();
-models.close();
+
+// Live.
+final live = models.startLive(language: 'ru');
+live.events.listen(print);
+live.add(block); // as often as the microphone gives one
+live.finish();
+
+await recognizer.close();
 ```
 
-- `TinyasrLibrary.availability` says whether the library is there.
-- `models.startSession` is for live speech: each `push` gives what changed, as
-  `TinyasrTextEvent`s.
-- `library.loadIdentifier` loads the model that tells which language is spoken.
-- **Every call works in the isolate it is made in and returns when it is done**,
-  which takes up to seconds. Call it from an isolate of yours.
-- An object is closed by `close()`. Models refuse to close while a session or a
-  file of theirs is open.
-- What the library refuses is a `TinyasrException` with the reason; an argument
-  it could not survive is an `ArgumentError` before it gets there.
+- **Live runs come first**; file runs go one after another in what time is left.
+  Both may be open on the same models.
+- `run.cancel()` takes effect after the step that runs, about a second of sound,
+  and completes when the next run can start.
+- A run has one language. `loadIdentifier` loads the model that tells which one
+  is spoken.
+- A short word at the very start of a sound may be lost: a quarter of a second of
+  silence before it brings it back.
 - A damaged model file can end the process: check a download by its hash before
   it is loaded.
-- `TinyasrCpu.holding` keeps a call to some of a phone's cores.
+
+### The library itself
+
+`TinyasrLibrary` is the C API call for call. Every call works in the isolate it
+is made in and returns when it is done, which takes up to seconds: for code that
+has an isolate of its own. Models refuse to close while a session or a file of
+theirs is open, and an argument the library could not survive is an
+`ArgumentError` before it gets there. `TinyasrCpu` tells the speeds of a phone's
+cores and holds a call to some of them.
+
+### Tests
+
+`package:tinyasr/testing.dart` has `FakeTinyasr`, a recogniser with a made-up
+library and the real order of work, and `TinyasrRecognizerContract`.
 
 ## The native library
 
@@ -104,15 +132,16 @@ newer. 32-bit x86 and Windows on ARM have no library.
 
 The same API, with these differences:
 
-- `TinyasrLibrary.open` fetches the module. **With one thread there is nothing to
-  set up**: a Flutter web build has the files among its assets. Another host
-  names their addresses in `TinyasrWebFiles`.
-- A model comes as bytes.
+- **With one thread there is nothing to set up**: a Flutter web build has the
+  files among its assets. Another host names their addresses in
+  `TinyasrWebFiles`.
+- A model comes as bytes, or to a recogniser as a file with the `blob:` address of
+  a `Blob`, which spares a copy.
 - What would end the process of an app is a `TinyasrException` of
-  `TinyasrFault.crashed`, and the library has to be opened again.
+  `TinyasrFault.crashed`, and a new recogniser is needed.
 
-Threads make a recording about twice as fast. They are used only in a worker, and
-only when the host does all of this:
+Threads make a recording up to twice as fast. They are used only when the host
+does all of this:
 
 - It serves the page **and** the files of this package with
   `Cross-Origin-Opener-Policy: same-origin` and
@@ -137,7 +166,7 @@ The tests of recognition itself are skipped without models:
 ```sh
 dart tool/fetch_models.dart <folder>
 export TINYASR_TEST_MODELS=<folder>
-dart test test/library
+dart test test/library test/recognizer
 dart test --platform chrome test/web_test.dart
 dart test test/web_threads_test.dart   # after native/tool/build_web.sh
 ```

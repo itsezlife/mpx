@@ -59,4 +59,5 @@ final class SpeechFixtures$JS implements SpeechFixtures {
 final TinyasrWebFiles testWebFiles = TinyasrWebFiles(
   module: Uri.parse('../packages/tinyasr/assets/tinyasr.wasm'),
   thread: Uri.parse('../packages/tinyasr/assets/tinyasr_thread.js'),
+  worker: Uri.parse('../packages/tinyasr/assets/tinyasr_worker.js'),
 );

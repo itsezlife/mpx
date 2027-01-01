@@ -19,11 +19,15 @@ enum TinyasrFault {
   /// several.
   language,
 
+  /// The sound of a recording: its stream failed, or a sample is no number.
+  sound,
+
   /// There was not enough memory.
   memory,
 
   /// The library broke down and answers no more. A native one ends the process
-  /// instead; this is how a browser's ends.
+  /// instead; this is how a browser's ends, or a recogniser that lost its
+  /// isolate.
   crashed,
 }
 

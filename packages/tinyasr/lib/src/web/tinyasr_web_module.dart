@@ -49,6 +49,16 @@ extension type WasmMemoryLimits._(JSObject _) implements JSObject {
   external factory WasmMemoryLimits({int initial, int maximum, bool shared});
 }
 
+/// Bytes of the browser's, which Dart does not take over.
+@JS('Uint8Array')
+extension type BytesJS._(JSUint8Array _) implements JSUint8Array {
+  /// All of [buffer].
+  external factory BytesJS(JSArrayBuffer buffer);
+
+  /// How many there are.
+  external int get length;
+}
+
 @JS('fetch')
 external JSPromise<_Response> _fetch(String url);
 
@@ -85,10 +95,13 @@ abstract final class TinyasrWebModule {
 
   /// The whole address of a file: [given], or [standard] with a mark of the
   /// version, so that a browser does not take an older one it has kept.
-  static Uri url(Uri? given, String standard) => Uri.parse(_base).resolveUri(
-    given ??
-        Uri.parse('$standard?v=${TinyasrWebBuild.sources.substring(0, 8)}'),
-  );
+  static Uri url(
+    Uri? given,
+    String standard, {
+    String version = TinyasrWebBuild.sources,
+  }) => Uri.parse(
+    _base,
+  ).resolveUri(given ?? Uri.parse('$standard?v=${version.substring(0, 8)}'));
 
   /// The page's base; in a worker, which has no document, its own address.
   static String get _base {
@@ -124,6 +137,21 @@ abstract final class TinyasrWebModule {
     }
   }
 
+  /// Reads a model at [url], most often a `blob:` address.
+  static Future<BytesJS> bytes(String url, TinyasrFault fault) async {
+    try {
+      final response = await _fetch(url).toDart;
+      if (response.ok) return BytesJS(await response.arrayBuffer().toDart);
+      throw TinyasrException(fault, '$url: ${response.status}');
+    } on TinyasrException {
+      rethrow;
+      // Whatever a browser throws here.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (error) {
+      throw TinyasrException(fault, '$url: $error');
+    }
+  }
+
   /// The name of a page's asset of this package.
   static String asset(String name) => 'assets/packages/tinyasr/assets/$name';
 
@@ -136,6 +164,16 @@ abstract final class TinyasrWebModule {
       url(files.threads, 'tinyasr-threads.wasm');
 
   /// Where the worker of a thread is.
-  static Uri thread(TinyasrWebFiles files) =>
-      url(files.thread, asset('tinyasr_thread.js'));
+  static Uri thread(TinyasrWebFiles files) => url(
+    files.thread,
+    asset('tinyasr_thread.js'),
+    version: TinyasrWebBuild.thread,
+  );
+
+  /// Where the worker of a recogniser is.
+  static Uri worker(TinyasrWebFiles files) => url(
+    files.worker,
+    asset('tinyasr_worker.js'),
+    version: TinyasrWebBuild.worker,
+  );
 }

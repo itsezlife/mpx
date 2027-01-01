@@ -1,15 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:tinyasr/src/testing/fake_tinyasr_binding.dart';
 import 'package:tinyasr/tinyasr.dart';
 
-import '../support/fake_binding.dart';
-
 void main() {
-  late FakeBinding binding;
+  late FakeTinyasrBinding binding;
   late TinyasrLibrary library;
 
-  setUp(() => library = TinyasrLibrary.over(binding = FakeBinding()));
+  setUp(() => library = TinyasrLibrary.over(binding = FakeTinyasrBinding()));
   tearDown(() => expect(binding.blocks, 0, reason: 'memory was not released'));
 
   TinyasrModels load() => library.loadModels(

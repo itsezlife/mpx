@@ -24,6 +24,7 @@ void main() {
     return {
       '/assets/tinyasr.wasm': File('lib/assets/tinyasr.wasm'),
       '/assets/tinyasr_thread.js': File('lib/assets/tinyasr_thread.js'),
+      '/assets/tinyasr_worker.js': File('lib/assets/tinyasr_worker.js'),
       '/tinyasr-threads.wasm': threads,
       '/stale.wasm': stale,
       '/files/two_sentences.s16': File('test/files/two_sentences.s16'),
@@ -58,6 +59,30 @@ void main() {
       // For whoever reads the log: a runner's processor proves nothing.
       // ignore: avoid_print
       print('ms: ${result['ms1']}, ${result['ms2']}, ${result['ms3']}');
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'a recogniser of an isolated page has threads and never holds it',
+    () async {
+      final result = await IsolatedPage.run(
+        'test/web/recognizer_page.dart',
+        files: files(work),
+      );
+      printOnFailure('$result');
+      expect(result['error'], isNull);
+      expect(result['availability'], 'TinyasrAvailable(version: 10)');
+      if (models == null) return;
+      expect(result['isDone'], isTrue);
+      expect(result['text'], contains('документы'));
+      // A step of the library takes longer than this.
+      expect(result['longestGapMs'], lessThan(50));
+      // ignore: avoid_print
+      print(
+        'load ${result['loadMs']} ms, ${result['soundMs']} ms of sound in '
+        '${result['fileMs']} ms, the page waited ${result['longestGapMs']} ms',
+      );
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );

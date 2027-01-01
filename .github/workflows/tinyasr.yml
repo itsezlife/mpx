@@ -140,7 +140,7 @@ jobs:
           key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
       - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
       - name: Test
-        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" dart test -r expanded test/library
+        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" dart test -r expanded --concurrency 1 test/library test/recognizer
 
   web:
     runs-on: ubuntu-latest
@@ -165,6 +165,10 @@ jobs:
           path: ${{ runner.temp }}/models
           key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
       - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: The worker in the package is compiled from it
+        run: |
+          tool/build_worker.sh
+          git diff --exit-code -- lib/assets/tinyasr_worker.js lib/src/web/tinyasr_web_build.dart
       - name: Recognition in Chrome, with one thread and with more
         run: |
           export TINYASR_TEST_MODELS="$RUNNER_TEMP/models"

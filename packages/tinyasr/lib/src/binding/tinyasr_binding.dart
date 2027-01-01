@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:tinyasr/src/library/tinyasr_exception.dart';
+import 'package:tinyasr/src/library/tinyasr_model_data.dart';
 
 /// What the classes of `src/library` ask of the library, and the one thing
 /// that differs between a native library and a WebAssembly module: memory by
@@ -40,6 +41,14 @@ abstract base class TinyasrBinding {
 
   /// Whether the library opens files by itself.
   bool get opensFiles;
+
+  /// [model] in a form a load can take at once. In a page a file is an address
+  /// to read from, which takes its time. Throws a [TinyasrException] of
+  /// [fault].
+  Future<TinyasrModelData> fetch(
+    TinyasrModelData model,
+    TinyasrFault fault,
+  ) async => model;
 
   // --- With memory for the length of a call ---------------------------------
 

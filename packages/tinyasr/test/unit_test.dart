@@ -21,6 +21,8 @@ import 'native/tinyasr_target_test.dart' as tinyasr_target_test;
 import 'native/verify_artifact_test.dart' as verify_artifact_test;
 import 'native/web_build_test.dart' as web_build_test;
 import 'native/web_threads_command_test.dart' as web_threads_command_test;
+import 'recognizer/fake_tinyasr_test.dart' as fake_tinyasr_test;
+import 'recognizer/tinyasr_recognizer_test.dart' as tinyasr_recognizer_test;
 
 void main() {
   group('binding/tinyasr_symbols_test.dart', tinyasr_symbols_test.main);
@@ -44,4 +46,9 @@ void main() {
   group('native/verify_artifact_test.dart', verify_artifact_test.main);
   group('native/web_build_test.dart', web_build_test.main);
   group('native/web_threads_command_test.dart', web_threads_command_test.main);
+  group('recognizer/fake_tinyasr_test.dart', fake_tinyasr_test.main);
+  group(
+    'recognizer/tinyasr_recognizer_test.dart',
+    tinyasr_recognizer_test.main,
+  );
 }

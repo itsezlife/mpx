@@ -1,12 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:tinyasr/src/testing/fake_tinyasr_binding.dart';
 import 'package:tinyasr/tinyasr.dart';
 
-import '../support/fake_binding.dart';
-
 void main() {
-  late FakeBinding binding;
+  late FakeTinyasrBinding binding;
   late TinylidModel model;
 
   // The third number of a file is how many bands a picture of it has.
@@ -18,7 +17,7 @@ void main() {
       TinyasrLibrary.over(binding).loadIdentifier(TinyasrModelData.bytes(file));
 
   setUp(() {
-    binding = FakeBinding();
+    binding = FakeTinyasrBinding();
     model = load();
   });
   tearDown(() => expect(binding.blocks, 0, reason: 'memory was not released'));

@@ -98,3 +98,21 @@ different things. The client is also useful with no chat and no mpx.
   of the package's files carry the hash too, so a browser does not keep old ones.
 - **The clock** of a session is `env.now`: the module takes no function of a page.
 - **A panic** is a trap. The instance is then given up.
+
+## Built as: the recogniser (2027-01-01)
+
+- **One engine** decides what is worked on next, the same code in an isolate and
+  in a worker; a small link carries messages. The fake is that engine over a
+  made-up library, so what is tested above it meets the real order of work.
+- **Order**: a live run's next 320 ms, else a second of the oldest file run, and
+  after each step whatever was asked meanwhile. The library lets sessions and
+  files of the same models alternate, so a live run does not have to end a file.
+  File runs never share the time: the second would only delay the first.
+- **A cancel** completes when the run is released. Nothing is told after it.
+- **Sound** of a file is a stream that is paused while two chunks wait.
+- **Models as bytes** are copied once on the calling thread, straight into native
+  memory the isolate then reads.
+- **No hook for sound** on the isolate: a page's worker is compiled ahead and
+  cannot take a function. Resampling is done before `add`.
+- **The worker** is a compiled file in the package; CI compiles it again and
+  compares.

@@ -45,7 +45,8 @@ final class TinyasrModelBytes extends TinyasrModelData {
   String toString() => 'TinyasrModelData.bytes(${bytes.length})';
 }
 
-/// Bytes that are in the library's memory already; the load releases them.
+/// Bytes that are in the library's memory already. Who put them there releases
+/// them after the load.
 @internal
 final class TinyasrModelMemory extends TinyasrModelData {
   /// Creates it for [size] bytes at [address].

@@ -13,6 +13,9 @@ abstract final class TinyasrArguments {
   /// The most threads taken: the library would try to start any number.
   static const maxThreads = 64;
 
+  /// The last core a system's set of them can name.
+  static const maxCore = 1023;
+
   /// 0 is the library's own default.
   static int beam(int beam) =>
       RangeError.checkValueInInterval(beam, 0, maxBeam, 'beam');
@@ -20,6 +23,13 @@ abstract final class TinyasrArguments {
   /// 1 is the calling thread alone.
   static int threads(int threads) =>
       RangeError.checkValueInInterval(threads, 1, maxThreads, 'threads');
+
+  /// The numbers a system's set of cores has room for.
+  static void cores(Set<int> cores) {
+    for (final core in cores) {
+      RangeError.checkValueInInterval(core, 0, maxCore, 'cores');
+    }
+  }
 
   /// One number that is none stays in the state of a run, and from there on it
   /// hears nothing more.

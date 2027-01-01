@@ -2,6 +2,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:ffi/ffi.dart';
+import 'package:tinyasr/src/library/tinyasr_arguments.dart';
 
 /// What the kernel rates each core at.
 List<int> get $capacities {
@@ -28,7 +29,7 @@ final bool $canHold = Platform.isAndroid || Platform.isLinux;
 
 /// A set of cores as the kernel takes it: a bit for each. 1024 of them, what C
 /// libraries use.
-const _maskSize = 128;
+const _maskSize = (TinyasrArguments.maxCore + 1) ~/ 8;
 
 typedef _Affinity = int Function(int thread, int size, Pointer<Uint8> mask);
 
@@ -61,8 +62,8 @@ T $holding<T>(Set<int> cores, T Function() body) {
   return using((arena) {
     final before = arena<Uint8>(_maskSize);
     final held = arena<Uint8>(_maskSize);
+    TinyasrArguments.cores(cores);
     for (final core in cores) {
-      RangeError.checkValueInInterval(core, 0, _maskSize * 8 - 1, 'cores');
       held[core >> 3] |= 1 << (core & 7);
     }
     final isHeld =

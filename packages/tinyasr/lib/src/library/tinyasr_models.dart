@@ -466,21 +466,13 @@ extension TinyasrModelBinding on TinyasrBinding {
         });
       case TinyasrModelFile(:final path):
         final (:address, :size) = readFile(path, fault);
-        return _released(address, size, body);
+        try {
+          return body(address, size);
+        } finally {
+          release(address, size);
+        }
       case TinyasrModelMemory(:final address, :final size):
-        return _released(address, size, body);
-    }
-  }
-
-  T _released<T>(
-    int address,
-    int size,
-    T Function(int address, int size) body,
-  ) {
-    try {
-      return body(address, size);
-    } finally {
-      release(address, size);
+        return body(address, size);
     }
   }
 }

@@ -9,7 +9,7 @@ import 'package:meta/meta.dart';
 @immutable
 final class TinyasrWebFiles {
   /// Creates the locations.
-  const TinyasrWebFiles({this.module, this.threads, this.thread});
+  const TinyasrWebFiles({this.module, this.threads, this.thread, this.worker});
 
   /// The module with one thread, `tinyasr.wasm`; the package's asset when null.
   final Uri? module;
@@ -23,16 +23,21 @@ final class TinyasrWebFiles {
   /// asset when null.
   final Uri? thread;
 
+  /// The worker of a recogniser, `tinyasr_worker.js`; the package's asset when
+  /// null.
+  final Uri? worker;
+
   @override
   bool operator ==(Object other) =>
       other is TinyasrWebFiles &&
       other.module == module &&
       other.threads == threads &&
-      other.thread == thread;
+      other.thread == thread &&
+      other.worker == worker;
 
   @override
-  int get hashCode => Object.hash(module, threads, thread);
+  int get hashCode => Object.hash(module, threads, thread, worker);
 
   @override
-  String toString() => 'TinyasrWebFiles($module, $threads, $thread)';
+  String toString() => 'TinyasrWebFiles($module, $threads, $thread, $worker)';
 }
