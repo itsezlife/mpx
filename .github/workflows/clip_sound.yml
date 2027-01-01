@@ -62,13 +62,18 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
+          # Android 24 takes the app in for ever with what it is given by itself.
+          ram-size: 4096M
+          disk-size: 8192M
+          heap-size: 576M
           disable-animations: true
           working-directory: packages/mpx_player/example
           script: flutter test integration_test/clip_sounds_test.dart -d emulator-5554
 
   apple:
     name: macOS and an iOS simulator
-    runs-on: macos-15
+    # The plugins' Swift wants the iOS 26 SDK.
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
