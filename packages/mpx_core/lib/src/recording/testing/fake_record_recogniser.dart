@@ -19,8 +19,8 @@ final class FakeRecordRecogniser implements RecordRecogniser {
   bool endsWithSound;
 
   /// The stage a listening has once it is begun: downloading or loading for a
-  /// model that comes late, until a test moves it with
-  /// [FakeRecordListening.go].
+  /// model that comes late, or one that has to be asked for, until a test moves
+  /// it with [FakeRecordListening.go].
   LiveSpeechStage beginsWith;
 
   /// Every listening, oldest first.
@@ -139,6 +139,10 @@ final class FakeRecordListening implements RecordListening {
       text: const SpokenText(),
       language: () => language,
       isLanguagePicked: language != null,
+      // It was asked for, and is on its way.
+      stage: language != null && speech.stage is LiveSpeechStage$NeedsModel
+          ? const LiveSpeechStage.loading()
+          : null,
     ),
   );
 
@@ -155,6 +159,11 @@ final class FakeRecordListening implements RecordListening {
   }
 
   void _mayFinish() {
+    if (_speech.value.stage case LiveSpeechStage$NeedsModel(
+      :final language,
+    ) when isSoundOver) {
+      return fail(SpeechFailure.noModel(language: language));
+    }
     if (isSoundOver &&
         _owner.endsWithSound &&
         _speech.value.stage is LiveSpeechStage$Listening) {

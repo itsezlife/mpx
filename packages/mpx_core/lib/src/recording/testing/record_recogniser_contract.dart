@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpx_core/src/recording/record_recogniser.dart';
 import 'package:mpx_core/src/speech/live_speech.dart';
+import 'package:mpx_core/src/speech/speech_failure.dart';
 import 'package:mpx_core/src/speech/spoken_language.dart';
 
 /// What a [RecordRecogniser] contract run needs.
@@ -16,6 +17,7 @@ final class RecordRecogniserHarness {
     this.hears,
     this.holdModel,
     this.releaseModel,
+    this.withholdModel,
     this.breakDown,
     this.settle = pumpEventQueue,
     this.dispose,
@@ -38,8 +40,13 @@ final class RecordRecogniserHarness {
   /// when a run cannot do that, which skips the test of it.
   final void Function()? holdModel;
 
-  /// Lets the model arrive that [holdModel] kept away.
+  /// Lets the model arrive that [holdModel] kept away, or that was asked for
+  /// after [withholdModel].
   final void Function()? releaseModel;
+
+  /// Has the model of the next listening missing, and not fetched without being
+  /// asked for; null when a run cannot do that, which skips the tests of it.
+  final void Function()? withholdModel;
 
   /// Has the recogniser fail while it listens; null when a run cannot do that.
   final void Function()? breakDown;
@@ -167,6 +174,52 @@ abstract final class RecordRecogniserContract {
         await harness.settle();
         expect(now().stage, const LiveSpeechStage.done());
         expect(now().text.isEmpty, isFalse);
+      });
+
+      test('a model that has to be asked for waits for that', () async {
+        final RecordRecogniserHarness(:withholdModel, :releaseModel) = harness;
+        if (withholdModel == null || releaseModel == null) {
+          return markTestSkipped('cannot withhold a model');
+        }
+        withholdModel();
+        listen();
+        listening.begin();
+        await hear();
+        expect(now().stage, LiveSpeechStage.needsModel(harness.language));
+        listening.pickLanguage(harness.language);
+        await harness.settle();
+        expect(
+          now().stage,
+          anyOf(
+            isA<LiveSpeechStage$Downloading>(),
+            isA<LiveSpeechStage$Loading>(),
+          ),
+        );
+        releaseModel();
+        await harness.settle();
+        listening.end();
+        await harness.settle();
+        expect(now().stage, const LiveSpeechStage.done());
+        expect(now().text.isEmpty, isFalse);
+      });
+
+      test('a model nobody asked for is why it fails', () async {
+        final withholdModel = harness.withholdModel;
+        if (withholdModel == null) {
+          return markTestSkipped('cannot withhold a model');
+        }
+        withholdModel();
+        listen();
+        listening.begin();
+        await hear();
+        listening.end();
+        await harness.settle();
+        expect(
+          now().stage,
+          LiveSpeechStage.failed(
+            SpeechFailure.noModel(language: harness.language),
+          ),
+        );
       });
 
       test('one may end while the next begins', () async {

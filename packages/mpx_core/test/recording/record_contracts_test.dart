@@ -151,6 +151,8 @@ void main() {
           say();
           recogniser.last.go(const LiveSpeechStage.listening());
         },
+        withholdModel: () => recogniser.beginsWith =
+            const LiveSpeechStage.needsModel(SpokenLanguage('en')),
         breakDown: () => recogniser.last.fail(),
       );
     });

@@ -38,6 +38,9 @@ abstract interface class RecordRecogniser {
 ///   change of the language writes everything anew.
 /// - What is missing is waited for, and no sound is lost meanwhile: a model
 ///   that arrives after [end] still hears all of it.
+/// - A model that is not fetched without being asked for is waited for in
+///   [LiveSpeechStage.needsModel], until [pickLanguage] asks for it. After [end]
+///   nobody can: the recogniser fails with `SpeechFailure.noModel`.
 /// - After [pause] what was said is written to its end and committed. The next
 ///   block goes on after it.
 /// - After [end] the last words come, and then [LiveSpeechStage.done].

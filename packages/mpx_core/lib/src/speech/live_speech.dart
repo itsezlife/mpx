@@ -7,7 +7,8 @@ import 'package:mpx_core/src/speech/spoken_text.dart';
 /// Where the recogniser of a live sound is.
 ///
 /// It goes from [LiveSpeechStage.kept] on, may download and load more than
-/// once when the language changes, and ends with [LiveSpeechStage.done] or
+/// once when the language changes, may wait for a person to ask for a model, and
+/// ends with [LiveSpeechStage.done] or
 /// [LiveSpeechStage.failed].
 @immutable
 sealed class LiveSpeechStage {
@@ -19,6 +20,13 @@ sealed class LiveSpeechStage {
   /// What the language needs is being fetched. The sound waits for it.
   const factory LiveSpeechStage.downloading(SpeechDownload download) =
       LiveSpeechStage$Downloading;
+
+  /// What [language] needs is missing, and is only fetched when a person asks:
+  /// with `RecordListening.pickLanguage`, or by turning to another language
+  /// that is here. The sound waits for it. A recogniser may also go on by
+  /// itself, when it hears a language it has or may fetch.
+  const factory LiveSpeechStage.needsModel(SpokenLanguage language) =
+      LiveSpeechStage$NeedsModel;
 
   /// It gets ready; nothing is missing. The sound waits for it.
   const factory LiveSpeechStage.loading() = LiveSpeechStage$Loading;
@@ -37,6 +45,7 @@ sealed class LiveSpeechStage {
   bool get isOver => switch (this) {
     LiveSpeechStage$Done() || LiveSpeechStage$Failed() => true,
     LiveSpeechStage$Kept() ||
+    LiveSpeechStage$NeedsModel() ||
     LiveSpeechStage$Downloading() ||
     LiveSpeechStage$Loading() ||
     LiveSpeechStage$Listening() => false,
@@ -75,6 +84,25 @@ final class LiveSpeechStage$Downloading extends LiveSpeechStage {
 
   @override
   String toString() => 'LiveSpeechStage.downloading($download)';
+}
+
+/// See [LiveSpeechStage.needsModel].
+final class LiveSpeechStage$NeedsModel extends LiveSpeechStage {
+  /// Creates the stage.
+  const LiveSpeechStage$NeedsModel(this.language);
+
+  /// The language whose model it is, to ask for.
+  final SpokenLanguage language;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveSpeechStage$NeedsModel && other.language == language;
+
+  @override
+  int get hashCode => Object.hash(LiveSpeechStage$NeedsModel, language);
+
+  @override
+  String toString() => 'LiveSpeechStage.needsModel($language)';
 }
 
 /// See [LiveSpeechStage.loading].

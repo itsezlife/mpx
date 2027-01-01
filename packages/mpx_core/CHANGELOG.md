@@ -7,7 +7,8 @@
   stream of texts into its `speech`, a `LiveSpeech` with the stage, the language
   and the words that are still provisional. Recognise and download nothing before
   `begin`; finish the text at `pause`; end with the stage done or failed in place
-  of closing the stream or an error.
+  of closing the stream or an error. While a model waits for a person to ask for
+  it, the stage is `LiveSpeechStage.needsModel`.
 - **Breaking**: `LiveRecording` and `LiveDictation` take `speech`, a `LiveSpeech`,
   in place of `transcript` and `text`, which are still there to read. Write
   `LiveRecording(speech: LiveSpeech(text: text))`.
