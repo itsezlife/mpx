@@ -86,20 +86,34 @@ final class SpeechRouter {
   /// What live speech starts in: the first candidate, or the first of the
   /// chosen that is one. Where no candidate has a model, a model that is here
   /// starts, or the first. Null when there is none.
-  SpeechRoute? start() {
+  ///
+  /// With [mayFetch] only what is here starts, or what may be fetched for its
+  /// language; null too when that is none of them.
+  SpeechRoute? start({bool Function(SpokenLanguage language)? mayFetch}) {
+    bool starts(SpeechRoute route) =>
+        mayFetch == null || route.model.isHere || mayFetch(route.language);
     final wanted = chosen.isEmpty
         ? candidates
         : [
             ...candidates.where((other) => chosen.any(other.isSameBase)),
             ...chosen,
           ];
+    var isServed = false;
     for (final language in wanted) {
-      if (_best(language) case final route?) return route;
+      final best = _best(language);
+      if (best == null) continue;
+      isServed = true;
+      if (starts(best)) return best;
+      if (_here(language) case final route?) return route;
     }
+    // A model for somebody else is no answer to one that is only missing.
+    if (isServed) return null;
     final model =
         catalogue.entries.where((entry) => entry.isHere).firstOrNull ??
         catalogue.entries.firstOrNull;
-    return model == null ? null : _in(model, model.file.languages.first);
+    if (model == null) return null;
+    final route = _in(model, model.file.languages.first);
+    return starts(route) ? route : null;
   }
 
   /// What live speech goes on in when [language] is heard: the model with the

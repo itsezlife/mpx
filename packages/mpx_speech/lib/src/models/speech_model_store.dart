@@ -210,6 +210,18 @@ final class SpeechModelStore implements SpeechModels {
 
   // ---- For a recogniser ----
 
+  /// Asks for the list again, as [refresh], and completes when it is in or did
+  /// not come.
+  Future<void> refreshed() async {
+    refresh();
+    await _refreshing;
+  }
+
+  /// The files [deliver] would give at once, when they are here. Nothing is
+  /// fetched for it, not even what is newer: a recogniser can get ready with
+  /// them before anybody asks for a text.
+  SpeechModelSet? filesOf(String? modelId) => _setOf(modelId);
+
   /// Gives the files of the recogniser [modelId], or only those that tell a
   /// language when it is null, and fetches what is missing.
   ///
