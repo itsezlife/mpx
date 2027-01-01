@@ -75,7 +75,8 @@ abstract interface class TinyasrRecognizer {
   });
 
   /// Cancels what runs, releases every model and ends the isolate; completes
-  /// when the memory is back. Every call after it is a [StateError].
+  /// when that is done. The system's allocator may keep the freed memory with
+  /// the process for a while. Every call after it is a [StateError].
   Future<void> close();
 }
 
@@ -117,8 +118,8 @@ abstract interface class TinyasrLoadedModels {
     TinyasrContext? context,
   });
 
-  /// Cancels the runs on these models and releases them; completes when the
-  /// memory is back. A second call does nothing.
+  /// Cancels the runs on these models and releases them; completes when that is
+  /// done. A second call does nothing.
   Future<void> unload();
 }
 
