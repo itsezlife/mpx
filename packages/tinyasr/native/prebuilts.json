@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "crateVersion": "0.1.0",
+  "sourceHash": "564c6a6fa0d5f89686e43cf254e187c454aea63f26f732dd51091fb6e59e5788",
+  "baseUrl": "https://github.com/itsezlife/mpx/releases/download/tinyasr-07697ee/",
+  "artifacts": {
+    "android-arm": {
+      "file": "libtinyasr_ffi-android-arm.so",
+      "sha256": "7ebe2a572ad57aec6c15c358821ad1e0fb2a887390fb805cad6f01c4d23d4e74",
+      "size": 721064
+    },
+    "android-arm64": {
+      "file": "libtinyasr_ffi-android-arm64.so",
+      "sha256": "f86b18a6f8beb262a60f819baeb3466b28c7651fbc76a40e36359c184319b0a0",
+      "size": 1001808
+    },
+    "android-x64": {
+      "file": "libtinyasr_ffi-android-x64.so",
+      "sha256": "6356766ff5927938cbbff2ba25652d6b6a1ae7b3779b7d332f22b5305e2c60ae",
+      "size": 1410424
+    },
+    "ios-arm64": {
+      "file": "libtinyasr_ffi-ios-arm64.dylib",
+      "sha256": "7d09c5b19e0f6feadfd8fa47c36ec9bff5fb87ed426ef3a79521cb4b8163fe93",
+      "size": 942880
+    },
+    "ios-arm64-simulator": {
+      "file": "libtinyasr_ffi-ios-arm64-simulator.dylib",
+      "sha256": "e9dab249bd457c4b251874318348601267bf5993f46c3bc833872a47f51c0208",
+      "size": 933904
+    },
+    "ios-x64-simulator": {
+      "file": "libtinyasr_ffi-ios-x64-simulator.dylib",
+      "sha256": "2d432716785236b9d808f7442415914df85a953a7eed3e116c72196e5abc1aa4",
+      "size": 1282880
+    },
+    "linux-arm64": {
+      "file": "libtinyasr_ffi-linux-arm64.so",
+      "sha256": "a92acffd0e2a0d739d134788fc5ca45beef14255e8b3f0a9e416c28f0447ef4f",
+      "size": 987864
+    },
+    "linux-x64": {
+      "file": "libtinyasr_ffi-linux-x64.so",
+      "sha256": "f39bbe2d0dea19eecbace6d18530ad7aca24725bde251fa1bf7e95b9cd9326d4",
+      "size": 1389688
+    },
+    "macos-arm64": {
+      "file": "libtinyasr_ffi-macos-arm64.dylib",
+      "sha256": "fc36b43299f945fb8e828a869cb8c6f56d2e831840d63001e7c59ffab31eb172",
+      "size": 950480
+    },
+    "macos-x64": {
+      "file": "libtinyasr_ffi-macos-x64.dylib",
+      "sha256": "c73ee43357b7965bec2e189f6b877c053f57c47d229c589b23c30b26ff47c3ef",
+      "size": 1283160
+    },
+    "web-threads": {
+      "file": "libtinyasr_ffi-web-threads.wasm",
+      "sha256": "353368a1ec1e480f4ce2b5872a0fc50af2af939b83648c29fe709e15b8635be4",
+      "size": 881335
+    },
+    "windows-x64": {
+      "file": "libtinyasr_ffi-windows-x64.dll",
+      "sha256": "cf7fd7974f636e25ff83b382d6aaa7c878a28ac1e162b257c1c3e95265212196",
+      "size": 1314816
+    }
+  }
+}
