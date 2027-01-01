@@ -12,6 +12,9 @@ abstract interface class RecordRecogniser {
   /// Gets ready to listen for [ownerKey], who is likely to speak one of
   /// [languages], likeliest first; empty when nobody can say. Called when a
   /// recording starts, long before anyone may ask for its text.
+  ///
+  /// One whose sound is over may still be writing when the next begins: each
+  /// gets its text, whoever is first.
   RecordListening listen(
     Object ownerKey, {
     List<SpokenLanguage> languages = const [],

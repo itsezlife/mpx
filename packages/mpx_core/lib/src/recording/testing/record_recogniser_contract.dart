@@ -169,6 +169,23 @@ abstract final class RecordRecogniserContract {
         expect(now().text.isEmpty, isFalse);
       });
 
+      test('one may end while the next begins', () async {
+        listening.begin();
+        await hear();
+        await write();
+        final first = listening..end();
+        listen();
+        listening.begin();
+        await hear();
+        await write();
+        listening.end();
+        await harness.settle();
+        for (final one in [first, listening]) {
+          expect(one.speech.value.stage, const LiveSpeechStage.done());
+          expect(one.speech.value.text.isEmpty, isFalse);
+        }
+      });
+
       test('a picked language is told, and given back', () async {
         listening.begin();
         await hear();
