@@ -1,8 +1,7 @@
 # mpx_speech
 
-Optional speech recognition for mpx, on the device. So far it has the engine,
-the models, the choice of the language, and the sound at the right rate. The
-recognisers over them are not in it yet.
+Optional speech recognition for mpx, on the device. It writes recordings down;
+live speech is not in it yet.
 
 ## Install
 
@@ -70,6 +69,35 @@ Models are in the browser's Cache Storage.
 - A model is whole in memory for a moment when it has arrived
 - Two tabs share a download. A tab shows what another one deleted or fetched
   after `refresh()`
+
+## Recordings
+
+`DeviceClipRecogniser` is the core's `ClipRecogniser`:
+
+```dart
+final recogniser = DeviceClipRecogniser(
+  engine: engine, // see below
+  models: models,
+  codec: LibopusCodec(), // Ogg/Opus voices, from mpx_opus
+  sounds: clipSounds, // the sound of videos, where the platform reads it
+  candidates: () => likelyLanguages,
+);
+
+await for (final hearing in recogniser.hear(clip)) {
+  switch (hearing) {
+    case ClipHearing$Waiting(): // for its turn
+    case ClipHearing$Downloading(:final download): // a model
+    case ClipHearing$Hearing(:final text): // so far
+    case ClipHearing$Heard(:final speech): // the text, its language and times
+    case ClipHearing$Failed(:final reason): // a SpeechFailure
+  }
+}
+```
+
+One recording is heard at a time. Live speech interrupts it, and it begins anew
+after that. It goes on for as long as somebody listens, so a host listens from
+above the screen that shows it. `ClipHearingPolicy` has the waits and how often
+the text is told.
 
 ## The engine
 

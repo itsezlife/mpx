@@ -264,7 +264,7 @@ final class LiveWriting {
     final next = _heard - overlap;
     // Another language need not hear it either.
     final quietFrom = spokeAt == null ? _from : spokeAt + overlap;
-    if (quietFrom < next && _meter.isQuiet(quietFrom, next)) {
+    if (quietFrom < next && _isQuiet(quietFrom, next)) {
       _sound.forget(quietFrom, next);
     }
     _from = next;
@@ -274,6 +274,9 @@ final class LiveWriting {
     goOn();
     return true;
   }
+
+  bool _isQuiet(int from, int to) =>
+      !_meter.spans.any((span) => span.start < to && span.end > from);
 
   SpokenWord _wordOf(
     TinyasrWord word, {

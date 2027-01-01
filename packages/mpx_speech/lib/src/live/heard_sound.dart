@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:mpx_speech/src/sound/speech_meter.dart';
 import 'package:mpx_speech/src/sound/speech_resampler.dart';
 
 /// Where a sound is broken: what is before [at] is one piece of speech, and the
@@ -118,16 +119,19 @@ final class HeardSound {
     return samples;
   }
 
-  /// The samples of all [ranges], one after the other, as far as they are kept.
-  Float32List readAll(Iterable<({int start, int end})> ranges) {
+  /// The samples of all [spans], one after the other, as far as they are kept;
+  /// at most [most], the first ones.
+  Float32List readAll(Iterable<SpeechSpan> spans, {int most = 1 << 30}) {
     final parts = <Float32List>[];
-    for (final (:start, :end) in ranges) {
+    var left = most;
+    for (final (:start, :end) in spans) {
       var at = math.max(start, _start);
-      while (at < end) {
-        final part = read(at, end);
+      while (at < end && left > 0) {
+        final part = read(at, end, most: left);
         if (part.isEmpty) break;
         parts.add(part);
         at += part.length;
+        left -= part.length;
       }
     }
     final all = Float32List(parts.fold(0, (sum, part) => sum + part.length));

@@ -120,6 +120,36 @@ jobs:
           find lib test -name "*.dart" ! -name "*.*.dart" -print0
           | xargs -0 dart format --set-exit-if-changed --line-length 80 -o none
 
+  # A recording written down by the library and a model. The other suites skip
+  # it: a model is downloaded by its hash and is never in the repository.
+  speech-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Rust, for the library's build hook
+        # The version .github/workflows/tinyasr.yml builds with.
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --no-self-update
+          rustup default 1.99.1
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
+      - name: Models
+        working-directory: packages/tinyasr
+        run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: Test
+        working-directory: packages/mpx_speech
+        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" flutter test -r expanded --concurrency 1 test/clip/clip_speech_models_test.dart
+
   # Tests against the browser's own API, in the runner's Chrome.
   core-web:
     runs-on: ubuntu-latest

@@ -32,6 +32,10 @@ void main() {
     final all = sound.readAll([(start: 15000, end: 17000)]);
     expect(all, hasLength(2000));
     expect(all.last, at(16999));
+    expect(
+      sound.readAll([(start: 0, end: 10), (start: 100, end: 200)], most: 20),
+      hasLength(20),
+    );
   });
 
   test('forgets a silence, and is broken there', () {

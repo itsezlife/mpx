@@ -210,9 +210,9 @@ final class SpeechModelStore implements SpeechModels {
 
   // ---- For a recogniser ----
 
-  /// Asks for the list again, as [refresh], and completes when it is in or did
-  /// not come.
-  Future<void> refreshed() async {
+  /// As [refresh]. Completes when it is known what there is, or the source did
+  /// not answer; a look that is under way is waited for.
+  Future<void> lookAgain() async {
     refresh();
     await _refreshing;
   }

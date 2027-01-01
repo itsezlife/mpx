@@ -115,6 +115,8 @@ final class _Listening implements RecordListening {
   /// The files the identifier needs, once they are here.
   SpeechModelSet? _identifier;
   StreamSubscription<SpeechModelDelivery>? _identifierComes;
+  bool _identifierIsAsked = false;
+  bool _identifierFailed = false;
   bool _isIdentifying = false;
 
   /// How much speech there was when it was last asked at an end.
@@ -155,7 +157,7 @@ final class _Listening implements RecordListening {
     if (_isOver || _sound.isOver) return;
     final samples = _resampler.add(block);
     _sound.add(samples);
-    _meter.add(samples);
+    _meter.addIntegers(samples);
     if (!_isBegun) return;
     _forgetOld();
     _writing?.goOn();
@@ -170,7 +172,7 @@ final class _Listening implements RecordListening {
     _isBegun = true;
     _tell();
     if (_models.state.value.listing == SpeechModelsListing.failed) {
-      unawaited(_models.refreshed().then((_) => _route()));
+      unawaited(_models.lookAgain().then((_) => _route()));
     } else {
       _route();
     }
@@ -291,7 +293,7 @@ final class _Listening implements RecordListening {
   void _look() {
     if (!_listensForLanguage || !_hasIdentifier() || _isIdentifying) return;
     _lookedAt = _sound.end;
-    final speech = _speechOf(_meter.speech);
+    final speech = _speechHeard;
     final isDue = _watch.isDue(
       sound: _durationOf(_sound.end),
       speech: speech,
@@ -303,7 +305,7 @@ final class _Listening implements RecordListening {
   /// Asks it a last time in a pause, where less has to do.
   void _lookAtEnd() {
     if (!_listensForLanguage || _isIdentifying) return;
-    final speech = _speechOf(_meter.speech);
+    final speech = _speechHeard;
     if (_askedAtEnd == speech) return;
     if (_watch.isDueAtEnd(speech: speech) && _hasIdentifier()) {
       _askedAtEnd = speech;
@@ -325,7 +327,10 @@ final class _Listening implements RecordListening {
   bool _hasIdentifier() {
     _identifier = _models.filesOf(null) ?? _identifier;
     if (_identifier != null) return true;
-    _identifierComes ??= _models.deliver().listen((delivery) {
+    if (_identifierIsAsked) return false;
+    // First: what it begins is told at once, and leads here again.
+    _identifierIsAsked = true;
+    _identifierComes = _models.deliver().listen((delivery) {
       if (_isOver) return;
       switch (delivery) {
         case SpeechModelDelivery$Arriving():
@@ -343,8 +348,6 @@ final class _Listening implements RecordListening {
     return false;
   }
 
-  bool _identifierFailed = false;
-
   Future<void> _identify(Duration speech, {bool isAtEnd = false}) async {
     _isIdentifying = true;
     final watch = _watch;
@@ -354,7 +357,7 @@ final class _Listening implements RecordListening {
       turn = _engine.turn(SpeechPriority.live);
       shares = await turn.identify(
         _identifier!,
-        _sound.readAll(_meter.spoken(most: _samplesOf(speech))),
+        _sound.readAll(_meter.spans, most: _samplesOf(speech)),
         candidates: _router.audible,
       );
       // The text goes on without it, and whoever writes it hears of the
@@ -474,6 +477,8 @@ final class _Listening implements RecordListening {
     } else if (_writing == null && _next == null) {
       _route();
     }
+    // Whether there is anything to tell apart depends on what there is.
+    _sound.isOver ? _lookAtEnd() : _look();
     _tell();
   }
 
@@ -664,7 +669,7 @@ final class _Listening implements RecordListening {
   /// fetched.
   bool get _waitsForIdentifier =>
       _missing != null &&
-      _identifierComes != null &&
+      _identifierIsAsked &&
       _identifier == null &&
       !_identifierFailed;
 
@@ -739,9 +744,9 @@ final class _Listening implements RecordListening {
     ];
   }
 
-  /// As much speech as an identifier hears at most.
-  Duration _speechOf(int samples) {
-    final speech = _durationOf(samples);
+  /// How much speech there was, as far as an identifier hears it.
+  Duration get _speechHeard {
+    final speech = _meter.speech;
     final most = _policy.language.mostSpeech;
     return speech > most ? most : speech;
   }

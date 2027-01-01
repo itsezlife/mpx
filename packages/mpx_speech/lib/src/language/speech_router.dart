@@ -123,8 +123,13 @@ final class SpeechRouter {
     if (!audible.contains(language.base)) return null;
     final model = current == null ? null : catalogue.entryOf(current);
     if (model != null && model.serves(language)) return _in(model, language);
-    return _here(language) ?? _best(language);
+    return asked(language);
   }
+
+  /// What writes [language] when a person asks for it: a model that is here,
+  /// else the best to fetch. Null when there is none.
+  SpeechRoute? asked(SpokenLanguage language) =>
+      _here(language) ?? _best(language);
 
   /// What a clip is written in, from the [shares] an identifier found in
   /// [speech]; null when there is no identifier. Anybody may speak in a clip,
@@ -142,7 +147,7 @@ final class SpeechRouter {
           : ClipRoute.found(route, isSure: false);
     }
     if (shares.top case (:final language, :final share) when share >= bar) {
-      final route = _here(language) ?? _best(language);
+      final route = asked(language);
       return route == null
           ? ClipRoute.refused(SpeechFailure.languageNotSupported(language))
           : ClipRoute.found(route, isSure: true);

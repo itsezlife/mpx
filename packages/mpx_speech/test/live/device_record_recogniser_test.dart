@@ -179,6 +179,18 @@ void main() {
       );
     });
 
+    test('is told also when the list of models is late', () async {
+      final harness = await LiveSpeechHarness.start(here: {}, isOffline: true);
+      harness.library.shares = {'en': .05, 'de': 0, 'uz': .95};
+      harness.source.files = FakeSpeechModelSource.sample;
+      final listening = harness.recogniser().listen('a', languages: [_en, _uz])
+        ..begin();
+      LiveSpeechHarness.speech(1.7).forEach(listening.hear);
+      await harness.arrive();
+      expect(listening.speech.value.language, _uz);
+      expect(listening.words, 'one two');
+    });
+
     test('is not told where one alone is chosen', () async {
       final harness = await LiveSpeechHarness.start();
       harness.library.shares = {'en': .05, 'de': 0, 'uz': .95};
