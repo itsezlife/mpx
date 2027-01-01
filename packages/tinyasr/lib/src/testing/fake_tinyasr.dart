@@ -104,6 +104,12 @@ final class FakeTinyasr {
   String? get refusal => _binding.refusal;
   set refusal(String? reason) => _binding.refusal = reason;
 
+  /// The paths of recognizers and paragraph models that never load.
+  Set<String> get refusedFiles => _binding.refusedFiles;
+
+  /// What the library was called for, by the names of its functions.
+  List<String> get calls => _binding.calls;
+
   /// The library breaks down at its next work.
   void breakDown() => _binding.breaks = const TinyasrException(
     TinyasrFault.crashed,

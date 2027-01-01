@@ -82,7 +82,7 @@ mpx_cues                 ---> mpx_core                    (short samples and hap
 mpx_player               ---> mpx_core, http_bytes_cache  (plugin: pool, Media3 / AVPlayer, feed policies)
 mpx_library              ---> mpx_core                    (plugin: media library, file intake, library fetcher)
 mpx_editor               ---> mpx_core                    (media editor: engines, render, session, shell, skin)
-mpx_speech               ---> mpx_core                    (speech on the device: models, languages, sound)
+mpx_speech               ---> mpx_core, tinyasr           (speech on the device: models, languages, sound)
 mpx_segmentation         ---> mpx_core                    (plugin: subject segmentation over the system's models)
 mpx_ui                   ---> mpx_player, mpx_core,       (viewer, feed list and pager widgets,
                               mpx_library, mpx_editor     library grid, the picker's editor, file browser)
@@ -365,7 +365,9 @@ The core's seams of speech on the device. Built so far: `SpeechModelStore`
 (the core's `SpeechModels`) over a `SpeechModelSource` and a
 `SpeechModelStorage`, with `deliver` for a recogniser; `SpeechCandidates`,
 `SpeechRouter` and `LanguageWatch`, which decide the language and its model
-without hearing anything; `ClipResampler` and `LiveResampler`. ADR 0020.
+without hearing anything; `ClipResampler` and `LiveResampler`; `SpeechEngine`,
+the one recogniser of the app, which its users take **turns** on, under a
+`SpeechEnginePolicy` per platform. ADR 0020.
 
 ### mpx_library
 
@@ -592,6 +594,7 @@ The composition root, a plugin.
 | Committed word | A word the recogniser no longer changes; until then it is provisional |
 | Last words | What the recogniser still writes after the sound is over |
 | Speech model | A file on the device that serves one or more languages |
+| Turn | The right to use the engine: live speech has it at once and together, a clip alone and while nobody speaks |
 | Clip sound | The sound track of a file as samples, read in pieces |
 
 ### Glossary (cues and haptics, ADR 0018, proposed)

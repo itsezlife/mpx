@@ -29,6 +29,9 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   /// The reason the next load, run or paragraph model is refused with.
   String? refusal;
 
+  /// The paths of recognizers and paragraph models that never load.
+  final Set<String> refusedFiles = {};
+
   /// Whether a refusal leaves the reason as it was.
   bool refusesSilently = false;
 
@@ -186,7 +189,12 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   @override
   int loadFile(int asrPath, int vadPath, int error, int size) {
     _work('load_file ${text(asrPath)} ${text(vadPath)}');
+    _refuseFile(asrPath);
     return _refused(error) ? 0 : _model();
+  }
+
+  void _refuseFile(int path) {
+    if (refusedFiles.contains(text(path))) refusal = 'not a model';
   }
 
   @override
@@ -200,6 +208,7 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   int setParaFile(int models, int path, int error, int size) {
     _idle(models);
     calls.add('set_para_file ${text(path)}');
+    _refuseFile(path);
     return _refused(error) ? 0 : 1;
   }
 

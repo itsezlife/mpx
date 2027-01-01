@@ -1,7 +1,7 @@
 name: mpx_speech
 description: >
-  Speech written down on the device for mpx_core: where its models come from and
-  are kept, which language is spoken, and sound as a recogniser hears it.
+  Speech written down on the device for mpx_core: its models, the language that
+  is spoken, sound as a recogniser hears it, and the one engine they share.
 version: 0.0.1
 homepage: https://github.com/itsezlife/mpx
 repository: https://github.com/itsezlife/mpx/tree/main/packages/mpx_speech
@@ -16,6 +16,8 @@ environment:
 dependencies:
   # A model is checked against its SHA-256 before it is unpacked.
   crypto: ^3.0.6
+  # Apple's number of fast cores is a call of the system's library.
+  ffi: ^2.1.0
   flutter:
     sdk: flutter
   # testing.dart's contract of a storage is a test group: it needs the test
@@ -26,10 +28,12 @@ dependencies:
   # The source that ships reads its files over HTTP, on every platform.
   http: ^1.6.0
   meta: ^1.17.0
-  # Edges fixed by ADR 0001: the core only, until the engine's client is in.
+  # Edges fixed by ADR 0001: the core, and the engine's client.
   mpx_core:
     path: ../mpx_core
   path: ^1.9.1
+  tinyasr:
+    path: ../tinyasr
   # The web keeps models in the browser's Cache Storage.
   web: ^1.1.1
 

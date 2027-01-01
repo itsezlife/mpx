@@ -57,7 +57,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_editor` | Flutter, optional | The media editor over the core's edit recipe: engines, render, session, shell, skin and shaders (ADR 0014) |
 | `mpx_segmentation` | Plugin, optional | The core's `SubjectSegmenter` over the system's models: ML Kit subject segmentation through Play services on Android, Vision's foreground instance mask on iOS 17 and macOS 14 (ADR 0014) |
 | `mpx_transfer` | Plugin, optional | Transfer jobs (uploads, tracked downloads) and their query on the `Transfers` facade; the journal; the upload scheduler with lanes; the `UploadTransport` seam and its multipart, tus and numbered-parts adapters; publish jobs and the publisher registry; the `TrackedTransfers` implementation; the OS envelope's native part (Android user-initiated job and `dataSync` service with their notification, iOS continued-processing and background tasks) (ADR 0012) |
-| `mpx_speech` | Flutter package, optional | The core's seams of speech on the device: models, languages, sound, and the recognisers over `tinyasr` once they are built (ADR 0020) |
+| `mpx_speech` | Flutter package, optional | The core's seams of speech on the device: models, languages, sound, and the one engine over `tinyasr` the recognisers share (ADR 0020) |
 | `tinyasr` | Dart + build hook, optional | An unofficial client of the tinyasr speech recognition library, and the library (ADR 0019) |
 | `mpx` | Plugin | Composition root `MpxStack.create(...)`; the `ContentFetcher` adapter `BytesCacheFetcher` over `http_bytes_cache`; device signals (network class, power saving, thermal status); the set's README and example app |
 
@@ -75,7 +75,7 @@ mpx_player         -> mpx_core, http_bytes_cache
 mpx_library        -> mpx_core
 mpx_editor         -> mpx_core
 mpx_segmentation   -> mpx_core
-mpx_speech         -> mpx_core
+mpx_speech         -> mpx_core, tinyasr
 mpx_ui             -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture        -> mpx_core, http_bytes_cache
 mpx_transfer       -> mpx_core, http_bytes_cache

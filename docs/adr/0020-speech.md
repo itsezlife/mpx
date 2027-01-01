@@ -8,8 +8,9 @@ on-device engine. A service implements the same seams without it.
 **Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
 and the record session over the live one, see [Built as](#built-as-the-seams);
 the models, the language rules and the resamplers, see
-[Built as: the package](#built-as-the-package). The engine is not built yet, so
-no recogniser has run behind the seams)
+[Built as: the package](#built-as-the-package); the engine's owner, see
+[Built as: the engine](#built-as-the-engine). No recogniser has run behind the
+seams yet)
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -190,6 +191,53 @@ A file: the mean of the channels and of each three samples. Live: a windowed
 sinc of 63 taps cut at 7.2 kHz, every third sample made, 16-bit integers out.
 Other rates are interpolated, after a mean of three where at least two samples
 become one. Blocks may be cut anywhere.
+
+## Built as: the engine
+
+`SpeechEngine` owns the one recogniser of `tinyasr`. Who wants something heard
+takes a turn, asks it for a language or a run, and ends it. Loading is no call of
+its own: a turn names the files it needs, and waits for them.
+
+| State | Somebody asks for a live turn | A clip asks | The system warns of memory | It breaks down |
+| --- | --- | --- | --- | --- |
+| Nothing runs | Begins | Begins; waits while the device is hot | Everything is unloaded | |
+| A clip is heard | Begins; the clip's turn is over (`gaveWay`) | Waits for its turn | The turn is over (`memory`), everything is unloaded, the next clip goes on | The turn is over (`crashed`) |
+| Live speech | Begins. With the same recogniser both are heard; with another it waits until the first is over | Waits | It goes on; everything is unloaded after it | Every turn is over (`crashed`) |
+
+- **A turn is over, never paused.** The recogniser of clips begins its clip anew
+  with the next turn, so a clip that gave way is first again without a queue that
+  knows it.
+- **Models that are waited for are claimed in order.** Live speech that changes
+  its recogniser gives the old one up first, so that two cannot wait for each
+  other.
+- **Unloading closes the whole engine**, a minute after the last turn. In a page
+  nothing else gives memory back, and there is one path for idle time, a warning
+  and a breakdown. The start of an isolate is small beside a load.
+- **A file that is refused** is discarded by the engine, which knows which of them
+  it was. A paragraph model or an identifier is done without.
+- **Shares, not a verdict.** The client tells the share of every language
+  (`sharesOf`), since an unsure clip goes to the likeliest language with a model
+  here. What is speech is measured before, by energy.
+- **Heat and memory warnings are two listenables of the host**, as in the asset
+  cache. `mpx` reads the thermal state; no package reads memory warnings, which
+  Flutter's binding tells (`didHaveMemoryPressure`).
+
+### By platform: `SpeechEnginePolicy`
+
+| | Android | iOS | desktop | web |
+| --- | --- | --- | --- | --- |
+| Threads, at most 4 | cores from 90 % of the fastest, from 60 % beside a single fastest | cores for speed | cores for speed | the browser's number; 1 in a page that is not isolated |
+| Held to those cores | yes | no | no | no |
+| Beam, live and clip | 4, 4 | 4, 4 | 4, 4 | 1, 2 |
+| On a small device | 2, 2, low effort | 2, 2, low effort | 2, 2 | 4, 1, low effort |
+| A small device | no dot products | no dot products | under 4 cores, or no dot products | one thread |
+
+On all of them: unloaded after 60 s and on a warning, clips wait for heat, 20
+minutes at most for a clip, 256 characters of each text around it, one more try
+after a breakdown. Windows and Linux on x86 do not say which cores are for speed:
+all count there, and on Windows half of the threads are taken for cores. The
+client's web reference changes the beam of files by how fast the last one went;
+that is not carried over.
 
 ## Consequences
 

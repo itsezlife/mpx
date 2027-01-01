@@ -3,6 +3,9 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'engine/speech_engine_policy_test.dart' as speech_engine_policy_test;
+import 'engine/speech_engine_test.dart' as speech_engine_test;
+import 'engine/speech_processor_test.dart' as speech_processor_test;
 import 'language/language_watch_test.dart' as language_watch_test;
 import 'language/speech_candidates_test.dart' as speech_candidates_test;
 import 'language/speech_language_rules_test.dart' as speech_language_rules_test;
@@ -17,6 +20,9 @@ import 'models/speech_model_store_test.dart' as speech_model_store_test;
 import 'sound/speech_resampler_test.dart' as speech_resampler_test;
 
 void main() {
+  group('speech_engine_policy_test', speech_engine_policy_test.main);
+  group('speech_engine_test', speech_engine_test.main);
+  group('speech_processor_test', speech_processor_test.main);
   group('language_watch_test', language_watch_test.main);
   group('speech_candidates_test', speech_candidates_test.main);
   group('speech_language_rules_test', speech_language_rules_test.main);

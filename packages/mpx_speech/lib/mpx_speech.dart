@@ -1,6 +1,9 @@
 /// Speech written down on the device, behind the seams of `mpx_core`.
 library;
 
+export 'src/engine/speech_engine.dart';
+export 'src/engine/speech_engine_policy.dart';
+export 'src/engine/speech_processor.dart';
 export 'src/language/language_shares.dart';
 export 'src/language/language_watch.dart';
 export 'src/language/speech_candidates.dart';
