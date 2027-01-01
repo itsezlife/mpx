@@ -23,6 +23,7 @@ published yet.
 | [`mpx_segmentation`](packages/mpx_segmentation) | Optional subject segmentation of stills |
 | [`mpx_library`](packages/mpx_library) | Optional device media library, file intake, file sources and media saver |
 | [`mpx_capture`](packages/mpx_capture) | Optional compression and round video |
+| [`tinyasr`](packages/tinyasr) | Optional speech recognition on the device, usable alone |
 | [`mpx`](packages/mpx) | Composition root |
 
 Not there on Windows and Linux: `mpx_player` and `mpx_capture` have no native

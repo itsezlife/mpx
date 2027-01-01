@@ -10,7 +10,7 @@ Run the gates per package, from the package directory. They are the only
 checks (CI runs the same, `.github/workflows/check.yml`):
 
 ```shell
-flutter test --concurrency 40   # `dart test` for pure-Dart packages (http_bytes_cache)
+flutter test --concurrency 40   # `dart test` for pure-Dart packages (http_bytes_cache, tinyasr)
 dart analyze --fatal-infos
 find lib test -name "*.dart" ! -name "*.*.dart" -print0 \
   | xargs -0 dart format --set-exit-if-changed --line-length 80 -o none
@@ -48,6 +48,7 @@ untouched: run it with `CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
 | `packages/mpx_library` | Optional plugin: device media library, file intake, file sources, recent files, library keys and fetcher | [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
 | `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video, voice; a capture hand per platform that sets nothing of the app's sound | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md), [0017](docs/adr/0017-voice-recording.md) |
 | `packages/mpx_transfer` | Optional plugin: transfer jobs (uploads, tracked downloads), their state and query on the `Transfers` facade, the OS envelope seam | [0012](docs/adr/0012-transfers-and-publish-jobs.md) |
+| `packages/tinyasr` | Pure Dart, depends on no package here: an unofficial client of the tinyasr speech recognition library. The library's sources in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), a wrapper crate and a build hook that takes a prebuilt or compiles; `lib/assets/tinyasr.wasm` is the artifact of the *tinyasr library* workflow, never a local build | [0019](docs/adr/0019-tinyasr-client.md) |
 | `packages/mpx` | Plugin: composition root, fetch adapter, device signals | [0001](docs/adr/0001-package-topology.md) |
 
 Dependency direction (arrows point at the dependency; ADR 0001):
@@ -63,6 +64,7 @@ mpx_segmentation              -> mpx_core
 mpx_ui                        -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture, mpx              -> mpx_core, http_bytes_cache
 mpx_transfer                  -> mpx_core, http_bytes_cache
+tinyasr                       -> nothing here
 ```
 
 ## Rules held by convention
@@ -95,7 +97,8 @@ There are no workspace lints; review holds these:
   Surface tests run under `unthemedHost` and call `expectThemedText`.
 - Native names start with `mpx_` / `dev.mpx.` / `MPX_` plus the owning
   component; the bytes cache's native reader uses `http_bytes_cache_*` /
-  `hbc_*` (ADR 0009).
+  `hbc_*` (ADR 0009), and `tinyasr` the library's own names (`tinyasr_*`,
+  `tinylid_*`).
 - Public API has dartdoc in glossary terms and roles. No product screens and
   no names, file names or line numbers of the clients behaviour was taken
   from in code, tests, READMEs or CHANGELOGs (ADRs may cite them).

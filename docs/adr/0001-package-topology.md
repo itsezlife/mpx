@@ -57,6 +57,7 @@ version and publish overhead without saving any host a dependency.
 | `mpx_editor` | Flutter, optional | The media editor over the core's edit recipe: engines, render, session, shell, skin and shaders (ADR 0014) |
 | `mpx_segmentation` | Plugin, optional | The core's `SubjectSegmenter` over the system's models: ML Kit subject segmentation through Play services on Android, Vision's foreground instance mask on iOS 17 and macOS 14 (ADR 0014) |
 | `mpx_transfer` | Plugin, optional | Transfer jobs (uploads, tracked downloads) and their query on the `Transfers` facade; the journal; the upload scheduler with lanes; the `UploadTransport` seam and its multipart, tus and numbered-parts adapters; publish jobs and the publisher registry; the `TrackedTransfers` implementation; the OS envelope's native part (Android user-initiated job and `dataSync` service with their notification, iOS continued-processing and background tasks) (ADR 0012) |
+| `tinyasr` | Dart + build hook, optional | An unofficial client of the tinyasr speech recognition library, and the library (ADR 0019) |
 | `mpx` | Plugin | Composition root `MpxStack.create(...)`; the `ContentFetcher` adapter `BytesCacheFetcher` over `http_bytes_cache`; device signals (network class, power saving, thermal status); the set's README and example app |
 
 ### Dependency direction
@@ -77,6 +78,7 @@ mpx_ui             -> mpx_player, mpx_core, mpx_library, mpx_editor
 mpx_capture        -> mpx_core, http_bytes_cache
 mpx_transfer       -> mpx_core, http_bytes_cache
 mpx                -> mpx_core, http_bytes_cache
+tinyasr            -> nothing here
 ```
 
 - `mpx_transfer` reuses `http_bytes_cache`'s HTTP client, retry backoff,
@@ -120,7 +122,7 @@ the same mapping `mpx`'s fetcher uses, so no edge to `mpx` is needed.
 | --- | --- |
 | Heavy native code a host may not want | `mpx_lottie` (Rust), `mpx_video_decoder` (FFmpeg), `mpx_player` (Media3), `mpx_segmentation` (the ML Kit client) |
 | Platform permissions | `mpx_capture` (camera, microphone), `mpx_library` (photo library, the camera through the system camera intent), `mpx_transfer` (user-initiated data transfer jobs, the `dataSync` foreground service, background task registration; the host declares the permissions when it asks for `system` durability) |
-| A standalone pure-Dart library with value outside media | `http_bytes_cache` |
+| A standalone pure-Dart library with value outside media | `http_bytes_cache`, `tinyasr` |
 | A dependency that constrains the host's resolution (an exact upper bound on a common package) | `mpx_svg` (the SVG compiler pins `xml` exactly) |
 | Large optional UI | `mpx_ui`, `mpx_editor` |
 | Wiring that would otherwise force an edge between two of the above | `mpx` |

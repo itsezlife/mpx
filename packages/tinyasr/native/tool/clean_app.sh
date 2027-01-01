@@ -54,11 +54,28 @@ DART
 case $platform in
   macos | linux | windows) flutter test ;;
 esac
+if [ "$platform" = macos ]; then
+  # Newer versions of Xcode refuse the system version of the app template.
+  sed -i.bak 's/MACOSX_DEPLOYMENT_TARGET = [0-9.]*/MACOSX_DEPLOYMENT_TARGET = 12.0/' \
+    macos/Runner.xcodeproj/project.pbxproj
+fi
 case $platform in
-  android) flutter build apk --release && built=build/app/outputs/flutter-apk ;;
-  ios) flutter build ios --release --no-codesign && built=build/ios/iphoneos ;;
-  macos) flutter build macos --release && built=build/macos/Build/Products ;;
-  *) flutter build "$platform" --release && built=build/$platform ;;
+  android)
+    flutter build apk --release
+    built=build/app/outputs/flutter-apk
+    ;;
+  ios)
+    flutter build ios --release --no-codesign
+    built=build/ios/iphoneos
+    ;;
+  macos)
+    flutter build macos --release
+    built=build/macos/Build/Products/Release
+    ;;
+  *)
+    flutter build "$platform" --release
+    built=build/$platform
+    ;;
 esac
 
 if [ "$platform" = android ]; then
