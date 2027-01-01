@@ -99,6 +99,8 @@ final class TinyasrEngine {
         unawaited(_work());
       case final TinyasrIdentify request:
         _answer(request.id, () async => _identify(request));
+      case final TinyasrShare request:
+        _answer(request.id, () async => _share(request));
       case TinyasrClose(:final id):
         _isClosed = true;
         unawaited(_close(id));
@@ -234,6 +236,21 @@ final class TinyasrEngine {
         language: found?.language,
         probability: found?.probability ?? 0,
         speech: _lengthOf(speech.length),
+      );
+    });
+  }
+
+  TinyasrReply _share(TinyasrShare request) {
+    final TinyasrShare(:id, :speech, :candidates) = request;
+    final identifier = _identifiers[request.identifier]!;
+    return _held(() {
+      final shares = identifier.predict(speech);
+      return TinyasrShared(
+        id,
+        shares: Map.fromIterables(
+          identifier.languages,
+          candidates == null ? shares : identifier.restrict(shares, candidates),
+        ),
       );
     });
   }

@@ -53,6 +53,12 @@ final class FakeTinyasr {
   double get probability => _binding.probability;
   set probability(double probability) => _binding.probability = probability;
 
+  /// How likely any sound is in each language an identifier knows, when it is
+  /// asked for the shares: what it knows is fixed when it is loaded. `other` is
+  /// the rest.
+  Map<String, double> get shares => _binding.shares;
+  set shares(Map<String, double> shares) => _binding.shares = shares;
+
   /// How much of any sound is speech to an identifier, 0 to 1.
   double get speechShare => _binding.speechShare;
   set speechShare(double share) => _binding.speechShare = share;

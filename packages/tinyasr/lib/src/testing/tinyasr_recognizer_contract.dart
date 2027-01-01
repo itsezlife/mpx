@@ -261,6 +261,27 @@ abstract final class TinyasrRecognizerContract {
         identifier.identify(t.harness.speech, candidates: []),
         throwsArgumentError,
       );
+
+      final shares = await identifier.sharesOf(t.harness.speech);
+      expect(shares.keys, contains('other'));
+      expect(shares.values, everyElement(inInclusiveRange(0, 1)));
+      expect(shares.values.reduce((a, b) => a + b), closeTo(1, .01));
+      expect(
+        shares.entries.reduce((a, b) => a.value > b.value ? a : b).key,
+        t.harness.language,
+      );
+      final held = await identifier.sharesOf(
+        t.harness.speech,
+        candidates: [t.harness.language],
+      );
+      expect(
+        held[t.harness.language],
+        greaterThanOrEqualTo(shares[t.harness.language]!),
+      );
+      await expectLater(
+        identifier.sharesOf(t.harness.speech, candidates: []),
+        throwsArgumentError,
+      );
       await identifier.unload();
       await expectLater(
         identifier.identify(t.harness.speech),

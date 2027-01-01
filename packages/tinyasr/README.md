@@ -66,7 +66,7 @@ await recognizer.close();
 - `run.cancel()` takes effect after the step that runs, about a second of sound,
   and completes when the next run can start.
 - A run has one language. `loadIdentifier` loads the model that tells which one
-  is spoken.
+  is spoken, or how likely each is.
 - A short word at the very start of a sound may be lost: a quarter of a second of
   silence before it brings it back.
 - A damaged model file can end the process: check a download by its hash before

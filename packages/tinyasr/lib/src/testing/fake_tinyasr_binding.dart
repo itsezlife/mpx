@@ -61,6 +61,9 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   /// How likely [detected] is.
   double probability = .75;
 
+  /// What an identifier tells apart, and the share each has in any sound.
+  Map<String, double> shares = {'en': .25, 'ru': .5, 'other': .25};
+
   /// How much of a sound is speech.
   double speechShare = .5;
 
@@ -385,11 +388,11 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   }
 
   @override
-  int lidLanguageCount(int model) => 3;
+  int lidLanguageCount(int model) => shares.length;
 
   @override
   int lidLanguage(int model, int index) =>
-      _string(['en', 'ru', 'other'][index]);
+      _string(shares.keys.elementAt(index));
 
   @override
   int lidPredict(
@@ -402,7 +405,8 @@ final class FakeTinyasrBinding extends TinyasrBinding {
     required bool parallel,
   }) {
     _use(identifiers, model);
-    write(out, Float32List.fromList([.25, .5, .25]).buffer.asUint8List());
+    _work('lid_predict $count');
+    write(out, Float32List.fromList([...shares.values]).buffer.asUint8List());
     return 0;
   }
 
@@ -433,7 +437,7 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   @override
   int lidRestrict(int model, int probabilities, int languages, int out) {
     calls.add('lid_restrict ${text(languages)}');
-    write(out, read(probabilities, 12));
+    write(out, read(probabilities, shares.length * 4));
     return 0;
   }
 
