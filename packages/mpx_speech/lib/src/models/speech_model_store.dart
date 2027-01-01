@@ -210,6 +210,13 @@ final class SpeechModelStore implements SpeechModels {
 
   // ---- For a recogniser ----
 
+  /// As [refresh]. Completes when it is known what there is, or the source did
+  /// not answer; a look that is under way is waited for.
+  Future<void> lookAgain() async {
+    refresh();
+    await _refreshing;
+  }
+
   /// Gives the files of the recogniser [modelId], or only those that tell a
   /// language when it is null, and fetches what is missing.
   ///

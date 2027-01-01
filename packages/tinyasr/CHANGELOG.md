@@ -16,5 +16,6 @@
 - The same API in a browser over the WebAssembly module. In a worker of a page
   its server isolates it has threads; a module of another version is noticed.
 - `TinyasrRecognizer`: recognition in an isolate or a worker, with live runs,
-  file runs, the language that is spoken, and a cancel between two steps.
+  file runs, the language that is spoken or the share of each, and a cancel
+  between two steps.
 - `testing.dart`: `FakeTinyasr` and the contract suite of a recogniser.

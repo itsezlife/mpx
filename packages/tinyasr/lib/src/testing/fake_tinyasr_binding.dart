@@ -29,6 +29,9 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   /// The reason the next load, run or paragraph model is refused with.
   String? refusal;
 
+  /// The paths of recognizers and paragraph models that never load.
+  final Set<String> refusedFiles = {};
+
   /// Whether a refusal leaves the reason as it was.
   bool refusesSilently = false;
 
@@ -60,6 +63,9 @@ final class FakeTinyasrBinding extends TinyasrBinding {
 
   /// How likely [detected] is.
   double probability = .75;
+
+  /// What an identifier tells apart, and the share each has in any sound.
+  Map<String, double> shares = {'en': .25, 'ru': .5, 'other': .25};
 
   /// How much of a sound is speech.
   double speechShare = .5;
@@ -183,7 +189,12 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   @override
   int loadFile(int asrPath, int vadPath, int error, int size) {
     _work('load_file ${text(asrPath)} ${text(vadPath)}');
+    _refuseFile(asrPath);
     return _refused(error) ? 0 : _model();
+  }
+
+  void _refuseFile(int path) {
+    if (refusedFiles.contains(text(path))) refusal = 'not a model';
   }
 
   @override
@@ -197,6 +208,7 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   int setParaFile(int models, int path, int error, int size) {
     _idle(models);
     calls.add('set_para_file ${text(path)}');
+    _refuseFile(path);
     return _refused(error) ? 0 : 1;
   }
 
@@ -385,11 +397,11 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   }
 
   @override
-  int lidLanguageCount(int model) => 3;
+  int lidLanguageCount(int model) => shares.length;
 
   @override
   int lidLanguage(int model, int index) =>
-      _string(['en', 'ru', 'other'][index]);
+      _string(shares.keys.elementAt(index));
 
   @override
   int lidPredict(
@@ -402,7 +414,8 @@ final class FakeTinyasrBinding extends TinyasrBinding {
     required bool parallel,
   }) {
     _use(identifiers, model);
-    write(out, Float32List.fromList([.25, .5, .25]).buffer.asUint8List());
+    _work('lid_predict $count');
+    write(out, Float32List.fromList([...shares.values]).buffer.asUint8List());
     return 0;
   }
 
@@ -433,7 +446,7 @@ final class FakeTinyasrBinding extends TinyasrBinding {
   @override
   int lidRestrict(int model, int probabilities, int languages, int out) {
     calls.add('lid_restrict ${text(languages)}');
-    write(out, read(probabilities, 12));
+    write(out, read(probabilities, shares.length * 4));
     return 0;
   }
 

@@ -65,7 +65,8 @@ final class TinyasrRecognizerClient implements TinyasrRecognizer {
       case TinyasrOpened(:final id) ||
           TinyasrLoaded(:final id) ||
           TinyasrAnswered(:final id) ||
-          TinyasrIdentified(:final id):
+          TinyasrIdentified(:final id) ||
+          TinyasrShared(:final id):
         _calls.remove(id)?.complete(reply);
       case TinyasrCallFailed(:final id, :final reason):
         _calls.remove(id)?.completeError(reason, StackTrace.current);
@@ -265,10 +266,7 @@ final class _Identifier implements TinyasrLoadedIdentifier {
     Float32List samples, {
     List<String>? candidates,
   }) async {
-    _recognizer._checkOpen();
-    if (_unloading != null) throw StateError('The identifier is unloaded.');
-    TinyasrArguments.samples(samples);
-    TinyasrArguments.codes(candidates, 'candidates');
+    _check(samples, candidates);
     final reply =
         await _recognizer._ask(
               (id, _) => TinyasrIdentify(
@@ -284,6 +282,32 @@ final class _Identifier implements TinyasrLoadedIdentifier {
       probability: reply.probability,
       speech: reply.speech,
     );
+  }
+
+  @override
+  Future<Map<String, double>> sharesOf(
+    Float32List speech, {
+    List<String>? candidates,
+  }) async {
+    _check(speech, candidates);
+    final reply =
+        await _recognizer._ask(
+              (id, _) => TinyasrShare(
+                id,
+                identifier: _id,
+                speech: speech,
+                candidates: candidates,
+              ),
+            )
+            as TinyasrShared;
+    return reply.shares;
+  }
+
+  void _check(Float32List samples, List<String>? candidates) {
+    _recognizer._checkOpen();
+    if (_unloading != null) throw StateError('The identifier is unloaded.');
+    TinyasrArguments.samples(samples);
+    TinyasrArguments.codes(candidates, 'candidates');
   }
 
   @override

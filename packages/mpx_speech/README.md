@@ -1,8 +1,7 @@
 # mpx_speech
 
-Optional speech recognition for mpx, on the device. So far it has what a
-recogniser needs around it: the models, the choice of the language, and the
-sound at the right rate. The recogniser itself is not in it yet.
+Optional speech recognition for mpx, on the device. It writes recordings down;
+live speech is not in it yet.
 
 ## Install
 
@@ -71,6 +70,62 @@ Models are in the browser's Cache Storage.
 - Two tabs share a download. A tab shows what another one deleted or fetched
   after `refresh()`
 
+## Recordings
+
+`DeviceClipRecogniser` is the core's `ClipRecogniser`:
+
+```dart
+final recogniser = DeviceClipRecogniser(
+  engine: engine, // see below
+  models: models,
+  codec: LibopusCodec(), // Ogg/Opus voices, from mpx_opus
+  sounds: clipSounds, // the sound of videos, where the platform reads it
+  candidates: () => likelyLanguages,
+);
+
+await for (final hearing in recogniser.hear(clip)) {
+  switch (hearing) {
+    case ClipHearing$Waiting(): // for its turn
+    case ClipHearing$Downloading(:final download): // a model
+    case ClipHearing$Hearing(:final text): // so far
+    case ClipHearing$Heard(:final speech): // the text, its language and times
+    case ClipHearing$Failed(:final reason): // a SpeechFailure
+  }
+}
+```
+
+One recording is heard at a time. Live speech interrupts it, and it begins anew
+after that. It goes on for as long as somebody listens, so a host listens from
+above the screen that shows it. `ClipHearingPolicy` has the waits and how often
+the text is told.
+
+## The engine
+
+One for the app. Live speech and recordings share it by taking turns:
+
+```dart
+late final SpeechModelStore models;
+final engine = SpeechEngine(
+  policy: SpeechEnginePolicy.of(SoundPlatform.android),
+  discard: (file) => models.discard(file),
+  isHot: isHot, // a ValueListenable: the thermal state is serious or worse
+  memoryWarning: memoryWarning, // a Listenable
+);
+if (await engine.checkAvailability() case TinyasrAvailable(:final version)) {
+  // SpeechModelStore(engineVersion: version, ...)
+}
+```
+
+- Live speech begins at once; a recording gives way to it
+- One recogniser is in memory. It leaves a minute after the last use, or when
+  the system warns that memory is short
+- An engine that broke down is replaced for the next turn
+- `SpeechEnginePolicy` has the threads, the beams and every limit, with a
+  preset for each platform
+
+A host tells the heat and the memory warnings; without them those two rules do
+nothing. `DeviceSignals` of `mpx` has the thermal state.
+
 ## Language
 
 ```dart
@@ -93,8 +148,9 @@ block by block.
 
 ## Testing
 
-`package:mpx_speech/testing.dart` has `FakeSpeechModelSource`,
-`FakeSpeechModelStorage` and `SpeechModelStorageContract`.
+`package:mpx_speech/testing.dart` has `FakeSpeechEngine`,
+`FakeSpeechModelSource`, `FakeSpeechModelStorage` and
+`SpeechModelStorageContract`.
 
 ## Docs
 

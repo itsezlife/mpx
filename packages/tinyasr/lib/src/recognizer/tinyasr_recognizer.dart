@@ -161,6 +161,18 @@ abstract interface class TinyasrLoadedIdentifier {
     List<String>? candidates,
   });
 
+  /// How likely [speech] (one channel, 16000 a second, -1 to 1) is in each
+  /// language it knows, by the code; `other` stands for the rest.
+  ///
+  /// It hears the first 30 seconds as they are, pauses and noise too: give it
+  /// the speech alone. With [candidates] a language outside them gives its share
+  /// to the closest one among them, else to `other`. It runs as [identify]
+  /// does.
+  Future<Map<String, double>> sharesOf(
+    Float32List speech, {
+    List<String>? candidates,
+  });
+
   /// Releases it. A second call does nothing.
   Future<void> unload();
 }

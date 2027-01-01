@@ -99,6 +99,19 @@ sealed class TinyasrRequest {
         samples: samples,
         candidates: candidates?.cast(),
       ),
+    [
+      'share',
+      final int id,
+      final int identifier,
+      final Float32List speech,
+      final List<Object?>? candidates,
+    ] =>
+      TinyasrShare(
+        id,
+        identifier: identifier,
+        speech: speech,
+        candidates: candidates?.cast(),
+      ),
     ['close', final int id] => TinyasrClose(id),
     _ => throw FormatException('not a request: ${wire.firstOrNull}'),
   };
@@ -336,6 +349,32 @@ final class TinyasrIdentify extends TinyasrRequest {
   TinyasrWire get wire => ['identify', id, identifier, samples, candidates];
 }
 
+/// Asks for the share of each language: answered with [TinyasrShared].
+final class TinyasrShare extends TinyasrRequest {
+  /// Creates the request.
+  const TinyasrShare(
+    this.id, {
+    required this.identifier,
+    required this.speech,
+    required this.candidates,
+  });
+
+  /// The call.
+  final int id;
+
+  /// Who identifies.
+  final int identifier;
+
+  /// The sound, of speech alone.
+  final Float32List speech;
+
+  /// The languages in question.
+  final List<String>? candidates;
+
+  @override
+  TinyasrWire get wire => ['share', id, identifier, speech, candidates];
+}
+
 /// Releases everything: answered with [TinyasrAnswered], the last message.
 final class TinyasrClose extends TinyasrRequest {
   /// Creates the request.
@@ -375,6 +414,19 @@ sealed class TinyasrReply {
         language: language,
         probability: probability.toDouble(),
         speech: Duration(milliseconds: speech),
+      ),
+    [
+      'shared',
+      final int id,
+      final List<Object?> languages,
+      final List<Object?> shares,
+    ] =>
+      TinyasrShared(
+        id,
+        shares: Map.fromIterables(
+          languages.cast(),
+          shares.cast<num>().map((share) => share.toDouble()),
+        ),
       ),
     ['failed', final int id, final String fault, final String message] =>
       TinyasrCallFailed(
@@ -533,6 +585,26 @@ final class TinyasrIdentified extends TinyasrReply {
     language,
     probability,
     speech.inMilliseconds,
+  ];
+}
+
+/// The share of each language.
+final class TinyasrShared extends TinyasrReply {
+  /// Creates the reply.
+  const TinyasrShared(this.id, {required this.shares});
+
+  /// The call.
+  final int id;
+
+  /// By the code of the language.
+  final Map<String, double> shares;
+
+  @override
+  TinyasrWire get wire => [
+    'shared',
+    id,
+    shares.keys.toList(),
+    shares.values.toList(),
   ];
 }
 

@@ -1,6 +1,11 @@
 /// Speech written down on the device, behind the seams of `mpx_core`.
 library;
 
+export 'src/clip/clip_hearing_policy.dart';
+export 'src/clip/device_clip_recogniser.dart';
+export 'src/engine/speech_engine.dart';
+export 'src/engine/speech_engine_policy.dart';
+export 'src/engine/speech_processor.dart';
 export 'src/language/language_shares.dart';
 export 'src/language/language_watch.dart';
 export 'src/language/speech_candidates.dart';
@@ -15,4 +20,5 @@ export 'src/models/speech_model_file.dart';
 export 'src/models/speech_model_source.dart';
 export 'src/models/speech_model_storage.dart';
 export 'src/models/speech_model_store.dart';
+export 'src/sound/speech_meter.dart';
 export 'src/sound/speech_resampler.dart';

@@ -11,7 +11,7 @@ abstract final class TinyasrWebBuild {
   /// The hashes of the two scripts under `lib/assets`, by which a browser knows
   /// one it has kept from a new one.
   static const String worker =
-      'ecadf52e5bac656a5e37a4b95ca0bd765a8cfd07d04a1f1f709ae3f27adc75eb';
+      '6d10fc0ea02166aedd94244d4c4a4b9c6f615cde1bcf0eefb6f2a2fa3e7818e8';
 
   /// See [worker].
   static const String thread =
