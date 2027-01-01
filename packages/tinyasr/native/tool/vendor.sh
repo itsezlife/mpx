@@ -34,7 +34,8 @@ cp -R src include Cargo.toml LICENSE "$work/tinyasr/"
 printf '%s\n%s\n' "$REPOSITORY" "$COMMIT" > "$work/tinyasr/COMMIT"
 
 if [ "${1:-}" = --check ]; then
-  diff -r "$work/tinyasr" "$copy"
+  # What cargo leaves there when the library's tests run is no source.
+  diff -r -x Cargo.lock -x target "$work/tinyasr" "$copy"
   echo "native/third_party/tinyasr is $COMMIT"
 else
   rm -rf "$copy"

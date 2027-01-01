@@ -15,7 +15,7 @@ String _manifest({
   Object? schema = 1,
   Object? crateVersion = '0.1.0',
   Object? sourceHash,
-  Object? baseUrl = 'https://example.com/lottie/',
+  Object? baseUrl = 'https://example.com/libraries/',
   Object? artifacts,
   Map<String, Object?> extra = const {},
 }) => jsonEncode({
@@ -42,7 +42,7 @@ void main() {
 
       expect(manifest.crateVersion, '0.1.0');
       expect(manifest.sourceHash, _hash);
-      expect(manifest.baseUrl, Uri.parse('https://example.com/lottie/'));
+      expect(manifest.baseUrl, Uri.parse('https://example.com/libraries/'));
       final artifact = manifest.artifactFor('macos-arm64')!;
       expect(artifact.file, 'libtinyasr_ffi.dylib');
       expect(artifact.sha256, _other);
@@ -65,7 +65,7 @@ void main() {
 
       expect(
         manifest.urlOf(manifest.artifactFor('macos-arm64')!),
-        Uri.parse('https://example.com/lottie/libtinyasr_ffi.dylib'),
+        Uri.parse('https://example.com/libraries/libtinyasr_ffi.dylib'),
       );
     });
 
@@ -129,10 +129,10 @@ void main() {
       'sourceHash with non-hex': _manifest(sourceHash: 'zz' * 32),
       'sourceHash too short': _manifest(sourceHash: 'ab'),
       'sourceHash in upper case': _manifest(sourceHash: 'AB' * 32),
-      'relative baseUrl': _manifest(baseUrl: 'lottie/'),
-      'http baseUrl': _manifest(baseUrl: 'http://example.com/lottie/'),
+      'relative baseUrl': _manifest(baseUrl: 'libraries/'),
+      'http baseUrl': _manifest(baseUrl: 'http://example.com/libraries/'),
       'baseUrl without trailing slash': _manifest(
-        baseUrl: 'https://example.com/lottie',
+        baseUrl: 'https://example.com/libraries',
       ),
       'artifact sha256 with non-hex': _manifest(
         artifacts: {
