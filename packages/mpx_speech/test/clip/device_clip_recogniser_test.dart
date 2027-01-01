@@ -552,13 +552,13 @@ void main() {
       ];
       start();
       await models.lookAgain();
+      library.shares = {'other': 1};
       final events = recogniser.hear(clip()).toList();
       await pumpEventQueue();
       while (source.reading.isNotEmpty) {
         source.arrive();
         await pumpEventQueue();
       }
-      library.shares = {'other': 1};
       expect(
         (await events).last,
         const ClipHearing.failed(SpeechFailure.languageNotSupported()),
