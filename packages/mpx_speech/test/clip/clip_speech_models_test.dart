@@ -34,7 +34,9 @@ void main() {
         source: FolderModelSource(folder!),
       );
       engine = SpeechEngine(
-        policy: SpeechEnginePolicy.desktop,
+        // The same effort on every machine: with the narrow beam of a small
+        // one the library loses the shortest of these voices.
+        policy: SpeechEnginePolicy.desktop.copyWith(smallBelowCores: 0),
         discard: (file) => models.discard(file),
       );
       recogniser = DeviceClipRecogniser(

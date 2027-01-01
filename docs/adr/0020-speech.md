@@ -271,6 +271,12 @@ and the router.
   file was only gone it comes again; otherwise there is no model.
 - The writer's name is the model's id and the first eight digits of its hash.
 
+**Open: a narrow beam loses short voices.** With a beam of 2 the library writes
+nothing for one of the three synthetic voices, a single word of half a second,
+with 200, 250 or 400 ms of silence before it, and writes it with 100, 300 or 500.
+With a beam of 4 it always does. Two is the beam of clips on small devices and in
+isolated pages; it has to be tried with real short voices before it stays.
+
 Not carried over from the references: a second look at the language with the whole
 recording, and ending the engine when a page is hidden.
 
