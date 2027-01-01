@@ -22,6 +22,7 @@ class MpxCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var registry: TextureRegistry? = null
     private var sound: MpxSoundChannel? = null
     private var ear: MpxEarChannel? = null
+    private var keyboards: MpxKeyboardChannel? = null
     private val textures = HashMap<Long, ProducedTexture>()
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -31,6 +32,7 @@ class MpxCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
         sound = MpxSoundChannel(binding.applicationContext, binding.binaryMessenger)
         ear = MpxEarChannel(binding.applicationContext, binding.binaryMessenger)
+        keyboards = MpxKeyboardChannel(binding.applicationContext, binding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -40,6 +42,8 @@ class MpxCorePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         sound = null
         ear?.detach()
         ear = null
+        keyboards?.detach()
+        keyboards = null
         for (texture in textures.values) texture.release()
         textures.clear()
         registry = null

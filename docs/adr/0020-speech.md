@@ -117,6 +117,34 @@ The slide stays in the gesture policy for a host that turns it on
 recogniser fails stands still with its text. iOS's reference sends after 2.5 s
 whatever came; the session waits there as everywhere.
 
+## Built as: the languages of the keyboards
+
+Live speech starts in the likeliest language, and the keyboard in use says which
+that is. `KeyboardLanguages` is a seam of `mpx_core` outside `speech/`, and nothing
+in it speaks of recognition: a search for emoji and a spelling check need the same.
+
+| Concern | Decision |
+| --- | --- |
+| Shape | A `ValueListenable<List<Locale>>` with `dispose`: read at once at the start of a recording, and told when it changes |
+| Place | `mpx_core`, which has a native side on Android and Apple's systems. A package of its own would be a plugin for one list. `mpx_speech` would make a spelling check depend on an engine |
+| Value | `Locale`, which knows retired codes (`iw`, `in`). Regions stay apart: a spelling check needs them. One per language is the speech side's rule |
+| First | The keyboard in use. While that has no language (emoji, dictation), or is not told (a phone with no field open), the one before |
+| Parsing | Pure Dart (`KeyboardReport`). The native sides hand over tags as the system gives them |
+
+| Platform | Read from | Told by |
+| --- | --- | --- |
+| Android | The keyboard app in use: its current language and those turned on in it. Asked for without a name, which needs no package visibility; other keyboard apps are not asked about | The three settings of input methods, watched and not read |
+| iOS | `activeInputModes`; the one in use from the field that has the focus | The input mode's notification, and the keyboard coming up |
+| macOS | The input sources that can be selected, each by its first language | The two notifications of input sources |
+| Windows | The layouts of `user32`, over `dart:ffi`; in use is that of the thread of the app's window | Each key, since Windows tells the focused window only |
+| web | The browser's languages. They are not keyboards' | The browser's `languagechange` |
+| Linux | Nothing. Layouts name no language, and each desktop keeps its list elsewhere | |
+
+All are read again when the app comes to the front. iOS asks for a reason to read
+the list: the package's privacy manifest gives `54BD.1`, by which neither the list
+nor what is made from it may leave the device. A recogniser on a server may
+therefore not be given a language that came from here alone.
+
 ## Consequences
 
 - A server and the device stand behind one seam.

@@ -171,6 +171,10 @@ jobs:
       - name: Test
         working-directory: packages/mpx_core
         run: flutter test test/sound/device
+      # The keyboard layouts of the runner, over the system's own library.
+      - name: Keyboards
+        working-directory: packages/mpx_core
+        run: flutter test test/keyboard
 
   # Samples against the browser's own API. The script lets a page sound without
   # a touch, which no test can give it.

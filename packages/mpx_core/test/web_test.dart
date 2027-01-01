@@ -7,8 +7,10 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'web/browser_keyboard_source_test.dart' as browser_keyboard_source_test;
 import 'web/web_sound_hands_browser_test.dart' as web_sound_hands_browser_test;
 
 void main() {
+  group('browser_keyboard_source_test', browser_keyboard_source_test.main);
   group('web_sound_hands_browser_test', web_sound_hands_browser_test.main);
 }
