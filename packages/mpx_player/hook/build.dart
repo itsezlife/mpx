@@ -4,8 +4,11 @@
 /// `lib/src/now_playing/windows/windows_controls_symbols.dart`.
 ///
 /// The path is for iOS, macOS, Windows and Linux, from C sources with the
-/// target's own compiler. No other app gets anything from this hook: Android's own player
-/// opens everything.
+/// target's own compiler: Android's own player opens everything.
+///
+/// The sound of a clip (`native/clip_sound`) goes into the one of
+/// `lib/src/clip/clip_sound_symbols.dart`, for every system with a decoder of its
+/// own: all but Linux.
 library;
 
 import 'package:code_assets/code_assets.dart';
@@ -17,6 +20,7 @@ void main(List<String> args) async {
     if (!input.config.buildCodeAssets) return;
     final os = input.config.code.targetOS;
     final isApple = os == OS.iOS || os == OS.macOS;
+    await _buildClipSound(input, output);
     if (!isApple && os != OS.windows && os != OS.linux) return;
 
     final map = input.packageRoot.resolve('native/pcm/mpx_pcm.map');
@@ -83,4 +87,65 @@ void main(List<String> args) async {
       libraries: ['windowsapp', 'user32', 'shcore', 'shlwapi'],
     ).run(input: input, output: output);
   });
+}
+
+Future<void> _buildClipSound(
+  BuildInput input,
+  BuildOutputBuilder output,
+) async {
+  const folder = 'native/clip_sound';
+  final os = input.config.code.targetOS;
+  final isApple = os == OS.iOS || os == OS.macOS;
+  final side = switch (os) {
+    OS.android => 'android/mpx_clip_source.c',
+    OS.iOS || OS.macOS => 'apple/mpx_clip_source.m',
+    OS.windows => 'windows/mpx_clip_source.cc',
+    _ => null,
+  };
+  if (side == null) return;
+
+  final map = input.packageRoot.resolve('$folder/mpx_clip_sound.map');
+  output.dependencies.addAll([
+    map,
+    input.packageRoot.resolve('$folder/include/mpx_clip_sound.h'),
+    input.packageRoot.resolve('$folder/src/mpx_clip_source.h'),
+  ]);
+  await CBuilder.library(
+    name: 'mpx_clip_sound',
+    assetName: 'src/clip/clip_sound_symbols.dart',
+    sources: ['$folder/src/mpx_clip_sound.c', '$folder/$side'],
+    includes: ['$folder/include', '$folder/src'],
+    language: isApple ? Language.objectiveC : Language.c,
+    frameworks: [
+      if (isApple) ...[
+        'AVFoundation',
+        'CoreAudio',
+        'CoreFoundation',
+        'CoreMedia',
+        'Foundation',
+      ],
+    ],
+    libraries: [
+      if (os == OS.android) ...['mediandk', 'm'],
+      if (os == OS.windows) ...['mfuuid', 'ole32'],
+    ],
+    flags: [
+      if (os != OS.windows) '-fvisibility=hidden',
+      if (isApple) ...[
+        '-fobjc-arc',
+        '-Wl,-exported_symbol,_mpx_clip_sound_*',
+        '-Wl,-dead_strip',
+        '-Wl,-x',
+      ],
+      if (os == OS.android) ...[
+        '-ffunction-sections',
+        '-fdata-sections',
+        '-Wl,--gc-sections',
+        '-Wl,--version-script=${map.toFilePath()}',
+        '-Wl,-s',
+      ],
+      // The side of Windows is C++, and the shared part is both.
+      if (os == OS.windows) ...['/TP', '/std:c++20', '/EHsc'],
+    ],
+  ).run(input: input, output: output);
 }

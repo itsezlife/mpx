@@ -325,6 +325,9 @@ warm neighbours (`state.lease`).
   (`PlayerDevice.budget`); a codec whose decoder failed is skipped next time
 - `PlayerPool.openFrames`: single frames of a key at any time and size, for a
   trim strip, a cover or a paused picture, without moving its player
+- `PlatformClipSounds`: the sound of a clip as samples at the file's own rate, for
+  a speech recogniser. Read in pieces, but on the web, which holds it whole
+  (11.5 MB a minute for one channel); Linux has no decoder for it
 - Picture in picture (`PlayerPool.startPictureInPicture`) and background
   audio
 - Sound under `mpx_core`'s `SoundArbiter`: a new audible player pauses the

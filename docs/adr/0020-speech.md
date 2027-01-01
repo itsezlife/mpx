@@ -6,12 +6,12 @@ sound of a clip as samples. A package of its own will implement them over an
 on-device engine. A service implements the same seams without it.
 
 **Status**: Proposed (2027-01-01; built: the seams, their fakes and contracts,
-and the record session over the live one, see [Built as](#built-as-the-seams);
-the models, the language rules and the resamplers, see
-[Built as: the package](#built-as-the-package); the engine's owner, see
-[Built as: the engine](#built-as-the-engine); the recogniser of recordings, see
-[Built as: recordings](#built-as-recordings); that of live speech, see
-[Built as: live speech](#built-as-live-speech))
+the record session over the live one and the sound of a clip, see
+[Built as](#built-as-the-seams); the models, the language rules and the
+resamplers, see [Built as: the package](#built-as-the-package); the engine's
+owner, see [Built as: the engine](#built-as-the-engine); the recogniser of
+recordings, see [Built as: recordings](#built-as-recordings); that of live speech,
+see [Built as: live speech](#built-as-live-speech))
 **Relates to**: ADR 0017 (voice recording; its dictation is changed here), ADR
 0016 (playback), ADR 0019 (the engine's client)
 
@@ -53,6 +53,42 @@ chooses between two recognisers by it.
 
 `supports(mimeType)` is the answer "not here", at once. `open` gives a sound
 that is read in pieces, at the file's own rate and channels.
+
+`PlatformClipSounds` of `mpx_player` is the implementation (2027-01-01).
+
+| | Decoder | Read |
+| --- | --- | --- |
+| Android | `AMediaExtractor` and `AMediaCodec` | In pieces |
+| iOS, macOS | `AVAssetReader` | In pieces |
+| Windows | Media Foundation's source reader | In pieces |
+| Web | `decodeAudioData` | Whole |
+| Linux | None: `supports` is false | |
+
+- **One small C interface for every system**, compiled by the package's build
+  hook as its PCM path is, and called on an isolate of its own. The platform
+  channel was the other way: this package has no plugin on Windows to reach by
+  it, another isolate needs setting up for it, and nothing behind it can be
+  tested without an app.
+  Android's side uses the C face of the same two classes.
+- **Zero is the file's zero.** What an encoder puts before it is left out, and a
+  track that begins later has silence before it, so a word's time is the
+  player's time. Windows leaves in what comes before zero (21 ms of one encoder,
+  44 ms of Apple's), and Android 8 heeds no edit list at all, so the list is
+  read by the package there and applied where the system did not. A browser
+  may not put silence before: Chrome does not.
+- **The rate and channels are those of the decoded sound**, known once its first
+  piece is decoded: HE-AAC's track may say half the rate.
+- **A read gives a second at most.** Closing waits for the read before it, and so
+  never long.
+- **The file's type is told, not guessed from its name**, since a cache's file
+  has none. Apple's systems go by the name: there the file is read through a
+  link that has one.
+- **Windows loads its media libraries when asked**: an edition without them
+  answers that it supports nothing.
+- **The web's limit is memory**: 4 bytes a sample, 11.5 MB for a minute of one
+  channel at 48 kHz, 230 MB for 20 minutes. Its rate is read out of the MP4's
+  boxes, as a browser brings every sound to the rate it is asked for; other
+  files come at 48 kHz.
 
 ### The models: `SpeechModels`
 

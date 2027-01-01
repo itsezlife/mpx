@@ -1,0 +1,4 @@
+{
+  global: mpx_clip_sound_*;
+  local: *;
+};

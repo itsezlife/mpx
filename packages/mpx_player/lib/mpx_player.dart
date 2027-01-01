@@ -20,6 +20,9 @@
 /// that no view owns, under the app's sound arbiter. A `NowPlayingPublisher`
 /// shows what it plays in the system's media controls.
 ///
+/// A `PlatformClipSounds` gives the sound of a clip as samples, through the
+/// system's decoder, for whoever writes down what is said in it.
+///
 /// Single-threaded on the UI isolate; no static state.
 library;
 
@@ -28,6 +31,7 @@ export 'src/backend/picture_in_picture.dart';
 export 'src/backend/player_backend.dart';
 export 'src/backend/player_engine_table.dart';
 export 'src/budget/player_device.dart';
+export 'src/clip/platform_clip_sounds.dart';
 export 'src/feed/feed_controller.dart';
 export 'src/feed/feed_item.dart';
 export 'src/feed/feed_list_plan.dart';

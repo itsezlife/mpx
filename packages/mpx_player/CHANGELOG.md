@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `PlatformClipSounds`: the sound of an MP4 or of a sound file as samples, through
+  the system's decoder on Android, iOS, macOS and Windows and the browser's on the
+  web. Linux has none. On an Android phone, an iPhone and a Windows computer not
+  yet tried, only on test machines.
 - A file on the PCM path (iOS, macOS, Windows, Linux) has ended once its last
   sound was heard, not once it was handed to the output: over a wireless device
   its end was cut off where the host closed the player or its session then.

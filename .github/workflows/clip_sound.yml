@@ -1,0 +1,94 @@
+name: Sound of a clip
+
+# The system's own decoders behind mpx_player's PlatformClipSounds, on what
+# Check has no machine for: an Android emulator, a Mac and an iOS simulator.
+# Windows and the browser are in Check.
+on:
+  pull_request:
+    paths: &paths
+      - packages/mpx_player/native/clip_sound/**
+      - packages/mpx_player/lib/src/clip/**
+      - packages/mpx_player/hook/**
+      - packages/mpx_player/test/clip/**
+      - packages/mpx_player/test/files/clip_sounds/**
+      - packages/mpx_player/example/integration_test/clip_sounds_test.dart
+      - .github/workflows/clip_sound.yml
+  push:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clip-sound-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    strategy:
+      fail-fast: false
+      matrix:
+        # They differ in how they read an edit list. The set's oldest is 24,
+        # whose emulator never ends installing the app here.
+        api: [26, 30, 34]
+    name: Android ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      # Before the emulator, which wants the machine for itself.
+      - name: Build
+        working-directory: packages/mpx_player/example
+        run: flutter build apk --debug --target-platform android-x64 integration_test/clip_sounds_test.dart
+      - name: Test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          disable-animations: true
+          working-directory: packages/mpx_player/example
+          script: flutter test integration_test/clip_sounds_test.dart -d emulator-5554
+
+  apple:
+    name: macOS and an iOS simulator
+    # The plugins' Swift wants the iOS 26 SDK.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.41.7
+          cache: true
+      - name: Resolve workspace
+        run: flutter pub get --enforce-lockfile
+      - name: This Mac
+        working-directory: packages/mpx_player
+        run: flutter test test/clip
+      - name: A simulator
+        working-directory: packages/mpx_player/example
+        run: |
+          id=$(xcrun simctl list devices available --json |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id"
+          flutter test integration_test/clip_sounds_test.dart -d "$id"
