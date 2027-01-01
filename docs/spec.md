@@ -574,6 +574,17 @@ The composition root, a plugin.
 | Growing output | The shape a send seam knows for a file that is still being written: "written up to byte N", then "finished". No recorder writes one yet |
 | Processor slot | A place between the microphone and the encoder for a host's audio processor |
 
+### Glossary (speech, ADR 0020, proposed)
+
+| Term | Meaning |
+| --- | --- |
+| Clip recogniser | The seam that writes down a finished recording; the device or a service behind it |
+| Live recogniser | The seam that writes down sound while it is recorded (`RecordRecogniser`), for the record session |
+| Committed word | A word the recogniser no longer changes; until then it is provisional |
+| Last words | What the recogniser still writes after the sound is over |
+| Speech model | A file on the device that serves one or more languages |
+| Clip sound | The sound track of a file as samples, read in pieces |
+
 ### Glossary (cues and haptics, ADR 0018, proposed)
 
 | Term | Meaning |

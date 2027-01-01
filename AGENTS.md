@@ -35,7 +35,7 @@ untouched: run it with `CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
 | Package | Role | ADR |
 | --- | --- | --- |
 | `packages/http_bytes_cache` | HTTP bytes cache: resolve ladder, middlewares, disk store, ranged resources; a hook-built C native reader | [0002](docs/adr/0002-bytes-cache.md) |
-| `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder; the sound arbiter, its hands on the iOS audio session and Android's audio focus, and the desktop's sound device layer (miniaudio vendored in `native/device/third_party`, refreshed by `native/device/tool/vendor.sh`, never edited; a build hook compiles it for Windows and Linux, here also for macOS) | [0003](docs/adr/0003-media-core-and-decoders.md) |
+| `packages/mpx_core` | Plugin: media identity, asset cache and pipeline, clock, budgets, texture hosts, image decoder; the sound arbiter, its hands on the iOS audio session and Android's audio focus, and the desktop's sound device layer (miniaudio vendored in `native/device/third_party`, refreshed by `native/device/tool/vendor.sh`, never edited; a build hook compiles it for Windows and Linux, here also for macOS); the seams of speech: recognisers, models, a clip's sound | [0003](docs/adr/0003-media-core-and-decoders.md), [0020](docs/adr/0020-speech.md) |
 | `packages/mpx_lottie` | Vector animation decoder + native library (build hook) | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_video_decoder` | Software video decoder for silent loops + native library | [0003](docs/adr/0003-media-core-and-decoders.md) |
 | `packages/mpx_opus` | Ogg/Opus codec behind the core's `OggOpusCodec` seam: libopus, libogg and opusfile vendored in `native/third_party` (refreshed by `native/tool/vendor.sh`, never edited), compiled by the build hook; the web's `lib/assets/mpx_opus.wasm` is the artifact of the *Opus for the web* workflow, never a local build | [0017](docs/adr/0017-voice-recording.md) |
@@ -46,7 +46,7 @@ untouched: run it with `CHROME_EXECUTABLE=$PWD/tool/chrome.sh`.
 | `packages/mpx_editor` | Optional: photo and video editor: headless tools over the core's edit recipe, render, session, the edit surface with scenarios and tool policy, the preset look | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_segmentation` | Optional plugin: the subjects of a still over the system's models (the core's `SubjectSegmenter`) | [0014](docs/adr/0014-media-editor.md) |
 | `packages/mpx_library` | Optional plugin: device media library, file intake, file sources, recent files, library keys and fetcher | [0011](docs/adr/0011-library-and-picking.md), [0014](docs/adr/0014-file-browser.md) |
-| `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video, voice; a capture hand per platform that sets nothing of the app's sound | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md), [0017](docs/adr/0017-voice-recording.md) |
+| `packages/mpx_capture` | Optional plugin: compression, still preparation, camera session, round video, voice; a capture hand per platform that sets nothing of the app's sound | [0007](docs/adr/0007-capture.md), [0011](docs/adr/0011-library-and-picking.md), [0017](docs/adr/0017-voice-recording.md), [0020](docs/adr/0020-speech.md) |
 | `packages/mpx_transfer` | Optional plugin: transfer jobs (uploads, tracked downloads), their state and query on the `Transfers` facade, the OS envelope seam | [0012](docs/adr/0012-transfers-and-publish-jobs.md) |
 | `packages/mpx` | Plugin: composition root, fetch adapter, device signals | [0001](docs/adr/0001-package-topology.md) |
 
@@ -108,7 +108,7 @@ There are no workspace lints; review holds these:
 | What | Where |
 | --- | --- |
 | The whole system on one page, build order | [docs/spec.md](docs/spec.md) |
-| Decisions (topology, bytes cache, core, player, feed, viewer, capture, publishing, migration, loading stages, library and picking, transfers and publish jobs, diagnostics events, file browser, media editor; proposed: sound arbiter, audio playback, voice recording, cues and haptics) | [docs/adr/](docs/adr/) |
+| Decisions (topology, bytes cache, core, player, feed, viewer, capture, publishing, migration, loading stages, library and picking, transfers and publish jobs, diagnostics events, file browser, media editor; proposed: sound arbiter, audio playback, voice recording, cues and haptics, speech) | [docs/adr/](docs/adr/) |
 
 Read the ADR for the package you touch before changing its shape. A decision
 that changes an ADR updates that ADR in the same change.

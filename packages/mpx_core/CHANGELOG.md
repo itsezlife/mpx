@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **Breaking**: `RecordRecogniser.recognise` is `listen`, which gives a
+  `RecordListening`: push each block with `hear`, and put what was given to the
+  stream of texts into its `speech`, a `LiveSpeech` with the stage, the language
+  and the words that are still provisional. Recognise and download nothing before
+  `begin`; finish the text at `pause`; end with the stage done or failed in place
+  of closing the stream or an error.
+- **Breaking**: `LiveRecording` and `LiveDictation` take `speech`, a `LiveSpeech`,
+  in place of `transcript` and `text`, which are still there to read. Write
+  `LiveRecording(speech: LiveSpeech(text: text))`.
+- **Breaking**: `RecordSpeechPolicy.lastWordsWithin` is gone: last words are
+  waited for, however late a model loads. `RecordPhase.finishing` has a `speech`
+  while they are; offer `RecordSession.skipLastWords` and `cancel` there.
+  `stalledAfter` bounds a recogniser that says nothing while it should write.
+- **Breaking**: `RecordSpeechPolicy` has presets for iOS, the desktop and the web,
+  which were off, and the slide into a dictation is off on Android too. A host
+  without a `RecordSpeech` sees no change; `off` and `copyWith(slides: true)` give
+  back what was.
+- **Breaking** for an exhaustive switch: `RecordRefusal.speech`, with the
+  recogniser's reason, and `RecordIntent.skipLastWords`. A recogniser that broke
+  down was `RecordRefusal.failed`.
+- **Breaking** for other implementers of `RecordSession`: `skipLastWords`,
+  `pickLanguage` and `dictationChanges`, and `keepText` in a preview.
+- **Breaking** for tests: `RecordDictationContract.run` takes `holdWords` and
+  `endWords`, `RecordRecogniserHarness` has `hears` for `afterSpeech`, and
+  `FakeRecordListening.isSoundDone` is `isSoundOver`. The fake hears a recording
+  from its start; `hasBegun` says whether its text was asked for.
+- `ClipRecogniser`: writes down a finished recording, on the device or by a
+  service; `SpokenClip`, `ClipHearing`, `HeardClip`, `SpeechFailure`.
+- `SpeechModels`: the models on the device and the languages a person chose,
+  without a widget.
+- `ClipSounds`: the sound of a clip as samples, in pieces.
+- `RecordSpeech.languagesFor` and `changes`; `RecordPhase.starting`'s `isLocked`;
+  `RecordPhase.preview`'s `speech` and `awaitsWords`.
+- `SpokenWord.isProvisional`; `SpokenText.untimed`, `committed` and `ranges`.
+  `SpokenText.toString` no longer has the text in it.
 - **Breaking** for other implementers: `RecordSession.zoom` and `endZoom`, and
   `RecordCamera.canZoom`: a pinch on the camera of a round video.
 - `RecordedTake.cover`: the first picture of a round video.

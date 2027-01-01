@@ -346,15 +346,16 @@ Without `preview` there is no `playback`, and a round has no picture in its
 preview.
 
 It dictates, and writes a voice down as it is recorded, where the host has a
-recogniser. Both are on for Android only (`RecordSessionPolicy.speech`):
+recogniser. How that goes on each platform is `RecordSessionPolicy.speech`:
 
 ```dart
 final session = CaptureRecordSession(
   // As above, and:
   speech: RecordSpeech(
-    recogniser: recogniser, // a stream of sound in, a stream of text out
-    sink: sink,             // the text into the field, or sent
-    accessFor: accessFor,   // not at all, beside a voice, instead of one
+    recogniser: recogniser,     // on the device, or a service
+    sink: sink,                 // the text into the field, or sent
+    accessFor: accessFor,       // not at all, beside a voice, instead of one
+    languagesFor: languagesFor, // likeliest first
   ),
   dictation: DictationRecorder(
     hand: hand,
@@ -367,6 +368,11 @@ final session = CaptureRecordSession(
 
 A control asks `session.dictationFor(owner)` and hands the answer to the
 gesture policy; `none` means there is nothing to show.
+
+A text waits for its last words, however late a model loads. The phase is then
+`finishing` with a `speech` that says what the recogniser does. Draw it, and
+offer `session.skipLastWords()`, which takes the text there is, beside
+`session.cancel()`.
 
 ### Into the cache
 
