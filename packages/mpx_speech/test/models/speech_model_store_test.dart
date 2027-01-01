@@ -684,6 +684,55 @@ void main() {
     expect(source.reading, isEmpty);
   });
 
+  test('what another tab fetched or deleted is noticed at a refresh', () async {
+    final here = await start();
+    final there = SpeechModelStore(
+      storage: storage,
+      source: source,
+      policy: _atOnce,
+    );
+    addTearDown(there.dispose);
+    await pumpEventQueue();
+    there.download(_en);
+    await arrive();
+    expect(statusOf(_en), const SpeechModelStatus.absent());
+    here.refresh();
+    await pumpEventQueue();
+    expect(statusOf(_en), const SpeechModelStatus.ready());
+
+    there.deleteAll();
+    await pumpEventQueue();
+    here.refresh();
+    await pumpEventQueue();
+    expect(statusOf(_en), const SpeechModelStatus.absent());
+    here.download(_en);
+    await arrive();
+    expect(statusOf(_en), const SpeechModelStatus.ready());
+  });
+
+  test('a refresh in the middle of it all changes nothing', () async {
+    await start();
+    store.download(_en);
+    await pumpEventQueue();
+    source.arrive();
+    store.refresh();
+    await pumpEventQueue();
+    source.arrive();
+    await pumpEventQueue();
+    source.arrive(300);
+    await pumpEventQueue();
+    store
+      ..delete(_en)
+      ..refresh();
+    await pumpEventQueue();
+    expect(statusOf(_en), const SpeechModelStatus.absent());
+    store
+      ..download(_en)
+      ..refresh();
+    await arrive();
+    expect(statusOf(_en), const SpeechModelStatus.ready());
+  });
+
   test('choices are there after a restart', () async {
     await start();
     store

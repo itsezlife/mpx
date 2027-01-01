@@ -9,7 +9,7 @@ abstract final class PinnedSpeechModels {
   static const String repository = 'TelegramMessenger/TinyASR';
 
   /// The revision of it they are taken from.
-  static const String revision = 'e536ec4abc61625b162a37275b9bdb6b23c1cc5d';
+  static const String revision = '688bb321efd4609a4ff1378647faba0a6ce4e48e';
 
   /// The files.
   static const List<SpeechModelFile> files = [

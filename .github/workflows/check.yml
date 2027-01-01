@@ -53,6 +53,7 @@ jobs:
           - mpx_transfer
           - mpx_library
           - mpx_speech
+          - tinyasr
           - mpx
           - mpx/example
     defaults:
@@ -134,6 +135,9 @@ jobs:
         run: flutter pub get --enforce-lockfile
       - name: Test
         working-directory: packages/mpx_core
+        run: flutter test --platform chrome test/web_test.dart
+      - name: Speech models in the browser's storage
+        working-directory: packages/mpx_speech
         run: flutter test --platform chrome test/web_test.dart
 
   # The codec's library is compiled on the host that runs the tests: Linux

@@ -88,6 +88,7 @@ final class SpeechModelStore implements SpeechModels {
   /// when one of them changes: progress is told too often for it.
   SpeechModelCatalogue? _catalogue;
   List<SpeechModelLanguage>? _languages;
+  int _revision = 0;
 
   List<SpokenLanguage> _chosen = const [];
   List<SpokenLanguage> _variants = const [];
@@ -324,6 +325,9 @@ final class SpeechModelStore implements SpeechModels {
       }
       _listing = SpeechModelsListing.looking;
       _tell();
+    } else {
+      _write(_readAgain);
+      await _writes;
     }
     try {
       _listed = await _source.models();
@@ -339,7 +343,32 @@ final class SpeechModelStore implements SpeechModels {
     _tell();
   }
 
+  /// Finds what another tab fetched or deleted. Between two writes, so that
+  /// nothing of this store's own is under way: a transfer waits for it.
+  Future<void> _readAgain() async {
+    if (_fetches.isNotEmpty) return;
+    final before = _revision;
+    final contents = await _storage.open();
+    if (_revision != before || _isDisposed) return;
+    _installed.clear();
+    _parts.clear();
+    _readFiles(contents);
+  }
+
   void _read(SpeechStorageContents contents) {
+    _readFiles(contents);
+    if (contents.choices case final choices?) {
+      try {
+        final (:chosen, :variants) = const SpeechChoicesCodec().decode(choices);
+        _chosen = chosen;
+        _variants = variants;
+      } on FormatException catch (error, stackTrace) {
+        _onError?.call(error, stackTrace);
+      }
+    }
+  }
+
+  void _readFiles(SpeechStorageContents contents) {
     for (final MapEntry(key: sha256, value: record)
         in contents.records.entries) {
       try {
@@ -352,15 +381,6 @@ final class SpeechModelStore implements SpeechModels {
     }
     _rethink();
     _parts.addAll(contents.parts);
-    if (contents.choices case final choices?) {
-      try {
-        final (:chosen, :variants) = const SpeechChoicesCodec().decode(choices);
-        _chosen = chosen;
-        _variants = variants;
-      } on FormatException catch (error, stackTrace) {
-        _onError?.call(error, stackTrace);
-      }
-    }
   }
 
   /// Deletes parts of revisions nobody offers any more, and what a newer
@@ -455,7 +475,10 @@ final class SpeechModelStore implements SpeechModels {
   }
 
   /// To be called with every change of what the catalogue is made of.
-  void _rethink() => _languages = _catalogue = null;
+  void _rethink() {
+    _revision++;
+    _languages = _catalogue = null;
+  }
 
   SpeechModelsState _stateNow() {
     final languages = _languages ??= _languagesNow();

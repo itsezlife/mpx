@@ -1,0 +1,3 @@
+# Byte for byte: the hash that ties a prebuilt library to these sources counts
+# bytes, and a Windows checkout would rewrite the line endings.
+* -text
