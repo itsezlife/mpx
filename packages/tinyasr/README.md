@@ -4,8 +4,8 @@ An unofficial client of [tinyasr](https://github.com/dkaraush/tinyasr), a speech
 recognition library that runs on the device: sound stays there and no network is
 needed. This package is not made or endorsed by the library's authors.
 
-It depends on no other package of this repository. So far it delivers the
-library on every platform and says whether it is there; recognition comes next.
+It depends on no other package of this repository. It delivers the library on
+every platform and gives its whole API in Dart.
 
 ## Install
 
@@ -24,19 +24,67 @@ downloads the ones it needs.
 
 ## Usage
 
+`TinyasrRecognizer` does the work in an isolate, in a page in a worker, so the
+interface is never held:
+
 ```dart
 import 'package:tinyasr/tinyasr.dart';
 
-switch (TinyasrLibrary.availability) {
-  case TinyasrAvailable(:final version):
-    print('tinyasr $version');
-  case TinyasrUnavailable(:final reason):
-    print('no recognition here: $reason');
+final recognizer = TinyasrRecognizer(threads: 2);
+if (await recognizer.availability() case TinyasrUnavailable(:final reason)) {
+  print('no recognition here: $reason');
+  return;
 }
+final models = await recognizer.loadModels(
+  recognizer: const TinyasrModelData.file('/models/en-ru-uk.tzf'),
+  voiceDetector: const TinyasrModelData.file('/models/silero_vad.onnx'),
+);
+
+// A recording, as a stream of samples: mono, 16 kHz, -1 to 1.
+final run = models.startFile(language: 'ru', sound: samples);
+await for (final event in run.events) {
+  switch (event) {
+    case TinyasrCommitted(:final words):
+      print(TinyasrWord.textOf(words));
+    case TinyasrFailed(:final reason):
+      print('failed: $reason');
+    default:
+  }
+}
+
+// Live.
+final live = models.startLive(language: 'ru');
+live.events.listen(print);
+live.add(block); // as often as the microphone gives one
+live.finish();
+
+await recognizer.close();
 ```
 
-On the web the answer is always `TinyasrUnavailable` for now: the module is in
-the app, and the client does not load it yet.
+- **Live runs come first**; file runs go one after another in what time is left.
+  Both may be open on the same models.
+- `run.cancel()` takes effect after the step that runs, about a second of sound,
+  and completes when the next run can start.
+- A run has one language. `loadIdentifier` loads the model that tells which one
+  is spoken.
+- A short word at the very start of a sound may be lost: a quarter of a second of
+  silence before it brings it back.
+- A damaged model file can end the process: check a download by its hash before
+  it is loaded.
+
+### The library itself
+
+`TinyasrLibrary` is the C API call for call. Every call works in the isolate it
+is made in and returns when it is done, which takes up to seconds: for code that
+has an isolate of its own. Models refuse to close while a session or a file of
+theirs is open, and an argument the library could not survive is an
+`ArgumentError` before it gets there. `TinyasrCpu` tells the speeds of a phone's
+cores and holds a call to some of them.
+
+### Tests
+
+`package:tinyasr/testing.dart` has `FakeTinyasr`, a recogniser with a made-up
+library and the real order of work, and `TinyasrRecognizerContract`.
 
 ## The native library
 
@@ -82,19 +130,46 @@ newer. 32-bit x86 and Windows on ARM have no library.
 
 ## The web
 
-- **One thread.** `tinyasr.wasm` is an asset of this package in web builds and
-  needs no setup.
-- **Threads.** They need a page the server isolates (`Cross-Origin-Opener-Policy:
-  same-origin` and `Cross-Origin-Embedder-Policy: require-corp`), so this module
-  is a file the host serves. Fetch it, checked by its hash like the libraries,
-  and fetch it again after each update of this package:
+The same API, with these differences:
+
+- **With one thread there is nothing to set up**: a Flutter web build has the
+  files among its assets. Another host names their addresses in
+  `TinyasrWebFiles`.
+- A model comes as bytes, or to a recogniser as a file with the `blob:` address of
+  a `Blob`, which spares a copy.
+- What would end the process of an app is a `TinyasrException` of
+  `TinyasrFault.crashed`, and a new recogniser is needed.
+
+Threads make a recording up to twice as fast. They are used only when the host
+does all of this:
+
+- It serves the page **and** the files of this package with
+  `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`.
+- It serves the module with threads from its own origin. Fetch it, checked by its
+  hash like the libraries, and fetch it again after each update of this package:
 
   ```sh
   dart run tinyasr:web_threads web/
   ```
 
-Both need a browser with WebAssembly SIMD, and a page with a content security
-policy has to allow `'wasm-unsafe-eval'`.
+Otherwise there is one thread, and `oneThreadBecause` says why: also when the
+module is of another version of this package.
+
+A browser needs WebAssembly SIMD, and a content security policy has to allow
+`'wasm-unsafe-eval'` and workers from `'self'`.
+
+## Tests with models
+
+The tests of recognition itself are skipped without models:
+
+```sh
+dart tool/fetch_models.dart <folder>
+export TINYASR_TEST_MODELS=<folder>
+dart test test/library test/recognizer
+dart test --platform chrome test/web_test.dart
+dart test test/web_threads_test.dart   # after native/tool/build_web.sh
+```
 
 ## A new version of the library
 
@@ -103,10 +178,12 @@ The sources are in `native/third_party/tinyasr`, copied unchanged from
 file. The fork is upstream with fixes, each a commit of its own.
 
 1. Set the commit in `native/tool/vendor.sh` and run it.
-2. Push. The *tinyasr library* workflow runs the library's tests, builds every
+2. Write the new hash of the sources (`dart native/tool/source_hash.dart`) to
+   `lib/src/web/tinyasr_web_build.dart`. By it a page knows an old module.
+3. Push. The *tinyasr library* workflow runs the library's tests, builds every
    target and compares what each exports with the headers. When it says that
    `lib/assets/tinyasr.wasm` is another, commit its `tinyasr-wasm` artifact.
-3. From a green run, publish its `tinyasr-release` artifact and write the
+4. From a green run, publish its `tinyasr-release` artifact and write the
    manifest, where `<sha7>` is the commit the run built:
 
    ```sh
@@ -116,7 +193,7 @@ file. The fork is upstream with fixes, each a commit of its own.
      --base-url https://github.com/itsezlife/mpx/releases/download/tinyasr-<sha7>/
    ```
 
-4. Commit `native/prebuilts.json`. Until then an app without Rust has no library:
+5. Commit `native/prebuilts.json`. Until then an app without Rust has no library:
    the manifest counts only for the sources it was built from.
 
 ## Licensing

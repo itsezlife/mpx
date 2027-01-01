@@ -29,13 +29,21 @@ dependencies:
   ffi: ^2.1.0
   hooks: ^2.0.2
   meta: ^1.17.0
+  # Only lib/testing.dart needs this: its contract suite is written with the
+  # test framework, and a library cannot import a dev dependency.
+  test: ^1.25.0
 
 dev_dependencies:
-  test: ^1.25.0
+  stream_channel: ^2.1.0
 
 flutter:
   assets:
-    # Under lib/assets. Built by .github/workflows/tinyasr.yml from native/, and
-    # committed from its artifact: no build hook runs in a web build.
+    # Under lib/assets. The module is built by .github/workflows/tinyasr.yml
+    # from native/, and committed from its artifact: no build hook runs in a web
+    # build.
     - path: packages/tinyasr/assets/tinyasr.wasm
+      platforms: [web]
+    - path: packages/tinyasr/assets/tinyasr_thread.js
+      platforms: [web]
+    - path: packages/tinyasr/assets/tinyasr_worker.js
       platforms: [web]

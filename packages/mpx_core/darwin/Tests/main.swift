@@ -703,6 +703,22 @@ func ear(_ name: String) throws {
   }
 }
 
+/// What this Mac says of its own keyboards. No language is printed.
+func keyboards() throws {
+  let channel = MpxKeyboardChannel(tell: {})
+  var answers: [Any?] = []
+  try same(channel.handle("read") { answers.append($0) }, true)
+  guard let report = answers.first as? [String: Any], let current = report["current"] as? String,
+    let all = report["all"] as? [String]
+  else { throw Failed(message: "no report") }
+  try expect(!all.isEmpty, "no keyboard")
+  try expect(all.contains(current), "the one in use is not among them")
+  try same(channel.handle("close") { answers.append($0) }, true)
+  try same(answers.count, 2)
+  try same(channel.handle("other") { answers.append($0) }, false)
+  try same(answers.count, 2)
+}
+
 do {
   let arguments = Array(CommandLine.arguments.dropFirst())
   switch arguments.first {
@@ -720,6 +736,7 @@ do {
   case "play": try play(first: Int64(try number(arguments[1])), in: arguments[2])
   case "sound": try sound(arguments[1])
   case "ear": try ear(arguments[1])
+  case "keyboards": try keyboards()
   default: throw Failed(message: "unknown: \(arguments)")
   }
 } catch {

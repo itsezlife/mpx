@@ -88,6 +88,8 @@ AssetCacheProvider(
 - Speech as seams: `ClipRecogniser` for a finished recording, `RecordRecogniser`
   for a live one, `SpeechModels` for the models on the device, `ClipSounds` for
   the sound of a clip. None of them is implemented here.
+- `KeyboardLanguages`: the languages a user types in, that of the keyboard in use
+  first, and when they change.
 - Diagnostics events through `MpxDiagnostics.current`.
 - Fakes and contract suites in `testing.dart`.
 
@@ -115,6 +117,29 @@ ear?.leave(surface);
 An Android app declares `android.permission.WAKE_LOCK`, or the screen stays on at
 the ear. Its activity calls `setVolumeControlStream(STREAM_VOICE_CALL)` while a
 sound is there, if the volume keys are to change it.
+
+## The languages of the keyboards
+
+```dart
+final keyboards = PlatformKeyboardLanguages(); // one for the app
+keyboards.addListener(() => searchEmojiIn(keyboards.value));
+```
+
+Android tells those of the keyboard app in use, iOS, macOS and Windows those of
+the system's settings. A browser tells its own languages, which are no keyboards',
+and Linux nothing: fall back on the app's language. On iOS the package's privacy
+manifest declares the reason for reading them (`54BD.1`): the app has a text field
+and changes what it shows by them, and neither they nor what is made from them may
+leave the device.
+
+`mpx_capture`'s example reads them on a device. It installs the example anew:
+
+```shell
+cd ../mpx_capture/example
+flutter test integration_test/keyboard_languages_test.dart -d <device>
+flutter test integration_test/keyboard_languages_test.dart -d <device> \
+  --dart-define=LANGUAGES=en,ru --dart-define=SWITCH=true # go over to the other by hand
+```
 
 ## Docs
 

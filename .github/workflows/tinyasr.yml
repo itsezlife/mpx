@@ -16,7 +16,9 @@ on:
     paths: &paths
       - packages/tinyasr/native/**
       - packages/tinyasr/hook/**
-      - packages/tinyasr/lib/assets/**
+      - packages/tinyasr/lib/**
+      - packages/tinyasr/test/**
+      - packages/tinyasr/tool/**
       - .github/workflows/tinyasr.yml
   push:
     paths: *paths
@@ -100,7 +102,7 @@ jobs:
         shell: bash
         run: |
           sed -i.bak '/^resolution: workspace$/d' pubspec.yaml
-          dart pub get
+          dart pub get --no-example
       - name: Build, and compare the exports with the headers
         shell: bash
         run: dart native/tool/build_prebuilts.dart "$RUNNER_TEMP/natives" ${{ matrix.keys }}
@@ -108,12 +110,37 @@ jobs:
         # The host's own, through the hook, as an app gets it.
         if: matrix.name != 'android'
         shell: bash
-        run: dart test test/binding
+        run: dart test test/library
       - uses: actions/upload-artifact@v4
         with:
           name: tinyasr-${{ matrix.name }}
           path: ${{ runner.temp }}/natives
           if-no-files-found: error
+
+  # Recognition itself. A model is downloaded by its hash and is never in the
+  # repository, so the other suites skip these tests.
+  models:
+    name: Recognition with real models
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.11.5
+      - name: Resolve the package alone
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --no-self-update
+          rustup default "$RUST"
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+          dart pub get --no-example
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
+      - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: Test
+        run: TINYASR_TEST_MODELS="$RUNNER_TEMP/models" dart test -r expanded --concurrency 1 test/library test/recognizer
 
   web:
     runs-on: ubuntu-latest
@@ -126,13 +153,27 @@ jobs:
       - name: Resolve the package alone
         run: |
           sed -i '/^resolution: workspace$/d' pubspec.yaml
-          dart pub get
+          dart pub get --no-example
       - name: Build
         run: native/tool/build_web.sh
       - name: Compare the exports with the headers
         run: |
           dart native/tool/check_exports.dart lib/assets/tinyasr.wasm web
           dart native/tool/check_exports.dart native/.build/tinyasr-threads.wasm web-threads
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
+      - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: The worker in the package is compiled from it
+        run: |
+          tool/build_worker.sh
+          git diff --exit-code -- lib/assets/tinyasr_worker.js lib/src/web/tinyasr_web_build.dart
+      - name: Recognition in Chrome, with one thread and with more
+        run: |
+          export TINYASR_TEST_MODELS="$RUNNER_TEMP/models"
+          dart test --platform chrome test/web_test.dart
+          dart test -r expanded test/web_threads_test.dart
       - name: Both modules answer
         run: node native/tool/ask_web.mjs lib/assets/tinyasr.wasm native/.build/tinyasr-threads.wasm
       - name: Size on the wire
@@ -172,7 +213,7 @@ jobs:
       - name: Resolve the package alone
         run: |
           sed -i '/^resolution: workspace$/d' pubspec.yaml
-          dart pub get
+          dart pub get --no-example
       - uses: actions/download-artifact@v4
         with:
           pattern: tinyasr-*

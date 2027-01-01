@@ -24,6 +24,9 @@ rustup toolchain install "$NIGHTLY" --profile minimal --target "$TARGET" \
   --component rust-src --no-self-update
 
 package=$PWD
+# What tinyasr_web_sources() answers.
+TINYASR_SOURCE_HASH=$(dart native/tool/source_hash.dart)
+export TINYASR_SOURCE_HASH
 build=$package/native/.build
 mkdir -p "$build" lib/assets
 

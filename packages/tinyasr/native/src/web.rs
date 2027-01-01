@@ -4,7 +4,10 @@
 //! Adapted from the module upstream builds for its demo page.
 
 use core::alloc::Layout;
+use core::ffi::c_char;
 use core::ptr;
+use std::ffi::CString;
+use std::sync::OnceLock;
 
 #[link(wasm_import_module = "env")]
 unsafe extern "C" {
@@ -39,6 +42,18 @@ pub unsafe extern "C" fn tinyasr_dealloc(p: *mut u8, n: usize) {
         // SAFETY: the caller's promise; the layout is the one of the same n.
         unsafe { std::alloc::dealloc(p, layout) }
     }
+}
+
+/// See `tinyasr_web.h`.
+#[unsafe(no_mangle)]
+pub extern "C" fn tinyasr_web_sources() -> *const c_char {
+    static SOURCES: OnceLock<CString> = OnceLock::new();
+    // Set by native/tool/build_web.sh.
+    SOURCES
+        .get_or_init(|| {
+            CString::new(option_env!("TINYASR_SOURCE_HASH").unwrap_or("")).unwrap_or_default()
+        })
+        .as_ptr()
 }
 
 extern "C" fn clock() -> f64 {

@@ -20,6 +20,11 @@ void tinyasr_dealloc(uint8_t *p, size_t n);
  * the browser cannot tell that it falls behind. */
 double (*tinyasr_clock(void))(void);
 
+/* The hash of the sources the module was built from, or "" when its builder
+ * did not say. A module that a host serves from elsewhere may be older than
+ * the code that loads it; the version of the library does not tell. */
+const char *tinyasr_web_sources(void);
+
 #ifdef __wasm_atomics__
 
 /* The parallel_for to pass to tinyasr_set_parallel_for and

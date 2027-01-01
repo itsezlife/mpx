@@ -60,6 +60,11 @@ import 'identity/media_key_test.dart' as media_key_test;
 import 'image/frame_counter_return_test.dart' as frame_counter_return_test;
 import 'image/image_codec_decoder_test.dart' as image_codec_decoder_test;
 import 'image/image_paintable_test.dart' as image_paintable_test;
+import 'keyboard/apple_keyboards_checks_test.dart'
+    as apple_keyboards_checks_test;
+import 'keyboard/keyboard_languages_test.dart' as keyboard_languages_test;
+import 'keyboard/keyboard_report_test.dart' as keyboard_report_test;
+import 'keyboard/windows_keyboards_test.dart' as windows_keyboards_test;
 import 'pipeline/cancellation_token_test.dart' as cancellation_token_test;
 import 'pipeline/decoder_registry_test.dart' as decoder_registry_test;
 import 'pipeline/fake_adapters_contract_test.dart'
@@ -231,6 +236,10 @@ void main() {
   group('frame_counter_return_test', frame_counter_return_test.main);
   group('image_codec_decoder_test', image_codec_decoder_test.main);
   group('image_paintable_test', image_paintable_test.main);
+  group('apple_keyboards_checks_test', apple_keyboards_checks_test.main);
+  group('keyboard_languages_test', keyboard_languages_test.main);
+  group('keyboard_report_test', keyboard_report_test.main);
+  group('windows_keyboards_test', windows_keyboards_test.main);
   group('cancellation_token_test', cancellation_token_test.main);
   group('decoder_registry_test', decoder_registry_test.main);
   group('fake_adapters_contract_test', fake_adapters_contract_test.main);

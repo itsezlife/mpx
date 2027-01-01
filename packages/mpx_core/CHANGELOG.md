@@ -28,6 +28,10 @@
   `endWords`, `RecordRecogniserHarness` has `hears` for `afterSpeech`, and
   `FakeRecordListening.isSoundDone` is `isSoundOver`. The fake hears a recording
   from its start; `hasBegun` says whether its text was asked for.
+- `KeyboardLanguages`: the languages of the user's keyboards, that of the one in
+  use first, and when they change. `PlatformKeyboardLanguages` reads them on
+  Android, iOS, macOS and Windows; a browser tells its own languages, and Linux
+  nothing. The package has an Apple privacy manifest for it.
 - `ClipRecogniser`: writes down a finished recording, on the device or by a
   service; `SpokenClip`, `ClipHearing`, `HeardClip`, `SpeechFailure`.
 - `SpeechModels`: the models on the device and the languages a person chose,

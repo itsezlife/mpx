@@ -1,0 +1,17 @@
+name: tinyasr_bench
+description: Measures recognition with tinyasr on a device, its speed, its memory and what it leaves the interface.
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: '>=3.38.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  tinyasr:
+    path: ..
+
+flutter:
+  uses-material-design: true
