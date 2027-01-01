@@ -1,0 +1,28 @@
+[package]
+# Not `tinyasr`: cargo would write two libraries of that name, this one and
+# the static one of the crate it wraps.
+name = "tinyasr_ffi"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.85"
+description = "The dynamic library and the WebAssembly module of tinyasr's C API."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Copied by tool/vendor.sh from the commit in third_party/tinyasr/COMMIT.
+tinyasr = { path = "third_party/tinyasr", features = ["c-api"] }
+
+# This profile is the one that counts: a dependency's own is ignored.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+# As upstream builds it. Unwinding would change nothing by itself: a panic may
+# not leave an `extern "C"` function, so it ends the process there either way.
+panic = "abort"
+# The exported names stay.
+strip = "symbols"

@@ -27,6 +27,7 @@ workspace:
   - packages/mpx
   - packages/mpx/example
   - packages/mpx_transfer
+  - packages/tinyasr
 
 environment:
   sdk: ^3.11.0

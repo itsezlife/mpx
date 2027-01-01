@@ -1,0 +1,34 @@
+name: tinyasr
+description: >
+  An unofficial client of tinyasr, a speech recognition library that runs on the
+  device, with the native library built in.
+version: 0.0.1
+homepage: https://github.com/itsezlife/mpx
+repository: https://github.com/itsezlife/mpx/tree/main/packages/tinyasr
+issue_tracker: https://github.com/itsezlife/mpx/issues
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
+# No package of this repository is among them (ADR 0019).
+dependencies:
+  # code_assets, crypto (the hashes of the sources and of a downloaded library)
+  # and hooks are for hook/build.dart; hook dependencies go under dependencies.
+  code_assets: ^1.2.1
+  crypto: ^3.0.6
+  ffi: ^2.1.0
+  hooks: ^2.0.2
+  meta: ^1.17.0
+
+dev_dependencies:
+  test: ^1.25.0
