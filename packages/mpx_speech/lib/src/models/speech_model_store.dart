@@ -517,7 +517,11 @@ final class SpeechModelStore implements SpeechModels {
         here != null && _installedOf(SpeechModelKind.detector) != null;
     if (!isReady) {
       final file = listed ?? here!;
-      return SpeechModel(id: id, size: file.size, status: _statusNow(file));
+      return SpeechModel(
+        id: id,
+        size: _sizeNow(file),
+        status: _statusNow(file),
+      );
     }
     final isNewest = listed == null || listed.sha256 == here.sha256;
     return SpeechModel(
@@ -526,8 +530,20 @@ final class SpeechModelStore implements SpeechModels {
       status: const SpeechModelStatus.ready(),
       update: isNewest
           ? null
-          : SpeechModelUpdate(size: listed.size, status: _statusNow(listed)),
+          : SpeechModelUpdate(
+              size: _sizeNow(listed),
+              status: _statusNow(listed),
+            ),
     );
+  }
+
+  /// The bytes a download of the newest [file] of a model comes to, with what
+  /// it needs beside it. It is the total such a download tells.
+  int _sizeNow(SpeechModelFile file) {
+    final job = _jobs[file.id] ?? _Job(_wanted(file.id, isAsked: true));
+    final SpeechDownload(:total) = _progressOf(job);
+    // Nothing to fetch is offered, as without a list.
+    return total == 0 ? file.size : total;
   }
 
   /// How far the newest [file] of a model is.

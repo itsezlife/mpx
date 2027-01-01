@@ -221,7 +221,8 @@ final class SpeechModel {
   /// What tells it from the others.
   final String id;
 
-  /// The bytes to fetch for it.
+  /// The bytes to fetch for it, with those of what it needs beside it that is
+  /// not here; its own once it is here.
   final int size;
 
   /// Whether it is here.
@@ -271,7 +272,7 @@ final class SpeechModelUpdate {
     this.status = const SpeechModelStatus.absent(),
   });
 
-  /// The bytes to fetch for it.
+  /// The bytes to fetch for it, with what comes along.
   final int size;
 
   /// How far it is. Never ready: then it is the model.

@@ -301,6 +301,63 @@ void main() {
     });
   });
 
+  group('the size of a model', () {
+    int sizeOf(SpokenLanguage language) =>
+        store.state.value.modelOf(language)!.size;
+
+    test('counts what comes along, before its first download and during '
+        'it', () async {
+      source.files = [
+        ...source.files!,
+        // Comes behind it and is waited for by nobody.
+        FakeSpeechModelSource.file(
+          'paragraphs',
+          kind: SpeechModelKind.paragraphs,
+        ),
+      ];
+      await start();
+      expect(sizeOf(_en), 1100);
+      expect(sizeOf(_uz), 600);
+
+      store.download(_en);
+      await pumpEventQueue();
+      source.arrive(); // the detector
+      await pumpEventQueue();
+      expect(sizeOf(_en), 1100);
+      expect(
+        statusOf(_en),
+        const SpeechModelStatus.downloading(
+          SpeechDownload(received: 40, total: 1100),
+        ),
+      );
+
+      await arrive();
+      expect(sizeOf(_en), 1000);
+      expect(sizeOf(_uz), 500);
+    });
+
+    test('counts an update of what comes along with its own', () async {
+      await start();
+      store.download(_en);
+      await arrive();
+      source.files = [
+        for (final file in source.files!)
+          FakeSpeechModelSource.file(
+            file.id,
+            kind: file.kind,
+            languages: [for (final language in file.languages) language.tag],
+            size: file.size + 20,
+            revision: 2,
+          ),
+      ];
+      await store.lookAgain();
+      expect(
+        store.state.value.modelOf(_en)!.update,
+        const SpeechModelUpdate(size: 1020 + 60 + 80),
+      );
+    });
+  });
+
   group('what a recogniser needs', () {
     test(
       'comes in order, the paragraphs last and waited for by nobody',
