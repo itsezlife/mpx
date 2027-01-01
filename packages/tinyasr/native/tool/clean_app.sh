@@ -54,11 +54,11 @@ DART
 case $platform in
   macos | linux | windows) flutter test ;;
 esac
-if [ "$platform" = macos ]; then
-  # Newer versions of Xcode refuse the system version of the app template.
-  sed -i.bak 's/MACOSX_DEPLOYMENT_TARGET = [0-9.]*/MACOSX_DEPLOYMENT_TARGET = 12.0/' \
-    macos/Runner.xcodeproj/project.pbxproj
-fi
+# Newer versions of Xcode refuse the system versions of the app template.
+case $platform in
+  macos) sed -i.bak 's/\(MACOSX_DEPLOYMENT_TARGET\) = .*;/\1 = 12.0;/' macos/Runner.xcodeproj/project.pbxproj ;;
+  ios) sed -i.bak 's/\(IPHONEOS_DEPLOYMENT_TARGET\) = .*;/\1 = 15.0;/' ios/Runner.xcodeproj/project.pbxproj ;;
+esac
 case $platform in
   android)
     flutter build apk --release
