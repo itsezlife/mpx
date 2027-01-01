@@ -58,8 +58,6 @@ models.close();
   it is loaded.
 - `TinyasrCpu.holding` keeps a call to some of a phone's cores.
 
-On the web the client does not load the module yet.
-
 ## The native library
 
 The build hook puts it into the app. It takes the first of these that works:
@@ -104,19 +102,33 @@ newer. 32-bit x86 and Windows on ARM have no library.
 
 ## The web
 
-- **One thread.** `tinyasr.wasm` is an asset of this package in web builds and
-  needs no setup.
-- **Threads.** They need a page the server isolates (`Cross-Origin-Opener-Policy:
-  same-origin` and `Cross-Origin-Embedder-Policy: require-corp`), so this module
-  is a file the host serves. Fetch it, checked by its hash like the libraries,
-  and fetch it again after each update of this package:
+The same API, with these differences:
+
+- `TinyasrLibrary.open` fetches the module. **With one thread there is nothing to
+  set up**: a Flutter web build has the files among its assets. Another host
+  names their addresses in `TinyasrWebFiles`.
+- A model comes as bytes.
+- What would end the process of an app is a `TinyasrException` of
+  `TinyasrFault.crashed`, and the library has to be opened again.
+
+Threads make a recording about twice as fast. They are used only in a worker, and
+only when the host does all of this:
+
+- It serves the page **and** the files of this package with
+  `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`.
+- It serves the module with threads from its own origin. Fetch it, checked by its
+  hash like the libraries, and fetch it again after each update of this package:
 
   ```sh
   dart run tinyasr:web_threads web/
   ```
 
-Both need a browser with WebAssembly SIMD, and a page with a content security
-policy has to allow `'wasm-unsafe-eval'`.
+Otherwise there is one thread, and `oneThreadBecause` says why: also when the
+module is of another version of this package.
+
+A browser needs WebAssembly SIMD, and a content security policy has to allow
+`'wasm-unsafe-eval'` and workers from `'self'`.
 
 ## Tests with models
 
@@ -124,7 +136,10 @@ The tests of recognition itself are skipped without models:
 
 ```sh
 dart tool/fetch_models.dart <folder>
-TINYASR_TEST_MODELS=<folder> dart test test/library
+export TINYASR_TEST_MODELS=<folder>
+dart test test/library
+dart test --platform chrome test/web_test.dart
+dart test test/web_threads_test.dart   # after native/tool/build_web.sh
 ```
 
 ## A new version of the library
@@ -134,10 +149,12 @@ The sources are in `native/third_party/tinyasr`, copied unchanged from
 file. The fork is upstream with fixes, each a commit of its own.
 
 1. Set the commit in `native/tool/vendor.sh` and run it.
-2. Push. The *tinyasr library* workflow runs the library's tests, builds every
+2. Write the new hash of the sources (`dart native/tool/source_hash.dart`) to
+   `lib/src/web/tinyasr_web_build.dart`. By it a page knows an old module.
+3. Push. The *tinyasr library* workflow runs the library's tests, builds every
    target and compares what each exports with the headers. When it says that
    `lib/assets/tinyasr.wasm` is another, commit its `tinyasr-wasm` artifact.
-3. From a green run, publish its `tinyasr-release` artifact and write the
+4. From a green run, publish its `tinyasr-release` artifact and write the
    manifest, where `<sha7>` is the commit the run built:
 
    ```sh
@@ -147,7 +164,7 @@ file. The fork is upstream with fixes, each a commit of its own.
      --base-url https://github.com/itsezlife/mpx/releases/download/tinyasr-<sha7>/
    ```
 
-4. Commit `native/prebuilts.json`. Until then an app without Rust has no library:
+5. Commit `native/prebuilts.json`. Until then an app without Rust has no library:
    the manifest counts only for the sources it was built from.
 
 ## Licensing

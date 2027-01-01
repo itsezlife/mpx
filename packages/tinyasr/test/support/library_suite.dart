@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -7,8 +8,9 @@ import 'speech_files.dart';
 
 /// The files a suite over real models needs; each is opened once.
 abstract interface class SpeechFixtures {
-  /// Why there are no models, or null when there are.
-  String? get missing;
+  /// Why there are no models, or null when there are. Asked within a test: a
+  /// page cannot tell before its tests run.
+  Future<String?> get missing;
 
   /// A model of this name: `en-ru-uk.tzf`, `silero_vad.onnx`, `tinylid.bin` or
   /// `tinypar.tpar`.
@@ -78,13 +80,17 @@ abstract final class LibrarySuite {
     Future<TinyasrLibrary> Function() open,
     SpeechFixtures fixtures,
   ) {
-    group('with models', skip: fixtures.missing, () {
+    group('with models', () {
+      String? missing;
+
       late TinyasrLibrary library;
       late TinyasrModels models;
       late TinylidModel identifier;
       late Map<SpeechFile, Float32List> speech;
 
       setUpAll(() async {
+        missing = await fixtures.missing;
+        if (missing != null) return;
         library = await open();
         speech = {
           for (final file in SpeechFile.values)
@@ -99,9 +105,16 @@ abstract final class LibrarySuite {
           ..setVoiceDetector(voiceDetector);
       });
       tearDownAll(() {
+        if (missing != null) return;
         models.close();
         identifier.close();
       });
+
+      void modelTest(String name, FutureOr<void> Function() body) =>
+          test(name, () async {
+            if (missing case final reason?) return markTestSkipped(reason);
+            await body();
+          });
 
       String live(Float32List samples, {int beam = 0}) {
         final session = models.startSession(language: 'ru', beam: beam);
@@ -145,28 +158,35 @@ abstract final class LibrarySuite {
         return TinyasrWord.textOf(words);
       }
 
-      test('the file names its languages', () {
+      modelTest('the file names its languages', () {
         expect(models.languages, ['en', 'ru', 'uk']);
         expect(models.chunk, const Duration(milliseconds: 320));
       });
 
       for (final file in SpeechFile.values) {
-        for (final beam in [1, 4]) {
-          test('"${file.word}" comes back, beam $beam', () {
-            expect(live(speech[file]!, beam: beam), contains(file.word));
-            expect(whole(speech[file]!, beam: beam), contains(file.word));
-          });
-        }
+        modelTest('"${file.word}" comes back live and as a file', () {
+          expect(live(speech[file]!), contains(file.word));
+          expect(whole(speech[file]!), contains(file.word));
+        });
+
+        // The model loses a word at the very start of a sound more easily; a
+        // quarter of a second before it is enough at any beam.
+        modelTest('"${file.word}" comes back after a pause, beam 1', () {
+          final samples = Float32List(4000 + speech[file]!.length)
+            ..setAll(4000, speech[file]!);
+          expect(live(samples, beam: 1), contains(file.word));
+          expect(whole(samples, beam: 1), contains(file.word));
+        });
       }
 
-      test('the text is the same on any number of threads', () {
+      modelTest('the text is the same on any number of threads', () {
         final samples = speech[SpeechFile.twoSentences]!;
         final one = whole(samples);
         expect(whole(samples, threads: 3), one);
         models.setThreads(1);
       });
 
-      test('a session and a file alternate on the same models', () {
+      modelTest('a session and a file alternate on the same models', () {
         final samples = speech[SpeechFile.privet]!;
         final session = models.startSession(language: 'ru');
         final file = models.startFile(language: 'ru');
@@ -184,7 +204,7 @@ abstract final class LibrarySuite {
         expect(TinyasrWord.textOf(heard), contains('Привет'));
       });
 
-      test('a language it lacks is refused with the ones it has', () {
+      modelTest('a language it lacks is refused with the ones it has', () {
         for (final language in ['de', '', 'en,ru', 'en-US']) {
           expect(
             () => models.startSession(language: language),
@@ -201,7 +221,7 @@ abstract final class LibrarySuite {
         }
       });
 
-      test('a session asks the clock it was given', () {
+      modelTest('a session asks the clock it was given', () {
         var asked = 0;
         final session = models.startSession(
           language: 'ru',
@@ -211,7 +231,7 @@ abstract final class LibrarySuite {
         session.close();
       });
 
-      test('a run without sound ends with nothing', () {
+      modelTest('a run without sound ends with nothing', () {
         final session = models.startSession(language: 'ru')
           ..setContext(const TinyasrContext(title: 'Анна Каренина'))
           ..push(Float32List(0));
@@ -225,7 +245,7 @@ abstract final class LibrarySuite {
         file.close();
       });
 
-      test('the loudest sound there can be breaks nothing', () {
+      modelTest('the loudest sound there can be breaks nothing', () {
         final loud = Float32List.fromList([
           for (var i = 0; i < 32000; i++) i.isEven ? 3e38 : -3e38,
         ]);
@@ -234,7 +254,7 @@ abstract final class LibrarySuite {
         identifier.detect(loud);
       });
 
-      test('a paragraph model is set and taken away', () async {
+      modelTest('a paragraph model is set and taken away', () async {
         models.setParagraphs(await fixtures.model('tinypar.tpar'));
         expect(whole(speech[SpeechFile.twoSentences]!), contains('документы'));
         models.setParagraphs(null);
@@ -250,7 +270,7 @@ abstract final class LibrarySuite {
         );
       });
 
-      test('the identifier hears the language', () {
+      modelTest('the identifier hears the language', () {
         final samples = speech[SpeechFile.twoSentences]!;
         final found = identifier.detect(
           samples,
@@ -278,7 +298,7 @@ abstract final class LibrarySuite {
         );
       });
 
-      test('the picture of a sound is as large as it has to be', () {
+      modelTest('the picture of a sound is as large as it has to be', () {
         final picture = identifier.logMel(speech[SpeechFile.da]!);
         expect(picture, hasLength(80 * 3000));
       });

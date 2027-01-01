@@ -160,6 +160,16 @@ jobs:
         run: |
           dart native/tool/check_exports.dart lib/assets/tinyasr.wasm web
           dart native/tool/check_exports.dart native/.build/tinyasr-threads.wasm web-threads
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/models
+          key: tinyasr-models-${{ hashFiles('packages/tinyasr/tool/fetch_models.dart') }}
+      - run: dart tool/fetch_models.dart "$RUNNER_TEMP/models"
+      - name: Recognition in Chrome, with one thread and with more
+        run: |
+          export TINYASR_TEST_MODELS="$RUNNER_TEMP/models"
+          dart test --platform chrome test/web_test.dart
+          dart test -r expanded test/web_threads_test.dart
       - name: Both modules answer
         run: node native/tool/ask_web.mjs lib/assets/tinyasr.wasm native/.build/tinyasr-threads.wasm
       - name: Size on the wire

@@ -18,7 +18,7 @@ final class SpeechFixtures$VM implements SpeechFixtures {
   static final String? _models = Platform.environment['TINYASR_TEST_MODELS'];
 
   @override
-  String? get missing =>
+  Future<String?> get missing async =>
       _models == null ? 'no models: TINYASR_TEST_MODELS names no folder' : null;
 
   @override

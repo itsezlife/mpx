@@ -31,11 +31,15 @@ dependencies:
   meta: ^1.17.0
 
 dev_dependencies:
+  stream_channel: ^2.1.0
   test: ^1.25.0
 
 flutter:
   assets:
-    # Under lib/assets. Built by .github/workflows/tinyasr.yml from native/, and
-    # committed from its artifact: no build hook runs in a web build.
+    # Under lib/assets. The module is built by .github/workflows/tinyasr.yml
+    # from native/, and committed from its artifact: no build hook runs in a web
+    # build.
     - path: packages/tinyasr/assets/tinyasr.wasm
+      platforms: [web]
+    - path: packages/tinyasr/assets/tinyasr_thread.js
       platforms: [web]

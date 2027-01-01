@@ -83,3 +83,18 @@ different things. The client is also useful with no chat and no mpx.
 - **Cores** are chosen with `sched_setaffinity` of the system's C library, called
   from Dart around one synchronous call. The library's threads inherit it when
   they start. No function of ours in the crate was needed.
+
+## Built as: the lower layer in a page (2027-01-01)
+
+- **The same suite** runs over the module in Chrome as over the native library.
+- **Threads** are workers that meet in a few shared words, not by messages: a
+  step of the library lasts microseconds. The step's number and its tasks left
+  are one word, so a late thread cannot take a task of the next step. They run a
+  small script of their own, written by hand: a compiled Dart worker for each
+  would cost its start and its memory.
+- **A stale module** is known by the hash of the sources it was built from, which
+  it answers (`tinyasr_web_sources`) and the package has as a constant. The
+  library's own version does not change with each of its commits. The addresses
+  of the package's files carry the hash too, so a browser does not keep old ones.
+- **The clock** of a session is `env.now`: the module takes no function of a page.
+- **A panic** is a trap. The instance is then given up.

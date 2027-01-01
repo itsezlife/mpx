@@ -13,3 +13,5 @@
   a run uses them, and arguments the library would not survive are refused
   first.
 - `TinyasrCpu`: the speeds of a phone's cores, and a call held to some of them.
+- The same API in a browser over the WebAssembly module. In a worker of a page
+  its server isolates it has threads; a module of another version is noticed.

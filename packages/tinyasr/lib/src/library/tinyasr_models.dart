@@ -134,6 +134,10 @@ final class TinyasrModels {
   /// library times itself by it and does less when it falls behind. It has its
   /// own when null.
   ///
+  /// A word at the very start of a sound may be lost when the sound is short. A
+  /// quarter of a second of silence before it brings the word back, and the
+  /// times in the answer are then that much later.
+  ///
   /// Throws a [TinyasrException] of [TinyasrFault.language] for a language the
   /// model does not have.
   TinyasrSession startSession({
@@ -162,7 +166,8 @@ final class TinyasrModels {
     );
   }
 
-  /// Starts on a recording in [language]; [beam] as for [startSession].
+  /// Starts on a recording in [language]; [beam] and the start of a short
+  /// sound as for [startSession].
   ///
   /// Throws a [TinyasrException] of [TinyasrFault.language] for a language the
   /// model does not have.

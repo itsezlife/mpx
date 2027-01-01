@@ -19,6 +19,7 @@ import 'native/rebuild_inputs_test.dart' as rebuild_inputs_test;
 import 'native/source_hash_test.dart' as source_hash_test;
 import 'native/tinyasr_target_test.dart' as tinyasr_target_test;
 import 'native/verify_artifact_test.dart' as verify_artifact_test;
+import 'native/web_build_test.dart' as web_build_test;
 import 'native/web_threads_command_test.dart' as web_threads_command_test;
 
 void main() {
@@ -41,5 +42,6 @@ void main() {
   group('native/source_hash_test.dart', source_hash_test.main);
   group('native/tinyasr_target_test.dart', tinyasr_target_test.main);
   group('native/verify_artifact_test.dart', verify_artifact_test.main);
+  group('native/web_build_test.dart', web_build_test.main);
   group('native/web_threads_command_test.dart', web_threads_command_test.main);
 }
