@@ -137,8 +137,11 @@ internal class NowPlayingNotifications(
         )
 
     companion object {
-        /** The entry's id among the app's notifications: "mpx". */
-        const val ID = 0x6d7078
+        /**
+         * The entry's id among the app's notifications: "mpp". Every package
+         * of mpx posts under an id of its own, as the app has one set of them.
+         */
+        const val ID = 0x6d7070
         private const val TAG = "mpx_now_playing"
         private const val KEY = "button"
         private const val OWN_CHANNEL = "dev.mpx.now_playing"

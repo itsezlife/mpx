@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- On Android the now-playing notification has an id of its own. It shared one
+  with the notification of `mpx_transfer`'s uploads and downloads, and an app
+  has one set of ids, so one could take the other's place.
 - A file on the PCM path (iOS, macOS, Windows, Linux) has ended once its last
   sound was heard, not once it was handed to the output: over a wireless device
   its end was cut off where the host closed the player or its session then.
