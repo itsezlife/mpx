@@ -807,6 +807,14 @@ abstract interface class IBytesBlobStore {
 abstract interface class IBytesFileBlobStore implements IBytesBlobStore {
   /// Absolute path of the payload file for [key], whether or not it exists.
   String pathOf(BytesCacheKey key);
+
+  /// Whether the payload file for [key] is there, asked of the disk: files
+  /// may go behind the store (a platform clears a cache folder on its own).
+  Future<bool> exists(BytesCacheKey key);
+
+  /// The key values of every payload file there is, in one listing; null
+  /// when the folder could not be listed, which says nothing about a file.
+  Future<Set<String>?> storedKeys();
 }
 
 /// Payload port that writes and reads a payload in place, at offsets: the
@@ -927,7 +935,9 @@ abstract interface class IBytesStore implements IBytesCache, IBytesRichCache {
   bool contains(BytesCacheKey key);
 
   /// Leases the payload file of [key], or null when [key] holds nothing or the
-  /// store keeps no files. Taking a lease counts as a use of [key].
+  /// store keeps no files. Taking a lease counts as a use of [key]. A file
+  /// that went missing is not leased: [key] then holds nothing, so the caller
+  /// fetches it again.
   Future<FileLease?> leaseFile(BytesCacheKey key);
 
   /// Counts files another owner keeps against [quota] (see
@@ -1195,14 +1205,19 @@ final class IndexedBytesCache implements IRangedBytesStore {
   @override
   Future<FileLease?> leaseFile(BytesCacheKey key) async {
     if (_blobs case final IBytesFileBlobStore files) {
-      return _runShared(() async {
+      BytesCacheKey? lost;
+      final lease = await _runShared(() async {
         _ensureOpen();
         final record = await _index.get(key);
         if (record == null) return null;
         final now = _clock();
         if (!_isLive(record, now)) return null;
-        _pendingAccess[key] = now;
         final payload = record.payload;
+        if (!await files.exists(payload)) {
+          lost = payload;
+          return null;
+        }
+        _pendingAccess[key] = now;
         _leases.update(payload, (n) => n + 1, ifAbsent: () => 1);
         return FileLease(
           key: key,
@@ -1210,9 +1225,63 @@ final class IndexedBytesCache implements IRangedBytesStore {
           onRelease: () => _releaseLease(payload),
         );
       });
+      if (lost case final payload?) await _dropLost(files, payload);
+      return lease;
     }
     return null;
   }
+
+  /// Drops every row that reads [payload], whose file is gone. Asked again
+  /// under the exclusive gate: a write may have put the file back meanwhile.
+  Future<void> _dropLost(IBytesFileBlobStore files, BytesCacheKey payload) =>
+      _runExclusive(() async {
+        if (_closed || await files.exists(payload)) return;
+        final preEpoch = await _captureIndexSnapshot();
+        await _dropReadersOf({payload});
+        await _commitOrRollback(preEpoch);
+      });
+
+  /// Drops the rows that read any of [payloads], lost files, and reports it.
+  Future<void> _dropReadersOf(Set<BytesCacheKey> payloads) async {
+    final readers = [
+      for (final record in await _index.values())
+        if (payloads.contains(record.payload)) record.key,
+    ];
+    for (final key in readers) {
+      _pendingAccess.remove(key);
+      await _index.delete(key);
+    }
+    BytesDiagnostics.current.report(
+      BytesLogEvent(
+        level: BytesLogLevel.warning,
+        message:
+            'bytes store: ${readers.length} rows dropped, '
+            '${payloads.length} files were removed behind the store',
+        op: BytesLogOp.lostPayloads,
+      ),
+    );
+  }
+
+  /// Drops the rows whose payload file is gone, in one listing of the folder.
+  ///
+  /// Open paths call this once: [contains] and [rangesOf] answer from RAM,
+  /// so a row left over a lost file would say its bytes are held for good.
+  /// Does nothing over a blob store without files.
+  Future<void> dropLostPayloads() => _runExclusive(() async {
+    _ensureOpen();
+    final blobs = _blobs;
+    if (blobs is! IBytesFileBlobStore) return;
+    final stored = await blobs.storedKeys();
+    if (stored == null) return;
+    final lost = {
+      for (final record in await _index.values())
+        if (!stored.contains(record.payload.value)) record.payload,
+    };
+    if (lost.isEmpty) return;
+    final preEpoch = await _captureIndexSnapshot();
+    await _dropReadersOf(lost);
+    await _commitOrRollback(preEpoch);
+  });
 
   @override
   RegisteredQuota registerQuota(
@@ -1630,7 +1699,14 @@ final class IndexedBytesCache implements IRangedBytesStore {
     final blobs = _rangedBlobs;
     return _runExclusive(() async {
       _ensureOpen();
-      final previous = await _index.get(key);
+      var previous = await _index.get(key);
+      if (_blobs case final IBytesFileBlobStore files when previous != null) {
+        // Its file went missing: the resource starts again, empty.
+        if (!await files.exists(previous.payload)) {
+          await _dropReadersOf({previous.payload});
+          previous = null;
+        }
+      }
       // A complete payload another row owns (this key is its alias) is read
       // in place: the lease holds that payload, and nothing is copied.
       final owner = previous == null

@@ -37,6 +37,7 @@ import 'storage/blob_store_vm_test.dart' as blob_store_vm_test;
 import 'storage/web_store_test.dart' as web_store_test;
 import 'store/alias_test.dart' as alias_test;
 import 'store/file_lease_test.dart' as file_lease_test;
+import 'store/lost_payload_test.dart' as lost_payload_test;
 import 'store/quotas_test.dart' as quotas_test;
 import 'store/registered_quotas_test.dart' as registered_quotas_test;
 import 'store/store_contract_test.dart' as store_contract_test;
@@ -73,6 +74,7 @@ void main() => group('Unit', () {
   web_store_test.main();
   store_contract_test.main();
   file_lease_test.main();
+  lost_payload_test.main();
   quotas_test.main();
   registered_quotas_test.main();
   alias_test.main();

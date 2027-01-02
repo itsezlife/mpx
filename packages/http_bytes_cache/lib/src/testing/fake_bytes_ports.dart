@@ -55,6 +55,13 @@ final class FakeBytesBlobStore
   String pathOf(BytesCacheKey key) => '$root/${key.value}';
 
   @override
+  Future<bool> exists(BytesCacheKey key) async =>
+      payloads.containsKey(key.value);
+
+  @override
+  Future<Set<String>?> storedKeys() async => {...payloads.keys};
+
+  @override
   Future<Uint8List?> read(BytesCacheKey key, {int? knownByteLength}) async =>
       payloads[key.value];
 

@@ -128,6 +128,10 @@ extension type const BytesLogOp(String value) implements String {
   /// A stale-while-revalidate background refresh failed; the stale row stays.
   static const revalidateBackground = BytesLogOp('revalidate_background');
 
+  /// Payload files were removed behind the store; their rows were dropped, so
+  /// the keys are fetched again.
+  static const lostPayloads = BytesLogOp('lost_payloads');
+
   /// A registered quota's eviction callback threw. The store counts it as
   /// freeing nothing and moves on to other quotas.
   static const quotaEvict = BytesLogOp('quota_evict');

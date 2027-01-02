@@ -9,7 +9,7 @@ import 'package:http_bytes_cache/src/http/byte_range.dart';
 ///
 /// Wires [BytesIndex$File$VM] + [BytesBlobStore$File$VM] into
 /// [IndexedBytesCache] with orphan reclaim inside the brain’s exclusive
-/// domain, reclaims once at open, and closes the isolate worker with the cache.
+/// domain, drops the rows whose files are gone and reclaims once at open, and closes the isolate worker with the cache.
 /// Call [BytesCache.open] from app code, not this symbol. [directory] is
 /// required. Degraded open (Memory + diagnostic) is handled by
 /// [BytesCache.open], not here.
@@ -53,6 +53,7 @@ Future<IBytesStore> $openBytesCache({
     );
     // Ownership of [blobs] transferred to [opened]; close goes through the wrapper.
     blobs = null;
+    await opened.dropLostPayloads();
     await opened.reclaimOrphans();
     return opened;
   } on Object {
@@ -77,6 +78,8 @@ final class BytesCache$VM implements IRangedBytesStore {
   final BytesBlobStore$File$VM _blobs;
 
   Future<void> reclaimOrphans() => _inner.reclaimOrphans();
+
+  Future<void> dropLostPayloads() => _inner.dropLostPayloads();
 
   @override
   Future<Uint8List?> read(BytesCacheKey key) => _inner.read(key);

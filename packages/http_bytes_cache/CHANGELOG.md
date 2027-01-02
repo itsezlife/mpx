@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A file removed behind the store (the platform cleared some of its cache
+  folder) is fetched again. `leaseFile` and `openRanged` ask the disk before
+  they hand out a path, and a store drops the rows of lost files when it
+  opens; until now such a key counted as held for good, also after a restart,
+  and what it names never showed or played.
 - `NativePublication.failures`: what a native reader asked for and could not be
   fetched, for a reader that does not wait for its bytes.
 - A slow body is written, and told as landed, every quarter of a second,

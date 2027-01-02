@@ -79,6 +79,25 @@ final class BytesBlobStore$File$VM
   @override
   String pathOf(BytesCacheKey key) => p.absolute(_pathFor(key));
 
+  // On the caller's isolate: one `stat`, cheaper than the trip to the worker.
+  @override
+  Future<bool> exists(BytesCacheKey key) async =>
+      FileStat.statSync(_pathFor(key)).type == FileSystemEntityType.file;
+
+  @override
+  Future<Set<String>?> storedKeys() async {
+    try {
+      return {
+        await for (final entity in Directory(
+          directory,
+        ).list(followLinks: false))
+          if (entity case File(:final path)) p.basename(path),
+      };
+    } on FileSystemException {
+      return null;
+    }
+  }
+
   @override
   Future<Uint8List?> read(BytesCacheKey key, {int? knownByteLength}) =>
       readPath(_pathFor(key));
